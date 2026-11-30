@@ -27,12 +27,6 @@ export function HeroContent() {
   return (
     <>
       <motion.div variants={container} initial="hidden" animate="show" className="mx-auto flex max-w-4xl flex-col items-center px-4 pb-10 pt-8 text-center sm:pb-14 sm:pt-14">
-        <motion.p
-          variants={item}
-          className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/[0.07] px-3.5 py-1 text-2xs font-bold uppercase tracking-wider text-accent-primary"
-        >
-          AptRun — Campus Placement &amp; AI Interview Sandbox
-        </motion.p>
         {/* Two short parallel lines, bold rather than black: Stripe, Linear and Vercel all sit at 56–64px on desktop. */}
         <motion.h1
           variants={item}

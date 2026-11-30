@@ -1,16 +1,15 @@
 "use client";
 
 import { MELLOW_VAULT_SITE, buildFaqs } from "@/data/landing";
+import { BRAND_SOCIAL_URLS, SITE_URL, safeJsonLd } from "@/lib/seo";
 import { useLandingFacts } from "@/lib/useLandingData";
 
-// Only set when the build knows the production domain (see the note in layout.tsx); the structured data simply
-// leaves the `url` fields out otherwise rather than guessing one.
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-
 /**
- * What a search engine reads about us: who we are, and the FAQ exactly as the page prints it. In the static HTML this carries the default
- * facts (so it is complete before any script runs); once the backend has answered it is rewritten with the live ones, so it never
- * disagrees with the answers on the page.
+ * Rich JSON-LD graph published on `/`:
+ * - Organization (name, alternateName, canonical url, logo, official social links, legal parent entity)
+ * - WebSite (entity anchor for sitelinks)
+ * - SoftwareApplication (placement + coding + AI interview platform metadata)
+ * - FAQPage (word-for-word aligned with the live FAQ answers on the page)
  */
 export function LandingStructuredData() {
   const faqs = buildFaqs(useLandingFacts());
@@ -20,17 +19,42 @@ export function LandingStructuredData() {
       "@context": "https://schema.org",
       "@type": "Organization",
       name: "AptRun",
-      ...(siteUrl ? { url: siteUrl } : {}),
+      alternateName: ["AptRun Placement Sandbox", "AptRun by Mellow Vault"],
+      url: SITE_URL,
+      logo: `${SITE_URL}/brand/icon-512.png`,
       description:
-        "AptRun is the placement platform for colleges and students: campus drives, a personal learning centre for every student, weekly contest rewards and a path to employers on Mellow Vault.",
-      parentOrganization: { "@type": "Organization", name: "Mellow Vault", url: MELLOW_VAULT_SITE },
+        "AptRun is the placement platform for colleges and students: campus drives, coding practice arena, proctored assessments, AI mock interviews, weekly contest rewards and a direct path to employers on Mellow Vault.",
+      parentOrganization: {
+        "@type": "Organization",
+        name: "Mellow Vault (Prayukti Development Private Limited)",
+        url: MELLOW_VAULT_SITE,
+      },
       email: "support@mellowvault.com",
+      sameAs: [...BRAND_SOCIAL_URLS],
     },
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: "AptRun",
-      ...(siteUrl ? { url: siteUrl } : {}),
+      alternateName: "AptRun — The Placement Sandbox for Colleges",
+      url: SITE_URL,
+      inLanguage: "en-IN",
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: "AptRun",
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Web, Windows",
+      url: SITE_URL,
+      description:
+        "All-in-one campus placement management, coding arena, proctored online exams, and AI voice interview readiness platform.",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "INR",
+        description: "Free plan available for students; tailored plans for college placement cells.",
+      },
     },
     {
       "@context": "https://schema.org",
@@ -46,8 +70,7 @@ export function LandingStructuredData() {
   return (
     <script
       type="application/ld+json"
-      // "<" is escaped so no text in the data can close the script tag early.
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
+      dangerouslySetInnerHTML={{ __html: safeJsonLd(data) }}
     />
   );
 }

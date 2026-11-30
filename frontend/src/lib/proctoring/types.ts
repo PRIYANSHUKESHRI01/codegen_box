@@ -38,6 +38,7 @@ export const VIOLATION_LABEL: Record<string, string> = {
   no_face: "No face detected in camera",
   face_mismatch: "Candidate face does not match verified photo",
   phone_detected: "Prohibited mobile phone detected",
+  prohibited_object: "Prohibited object or second screen detected in background",
   telemetry_gap: "Proctoring signal was lost",
   guardian_gap: "Guardian signal was lost",
   network_not_allowed: "Outside the exam network",

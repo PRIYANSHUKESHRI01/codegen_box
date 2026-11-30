@@ -33,7 +33,7 @@ return [
         'core_test' => env('INTEGRITY_PROFILE_CORE_TEST', 'strict'),
         'soft_skill' => env('INTEGRITY_PROFILE_SOFT_SKILL', 'standard'),
         'interview' => env('INTEGRITY_PROFILE_INTERVIEW', 'standard'),
-        'voice_verification' => env('INTEGRITY_PROFILE_VOICE_VERIFICATION', 'standard'),
+        'voice_verification' => env('INTEGRITY_PROFILE_VOICE_VERIFICATION', 'voice'),
         'study' => env('INTEGRITY_PROFILE_STUDY', 'practice'),
     ],
 
@@ -69,7 +69,7 @@ return [
             'block_multi_monitor' => (bool) env('INTEGRITY_STRICT_BLOCK_MULTI_MONITOR', true),
             'focus_loss_strike' => (int) env('INTEGRITY_STRICT_FOCUS_LOSS', 3),
             'ai' => (bool) env('INTEGRITY_STRICT_AI', true),
-            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'no_face', 'speech_detected'],
+            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'prohibited_object', 'no_face', 'speech_detected'],
             'clipboard' => 'editor_only',
         ],
         'standard' => [
@@ -84,7 +84,23 @@ return [
             'block_multi_monitor' => (bool) env('INTEGRITY_STANDARD_BLOCK_MULTI_MONITOR', true),
             'focus_loss_strike' => (int) env('INTEGRITY_STANDARD_FOCUS_LOSS', 4),
             'ai' => (bool) env('INTEGRITY_STANDARD_AI', true),
-            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'no_face', 'speech_detected'],
+            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'prohibited_object', 'no_face', 'speech_detected'],
+            'clipboard' => 'block_all',
+        ],
+        'voice' => [
+            'beat_interval' => (int) env('INTEGRITY_VOICE_BEAT', 12),
+            'stale_after' => (int) env('INTEGRITY_VOICE_STALE', 50),
+            'webcam_snapshot' => (int) env('INTEGRITY_VOICE_WEBCAM_SNAPSHOT', 45),
+            'screen_snapshot' => (int) env('INTEGRITY_VOICE_SCREEN_SNAPSHOT', 0),
+            'screen_share' => env('INTEGRITY_VOICE_SCREEN_SHARE', 'optional'),
+            'camera' => env('INTEGRITY_VOICE_CAMERA', 'required'),
+            'guardian' => env('INTEGRITY_VOICE_GUARDIAN', 'optional'),
+            'chromium_only' => (bool) env('INTEGRITY_VOICE_CHROMIUM_ONLY', false),
+            'block_multi_monitor' => (bool) env('INTEGRITY_VOICE_BLOCK_MULTI_MONITOR', true),
+            'focus_loss_strike' => (int) env('INTEGRITY_VOICE_FOCUS_LOSS', 4),
+            'ai' => (bool) env('INTEGRITY_VOICE_AI', true),
+            // Speaking is expected during voice baseline recording — never penalize speech_detected.
+            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'prohibited_object', 'no_face'],
             'clipboard' => 'block_all',
         ],
         'practice' => [

@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { api, ApiError } from "@/lib/api";
+import { api, API_URL, ApiError } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { BrowserVoiceEngine } from "@/lib/voice/browserVoiceEngine";
@@ -241,6 +242,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   const [starting, setStarting] = useState(false);
   const [interviewSessionReady, setInterviewSessionReady] = useState(false);
   const [voiceGateError, setVoiceGateError] = useState<{ blocked: boolean; message: string } | null>(null);
+  const [vaultForfeitedError, setVaultForfeitedError] = useState<string | null>(null);
   const [micErrorMessage, setMicErrorMessage] = useState<string | null>(null);
   const [listenHint, setListenHint] = useState<string | null>(null);
   /** The running transcript of the answer being spoken, and how much of it the recognizer has committed (the rest it may still revise). */
@@ -289,6 +291,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   const revealedRef = useRef(false);
   /** Set when the page goes away mid-countdown, so a pending "begin" does not start an interview nobody is looking at. */
   const leftRef = useRef(false);
+  const hasEnteredLiveExamRef = useRef(false);
+  const completedRef = useRef(false);
+  const abandonSentRef = useRef(false);
   /** The real voice's clips: fetched ahead of time, one per question. Absent/failed clips quietly become the browser voice. */
   const voiceCache = useMemo(() => new SpeechAudioCache(), []);
   const stopGuardRef = useRef(false);
@@ -297,6 +302,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
 
   const engineRef = useRef<VoiceEngine>(new BrowserVoiceEngine());
   const listenStartedAtRef = useRef<number>(0);
+  const fallbackAcousticRef = useRef<Awaited<ReturnType<typeof extractAcousticSignature>>>(null);
   const ttsSupported = hasSpeechSynthesis();
   const sttSupported = hasMediaRecorder() || hasSpeechRecognition();
 
@@ -385,6 +391,68 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     enabled: status === "ready" && interviewSessionReady,
     getContext: () => ({ phase, questionId: question?.interview_question_id, vault, answeredCount }),
   });
+
+  useEffect(() => {
+    if (proctoring.cameraStream) {
+      engineRef.current.primeStream?.(proctoring.cameraStream);
+    }
+  }, [proctoring.cameraStream]);
+
+  useEffect(() => {
+    if (proctoring.phase === "active" || proctoring.phase === "fullscreen_lost") {
+      hasEnteredLiveExamRef.current = true;
+    }
+  }, [proctoring.phase]);
+
+  useEffect(() => {
+    if (phase === "complete") {
+      completedRef.current = true;
+    }
+  }, [phase]);
+
+  const sendVaultAbandon = useCallback(() => {
+    if (!vault || !hasEnteredLiveExamRef.current || completedRef.current || abandonSentRef.current) return;
+    abandonSentRef.current = true;
+    const token = getToken?.() ?? null;
+    try {
+      if (typeof fetch === "function") {
+        void fetch(`${API_URL ?? ""}${basePath}/abandon`, {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ reason: "cut_exam" }),
+        });
+      }
+    } catch {
+      /* ignore network errors during page unload */
+    }
+  }, [vault, basePath]);
+
+  useEffect(() => {
+    if (!vault || typeof window === "undefined") return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasEnteredLiveExamRef.current && !completedRef.current) {
+        e.preventDefault();
+        e.returnValue = "Exiting this Vault AI Interview before completion will waste your current attempt.";
+      }
+    };
+    const handlePageHide = () => {
+      sendVaultAbandon();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      sendVaultAbandon();
+    };
+  }, [vault, sendVaultAbandon]);
 
   useEffect(() => {
     // (Reset on every mount: React's dev double-mount runs the cleanup once before the page is really used.)
@@ -540,6 +608,16 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       }
     } catch (err) {
       setInterviewSessionReady(false);
+      if (err instanceof ApiError && err.code === "vault_attempt_forfeited") {
+        proctoring.endSession();
+        if (typeof document !== "undefined" && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
+        setVaultForfeitedError(
+          err.message || "This Vault AI Interview set was closed before completion and cannot be resumed. This attempt was marked as wasted."
+        );
+        return;
+      }
       if (err instanceof ApiError && (err.code === "voice_verification_required" || err.code === "voice_verification_blocked")) {
         proctoring.endSession();
         if (typeof document !== "undefined" && document.fullscreenElement) {
@@ -638,7 +716,8 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     stopGuardRef.current = true;
 
     if (fromTimeout) setTimedOut(true);
-    const { transcript, audioBlob: blob } = await engineRef.current.stopListening();
+    const { transcript, audioBlob: blob, fallbackSignature } = await engineRef.current.stopListening();
+    fallbackAcousticRef.current = fallbackSignature ?? null;
     const trimmed = transcript.trim();
     const hasBadScript = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0900-\u097F]/.test(trimmed);
     const hasRecordedAudio = Boolean(blob && blob.size > 1500);
@@ -697,7 +776,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       const durationSeconds = Math.max(1, Math.round((Date.now() - listenStartedAtRef.current) / 1000));
       formData.append("audio", audioBlob, "answer.webm");
       formData.append("audio_duration_seconds", String(durationSeconds));
-      const sig = await extractAcousticSignature(audioBlob);
+      const sig = (await extractAcousticSignature(audioBlob)) ?? fallbackAcousticRef.current;
       if (sig) {
         formData.append("acoustic_features", JSON.stringify(sig));
       }
@@ -856,7 +935,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   const stillSpeaking = question !== null && reveal.revealedWords < questionWords;
   const introSpeaking = phase === "greeting";
   const firstName = useMemo(() => (user?.name ?? "").trim().split(/\s+/)[0] || "there", [user?.name]);
-  const resumed = (startResponseRef.current?.answered_count ?? 0) > 0;
+  const resumed = !vault && (startResponseRef.current?.answered_count ?? 0) > 0;
   const minutes = estimatedSeconds ? Math.max(1, Math.round(estimatedSeconds / 60)) : null;
 
   const turns = useMemo<TranscriptTurn[]>(() => {
@@ -1137,6 +1216,35 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   const micLabel = useMemo(() => proctoring.cameraStream?.getAudioTracks()[0]?.label?.trim() || null, [proctoring.cameraStream]);
 
   if (status !== "ready") return <InterviewBoot />;
+
+  if (vaultForfeitedError) {
+    const circuitHref = setInfo?.stack_key
+      ? `/dashboard/vault-interviews?stack=${encodeURIComponent(setInfo.stack_key)}`
+      : "/dashboard/vault-interviews";
+    return (
+      <DashboardShell role="user" title="Attempt Wasted" fullBleed hideChrome>
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="w-full max-w-lg rounded-3xl border border-rose-500/35 bg-surface p-7 shadow-2xl space-y-5 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+              <AlertTriangle className="h-7 w-7" aria-hidden />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-extrabold text-primary">Attempt Wasted — No Resume Allowed</h2>
+              <p className="text-sm leading-relaxed text-text-secondary">{vaultForfeitedError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push(circuitHref)}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-xs font-extrabold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-500 hover:to-violet-500"
+            >
+              <span>Return to Qualification Circuit</span>
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </div>
+      </DashboardShell>
+    );
+  }
 
   if (voiceGateError) {
     const returnTo = typeof window !== "undefined" ? window.location.pathname + window.location.search : home;

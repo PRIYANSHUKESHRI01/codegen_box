@@ -24,6 +24,7 @@
 #>
 param(
     [string]$ApiUrl,
+    [string]$SiteUrl = 'https://aptrun.com',
     [switch]$SkipBackend,
     [switch]$SkipFrontend
 )
@@ -137,6 +138,7 @@ function Build-Frontend {
     $src = Join-Path $root 'frontend'
     $out = Join-Path $src 'out'
     $env:NEXT_PUBLIC_API_URL = $ApiUrl   # a process variable wins over frontend/.env.local (localhost)
+    $env:NEXT_PUBLIC_SITE_URL = $SiteUrl.TrimEnd('/')
     Push-Location $src
     try {
         npm run build

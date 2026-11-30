@@ -109,6 +109,28 @@ class VaultAiReportService
             }
         }
 
+        $photoDataUri = null;
+        $photoCapturedAt = null;
+        $totalStrikes = 0;
+        $totalWarnings = 0;
+        $anyLocked = false;
+
+        foreach ($sets as $s) {
+            $integrity = $s['sitting']['integrity'] ?? null;
+            if ($integrity === null) {
+                continue;
+            }
+            if ($photoDataUri === null && ! empty($integrity['photo_data_uri'])) {
+                $photoDataUri = $integrity['photo_data_uri'];
+                $photoCapturedAt = $integrity['photo_captured_at'] ?? null;
+            }
+            $totalStrikes += (int) ($integrity['strikes'] ?? 0);
+            $totalWarnings += (int) ($integrity['warnings'] ?? 0);
+            if (! empty($integrity['locked'])) {
+                $anyLocked = true;
+            }
+        }
+
         return [
             'generated_at' => now()->toIso8601String(),
             'student' => [
@@ -117,6 +139,15 @@ class VaultAiReportService
                 'roll_number' => $student->roll_number,
                 'branch' => $student->branch,
                 'section' => $student->section,
+            ],
+            'candidate_photo' => [
+                'data_uri' => $photoDataUri,
+                'captured_at' => $photoCapturedAt,
+            ],
+            'conduct_summary' => [
+                'strikes' => $totalStrikes,
+                'warnings' => $totalWarnings,
+                'locked' => $anyLocked,
             ],
             'college' => ['name' => $college?->name, 'city' => $college?->city],
             'stack' => ['name' => $result->stack_name ?? $result->stack_key, 'role' => $roleTitle],

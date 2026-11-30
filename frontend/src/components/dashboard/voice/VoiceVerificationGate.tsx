@@ -192,7 +192,7 @@ export function VoiceVerificationGate({
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface/90 px-3 py-1 text-3xs font-bold text-text-secondary">
                   <Clock className="h-3 w-3 text-accent-primary" aria-hidden />
-                  ~5 Minutes · Complete Only Once
+                  1–5 Minutes · Complete Only Once
                 </span>
               </div>
               <h2 className="text-xl font-extrabold tracking-tight text-primary sm:text-2xl">
@@ -217,7 +217,7 @@ export function VoiceVerificationGate({
                 1. Proctored 5-Min Setup
               </div>
               <p className="mt-1.5 text-2xs leading-relaxed text-text-secondary">
-                Answer 5 guided prompts under live camera proctoring so AptRun verifies your identity &amp; stores your baseline audio.
+                Speak for at least 60 seconds (or up to 5 minutes across prompts) under live camera proctoring to store your baseline voiceprint.
               </p>
             </div>
             <div className="rounded-2xl border border-border-subtle bg-surface/90 p-4 shadow-subtle">

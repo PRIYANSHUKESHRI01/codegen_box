@@ -180,8 +180,24 @@ export function extractAcousticSignatureFromPCM(
     }
 
     const totalFrames = Math.floor(channel.length / FRAME_SIZE);
-    const step = Math.max(1, Math.floor(totalFrames / 300));
+    const step = Math.max(1, Math.floor(totalFrames / 600));
     const pitchWindowLen = Math.min(2048, Math.max(1024, Math.floor(sampleRate * 0.032)));
+
+    // Adaptive RMS silence gate: handles quiet built-in laptop mics (RMS ~0.004-0.010)
+    // while still filtering pure background room noise on louder setups.
+    let peakRms = 0;
+    for (let fIdx = 0; fIdx < totalFrames; fIdx += step) {
+      const offset = fIdx * FRAME_SIZE;
+      let energy = 0;
+      for (let i = 0; i < FRAME_SIZE; i++) {
+        const s = channel[offset + i];
+        energy += s * s;
+      }
+      const rms = Math.sqrt(energy / FRAME_SIZE);
+      if (rms > peakRms) peakRms = rms;
+    }
+    if (peakRms < 0.002) return null;
+    const rmsFloor = Math.max(0.003, Math.min(0.012, peakRms * 0.08));
 
     const mfccAccum: number[][] = [];
     const bandAccum = new Array<number>(NUM_BANDS).fill(0);
@@ -211,7 +227,7 @@ export function extractAcousticSignatureFromPCM(
       }
 
       const rms = Math.sqrt(energy / FRAME_SIZE);
-      if (rms < 0.012) continue;
+      if (rms < rmsFloor) continue;
 
       voicedFrames++;
       zcrSum += zc / FRAME_SIZE;

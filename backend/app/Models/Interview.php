@@ -91,6 +91,9 @@ class Interview extends Model
         'title',
         'slug',
         'description',
+        'target_role',
+        'tech_stack',
+        'difficulty_level',
         'status',
         'interview_type',
         'is_mock',
@@ -119,6 +122,7 @@ class Interview extends Model
     {
         return [
             'practice_config' => 'array',
+            'tech_stack' => 'array',
             'is_mock' => 'boolean',
             'round_number' => 'integer',
             'category_weights' => 'array',

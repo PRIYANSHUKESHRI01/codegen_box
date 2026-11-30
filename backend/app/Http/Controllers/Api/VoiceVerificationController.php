@@ -119,7 +119,7 @@ class VoiceVerificationController extends Controller
 
         $validated = $request->validate([
             'prompt_index' => ['required', 'integer', 'between:1,10'],
-            'audio' => ['required', 'file', 'mimes:webm,weba,ogg,oga,wav,mp3,m4a,mp4', 'max:25600'],
+            'audio' => VoiceVerificationService::audioUploadRules(required: true),
             'duration_seconds' => ['required', 'integer', 'min:1', 'max:600'],
             'transcript_text' => ['nullable', 'string'],
             'acoustic_features' => ['nullable', 'string'],

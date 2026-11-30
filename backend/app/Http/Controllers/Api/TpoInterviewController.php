@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Interview;
 use App\Models\InterviewQuestion;
+use App\Models\InterviewQuestionBank;
 use App\Models\InterviewResponse;
 use App\Models\InterviewSession;
+use App\Models\MockInterviewBlueprint;
 use App\Services\InterviewProctoringService;
 use App\Services\InterviewTrackAdvancementService;
 use App\Services\Interviews\CollegeInterviewForm;
 use App\Services\Interviews\MockInterviewScheduler;
+use App\Support\InterviewDiscipline;
 use Illuminate\Support\Facades\DB;
 use App\Support\BranchAudience;
 use Illuminate\Http\Request;
@@ -50,6 +53,22 @@ class TpoInterviewController extends Controller
         ]);
     }
 
+    public function blueprints()
+    {
+        $disciplines = collect([
+            ['key' => '', 'label' => 'Software / CS & IT (General)'],
+            ...collect(InterviewDiscipline::families())->map(fn (string $key) => [
+                'key' => $key,
+                'label' => InterviewDiscipline::label($key) ?? strtoupper($key),
+            ])->all(),
+        ])->values();
+
+        return response()->json([
+            'blueprints' => MockInterviewBlueprint::where('is_active', true)->orderBy('sort_order')->get(),
+            'disciplines' => $disciplines,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $collegeId = $request->user()->college_id;
@@ -63,18 +82,60 @@ class TpoInterviewController extends Controller
             ...CollegeInterviewForm::rules(),
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'target_role' => ['nullable', 'string', 'max:150'],
+            'tech_stack' => ['nullable', 'array', 'max:15'],
+            'tech_stack.*' => ['string', 'max:60'],
+            'difficulty_level' => ['nullable', Rule::in([...InterviewQuestionBank::DIFFICULTIES, 'mixed'])],
+            'discipline' => ['nullable', Rule::in(InterviewDiscipline::families())],
+            'question_ids' => ['nullable', 'array', 'max:30'],
+            'question_ids.*' => ['integer', 'exists:interview_question_banks,id'],
+            'publish_now' => ['sometimes', 'boolean'],
+            'announce' => ['sometimes', 'boolean'],
         ]);
 
-        $interview = Interview::create([
-            'title' => $validated['title'],
-            'slug' => Interview::uniqueSlug($validated['title']),
-            'description' => $validated['description'] ?? null,
-            'status' => Interview::STATUS_DRAFT,
-            'interview_type' => Interview::INTERVIEW_TYPE_TPO_MOCK,
-            'owning_college_id' => $collegeId,
-            'created_by' => $request->user()->id,
-            'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
-        ] + $this->form->attributes($validated, $collegeId));
+        $questionIds = array_values(array_unique(array_map('intval', $validated['question_ids'] ?? [])));
+        $publishNow = (bool) ($validated['publish_now'] ?? false);
+
+        if ($publishNow && empty($questionIds)) {
+            return response()->json([
+                'message' => 'Add or generate at least one question before publishing immediately.',
+            ], 422);
+        }
+
+        $scheduleAttrs = $this->form->attributes($validated, $collegeId);
+        $techStack = array_values(array_filter(array_map('trim', $validated['tech_stack'] ?? []), fn ($s) => $s !== ''));
+        $branchAudience = BranchAudience::normalize($validated['branch_audience'] ?? null);
+
+        $interview = DB::transaction(function () use ($validated, $collegeId, $request, $scheduleAttrs, $techStack, $branchAudience, $questionIds, $publishNow) {
+            $interview = Interview::create([
+                'title' => $validated['title'],
+                'slug' => Interview::uniqueSlug($validated['title']),
+                'description' => $validated['description'] ?? null,
+                'target_role' => $validated['target_role'] ?? null,
+                'tech_stack' => ! empty($techStack) ? $techStack : null,
+                'difficulty_level' => $validated['difficulty_level'] ?? null,
+                'discipline' => $validated['discipline'] ?? InterviewDiscipline::fromAudience($branchAudience),
+                'status' => $publishNow ? Interview::STATUS_PUBLISHED : Interview::STATUS_DRAFT,
+                'interview_type' => Interview::INTERVIEW_TYPE_TPO_MOCK,
+                'owning_college_id' => $collegeId,
+                'created_by' => $request->user()->id,
+                'branch_audience' => $branchAudience,
+            ] + $scheduleAttrs);
+
+            foreach ($questionIds as $idx => $bankId) {
+                InterviewQuestion::create([
+                    'interview_id' => $interview->id,
+                    'interview_question_bank_id' => $bankId,
+                    'display_order' => $idx,
+                ]);
+            }
+
+            return $interview;
+        });
+
+        if ($publishNow) {
+            $this->scheduler->announce($interview, false);
+        }
 
         return response()->json(['interview' => $this->form->present($interview->loadCount('sessions'))], 201);
     }

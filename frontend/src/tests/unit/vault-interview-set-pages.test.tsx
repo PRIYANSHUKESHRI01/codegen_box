@@ -105,12 +105,15 @@ describe("a Vault AI Interview set, before it is sat", () => {
     expect(nav.push).toHaveBeenCalledWith("/dashboard/vault-interviews/session?slug=laravel-set-2");
   });
 
-  it("offers to continue a set that was started", async () => {
-    serve(summary({ my_session_status: "in_progress" }));
+  it("never offers to continue/resume an interrupted set, and shows Attempt Wasted when forfeited", async () => {
+    serve(summary({ my_session_status: "completed", forfeited: true }));
     render(<VaultInterviewSetPage />);
 
-    expect(await screen.findByRole("button", { name: /Continue Set 2/ })).toBeTruthy();
-    expect(screen.getByText("In progress")).toBeTruthy();
+    expect(await screen.findByText(/Attempt Wasted — Exam Exited Before Completion/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Continue Set 2/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Return to Qualification Circuit/ }).getAttribute("href")).toBe(
+      "/dashboard/vault-interviews?stack=laravel"
+    );
   });
 
   it("says what to expect, in the set's own words", async () => {
@@ -118,7 +121,7 @@ describe("a Vault AI Interview set, before it is sat", () => {
     render(<VaultInterviewSetPage />);
 
     await screen.findByText("Before you start");
-    expect(screen.getByText(/After 3 strikes the set is locked/)).toBeTruthy();
+    expect(screen.getByText(/No resume option: exiting or closing a started set/)).toBeTruthy();
     expect(screen.getByText("How it works")).toBeTruthy();
     expect(screen.getByText("~16 min")).toBeTruthy();
   });

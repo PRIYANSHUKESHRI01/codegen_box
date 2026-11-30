@@ -9,6 +9,7 @@ use App\Models\InterviewSession;
 use App\Models\User;
 use App\Services\Integrity\StrikeMath;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * The server-side authority for AI interview proctoring — mirrors
@@ -126,5 +127,76 @@ class InterviewProctoringService
     public function reinstate(InterviewProctoringSession $session, User $actor): void
     {
         $session->update(['status' => InterviewProctoringSession::STATUS_ACTIVE, 'locked_at' => null]);
+    }
+
+    /**
+     * Persists the candidate's lobby verification still on the private local disk,
+     * resized to a compact ~4-8 KB JPEG thumbnail so PDF reports stay lightweight
+     * and storage overhead remains negligible.
+     */
+    public function storeIdentityPhoto(InterviewProctoringSession $session, string $dataUrl): void
+    {
+        if (! preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=]+)$/i', trim($dataUrl), $matches)) {
+            return;
+        }
+
+        $raw = base64_decode($matches[2], true);
+        if ($raw === false || strlen($raw) < 100 || strlen($raw) > 512 * 1024) {
+            return;
+        }
+
+        $compact = self::compactJpegFromBytes($raw, 220, 62);
+        if ($compact === null) {
+            return;
+        }
+
+        $path = sprintf('interview-photos/%d.jpg', $session->interview_session_id);
+        Storage::disk('local')->put($path, $compact);
+
+        $session->update([
+            'identity_photo_path' => $path,
+            'identity_photo_captured_at' => now(),
+        ]);
+    }
+
+    /**
+     * Re-encodes any supported image binary into a downscaled JPEG thumbnail.
+     */
+    public static function compactJpegFromBytes(string $rawBytes, int $maxWidth = 220, int $quality = 62): ?string
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return str_starts_with($rawBytes, "\xFF\xD8\xFF") ? $rawBytes : null;
+        }
+
+        $src = @imagecreatefromstring($rawBytes);
+        if ($src === false) {
+            return null;
+        }
+
+        $width = imagesx($src);
+        $height = imagesy($src);
+        if ($width <= 0 || $height <= 0) {
+            imagedestroy($src);
+            return null;
+        }
+
+        $targetW = min($maxWidth, $width);
+        $targetH = max(1, (int) round($targetW * ($height / $width)));
+
+        $dst = imagecreatetruecolor($targetW, $targetH);
+        if ($dst === false) {
+            imagedestroy($src);
+            return null;
+        }
+
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $targetW, $targetH, $width, $height);
+        ob_start();
+        imagejpeg($dst, null, $quality);
+        $encoded = ob_get_clean();
+
+        imagedestroy($dst);
+        imagedestroy($src);
+
+        return is_string($encoded) && $encoded !== '' ? $encoded : null;
     }
 }

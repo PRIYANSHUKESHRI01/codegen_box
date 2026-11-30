@@ -3,7 +3,7 @@
 import { api, ApiError } from "@/lib/api";
 import { forgetEditorClipboard } from "@/lib/proctoring/editorClipboardGuard";
 import type { DeviceInfo, ProctoringPhase, ProctoringSessionState, ViolationType } from "@/lib/proctoring/types";
-import { AttentionRules } from "./detectors/attention";
+import { AttentionRules, evaluateScreenGaze } from "./detectors/attention";
 import { CameraHealth, sampleFrame } from "./detectors/cameraHealth";
 import { installDevtoolsDetector } from "./detectors/devtools";
 import { installDisplayDetector, isExtendedDesktop, monitorCount } from "./detectors/display";
@@ -24,8 +24,8 @@ import { installConnectivityDetector, startNetworkProbe, type NetView } from "./
 import { isChromium, requestEntireScreen, ShareError, supportsScreenShare, type ShareResult } from "./detectors/screenShare";
 import { levelDb, SpeechGate } from "./detectors/speech";
 import { loadVision, type Delegate, type VisionEngine, type FrameAnalysis } from "./detectors/vision";
-import { computeFaceSimilarity, FACE_MATCH_THRESHOLD } from "./detectors/faceIdentity";
-import { PhonePresenceTracker } from "./detectors/phoneDetector";
+import { compressPhotoThumbnail, computeFaceSimilarity, FACE_MATCH_THRESHOLD } from "./detectors/faceIdentity";
+import { ObjectPresenceTracker, PhonePresenceTracker } from "./detectors/phoneDetector";
 import { captureStill, EvidenceUploader, jitteredMs } from "./evidence";
 import { browserFamily, deviceFingerprint, newInstanceId } from "./fingerprint";
 import { claim, discard, park } from "./keeper";
@@ -145,15 +145,18 @@ export class IntegrityEngine {
   private baselinePhoto: string | null = null;
   private baselineDescriptor: number[] | null = null;
   private phoneTracker = new PhonePresenceTracker();
+  private objectTracker = new ObjectPresenceTracker();
   private consecutiveFaceMismatches = 0;
   private consecutiveLookAway = 0;
   private lastAiIncidentAt: Partial<Record<WebEventType, number>> = {};
   private claimedKept = false;
-  private poseBaseline: { samples: { yaw: number; pitch: number }[]; yaw: number; pitch: number } = { samples: [], yaw: 0, pitch: 0 };
+  private poseBaseline: { samples: { yaw: number; pitch: number; eyeYaw: number; eyePitch: number }[]; yaw: number; pitch: number; eyeYaw: number; eyePitch: number } = { samples: [], yaw: 0, pitch: 0, eyeYaw: 0, eyePitch: 0 };
   private activeGraceViolation: {
-    type: "face_mismatch" | "phone_detected" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited";
+    type: "face_mismatch" | "phone_detected" | "prohibited_object" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited";
     deadlineAt: number;
     message: string;
+    objectCategory?: string;
+    objectLabel?: string;
   } | null = null;
   /** Bumped by every init/destroy so an init that is still awaiting the network cannot wire anything up after the page left. */
   private gen = 0;
@@ -658,10 +661,15 @@ export class IntegrityEngine {
 
       this.ids ??= await deviceFingerprint();
 
+      const identityPhoto = this.baselinePhoto
+        ? await compressPhotoThumbnail(this.baselinePhoto, 220, 0.6).catch(() => this.baselinePhoto)
+        : undefined;
+
       let res: StartResponse;
       try {
         res = await api.post<StartResponse>(`${this.o.basePath}/proctoring/start`, {
           device_info: this.deviceInfo(),
+          ...(identityPhoto ? { identity_photo: identityPhoto } : {}),
           ...(this.mode === "legacy"
             ? {}
             : {
@@ -1140,7 +1148,9 @@ export class IntegrityEngine {
         const detectObjects =
           frame++ % 2 === 0 ||
           this.phoneTracker.isSuspect(nowMs) ||
-          this.activeGraceViolation?.type === "phone_detected";
+          this.objectTracker.isSuspect(nowMs) ||
+          this.activeGraceViolation?.type === "phone_detected" ||
+          this.activeGraceViolation?.type === "prohibited_object";
         const t0 = performance.now();
         let analysis = null;
         try {
@@ -1165,7 +1175,10 @@ export class IntegrityEngine {
             faces: analysis.faces,
             yaw: analysis.yaw,
             pitch: analysis.pitch,
+            eyeYaw: analysis.eyeYaw,
+            eyePitch: analysis.eyePitch,
             phone: analysis.phone,
+            prohibitedObject: analysis.prohibitedObject,
             faceSimilarity,
           })) {
             this.emitAiStrikeOnce(f.type, f.data, 45_000);
@@ -1230,34 +1243,50 @@ export class IntegrityEngine {
     if (this.ended || this.phase !== "active") return;
 
     const now = Date.now();
-    let violationType: "face_mismatch" | "phone_detected" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited" | null = overrideViolation ?? null;
+    let violationType: "face_mismatch" | "phone_detected" | "prohibited_object" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited" | null = overrideViolation ?? null;
     let message = "";
     const phoneReading = !overrideViolation ? this.phoneTracker.feed(now, analysis.phone) : { active: false, score: 0 };
+    const objectReading = !overrideViolation ? this.objectTracker.feed(now, analysis.prohibitedObject) : { active: false, candidate: null };
 
     if (!violationType) {
       const activePhoneDetected = phoneReading.active;
+      const activeProhibitedObject = objectReading.active ? objectReading.candidate : null;
 
-      // Track personal resting head pose baseline across the first 6 neutral single-face frames
-      let yawDelta = 0;
-      let signedPitchDelta = 0;
-      let pitchDelta = 0;
+      // Track personal resting head pose + iris baseline across the first 6 neutral single-face frames
+      let gazeEval: ReturnType<typeof evaluateScreenGaze> | null = null;
       if (analysis.faces === 1 && analysis.yaw !== null && analysis.pitch !== null) {
         if (this.poseBaseline.samples.length < 6) {
-          this.poseBaseline.samples.push({ yaw: analysis.yaw, pitch: analysis.pitch });
+          this.poseBaseline.samples.push({
+            yaw: analysis.yaw,
+            pitch: analysis.pitch,
+            eyeYaw: analysis.eyeYaw ?? 0,
+            eyePitch: analysis.eyePitch ?? 0,
+          });
           if (this.poseBaseline.samples.length === 6) {
             const ys = [...this.poseBaseline.samples].map((s) => s.yaw).sort((a, b) => a - b);
             const ps = [...this.poseBaseline.samples].map((s) => s.pitch).sort((a, b) => a - b);
+            const eys = [...this.poseBaseline.samples].map((s) => s.eyeYaw).sort((a, b) => a - b);
+            const eps = [...this.poseBaseline.samples].map((s) => s.eyePitch).sort((a, b) => a - b);
             this.poseBaseline.yaw = ys[3];
             this.poseBaseline.pitch = ps[3];
+            this.poseBaseline.eyeYaw = eys[3];
+            this.poseBaseline.eyePitch = eps[3];
           }
         } else {
-          yawDelta = Math.abs(analysis.yaw - this.poseBaseline.yaw);
-          signedPitchDelta = analysis.pitch - this.poseBaseline.pitch;
-          pitchDelta = Math.abs(signedPitchDelta);
+          gazeEval = evaluateScreenGaze({
+            yaw: analysis.yaw,
+            pitch: analysis.pitch,
+            baseYaw: this.poseBaseline.yaw,
+            basePitch: this.poseBaseline.pitch,
+            eyeYaw: analysis.eyeYaw,
+            eyePitch: analysis.eyePitch,
+            baseEyeYaw: this.poseBaseline.eyeYaw,
+            baseEyePitch: this.poseBaseline.eyePitch,
+          });
         }
       }
 
-      const poseDistorted = analysis.faces === 1 && (yawDelta > 0.28 || pitchDelta > 0.28);
+      const poseDistorted = analysis.faces === 1 && gazeEval !== null && gazeEval.screenDistance > 0.72;
       if (this.baselineDescriptor && analysis.faces === 1 && faceSimilarity !== null && !poseDistorted) {
         if (faceSimilarity < FACE_MATCH_THRESHOLD) {
           this.consecutiveFaceMismatches += 1;
@@ -1275,23 +1304,24 @@ export class IntegrityEngine {
         !poseDistorted &&
         (faceSimilarity < 0.72 || this.consecutiveFaceMismatches >= 2);
 
-      // Looking toward edges/bottom-right corner of the monitor keeps yaw/down-pitch under these bounds;
-      // only trigger look-away + strike when actually looking outside the screen.
-      const lookingOutsideScreen =
-        analysis.faces === 1 &&
-        (yawDelta > 0.36 || signedPitchDelta > 0.35 || -signedPitchDelta > 0.28);
+      // L^4 rounded-rectangle monitor model allows all 4 corners (top-left, top-right, bottom-left, bottom-right)
+      // with zero warning/strike, while catching sustained off-screen gaze accurately.
+      const lookingOutsideScreen = analysis.faces === 1 && gazeEval !== null && !gazeEval.onScreen;
       if (lookingOutsideScreen) {
         this.consecutiveLookAway += 1;
-      } else {
+      } else if (gazeEval === null || gazeEval.recovered) {
         this.consecutiveLookAway = 0;
       }
       const confirmedLookAway =
         lookingOutsideScreen &&
-        (this.consecutiveLookAway >= 2 || yawDelta > 0.45 || signedPitchDelta > 0.45 || -signedPitchDelta > 0.36);
+        (this.consecutiveLookAway >= 2 || Boolean(gazeEval?.severeOffScreen));
 
       if (activePhoneDetected) {
         violationType = "phone_detected";
         message = `Prohibited mobile phone detected. Remove it immediately or your ${this.o.activityLabel} will be terminated.`;
+      } else if (activeProhibitedObject) {
+        violationType = "prohibited_object";
+        message = `Prohibited background object detected (${activeProhibitedObject.label}). Remove it from camera view immediately or your ${this.o.activityLabel} will be blocked.`;
       } else if (analysis.faces === 0) {
         violationType = "no_face";
         message = "No face detected in camera view. Please face the camera directly within 5 seconds.";
@@ -1314,18 +1344,21 @@ export class IntegrityEngine {
 
     if (violationType) {
       if (!this.activeGraceViolation || this.activeGraceViolation.type !== violationType) {
+        const objInfo = violationType === "prohibited_object" ? objectReading.candidate : null;
         this.activeGraceViolation = {
           type: violationType,
           deadlineAt: now + graceSeconds * 1000,
           message,
+          ...(objInfo ? { objectCategory: objInfo.category, objectLabel: objInfo.label } : {}),
         };
 
-        // Every proctoring warning (multiple people, face mismatch, mobile phone, etc.) awards 1 strike across all exams.
+        // Every proctoring warning (multiple people, face mismatch, mobile phone, background objects, etc.) awards 1 strike across all exams.
         const strikeEventType: WebEventType = violationType === "speech_prohibited" ? "speech_detected" : violationType;
         this.emitAiStrikeOnce(strikeEventType, {
           grace_warning: true,
           ...(violationType === "multiple_faces" ? { faces: analysis.faces } : {}),
           ...(violationType === "phone_detected" && phoneReading.score > 0 ? { score: Math.round(phoneReading.score * 100) / 100 } : {}),
+          ...(objInfo ? { object: objInfo.category, label: objInfo.label, score: Math.round(objInfo.score * 100) / 100 } : {}),
           ...(violationType === "face_mismatch" && faceSimilarity !== null ? { similarity: Math.round(faceSimilarity * 100) / 100 } : {}),
         }, 20_000);
       }
@@ -1347,6 +1380,8 @@ export class IntegrityEngine {
         const reason =
           type === "phone_detected"
             ? "A prohibited mobile phone was detected in front of the camera and was not removed within 5 seconds."
+            : type === "prohibited_object"
+            ? `A prohibited background object (${violation.objectLabel ?? "external device / notes"}) remained in camera view for more than 5 seconds.`
             : type === "face_mismatch"
             ? "Face mismatch detected: the person facing the camera did not match the verified candidate photo within 5 seconds."
             : type === "no_face"
@@ -1362,6 +1397,7 @@ export class IntegrityEngine {
           grace_period_exceeded: true,
           duration_seconds: graceSeconds,
           ...(type === "multiple_faces" ? { faces: analysis.faces } : {}),
+          ...(violation.objectCategory ? { object: violation.objectCategory, label: violation.objectLabel } : {}),
         };
         if (this.transport) {
           this.transport.flushLockEvent(eventType, eventData);
@@ -1384,6 +1420,8 @@ export class IntegrityEngine {
   }
 
   private startSpeech(): void {
+    // Voice verification requires the candidate to speak continuously — never penalize speech on this surface.
+    if (this.o.surface === "voice_verification") return;
     if (!this.camera || this.camera.stream.getAudioTracks().length === 0) return;
 
     try {

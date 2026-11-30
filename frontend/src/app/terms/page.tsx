@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { MarketingShell } from "@/components/marketing-site/MarketingShell";
 import { LegalPage, type LegalSection } from "@/components/marketing-site/LegalPage";
+import { buildPublicMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = buildPublicMetadata({
   title: "Terms of Service — AptRun",
-  description: "The terms for using AptRun as a student, a placement cell, or a hiring partner.",
-  alternates: { canonical: "/terms" },
-};
+  description: "Terms of Service for using AptRun as a student, college placement cell, or hiring partner.",
+  path: "/terms",
+});
 
 const SECTIONS: LegalSection[] = [
   {

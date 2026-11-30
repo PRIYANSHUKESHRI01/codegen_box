@@ -4,6 +4,7 @@ export type InterviewStatus = "draft" | "published" | "cancelled";
 export type InterviewSessionStatus = "invited" | "in_progress" | "completed";
 export type QuestionCategory = "technical" | "behavioral" | "hr" | "situational" | "aptitude";
 export type QuestionDifficulty = "easy" | "medium" | "hard";
+export type QuestionDifficultyFilter = QuestionDifficulty | "mixed";
 
 export interface BankQuestion {
   id: number;
@@ -12,6 +13,28 @@ export interface BankQuestion {
   difficulty: QuestionDifficulty;
   expected_duration_seconds: number;
   tags: string[] | null;
+  discipline?: string | null;
+  notes_for_reviewer?: string | null;
+}
+
+export interface MockInterviewBlueprint {
+  id: number;
+  slug: string;
+  title: string;
+  description: string | null;
+  role_title: string;
+  tech_stack: string[];
+  difficulty: QuestionDifficultyFilter;
+  categories: QuestionCategory[];
+  question_count: number;
+  duration_seconds: number;
+  discipline: string | null;
+  prompt_hint: string | null;
+}
+
+export interface DisciplineOption {
+  key: string;
+  label: string;
 }
 
 export interface AttachedInterviewQuestion {
@@ -36,6 +59,10 @@ export interface InterviewSummary {
   owning_company_id: number | null;
   /** Which branches this is for; null = everyone. */
   branch_audience?: { disciplines?: string[]; branches?: string[] } | null;
+  target_role?: string | null;
+  tech_stack?: string[] | null;
+  difficulty_level?: QuestionDifficultyFilter | null;
+  discipline?: string | null;
   sessions_count?: number;
   /** College mock interviews: the window students may start it in (null = no window), and the audience beyond branch. */
   opens_at?: string | null;
@@ -66,6 +93,7 @@ export interface StudentInterviewSummary {
   /** Sum of each question's expected_duration_seconds plus a flat prep allowance — null if the interview has no questions yet. */
   estimated_total_seconds: number | null;
   my_session_status: InterviewSessionStatus | null;
+  forfeited?: boolean;
   /** The college's window for this interview (all null/"unscheduled" = none): students cannot start before it opens or after it closes. */
   opens_at?: string | null;
   closes_at?: string | null;

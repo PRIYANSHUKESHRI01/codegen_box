@@ -1236,7 +1236,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // Mock Contests above (see TpoInterviewController's docblock).
             Route::get('/interviews', [TpoInterviewController::class, 'index']);
             Route::post('/interviews', [TpoInterviewController::class, 'store']);
-            // Scheduling, audience and the question library (static paths declared BEFORE the {interview} slug routes below).
+            // Scheduling, audience, blueprints and the question library (static paths declared BEFORE the {interview} slug routes below).
+            Route::get('/interviews/blueprints', [TpoInterviewController::class, 'blueprints']);
             Route::post('/interviews/audience-preview', [TpoInterviewReportController::class, 'audiencePreview']);
             Route::get('/interviews/library', [TpoInterviewReportController::class, 'library']);
             Route::post('/interviews/{interview}', [TpoInterviewController::class, 'update']);
@@ -1538,6 +1539,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     Route::middleware('role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY)
         ->post('/interview-question-bank/generate', [InterviewQuestionGenerationController::class, 'generate'])
         ->middleware('throttle:ai-generation');
+    Route::middleware('role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY)
+        ->patch('/interview-question-bank/{interviewQuestionBank}', [InterviewQuestionBankController::class, 'update']);
 
     // Student-only: read-only access to drives mapped to their own college,
     // and the Practice Arena's DSA problem catalog.
@@ -1670,6 +1673,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/interviews/{interview}/start', [InterviewController::class, 'start'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::post('/interviews/{interview}/answer', [InterviewController::class, 'answer'])->middleware(['capability:ai_interviews', 'throttle:interview-answer']);
             Route::post('/interviews/{interview}/complete', [InterviewController::class, 'complete'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
+            Route::post('/interviews/{interview}/abandon', [InterviewController::class, 'abandon'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::post('/interviews/{interview}/reattempt', [InterviewController::class, 'reattempt'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::post('/interviews/{interview}/retry-scoring', [InterviewController::class, 'retryScoring'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::get('/interviews/{interview}/result', [InterviewController::class, 'result'])->middleware('capability:ai_interviews');

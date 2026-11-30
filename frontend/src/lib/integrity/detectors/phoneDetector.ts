@@ -139,3 +139,156 @@ export class PhonePresenceTracker {
     this.lastScore = 0;
   }
 }
+
+export type ProhibitedObjectCategory = "laptop" | "tv" | "book";
+
+export interface ProhibitedObjectCandidate {
+  category: ProhibitedObjectCategory;
+  label: string;
+  score: number;
+}
+
+const OBJECT_LABELS: Record<ProhibitedObjectCategory, string> = {
+  laptop: "Second laptop / computer",
+  tv: "External monitor / TV screen",
+  book: "Book / written notes",
+};
+
+const OBJECT_MIN_RAW: Record<ProhibitedObjectCategory, number> = {
+  laptop: 0.42,
+  tv: 0.48,
+  book: 0.48,
+};
+
+const OBJ_HIGH_CONFIDENCE = 0.68;
+const OBJ_CONFIRM_SCORE = 0.45;
+const OBJ_SUSPECT_SCORE = 0.42;
+
+export function isPlausibleProhibitedObjectBox(
+  box: DetectionBox | null | undefined,
+  frameWidth: number,
+  frameHeight: number,
+  category: ProhibitedObjectCategory
+): boolean {
+  if (!box || frameWidth <= 0 || frameHeight <= 0) return true;
+
+  const w = Math.max(0, box.width);
+  const h = Math.max(0, box.height);
+  if (w < 24 || h < 24) return false;
+
+  const areaRatio = (w * h) / (frameWidth * frameHeight);
+  const aspect = w / Math.max(1, h);
+
+  if (category === "laptop") {
+    return areaRatio >= 0.015 && areaRatio <= 0.7 && aspect >= 0.5 && aspect <= 3.0;
+  }
+  if (category === "tv") {
+    return areaRatio >= 0.018 && areaRatio <= 0.65 && aspect >= 0.65 && aspect <= 2.6;
+  }
+  // book / notes
+  return areaRatio >= 0.015 && areaRatio <= 0.55 && aspect >= 0.45 && aspect <= 2.4;
+}
+
+/**
+ * Scores non-phone COCO detections in the candidate's foreground or background
+ * (second laptop, external screen/TV, or open book/notes) while ignoring normal furniture.
+ */
+export function scoreProhibitedObjectCandidate(
+  score: number,
+  category: string,
+  box: DetectionBox | null | undefined,
+  frameWidth: number,
+  frameHeight: number
+): ProhibitedObjectCandidate | null {
+  if (category !== "laptop" && category !== "tv" && category !== "book") {
+    return null;
+  }
+  if (score < OBJECT_MIN_RAW[category]) return null;
+  if (!isPlausibleProhibitedObjectBox(box, frameWidth, frameHeight, category)) return null;
+
+  return {
+    category,
+    label: OBJECT_LABELS[category],
+    score,
+  };
+}
+
+/**
+ * Multi-frame tracker for background/secondary prohibited objects (second laptop, TV/monitor, books/notes).
+ * Requires either high confidence (>= 0.68) or repeated sightings within 4.5s to suppress background false alarms.
+ */
+export class ObjectPresenceTracker {
+  private suspectSince: number | null = null;
+  private lastSuspectAt = 0;
+  private lastConfirmedAt = 0;
+  private confirmedUntil = 0;
+  private lastCandidate: ProhibitedObjectCandidate | null = null;
+
+  feed(
+    now: number,
+    candidate: ProhibitedObjectCandidate | null | undefined
+  ): { active: boolean; candidate: ProhibitedObjectCandidate | null } {
+    if (candidate === undefined) {
+      const heldAcrossSkippedTicks = this.lastConfirmedAt > 0 && now - this.lastConfirmedAt <= 6_000;
+      return {
+        active: now <= this.confirmedUntil || heldAcrossSkippedTicks,
+        candidate: this.lastCandidate,
+      };
+    }
+
+    const score = candidate?.score ?? 0;
+    if (candidate && score >= OBJ_HIGH_CONFIDENCE) {
+      this.lastCandidate = candidate;
+      this.suspectSince ??= now;
+      this.lastSuspectAt = now;
+      this.lastConfirmedAt = now;
+      this.confirmedUntil = now + HOLD_MS;
+      return { active: true, candidate };
+    }
+
+    if (candidate && score >= OBJ_CONFIRM_SCORE) {
+      this.lastCandidate = candidate;
+      if (this.suspectSince !== null && now - this.lastSuspectAt <= CONFIRM_WINDOW_MS) {
+        if (now - this.suspectSince >= CONFIRM_MIN_GAP_MS || now - this.lastSuspectAt >= CONFIRM_MIN_GAP_MS) {
+          this.lastConfirmedAt = now;
+          this.confirmedUntil = now + HOLD_MS;
+          this.lastSuspectAt = now;
+          return { active: true, candidate };
+        }
+      } else {
+        this.suspectSince = now;
+      }
+      this.lastSuspectAt = now;
+      return { active: now <= this.confirmedUntil, candidate: this.lastCandidate };
+    }
+
+    if (candidate && score >= OBJ_SUSPECT_SCORE) {
+      this.suspectSince ??= now;
+      this.lastSuspectAt = now;
+      this.lastCandidate = candidate;
+      return { active: now <= this.confirmedUntil, candidate: this.lastCandidate };
+    }
+
+    if (now - this.lastSuspectAt > CONFIRM_WINDOW_MS) {
+      this.suspectSince = null;
+    }
+    if (now > this.confirmedUntil) {
+      this.lastConfirmedAt = 0;
+      this.lastCandidate = null;
+    }
+
+    return { active: now <= this.confirmedUntil, candidate: this.lastCandidate };
+  }
+
+  isSuspect(now: number): boolean {
+    return (this.suspectSince !== null && now - this.lastSuspectAt <= CONFIRM_WINDOW_MS) || now <= this.confirmedUntil;
+  }
+
+  reset(): void {
+    this.suspectSince = null;
+    this.lastSuspectAt = 0;
+    this.lastConfirmedAt = 0;
+    this.confirmedUntil = 0;
+    this.lastCandidate = null;
+  }
+}

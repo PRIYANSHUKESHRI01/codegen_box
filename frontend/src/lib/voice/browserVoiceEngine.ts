@@ -10,6 +10,7 @@ import {
 } from "./VoiceEngine";
 import { computeRmsLevel, VOICED_LEVEL } from "./level";
 import { playSpeechAudio, type SpeechPlayback } from "./speechAudio";
+import { extractAcousticSignatureFromPCM, type AcousticSignature } from "./acousticSignature";
 
 /** Minimal shape of the non-standard (webkit-prefixed on most browsers) SpeechRecognition API — not in lib.dom.d.ts. */
 interface SpeechRecognitionResultLike {
@@ -140,6 +141,8 @@ export class BrowserVoiceEngine implements VoiceEngine {
   private analyser: AnalyserNode | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private levelRafId: number | null = null;
+  private livePcmFrames: Float32Array[] = [];
+  private lastPcmCaptureAt = 0;
 
   isTtsSupported(): boolean {
     return hasSpeechSynthesis();
@@ -257,6 +260,55 @@ export class BrowserVoiceEngine implements VoiceEngine {
     });
   }
 
+  /**
+   * Pre-warms the audio stream & Web Audio graph from an existing live stream (e.g. proctoring camera+mic)
+   * so clicking "Start Speaking" starts MediaRecorder & SpeechRecognition instantaneously with zero cold-start lag.
+   */
+  primeStream(externalStream?: MediaStream | null): void {
+    if (typeof window === "undefined") return;
+    const hasLiveOwn = Boolean(this.stream && this.stream.getAudioTracks().some((t) => t.readyState === "live"));
+    if (!hasLiveOwn && externalStream) {
+      const track = externalStream.getAudioTracks().find((t) => t.readyState === "live");
+      if (track && typeof track.clone === "function") {
+        this.resetAudioGraph();
+        this.stream = new MediaStream([track.clone()]);
+      }
+    }
+    if (this.stream) {
+      this.ensureAudioAnalyser();
+    }
+  }
+
+  private ensureAudioAnalyser(): void {
+    if (!this.stream) return;
+    try {
+      if (!this.audioContext) {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        this.audioContext = new Ctor();
+        this.sourceNode = this.audioContext.createMediaStreamSource(this.stream);
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 512;
+        this.sourceNode.connect(this.analyser);
+      }
+      this.audioContext.resume?.().catch(() => {});
+    } catch {
+      /* ignore Web Audio init issues */
+    }
+  }
+
+  private resetAudioGraph(): void {
+    if (this.sourceNode) {
+      this.sourceNode.disconnect();
+      this.sourceNode = null;
+    }
+    this.analyser = null;
+    if (this.audioContext) {
+      this.audioContext.close().catch(() => {});
+      this.audioContext = null;
+    }
+  }
+
   async startListening(callbacks?: VoiceListenCallbacks): Promise<void> {
     this.clearRestartTimer();
     this.chunks = [];
@@ -273,6 +325,13 @@ export class BrowserVoiceEngine implements VoiceEngine {
     this.voicedMs = 0;
     this.lastLevelTickAt = 0;
     this.meterRan = false;
+    this.livePcmFrames = [];
+    this.lastPcmCaptureAt = 0;
+
+    if (this.stream && this.stream.getAudioTracks().every((t) => t.readyState !== "live")) {
+      this.resetAudioGraph();
+      this.stream = null;
+    }
 
     if (!this.stream) {
       try {
@@ -292,7 +351,15 @@ export class BrowserVoiceEngine implements VoiceEngine {
 
     if (hasMediaRecorder()) {
       const mimeType = this.pickMimeType();
-      const recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
+      let recorder: MediaRecorder;
+      try {
+        // 24 kbps Opus keeps voice crisp while bounding even a 5-min clip under ~900 KB (fast uploads & server safe).
+        recorder = mimeType
+          ? new MediaRecorder(this.stream, { mimeType, audioBitsPerSecond: 24_000 })
+          : new MediaRecorder(this.stream, { audioBitsPerSecond: 24_000 });
+      } catch {
+        recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
+      }
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) this.chunks.push(e.data);
       };
@@ -418,31 +485,19 @@ export class BrowserVoiceEngine implements VoiceEngine {
 
   /** Lazily sets up one AudioContext/analyser off the persistent stream, then runs a rAF loop calling `onLevel` until stopped. Silently no-ops if AudioContext isn't available or gets blocked — the meter is a nice-to-have, never load-bearing. */
   private startLevelMetering(onLevel?: (level: number) => void): void {
-    if (!onLevel || !this.stream) return;
+    if ((!onLevel && !hasMediaRecorder()) || !this.stream) return;
 
-    try {
-      if (!this.audioContext) {
-        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!Ctor) return;
-        this.audioContext = new Ctor();
-        this.sourceNode = this.audioContext.createMediaStreamSource(this.stream);
-        this.analyser = this.audioContext.createAnalyser();
-        this.analyser.fftSize = 512;
-        this.sourceNode.connect(this.analyser);
-      }
-      this.audioContext.resume?.().catch(() => {});
-    } catch {
-      return;
-    }
+    this.ensureAudioAnalyser();
 
     const analyser = this.analyser;
     if (!analyser) return;
     const buffer = new Uint8Array(analyser.fftSize);
+    const floatBuf = typeof analyser.getFloatTimeDomainData === "function" ? new Float32Array(analyser.fftSize) : null;
 
     const tick = () => {
       analyser.getByteTimeDomainData(buffer);
       const level = computeRmsLevel(buffer);
-      onLevel(level);
+      onLevel?.(level);
 
       const now = performance.now();
       this.meterRan = true;
@@ -453,6 +508,11 @@ export class BrowserVoiceEngine implements VoiceEngine {
         if (this.lastSpeechResultAt && now - this.lastSpeechResultAt > 3500) {
           this.voicedAfterSpeechStallMs += delta;
         }
+      }
+      if (floatBuf && now - this.lastPcmCaptureAt >= 120 && this.livePcmFrames.length < 350) {
+        this.lastPcmCaptureAt = now;
+        analyser.getFloatTimeDomainData(floatBuf);
+        this.livePcmFrames.push(new Float32Array(floatBuf));
       }
       this.lastLevelTickAt = now;
 
@@ -469,7 +529,13 @@ export class BrowserVoiceEngine implements VoiceEngine {
     }
   }
 
-  async stopListening(): Promise<{ transcript: string; audioBlob: Blob | null; voicedMs: number | null; hasSpeechGap?: boolean }> {
+  async stopListening(): Promise<{
+    transcript: string;
+    audioBlob: Blob | null;
+    voicedMs: number | null;
+    hasSpeechGap?: boolean;
+    fallbackSignature?: AcousticSignature | null;
+  }> {
     this.clearRestartTimer();
     this.stopLevelMetering();
     this.stopRequested = true;
@@ -498,6 +564,11 @@ export class BrowserVoiceEngine implements VoiceEngine {
       ? new Promise<Blob>((resolve) => {
           const recorder = this.recorder!;
           recorder.onstop = () => resolve(new Blob(this.chunks, { type: recorder.mimeType || "audio/webm" }));
+          try {
+            recorder.requestData?.();
+          } catch {
+            /* ignore if state doesn't allow requestData */
+          }
           recorder.stop();
         })
       : null;
@@ -505,6 +576,18 @@ export class BrowserVoiceEngine implements VoiceEngine {
     [audioBlob] = await Promise.all([recorded, recognitionDrained]);
     this.recorder = null;
     this.recognitionEnded = null;
+
+    // Build fallback acoustic signature from live frames in case Blob decoding fails in the browser
+    let fallbackSignature: AcousticSignature | null = null;
+    if (this.livePcmFrames.length >= 4) {
+      const frameLen = this.livePcmFrames[0].length;
+      const merged = new Float32Array(this.livePcmFrames.length * frameLen);
+      for (let i = 0; i < this.livePcmFrames.length; i++) {
+        merged.set(this.livePcmFrames[i], i * frameLen);
+      }
+      fallbackSignature = extractAcousticSignatureFromPCM(merged, this.audioContext?.sampleRate || 48000);
+    }
+    this.livePcmFrames = [];
 
     // Anything the recognizer heard but never finalized still counts.
     const transcript = [this.finalTranscript, this.interimChunk].filter(Boolean).join(" ").trim();
@@ -522,6 +605,7 @@ export class BrowserVoiceEngine implements VoiceEngine {
       audioBlob,
       voicedMs: this.meterRan ? Math.round(this.voicedMs) : null,
       hasSpeechGap,
+      fallbackSignature,
     };
   }
 
@@ -557,15 +641,8 @@ export class BrowserVoiceEngine implements VoiceEngine {
     }
     this.recorder = null;
 
-    if (this.sourceNode) {
-      this.sourceNode.disconnect();
-      this.sourceNode = null;
-    }
-    this.analyser = null;
-    if (this.audioContext) {
-      this.audioContext.close().catch(() => {});
-      this.audioContext = null;
-    }
+    this.livePcmFrames = [];
+    this.resetAudioGraph();
 
     if (this.stream) {
       this.stream.getTracks().forEach((track) => track.stop());

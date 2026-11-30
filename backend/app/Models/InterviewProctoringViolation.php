@@ -24,6 +24,8 @@ class InterviewProctoringViolation extends Model
 
     public const TYPE_PHONE_DETECTED = 'phone_detected';
 
+    public const TYPE_PROHIBITED_OBJECT = 'prohibited_object';
+
     public const TYPE_FACE_MISMATCH = 'face_mismatch';
 
     public const TYPE_MULTIPLE_FACES = 'multiple_faces';
@@ -35,6 +37,7 @@ class InterviewProctoringViolation extends Model
         self::TYPE_TAB_SWITCH,
         self::TYPE_DEVTOOLS_DETECTED,
         self::TYPE_PHONE_DETECTED,
+        self::TYPE_PROHIBITED_OBJECT,
         self::TYPE_FACE_MISMATCH,
         self::TYPE_VOICE_MISMATCH,
     ];
@@ -48,6 +51,7 @@ class InterviewProctoringViolation extends Model
         self::TYPE_CONTEXT_MENU_BLOCKED,
         self::TYPE_TAB_CLOSE_ATTEMPT,
         self::TYPE_PHONE_DETECTED,
+        self::TYPE_PROHIBITED_OBJECT,
         self::TYPE_FACE_MISMATCH,
         self::TYPE_MULTIPLE_FACES,
         self::TYPE_VOICE_MISMATCH,

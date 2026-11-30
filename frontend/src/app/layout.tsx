@@ -9,6 +9,7 @@ import { ActivityRuntime } from "@/components/system/ActivityRuntime";
 import { RouteSyncGuard } from "@/components/navigation/RouteSyncGuard";
 import { Toaster } from "@/components/ui/Toaster";
 import { DialogHost } from "@/components/ui/DialogHost";
+import { SITE_URL, buildPublicMetadata } from "@/lib/seo";
 import "./globals.css";
 
 // Lazy-load the floating AptBot FAQ & support drawer so it does not inflate the
@@ -43,19 +44,18 @@ const jetbrainsMono = localFont({
   display: "swap",
 });
 
-// Absolute base for social cards and canonical links. Vercel exposes the
-// production domain at build time; anywhere else (e.g. BigRock) set
-// NEXT_PUBLIC_SITE_URL=https://your-domain before running the build.
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined);
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 
-export const metadata: Metadata = {
-  ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
-  applicationName: "AptRun",
-  title: "AptRun — The Placement Sandbox for Colleges",
-  description: "Run every campus placement drive from one platform: bulk student onboarding, recruiter mapping, proctored assessments and AI interviews. Students get a learning centre, weekly contest vouchers and a path to employers on Mellow Vault.",
+const rootMeta = buildPublicMetadata({
+  title: "AptRun — The Placement Sandbox for Colleges, Coding & AI Interviews",
+  description:
+    "AptRun is the campus placement platform for colleges and students: bulk student onboarding, recruiter mapping, proctored assessments, coding arena, AI mock interviews, weekly contest rewards, and Mellow Vault hiring.",
+  path: "/",
   keywords: [
+    "AptRun",
+    "AptRun placement platform",
+    "AptRun coding",
+    "AptRun AI interview",
     "campus placements",
     "placement management system",
     "readiness score",
@@ -68,19 +68,17 @@ export const metadata: Metadata = {
     "Mellow Vault",
     "weekly contest rewards",
   ],
-  authors: [{ name: "AptRun Team" }],
-  openGraph: {
-    title: "AptRun — The Placement Sandbox for Colleges",
-    description: "The placement sandbox for colleges: campus drives, a learning centre and weekly contest rewards for every student, and a path to employers on Mellow Vault.",
-    type: "website",
-    locale: "en_US",
-    siteName: "AptRun",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "AptRun — The Placement Sandbox for Colleges",
-    description: "The placement sandbox for colleges and their students.",
-  },
+});
+
+export const metadata: Metadata = {
+  ...rootMeta,
+  metadataBase: new URL(SITE_URL),
+  applicationName: "AptRun",
+  authors: [{ name: "AptRun Team", url: SITE_URL }],
+  creator: "Mellow Vault (Prayukti Development Private Limited)",
+  publisher: "Mellow Vault",
+  category: "Education & Placement Technology",
+  ...(googleVerification ? { verification: { google: googleVerification } } : {}),
 };
 
 export const viewport: Viewport = {

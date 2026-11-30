@@ -26,17 +26,15 @@ import {
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { ManageInterviewQuestionsModal } from "@/components/dashboard/interviews/ManageInterviewQuestionsModal";
 import { ReviewSessionsModal } from "@/components/dashboard/interviews/ReviewSessionsModal";
-import { GenerateQuestionsPanel } from "@/components/dashboard/interviews/GenerateQuestionsPanel";
+import { CreateMockInterviewModal } from "@/components/dashboard/interviews/CreateMockInterviewModal";
 import { ScheduleInterviewModal } from "@/components/dashboard/interviews/ScheduleInterviewModal";
 import { whenLabel } from "@/lib/interviewSchedule";
 import Link from "next/link";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
-import { cn } from "@/lib/utils";
 import type { InterviewStatus, InterviewSummary } from "@/types/interview";
 import { audienceTouchesDepartment, useBranchCatalog } from "@/lib/branches";
 import { useDepartmentScope } from "@/lib/departments";
-import { Modal } from "@/components/ui/Modal";
 import {
   HpButton,
   HpCard,
@@ -50,12 +48,10 @@ import {
   HpStatCard,
   HpTabs,
   hpBtn,
-  hpInput,
-  hpLabel,
   type HpTone,
 } from "@/components/portal/kit";
-import { ScIconButton, ScMeta, ScMetric, ScNotice, ScReveal } from "@/components/portal/screeningKit";
-import { AudienceChip, audienceForRequest, BranchAudienceField, EVERYONE, type BranchAudience } from "@/components/branches/BranchAudienceField";
+import { ScIconButton, ScMeta, ScMetric, ScReveal } from "@/components/portal/screeningKit";
+import { AudienceChip } from "@/components/branches/BranchAudienceField";
 import { useToast } from "@/lib/toast";
 import { confirmDialog } from "@/lib/dialogs";
 
@@ -352,16 +348,44 @@ function MockInterviewCard({
                 {meta.label}
               </HpPill>
             </div>
-            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <ScMeta icon={AudioLines}>AI voice interview</ScMeta>
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <ScMeta icon={AudioLines}>{interview.target_role ? `${interview.target_role} · AI Voice` : "AI voice interview"}</ScMeta>
               <HpPill tone="slate" icon={Sparkles} size="sm">
                 Practice
               </HpPill>
+              {typeof interview.question_count === "number" && interview.question_count > 0 && (
+                <HpPill tone="indigo" size="sm">
+                  {interview.question_count} Qs
+                </HpPill>
+              )}
+              {interview.difficulty_level && (
+                <HpPill tone={interview.difficulty_level === "hard" ? "rose" : interview.difficulty_level === "easy" ? "teal" : "amber"} size="sm" className="capitalize">
+                  {interview.difficulty_level === "mixed" ? "Progressive Mix" : interview.difficulty_level}
+                </HpPill>
+              )}
             </div>
           </div>
         </div>
 
-        {interview.description && <p className="mt-3.5 line-clamp-2 text-13 leading-relaxed text-text-secondary">{interview.description}</p>}
+        {interview.tech_stack && interview.tech_stack.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {interview.tech_stack.slice(0, 3).map((tech) => (
+              <span
+                key={tech}
+                className="rounded-full border border-border-subtle bg-elevated/60 px-2 py-0.5 text-3xs font-medium text-text-secondary"
+              >
+                {tech}
+              </span>
+            ))}
+            {interview.tech_stack.length > 3 && (
+              <span className="rounded-full border border-border-subtle bg-elevated/40 px-2 py-0.5 text-3xs font-medium text-text-muted">
+                +{interview.tech_stack.length - 3} more
+              </span>
+            )}
+          </div>
+        )}
+
+        {interview.description && <p className="mt-3 line-clamp-2 text-13 leading-relaxed text-text-secondary">{interview.description}</p>}
 
         {/* When it runs and who it is for */}
         <div className="mt-3.5 space-y-1.5 rounded-control border border-border-subtle bg-elevated/40 px-3 py-2.5 text-2xs">
@@ -426,87 +450,5 @@ function MockInterviewCard({
         </div>
       </div>
     </HpCard>
-  );
-}
-
-/* ── Create modal ───────────────────────────────────────────────────────── */
-
-function CreateMockInterviewModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [acceptedIds, setAcceptedIds] = useState<number[]>([]);
-  const [audience, setAudience] = useState<BranchAudience>(EVERYONE);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await api.post<{ interview: { slug: string } }>(BASE_PATH, { title, description: description || undefined, branch_audience: audienceForRequest(audience) });
-      const slug = res.interview.slug;
-      for (const bankId of acceptedIds) {
-        await api.post(`${BASE_PATH}/${slug}/questions`, { interview_question_bank_id: bankId });
-      }
-      onCreated();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create mock interview.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      variant="premium"
-      onClose={onClose}
-      title="New Mock Interview"
-      subtitle="An AI voice-interview practice round for your students"
-      icon={Mic}
-      size="xl"
-      footer={
-        <>
-          <HpButton type="button" variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </HpButton>
-          <HpButton type="submit" form="create-mock-interview-form" isLoading={saving} leftIcon={<Plus className="h-4 w-4" />}>
-            {saving ? "Creating..." : "Create Draft"}
-          </HpButton>
-        </>
-      }
-    >
-      <ScNotice tone="indigo" className="mb-5">
-        Only your own students can ever see this. It starts as a draft: generate questions with AI, draw them from the AptRun library (DBMS, OS, networks, OOP and more) or pick from the shared bank, then choose when it opens and who it is for.
-      </ScNotice>
-
-      <form id="create-mock-interview-form" onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="mi-title" className={hpLabel}>
-            Title *
-          </label>
-          <input
-            id="mi-title"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Pre-Placement Mock HR Round"
-            className={hpInput}
-          />
-        </div>
-        <div>
-          <label htmlFor="mi-desc" className={hpLabel}>
-            Description
-          </label>
-          <textarea id="mi-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className={cn(hpInput, "resize-y")} />
-        </div>
-
-        <BranchAudienceField value={audience} onChange={setAudience} />
-
-        <GenerateQuestionsPanel variant="premium" onAcceptedChange={setAcceptedIds} />
-
-        {error && <ScNotice tone="rose">{error}</ScNotice>}
-      </form>
-    </Modal>
   );
 }

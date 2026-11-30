@@ -28,11 +28,15 @@ class InterviewQuestionGenerationController extends Controller
     {
         $validated = $request->validate([
             'role' => ['required', 'string', 'max:150'],
-            'difficulty' => ['required', Rule::in(InterviewQuestionBank::DIFFICULTIES)],
+            'difficulty' => ['required', Rule::in([...InterviewQuestionBank::DIFFICULTIES, 'mixed'])],
             'categories' => ['required', 'array', 'min:1'],
             'categories.*' => [Rule::in(InterviewQuestionBank::CATEGORIES)],
-            'count' => ['required', 'integer', 'min:1', 'max:10'],
+            'count' => ['required', 'integer', 'min:1', 'max:15'],
             'skills' => ['nullable', 'string', 'max:500'],
+            'tech_stack' => ['nullable', 'array', 'max:12'],
+            'tech_stack.*' => ['string', 'max:60'],
+            'expected_duration_seconds' => ['nullable', 'integer', 'min:60', 'max:300'],
+            'custom_instructions' => ['nullable', 'string', 'max:600'],
             // A core branch (ece / eee / mech / civil): the questions are written for it and saved against it. Absent = software, as ever.
             'discipline' => ['nullable', Rule::in(InterviewDiscipline::families())],
             // Only meaningful when Ops is generating questions for a
@@ -47,6 +51,9 @@ class InterviewQuestionGenerationController extends Controller
             ->pluck('question_text')
             ->all();
 
+        $techStack = array_values(array_filter(array_map('trim', $validated['tech_stack'] ?? []), fn ($s) => $s !== ''));
+        $preferredDuration = isset($validated['expected_duration_seconds']) ? (int) $validated['expected_duration_seconds'] : null;
+
         try {
             $generated = $this->generator->generate(
                 $validated['role'],
@@ -56,14 +63,23 @@ class InterviewQuestionGenerationController extends Controller
                 $validated['skills'] ?? null,
                 $avoidQuestionTexts,
                 $validated['discipline'] ?? null,
+                $techStack,
+                $preferredDuration,
+                $validated['custom_instructions'] ?? null,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $questions = collect($generated)->map(function (array $item) use ($request, $validated) {
+        $questions = collect($generated)->map(function (array $item) use ($request, $validated, $techStack) {
+            $mergedTags = array_values(array_slice(array_unique(array_merge(
+                $item['tags'] ?? [],
+                array_map(fn (string $s) => strtolower($s), array_slice($techStack, 0, 3))
+            )), 0, 5));
+
             $question = InterviewQuestionBank::create([
                 ...$item,
+                'tags' => $mergedTags,
                 'discipline' => $validated['discipline'] ?? null,
                 'is_active' => true,
                 'created_by' => $request->user()->id,

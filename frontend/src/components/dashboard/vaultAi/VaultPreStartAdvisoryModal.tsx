@@ -159,7 +159,8 @@ export function VaultPreStartAdvisoryModal({
             Older cached browser files or background extensions can occasionally interfere with voice recording or screen sharing.{" "}
             <strong className="font-semibold text-primary">
               For a smooth, glitch-free Vault AI Interview, follow one of the quick options below first:
-            </strong>
+            </strong>{" "}
+            Once the exam begins, <strong className="font-semibold text-primary">there is no resume option</strong> — closing or leaving before submitting all 3 sets will waste this attempt.
           </div>
 
           {/* Two side-by-side clean recommendation cards */}

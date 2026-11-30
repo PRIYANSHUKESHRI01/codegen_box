@@ -138,5 +138,8 @@ export interface VaultQualificationStatusResponse {
     average: number;
     evaluated_at: string;
     passed: boolean;
+    forfeited?: boolean;
+    forfeit_reason?: string | null;
+    abandoned_set?: number | null;
   }>;
 }

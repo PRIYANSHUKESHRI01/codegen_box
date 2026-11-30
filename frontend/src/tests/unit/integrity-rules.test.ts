@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AttentionRules, AWAY_MS, headPose, MULTI_MS, NO_FACE_MS, type Observation } from "@/lib/integrity/detectors/attention";
+import { AttentionRules, AWAY_MS, evaluateScreenGaze, headPose, MULTI_MS, NO_FACE_MS, type Observation } from "@/lib/integrity/detectors/attention";
 import { BLACK_SECONDS, CameraHealth, FROZEN_SECONDS, isVirtualCameraLabel, sampleFrame } from "@/lib/integrity/detectors/cameraHealth";
 import { levelDb, SpeechGate } from "@/lib/integrity/detectors/speech";
 
@@ -60,6 +60,24 @@ describe("AttentionRules", () => {
     run(rules, 0, 20, {});
     expect(run(rules, 21_000, 3, { pitch: 0.5 })).toEqual([]);
     expect(run(rules, 25_000, 20, {})).toEqual([]);
+  });
+
+  it("allows looking at all 4 screen corners without flagging face_away, while catching off-screen gaze", () => {
+    // Baseline (0, 0.05): verify Top-Left, Top-Right, Bottom-Left, Bottom-Right corners stay onScreen
+    for (const [yaw, pitch] of [
+      [-0.31, -0.18], // Top-Left
+      [0.31, -0.18],  // Top-Right
+      [-0.31, 0.36],  // Bottom-Left
+      [0.31, 0.36],   // Bottom-Right
+    ]) {
+      const g = evaluateScreenGaze({ yaw, pitch, baseYaw: 0, basePitch: 0.05 });
+      expect(g.onScreen).toBe(true);
+    }
+
+    // Off-screen sideways, down-lap, or far-up must exceed screen boundary
+    expect(evaluateScreenGaze({ yaw: 0.43, pitch: 0.05, baseYaw: 0, basePitch: 0.05 }).onScreen).toBe(false);
+    expect(evaluateScreenGaze({ yaw: 0.02, pitch: 0.48, baseYaw: 0, basePitch: 0.05 }).onScreen).toBe(false);
+    expect(evaluateScreenGaze({ yaw: 0.02, pitch: -0.28, baseYaw: 0, basePitch: 0.05 }).onScreen).toBe(false);
   });
 
   it("needs a phone to be seen twice before it says so", () => {

@@ -62,6 +62,9 @@ class VoiceVerificationProctoringService
             return ['session' => $profile, 'locked' => $profile->isProctoringLocked(), 'already_locked' => $profile->isProctoringLocked()];
         }
 
+        if ($strikes === null && $type === 'speech_detected') {
+            $strikes = 0;
+        }
         if ($strikes === null && $type === InterviewProctoringViolation::TYPE_MULTIPLE_FACES && ! empty($meta['grace_period_exceeded'])) {
             $strikes = EventCatalog::STRIKE_LOCK;
         }

@@ -263,7 +263,9 @@ describe("a track that is open", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Laravel \(PHP\)/ }));
 
     await waitFor(() => expect(screen.getByText(/Laravel \(PHP\) Qualification Track/)).toBeTruthy());
-    expect(await screen.findAllByRole("button", { name: /start set/i })).toHaveLength(3);
+    expect(await screen.findByRole("button", { name: /start set 1/i })).toBeTruthy();
+    expect(screen.getByText("Finish Set 1 first")).toBeTruthy();
+    expect(screen.getByText("Finish Set 2 first")).toBeTruthy();
     expect(screen.queryByText(/is being prepared/)).toBeNull();
     expect(within(screen.getByRole("region", { name: /qualification circuit/i })).queryByText("Coming soon")).toBeNull();
   });

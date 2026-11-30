@@ -158,9 +158,8 @@ class VoiceVerificationTest extends TestCase
         ]);
         $iq = InterviewQuestion::create([
             'interview_id' => $interview->id,
-            'question_bank_id' => $qb->id,
+            'interview_question_bank_id' => $qb->id,
             'display_order' => 0,
-            'response_seconds' => 90,
         ]);
 
         // Start succeeds while verified
@@ -248,5 +247,101 @@ class VoiceVerificationTest extends TestCase
 
         $res->assertOk()->assertJsonPath('locked', true);
         $this->assertSame(InterviewProctoringSession::STATUS_LOCKED, $proctoring->fresh()->status);
+    }
+
+    public function test_student_can_submit_and_complete_after_60_seconds_and_match_in_interview(): void
+    {
+        config(['voice_verification.use_ai_api' => false]);
+        $student = User::factory()->create(['role' => User::ROLE_USER]);
+        $admin = User::factory()->create(['role' => User::ROLE_SUPERADMIN]);
+
+        $this->actingAs($student)->postJson('/api/voice-verification/start')->assertOk();
+
+        // Real minimal EBML WebM header + audio payload
+        $ebmlWebm = hex2bin('1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810242858102') . str_repeat("\x11", 16000);
+        $audio = UploadedFile::fake()->createWithContent('voice_prompt_1.webm', $ebmlWebm);
+
+        $baselineFeatures = [
+            'version' => 2,
+            'f0Median' => 135.0,
+            'f0Iqr' => 12.0,
+            'mfccMean' => [10.0, -4.0, 6.0, -2.0, 3.0, -1.5, 2.0, -0.8, 1.2, -0.5, 0.7, -0.3, 0.2],
+            'mfccStd' => array_fill(0, 13, 1.4),
+            'bands' => array_fill(0, 24, 0.2),
+            'centroid' => 1300.0,
+            'zcr' => 0.08,
+            'voicedRatio' => 0.62,
+        ];
+
+        $sampleRes = $this->actingAs($student)->post('/api/voice-verification/sample', [
+            'prompt_index' => 1,
+            'audio' => $audio,
+            'duration_seconds' => 60,
+            'transcript_text' => 'My name is Alex Chen and this is my sixty second voice verification baseline recording.',
+            'acoustic_features' => json_encode($baselineFeatures),
+        ], ['Accept' => 'application/json']);
+
+        $sampleRes->assertOk()
+            ->assertJsonPath('voice_verification.ready_to_complete', true)
+            ->assertJsonPath('voice_verification.total_duration_seconds', 60);
+
+        $this->actingAs($student)->postJson('/api/voice-verification/complete')
+            ->assertOk()
+            ->assertJsonPath('voice_verification.status', VoiceVerificationProfile::STATUS_VERIFIED);
+
+        // Now start an AI interview and verify same-speaker answer matches locally (0 AI API calls)
+        $interview = Interview::create([
+            'title' => 'AI Match Check',
+            'slug' => 'ai-match-check-60s',
+            'status' => Interview::STATUS_PUBLISHED,
+            'interview_type' => Interview::INTERVIEW_TYPE_GENERAL,
+            'audience_scope' => Interview::AUDIENCE_SCOPE_ALL,
+            'created_by' => $admin->id,
+        ]);
+        $qb = InterviewQuestionBank::create([
+            'question_text' => 'Describe your favorite backend architecture.',
+            'category' => 'technical',
+            'difficulty' => 'medium',
+            'expected_duration_seconds' => 90,
+            'created_by' => $admin->id,
+        ]);
+        $iq = InterviewQuestion::create([
+            'interview_id' => $interview->id,
+            'interview_question_bank_id' => $qb->id,
+            'display_order' => 0,
+        ]);
+
+        $this->actingAs($student)->postJson("/api/interviews/{$interview->slug}/start")->assertOk();
+
+        $liveSameAudio = UploadedFile::fake()->createWithContent('answer_same.webm', $ebmlWebm . 'same');
+        $ansRes = $this->actingAs($student)->post("/api/interviews/{$interview->slug}/answer", [
+            'interview_question_id' => $iq->id,
+            'transcript_text' => 'I prefer modular services with clean repository boundaries.',
+            'audio' => $liveSameAudio,
+            'audio_duration_seconds' => 18,
+            'acoustic_features' => json_encode($baselineFeatures),
+        ], ['Accept' => 'application/json']);
+
+        $ansRes->assertOk()->assertJsonPath('complete', true);
+        $this->assertDatabaseHas('voice_verification_logs', [
+            'user_id' => $student->id,
+            'verdict' => VoiceVerificationLog::VERDICT_MATCH,
+        ]);
+    }
+
+    public function test_speech_detected_does_not_strike_during_voice_verification(): void
+    {
+        $student = User::factory()->create(['role' => User::ROLE_USER]);
+
+        $this->actingAs($student)->postJson('/api/voice-verification/proctoring/start')->assertOk();
+
+        $res = $this->actingAs($student)->postJson('/api/voice-verification/proctoring/violations', [
+            'type' => 'speech_detected',
+            'meta' => ['seconds' => 10],
+        ]);
+
+        $res->assertOk()->assertJsonPath('locked', false);
+        $profile = VoiceVerificationProfile::where('user_id', $student->id)->firstOrFail();
+        $this->assertSame(0, $profile->proctoring_violation_count);
     }
 }

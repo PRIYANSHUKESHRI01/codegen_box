@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { IntegrityEngine } from "@/lib/integrity/engine";
-import { PhonePresenceTracker, scorePhoneCandidate } from "@/lib/integrity/detectors/phoneDetector";
+import { PhonePresenceTracker, scorePhoneCandidate, ObjectPresenceTracker, scoreProhibitedObjectCandidate } from "@/lib/integrity/detectors/phoneDetector";
 import { getIntegrityUi, resetIntegrityUi } from "@/lib/integrity/store";
 import { AnswerEditor } from "@/components/dashboard/interviews/room/AnswerEditor";
 import { VoiceVerificationGate } from "@/components/dashboard/voice/VoiceVerificationGate";
@@ -312,6 +312,49 @@ describe("Local zero-cost Voice Biometric DSP extractor (v2)", () => {
     expect(highFemale!.f0Median).toBeLessThan(260);
     expect(lowMale!.voicedRatio).toBeGreaterThan(0.9);
   });
+
+  it("captures quiet laptop microphone speech cleanly via adaptive RMS threshold", () => {
+    // Peak amplitude ~0.008 (RMS ~0.0056) — previously dropped by hardcoded 0.012 RMS gate
+    const sampleRate = 16000;
+    const pcm = new Float32Array(sampleRate);
+    for (let i = 0; i < pcm.length; i++) {
+      const t = i / sampleRate;
+      pcm[i] = 0.008 * (Math.sin(2 * Math.PI * 140 * t) + 0.5 * Math.sin(2 * Math.PI * 280 * t));
+    }
+    const quietSig = extractAcousticSignatureFromPCM(pcm, sampleRate);
+    expect(quietSig).not.toBeNull();
+    expect(quietSig!.mfccMean).toHaveLength(13);
+    expect(quietSig!.voicedRatio).toBeGreaterThan(0.5);
+  });
+});
+
+describe("Voice verification proctoring does not penalize speaking", () => {
+  it("skips SpeechGate on the voice_verification surface", () => {
+    const engine = new IntegrityEngine({
+      surface: "voice_verification",
+      basePath: "/voice-verification",
+      keepKey: "vv-key",
+      userKey: "user-1",
+      activityLabel: "voice verification",
+      handlers: {
+        phase: () => undefined,
+        session: () => undefined,
+        violation: () => undefined,
+        consentError: () => undefined,
+        camera: () => undefined,
+        previewReady: () => undefined,
+      },
+    });
+    const fakeTrack = { readyState: "live", kind: "audio" };
+    (engine as unknown as { camera: { stream: { getAudioTracks: () => unknown[] } } }).camera = {
+      stream: { getAudioTracks: () => [fakeTrack] },
+    };
+    const everySpy = vi.fn();
+    (engine as unknown as { every: typeof everySpy }).every = everySpy;
+
+    (engine as unknown as { startSpeech: () => void }).startSpeech();
+    expect(everySpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("Phone persistence across non-object vision ticks & pitch look-away", () => {
@@ -393,10 +436,18 @@ describe("Phone persistence across non-object vision ticks & pitch look-away", (
       guard({ faces: 1, yaw: 0, pitch: 0.05 }, null);
     }
 
-    // Looking at bottom-right screen corner (e.g. yaw: 0.26, pitch: +0.30) must NOT warn or strike
-    guard({ faces: 1, yaw: 0.26, pitch: 0.3 }, null);
-    guard({ faces: 1, yaw: 0.28, pitch: 0.32 }, null);
-    expect(getIntegrityUi().graceWarning).toBeNull();
+    // Looking at all 4 screen corners (top-left, top-right, bottom-left, bottom-right) must NOT warn or strike
+    const corners = [
+      { yaw: -0.28, pitch: -0.17 }, // Top-left corner
+      { yaw: 0.28, pitch: -0.17 },  // Top-right corner
+      { yaw: -0.28, pitch: 0.34 },  // Bottom-left corner
+      { yaw: 0.28, pitch: 0.34 },   // Bottom-right corner
+    ];
+    for (const c of corners) {
+      guard({ faces: 1, yaw: c.yaw, pitch: c.pitch }, null);
+      guard({ faces: 1, yaw: c.yaw, pitch: c.pitch }, null);
+      expect(getIntegrityUi().graceWarning).toBeNull();
+    }
     expect(emitted).toEqual([]);
 
     // Looking genuinely outside screen (e.g. yaw: 0.40 sideways for 2 frames) triggers 5s warning + 1 strike
@@ -405,5 +456,56 @@ describe("Phone persistence across non-object vision ticks & pitch look-away", (
     guard({ faces: 1, yaw: 0.4, pitch: 0.05 }, null);
     expect(getIntegrityUi().graceWarning).toMatchObject({ type: "face_away", secondsRemaining: 5 });
     expect(emitted).toEqual(["face_away"]);
+  });
+
+  it("detects prohibited background objects (second laptop, monitor/TV, book), gives 1 strike and blocks after 5s, while ignoring normal room furniture", () => {
+    // Normal furniture / small distant noise must be ignored
+    expect(scoreProhibitedObjectCandidate(0.92, "chair", { originX: 10, originY: 10, width: 200, height: 220 }, 640, 480)).toBeNull();
+    expect(scoreProhibitedObjectCandidate(0.85, "potted plant", { originX: 400, originY: 100, width: 120, height: 140 }, 640, 480)).toBeNull();
+
+    // Background second laptop confirmed across 2 frames
+    const tracker = new ObjectPresenceTracker();
+    const laptop = scoreProhibitedObjectCandidate(0.55, "laptop", { originX: 420, originY: 140, width: 150, height: 110 }, 640, 480);
+    expect(laptop).not.toBeNull();
+    expect(tracker.feed(1000, laptop).active).toBe(false);
+    expect(tracker.feed(1800, laptop).active).toBe(true);
+
+    // Full IntegrityEngine strike + 5s immediate lock flow
+    vi.useFakeTimers();
+    resetIntegrityUi();
+    const phases: string[] = [];
+    const emitted: string[] = [];
+    const engine = new IntegrityEngine({
+      surface: "interview",
+      basePath: "/interviews/test",
+      keepKey: "test-bg-object",
+      userKey: "user-1",
+      activityLabel: "interview",
+      handlers: {
+        phase: (p) => phases.push(p),
+        session: () => undefined,
+        violation: () => undefined,
+        consentError: () => undefined,
+        camera: () => undefined,
+        previewReady: () => undefined,
+      },
+    });
+    (engine as unknown as { phase: string }).phase = "active";
+    (engine as unknown as { emit: (type: string) => void }).emit = (type: string) => emitted.push(type);
+    const guard = (engine as unknown as {
+      evaluateGraceGuard: (a: { faces: number; yaw: number | null; pitch: number | null; prohibitedObject?: ReturnType<typeof scoreProhibitedObjectCandidate> }, sim: number | null) => void;
+    }).evaluateGraceGuard.bind(engine);
+
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+    const tvObj = scoreProhibitedObjectCandidate(0.72, "tv", { originX: 40, originY: 40, width: 210, height: 140 }, 640, 480);
+    guard({ faces: 1, yaw: 0, pitch: 0, prohibitedObject: tvObj }, null);
+    expect(getIntegrityUi().graceWarning).toMatchObject({ type: "prohibited_object", secondsRemaining: 5 });
+    expect(emitted).toEqual(["prohibited_object"]);
+
+    vi.setSystemTime(new Date("2026-11-30T10:00:05.100Z"));
+    guard({ faces: 1, yaw: 0, pitch: 0, prohibitedObject: tvObj }, null);
+    expect(phases).toContain("locked");
+    vi.useRealTimers();
+    resetIntegrityUi();
   });
 });

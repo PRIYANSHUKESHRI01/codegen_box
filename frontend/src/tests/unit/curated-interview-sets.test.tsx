@@ -502,5 +502,32 @@ describe("CuratedSetsExplorer — Qualification Circuit", () => {
 
       expect(screen.getByText("Step 1: Choose Your Domain")).toBeTruthy();
     });
+
+    it("enforces sequential progression (Set 2 locked until Set 1 is completed) and renders forfeited attempt banners", async () => {
+      await open(
+        withSets([["not_started", null], ["not_started", null], ["not_started", null]], {
+          current_attempt: 2,
+          past_attempts: [
+            {
+              attempt: 1,
+              series_number: 1,
+              scores: { "1": 0, "2": 0, "3": 0 },
+              average: 0,
+              evaluated_at: "2026-11-30T10:00:00Z",
+              passed: false,
+              forfeited: true,
+              forfeit_reason: "Exited Set 1 before completing and submitting all 3 sets",
+            },
+          ],
+        })
+      );
+
+      expect(await screen.findByText(/Attempt 1 Was Wasted — Now on Attempt 2 of 3/)).toBeTruthy();
+      expect(screen.getByText("Attempt Wasted")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Start Set 1/i })).toBeTruthy();
+      expect(screen.getByText("Finish Set 1 first")).toBeTruthy();
+      expect(screen.getByText("Finish Set 2 first")).toBeTruthy();
+      expect(screen.queryByText(/Resume Set/i)).toBeNull();
+    });
   });
 });

@@ -125,7 +125,7 @@ function VaultInterviewSetContent() {
   useEffect(() => {
     if (status !== "ready") return;
     api
-      .get<StudentInterviewSummary>(`/interviews/${encodeURIComponent(slug)}`)
+      .get<StudentInterviewSummary>(`/interviews/${encodeURIComponent(slug)}?briefing=1`)
       .then((summary) => {
         // Not a Vault set: it belongs to the Mock AI Interview's pages.
         if (summary.is_qualification === false) {
@@ -141,7 +141,7 @@ function VaultInterviewSetContent() {
 
   // Once the set is finished, fetch its result - and keep asking while the AI is still scoring (a few seconds, usually).
   useEffect(() => {
-    if (status !== "ready" || interview?.my_session_status !== "completed") return;
+    if (status !== "ready" || interview?.my_session_status !== "completed" || interview?.forfeited) return;
     let cancelled = false;
     let attempts = 0;
 
@@ -203,8 +203,8 @@ function VaultInterviewSetContent() {
   const estimatedTime = interview ? formatEstimatedTime(interview.estimated_total_seconds) : null;
   const setNumber = interview?.qualification?.set_number ?? null;
   const seriesNumber = interview?.qualification?.series_number ?? null;
-  const completed = interview?.my_session_status === "completed";
-  const inProgress = interview?.my_session_status === "in_progress";
+  const forfeited = Boolean(interview?.forfeited);
+  const completed = !forfeited && interview?.my_session_status === "completed";
   const score = result?.status === "scored" ? Math.round(result.composite_score_percent ?? 0) : null;
   const cleared = score !== null && score >= BENCHMARK;
 
@@ -221,6 +221,25 @@ function VaultInterviewSetContent() {
           </div>
         ) : error || !interview ? (
           <div className="rounded-2xl border border-status-danger/30 bg-status-danger/[0.06] p-10 text-center text-xs text-status-danger">{error ?? "This set isn't available."}</div>
+        ) : forfeited ? (
+          <div className="rounded-2xl border border-rose-500/35 bg-rose-500/[0.07] p-7 text-center shadow-subtle space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+              <ShieldAlert className="h-6 w-6" aria-hidden />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-extrabold text-primary sm:text-lg">Attempt Wasted — Exam Exited Before Completion</h2>
+              <p className="mx-auto max-w-xl text-xs leading-relaxed text-text-secondary">
+                Vault AI Interviews cannot be resumed once started. Because this set was cut or closed before submitting all questions, your active attempt was marked as wasted. Return to the qualification circuit to check your remaining attempts and proceed to the next series.
+              </p>
+            </div>
+            <Link
+              href={interview.qualification?.stack_key ? `${HOME}?stack=${encodeURIComponent(interview.qualification.stack_key)}` : HOME}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-0.5"
+            >
+              <span>Return to Qualification Circuit</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </div>
         ) : (
           <VoiceVerificationGate
             surfaceLabel="Vault AI Interview"
@@ -253,8 +272,8 @@ function VaultInterviewSetContent() {
                       {
                         label: "Status",
                         value: (
-                          <span className={cn(completed ? "text-emerald-600 dark:text-emerald-400" : inProgress ? "text-amber-600 dark:text-amber-400" : "text-primary")}>
-                            {completed ? "Completed" : inProgress ? "In progress" : "Not started"}
+                          <span className={cn(completed ? "text-emerald-600 dark:text-emerald-400" : "text-primary")}>
+                            {completed ? "Completed" : "Not started"}
                           </span>
                         ),
                       },
@@ -280,7 +299,7 @@ function VaultInterviewSetContent() {
                         items={[
                           { icon: Camera, text: "Camera and microphone are required. Your camera stays visible in a small preview, like a video call." },
                           { icon: Maximize, text: "It runs in fullscreen. Leaving fullscreen, switching tabs or opening dev tools counts as a strike." },
-                          { icon: ShieldAlert, tone: "warn", text: "After 3 strikes the set is locked, so find a quiet spot and stay on the page." },
+                          { icon: ShieldAlert, tone: "warn", text: "No resume option: exiting or closing a started set, or reaching 3 strikes, wastes this attempt. Complete all 3 sets." },
                           ...(estimatedTime ? [{ icon: Timer, text: `Set aside about ${estimatedTime.replace("~", "")}. Each answer has its own countdown, plus time to prepare.` }] : []),
                         ]}
                       />
@@ -459,7 +478,7 @@ function VaultInterviewSetContent() {
                   </InterviewerCard>
                 ) : (
                   <InterviewerCard
-                    title={inProgress ? "Pick up where you left off" : "Ready when you are"}
+                    title="Ready when you are"
                     subtitle="You choose when the first question starts — nothing begins until you say so."
                     voicePreview={interview.voice_preview}
                     footnote={estimatedTime ? `About ${estimatedTime.replace("~", "")} in all. You'll get a moment to get ready first.` : "You'll get a moment to get ready first."}
@@ -471,7 +490,7 @@ function VaultInterviewSetContent() {
                       className="va-sheen relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/40 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-80"
                     >
                       {opening ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
-                      {opening ? "Opening your interview..." : inProgress ? `Continue Set ${setNumber ?? ""}`.trim() : `Start Set ${setNumber ?? ""}`.trim()}
+                      {opening ? "Opening your interview..." : `Start Set ${setNumber ?? ""}`.trim()}
                       {!opening && <ArrowRight className="h-4 w-4" aria-hidden />}
                     </button>
                   </InterviewerCard>

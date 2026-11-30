@@ -12,12 +12,27 @@
 @endphp
 
 <table style="width:100%; border-collapse:collapse;"><tr>
+    @if (!empty($data['candidate_photo']['data_uri']))
+        <td style="width:94px; vertical-align:top; padding-right:10px;">
+            <div class="card" style="padding:3px; text-align:center;">
+                <img src="{{ $data['candidate_photo']['data_uri'] }}" alt="Candidate photo" style="width:82px; height:auto; border-radius:4px; display:block;">
+                <div class="small muted" style="font-size:6.5px; margin-top:2px;">Verified Photo</div>
+            </div>
+        </td>
+    @endif
     <td style="vertical-align:top;">
         <h1>{{ $st['name'] }}</h1>
         <p class="muted">{{ $st['roll_number'] ?: 'No roll number on file' }}@if ($st['branch']) · {{ $st['branch'] }}@endif @if ($st['section']) · Section {{ $st['section'] }}@endif</p>
         @if ($data['college']['name'])<p class="muted">{{ $data['college']['name'] }}@if ($data['college']['city']), {{ $data['college']['city'] }}@endif</p>@endif
         <p style="margin-top:6px;"><b>{{ $data['stack']['name'] }}</b>@if ($data['stack']['role']) <span class="muted">· {{ $data['stack']['role'] }}</span>@endif</p>
         <p class="small muted">Vault AI Interview: three sets, scored by the AI interviewer. The final average of the three sets decides the result — {{ (int) $data['pass_mark'] }}% or more qualifies for Mellow Vault.</p>
+        @if (!empty($data['conduct_summary']) && (($data['conduct_summary']['strikes'] ?? 0) > 0 || ($data['conduct_summary']['warnings'] ?? 0) > 0 || !empty($data['conduct_summary']['locked'])))
+            <p style="margin-top:4px;">
+                <span class="badge {{ ($data['conduct_summary']['strikes'] ?? 0) > 0 ? 'bad' : 'good' }}">{{ (int) ($data['conduct_summary']['strikes'] ?? 0) }} Total {{ ((int) ($data['conduct_summary']['strikes'] ?? 0)) === 1 ? 'Strike' : 'Strikes' }}</span>
+                <span class="badge {{ ($data['conduct_summary']['warnings'] ?? 0) > 0 ? 'warn' : 'muted' }}">{{ (int) ($data['conduct_summary']['warnings'] ?? 0) }} Total {{ ((int) ($data['conduct_summary']['warnings'] ?? 0)) === 1 ? 'Warning' : 'Warnings' }}</span>
+                @if (!empty($data['conduct_summary']['locked']))<span class="badge bad">Session Locked</span>@endif
+            </p>
+        @endif
     </td>
     <td style="width:170px; vertical-align:top; text-align:right;">
         <div class="card soft" style="text-align:center;">
@@ -80,7 +95,14 @@
                 <td>Series {{ $e['series'] }}@if ($e['is_best']) <span class="badge info">Best</span>@endif</td>
                 @foreach (['1', '2', '3'] as $n)<td>{{ isset($e['scores'][$n]) ? $e['scores'][$n].'%' : '—' }}</td>@endforeach
                 <td><b>{{ rtrim(rtrim(number_format($e['average'], 2, '.', ''), '0'), '.') }}%</b></td>
-                <td><span class="badge {{ $e['passed'] ? 'good' : 'warn' }}">{{ $e['passed'] ? 'Qualified' : 'Below '.(int) $data['pass_mark'].'%' }}</span>@if (!empty($e['reset'])) <span class="small muted">(reset by AptRun)</span>@endif</td>
+                <td>
+                    @if (!empty($e['forfeited']))
+                        <span class="badge bad">Wasted (Cut/Exited)</span>
+                    @else
+                        <span class="badge {{ $e['passed'] ? 'good' : 'warn' }}">{{ $e['passed'] ? 'Qualified' : 'Below '.(int) $data['pass_mark'].'%' }}</span>
+                    @endif
+                    @if (!empty($e['reset'])) <span class="small muted">(reset by AptRun)</span>@endif
+                </td>
                 <td class="right nowrap">{{ F::date($e['at']) }}</td>
             </tr>
         @endforeach
@@ -98,13 +120,22 @@
             @if ($s['result']['completed_at']) · {{ F::date($s['result']['completed_at'], true) }} IST @endif
             @if ($s['result']['minutes']) · {{ $s['result']['minutes'] }} min @endif
             · {{ $s['result']['answered'] }} answer(s)
-            @if ($s['integrity']['strikes'] > 0)
-                · <span class="warn">{{ $s['integrity']['strikes'] }} proctoring strike(s)</span>
-            @else
-                · no proctoring strikes
+            @if (($s['integrity']['strikes'] ?? 0) > 0)
+                · <span class="bad"><b>{{ $s['integrity']['strikes'] }} proctoring strike(s)</b></span>
+            @endif
+            @if (($s['integrity']['warnings'] ?? 0) > 0)
+                · <span class="warn"><b>{{ $s['integrity']['warnings'] }} warning(s)</b></span>
+            @endif
+            @if (($s['integrity']['strikes'] ?? 0) === 0 && ($s['integrity']['warnings'] ?? 0) === 0)
+                · no proctoring warnings or strikes
             @endif
         </p>
         </div>
+        @if (($s['integrity']['strikes'] ?? 0) > 0 || ($s['integrity']['warnings'] ?? 0) > 0 || !empty($s['integrity']['locked']) || !empty($s['integrity']['events']))
+            <div style="margin:6px 0 10px 0;">
+                @include('reports.partials.proctoring-events', ['integrity' => $s['integrity'], 'compact' => true])
+            </div>
+        @endif
         @foreach ($s['questions'] as $q)
             <div class="keep" style="margin-bottom:8px; border:1px solid #E5E7EB; border-radius:6px; padding:7px 10px;">
                 <table style="width:100%; border-collapse:collapse;"><tr>

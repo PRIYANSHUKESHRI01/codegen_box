@@ -3,7 +3,7 @@
 # to any page except "/" is a 404 on Apache / cPanel hosting (the usual BigRock setup). Nginx does not read
 # this file — see infra/deploy/README.md for the one-line try_files equivalent.
 #
-# Deliberately small: nothing else is rewritten or redirected, and a real file always wins.
+# Deliberately clean and guarded cleanly with IfModule so Apache/LiteSpeed without optional modules never 500s.
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
@@ -14,6 +14,32 @@
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
   RewriteRule ^(.+?)/?$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Core security headers against MIME sniffing, clickjacking, and cross-origin leakage
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "interest-cohort=()"
+  Header always set Content-Security-Policy "frame-ancestors 'self';"
+
+  # Enforce HTTPS transport when served over TLS
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+
+  # Never allow search engines to index authenticated/internal app shells at HTTP-header level
+  <If "%{REQUEST_URI} =~ m#^/(admin|superadmin|coordinator|dashboard|mellow-internal|marketing|settings|notifications|arena)(/|$)#">
+    Header always set X-Robots-Tag "noindex, nofollow, noarchive"
+  </If>
+
+  # Long-lived immutable caching on hashed static bundles & static brand assets for faster Core Web Vitals
+  <FilesMatch "\.(woff2|woff|ttf|png|jpg|jpeg|webp|avif|svg|ico)$">
+    Header set Cache-Control "public, max-age=2592000, stale-while-revalidate=86400"
+  </FilesMatch>
+
+  <FilesMatch "^(sitemap\.xml|robots\.txt)$">
+    Header set Cache-Control "public, max-age=3600, must-revalidate"
+  </FilesMatch>
 </IfModule>
 
 # Anything else gets the app's own "page not found".

@@ -105,6 +105,8 @@ class VaultAiResultService
                 'passed' => (float) $a['average'] >= self::PASS,
                 'at' => $a['evaluated_at'] ?? ($qual->updated_at?->toIso8601String() ?? now()->toIso8601String()),
                 'source' => 'interview',
+                'forfeited' => ! empty($a['forfeited']),
+                'forfeit_reason' => isset($a['forfeit_reason']) ? (string) $a['forfeit_reason'] : null,
             ];
         }
 

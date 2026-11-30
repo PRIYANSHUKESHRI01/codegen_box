@@ -1,6 +1,10 @@
-import { headPose } from "./attention";
+import { headPose, type Point } from "./attention";
 import { extractFaceDescriptor } from "./faceIdentity";
-import { scorePhoneCandidate } from "./phoneDetector";
+import {
+  scorePhoneCandidate,
+  scoreProhibitedObjectCandidate,
+  type ProhibitedObjectCandidate,
+} from "./phoneDetector";
 
 /**
  * In-browser face and phone detection with MediaPipe (WebAssembly, served from our own origin — see public/integrity).
@@ -16,8 +20,12 @@ export interface FrameAnalysis {
   faces: number;
   yaw: number | null;
   pitch: number | null;
+  eyeYaw?: number | null;
+  eyePitch?: number | null;
   /** Highest "cell phone" confidence, only when the (slower) object detector ran for this frame. */
   phone?: number;
+  /** Highest prohibited background/secondary object (laptop, TV/monitor, book), only when object detector ran. */
+  prohibitedObject?: ProhibitedObjectCandidate | null;
   /** 24-dimensional normalized facial landmark descriptor for live candidate verification. */
   faceDescriptor?: number[] | null;
 }
@@ -32,6 +40,45 @@ const LEFT_CHEEK = 234;
 const RIGHT_CHEEK = 454;
 const FOREHEAD = 10;
 const CHIN = 152;
+
+/** Extracts normalized eye-iris offset (-0.5..+0.5) when 478-landmark iris points are available. */
+function extractEyeGaze(landmarks: Point[]): { eyeYaw: number | null; eyePitch: number | null } {
+  if (landmarks.length < 474) return { eyeYaw: null, eyePitch: null };
+
+  const lOuter = landmarks[33];
+  const lInner = landmarks[133];
+  const lTop = landmarks[159];
+  const lBot = landmarks[145];
+  const lIris = landmarks[468];
+
+  const rInner = landmarks[362];
+  const rOuter = landmarks[263];
+  const rTop = landmarks[386];
+  const rBot = landmarks[374];
+  const rIris = landmarks[473];
+
+  if (!lOuter || !lInner || !lTop || !lBot || !lIris || !rInner || !rOuter || !rTop || !rBot || !rIris) {
+    return { eyeYaw: null, eyePitch: null };
+  }
+
+  const lW = lInner.x - lOuter.x;
+  const rW = rOuter.x - rInner.x;
+  const lH = lBot.y - lTop.y;
+  const rH = rBot.y - rTop.y;
+  if (Math.abs(lW) < 1e-4 || Math.abs(rW) < 1e-4 || lH < 0.004 || rH < 0.004) {
+    return { eyeYaw: null, eyePitch: null };
+  }
+
+  const lYaw = (lIris.x - lOuter.x) / lW - 0.5;
+  const rYaw = (rIris.x - rInner.x) / rW - 0.5;
+  const lPitch = (lIris.y - lTop.y) / lH - 0.5;
+  const rPitch = (rIris.y - rTop.y) / rH - 0.5;
+
+  return {
+    eyeYaw: Math.max(-0.5, Math.min(0.5, (lYaw + rYaw) / 2)),
+    eyePitch: Math.max(-0.5, Math.min(0.5, (lPitch + rPitch) / 2)),
+  };
+}
 
 export type Delegate = "CPU" | "GPU";
 
@@ -125,6 +172,8 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
       const list = result.faceLandmarks ?? [];
       let yaw: number | null = null;
       let pitch: number | null = null;
+      let eyeYaw: number | null = null;
+      let eyePitch: number | null = null;
       let faceDescriptor: number[] | null = null;
 
       if (list.length >= 1) {
@@ -132,22 +181,32 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
         const pose = l[NOSE] && l[LEFT_CHEEK] && l[RIGHT_CHEEK] && l[FOREHEAD] && l[CHIN] ? headPose(l[NOSE], l[LEFT_CHEEK], l[RIGHT_CHEEK], l[FOREHEAD], l[CHIN]) : null;
         yaw = pose?.yaw ?? null;
         pitch = pose?.pitch ?? null;
+        const gaze = extractEyeGaze(l);
+        eyeYaw = gaze.eyeYaw;
+        eyePitch = gaze.eyePitch;
         faceDescriptor = extractFaceDescriptor(l);
       }
 
-      const out: FrameAnalysis = { faces: list.length, yaw, pitch, faceDescriptor };
+      const out: FrameAnalysis = { faces: list.length, yaw, pitch, eyeYaw, eyePitch, faceDescriptor };
 
       if (withObjects && objects) {
         let best = 0;
+        let bestObject: ProhibitedObjectCandidate | null = null;
         const fw = video.videoWidth;
         const fh = video.videoHeight;
         for (const d of objects.detectForVideo(video, stamp()).detections) {
           for (const c of d.categories) {
             const candidate = scorePhoneCandidate(c.score, c.categoryName, d.boundingBox, fw, fh);
             if (candidate > best) best = candidate;
+
+            const objCandidate = scoreProhibitedObjectCandidate(c.score, c.categoryName, d.boundingBox, fw, fh);
+            if (objCandidate && (!bestObject || objCandidate.score > bestObject.score)) {
+              bestObject = objCandidate;
+            }
           }
         }
         out.phone = best;
+        out.prohibitedObject = bestObject;
       }
 
       return out;

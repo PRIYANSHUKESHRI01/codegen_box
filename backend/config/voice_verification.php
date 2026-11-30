@@ -14,8 +14,11 @@ return [
 
     'total_duration_seconds' => (int) env('VOICE_VERIFICATION_DURATION_SECONDS', 300),
 
-    // Minimum cumulative speech seconds required across the 5 prompts to finalize baseline.
-    'min_enroll_duration_seconds' => (int) env('VOICE_VERIFICATION_MIN_SPEECH_SECONDS', 100),
+    // Minimum cumulative speech seconds required to finalize baseline (60s min, up to 300s / 5 min).
+    'min_enroll_duration_seconds' => (int) env('VOICE_VERIFICATION_MIN_SPEECH_SECONDS', 60),
+
+    // Minimum number of recorded prompts required to finalize once min_enroll_duration_seconds is met.
+    'min_prompts_to_complete' => (int) env('VOICE_VERIFICATION_MIN_PROMPTS', 1),
 
     // Minimum words per prompt so silent/empty clips cannot enroll a fake baseline.
     'min_words_per_prompt' => 8,

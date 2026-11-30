@@ -27,6 +27,12 @@ export function HeroContent() {
   return (
     <>
       <motion.div variants={container} initial="hidden" animate="show" className="mx-auto flex max-w-4xl flex-col items-center px-4 pb-10 pt-8 text-center sm:pb-14 sm:pt-14">
+        <motion.p
+          variants={item}
+          className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/[0.07] px-3.5 py-1 text-2xs font-bold uppercase tracking-wider text-accent-primary"
+        >
+          AptRun — Campus Placement &amp; AI Interview Sandbox
+        </motion.p>
         {/* Two short parallel lines, bold rather than black: Stripe, Linear and Vercel all sit at 56–64px on desktop. */}
         <motion.h1
           variants={item}
@@ -38,8 +44,8 @@ export function HeroContent() {
         </motion.h1>
 
         <motion.p variants={item} className="mb-8 max-w-2xl text-balance text-base font-medium leading-relaxed text-text-secondary sm:text-lg">
-          One platform for your placement cell and every student: proctored drives, AI interviews, readiness analytics, weekly rewards and a
-          direct path to employers.
+          AptRun unites your college placement cell and every student on one platform: proctored campus drives, coding practice, AI mock interviews,
+          readiness analytics, weekly rewards and a direct path to employers on Mellow Vault.
         </motion.p>
 
         <motion.div variants={item} className="mx-auto mb-6 flex w-full max-w-sm flex-col items-center justify-center gap-3 sm:max-w-none sm:flex-row">

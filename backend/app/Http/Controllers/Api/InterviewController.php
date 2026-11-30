@@ -107,9 +107,20 @@ class InterviewController extends Controller
         abort_unless($interview->status === Interview::STATUS_PUBLISHED, 404);
         abort_unless($interview->isVisibleToUser($request->user()), 404);
 
-        $session = InterviewSession::where('interview_id', $interview->id)
+        $session = InterviewSession::with('proctoringSession')
+            ->where('interview_id', $interview->id)
             ->where('user_id', $request->user()->id)
             ->first();
+
+        // Visiting the briefing page after entering and cutting a live Vault AI Interview set wastes the attempt immediately.
+        if ($request->boolean('briefing') && $session !== null && $session->status === InterviewSession::STATUS_IN_PROGRESS && $this->isQualificationInterview($interview)) {
+            $qualService = app(\App\Services\Vault\VaultInterviewQualificationService::class);
+            if ($qualService->hasEnteredLiveSession($session)) {
+                $setNum = $interview->practice_config['set_number'] ?? '?';
+                $qualService->forfeitInterruptedSession($session, "Exited Set {$setNum} before completing and submitting all 3 sets");
+                $session->refresh();
+            }
+        }
 
         $speech = app(InterviewSpeech::class);
 
@@ -170,6 +181,25 @@ class InterviewController extends Controller
         // adversarial lock recorded after finishing (e.g. proctoring/start
         // called again out-of-band) must never block re-viewing the
         // already-finished resume state on a legitimate revisit.
+        if ($existingSession !== null && $this->isQualificationInterview($interview)) {
+            $qualService = app(\App\Services\Vault\VaultInterviewQualificationService::class);
+            if ($qualService->isForfeitedSession($interview, $existingSession)) {
+                return response()->json([
+                    'message' => 'This Vault AI Interview set was exited or closed early and cannot be resumed. Your attempt was marked as wasted.',
+                    'code' => 'vault_attempt_forfeited',
+                ], 403);
+            }
+            if ($existingSession->status === InterviewSession::STATUS_IN_PROGRESS && $qualService->hasEnteredLiveSession($existingSession)) {
+                $setNum = $interview->practice_config['set_number'] ?? '?';
+                $qualService->forfeitInterruptedSession($existingSession, "Refreshed or attempted to resume an active Vault AI Interview (Set {$setNum})");
+
+                return response()->json([
+                    'message' => 'Vault AI Interview sets cannot be resumed once started. Exiting or refreshing mid-exam wastes the attempt.',
+                    'code' => 'vault_attempt_forfeited',
+                ], 403);
+            }
+        }
+
         if ($existingSession?->status !== InterviewSession::STATUS_COMPLETED) {
             if (self::isMobilePhoneUserAgent((string) $request->userAgent())) {
                 return self::desktopRequiredResponse();
@@ -215,7 +245,7 @@ class InterviewController extends Controller
     public function transcribeAudio(Request $request, AudioTranscriptionService $transcriptionService)
     {
         $validated = $request->validate([
-            'audio' => ['required', 'file', 'mimes:webm,weba,ogg,oga,wav,mp3,m4a,mp4', 'max:25600'],
+            'audio' => VoiceVerificationService::audioUploadRules(required: true),
             'question_text' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -286,7 +316,7 @@ class InterviewController extends Controller
         $validated = $request->validate([
             'interview_question_id' => ['required', 'integer'],
             'transcript_text' => ['nullable', 'string'],
-            'audio' => ['nullable', 'file', 'mimes:webm,weba,ogg,oga,wav,mp3,m4a,mp4', 'max:25600'],
+            'audio' => VoiceVerificationService::audioUploadRules(required: false),
             'audio_duration_seconds' => ['nullable', 'integer', 'min:0'],
             'acoustic_features' => ['nullable', 'string'],
         ]);
@@ -422,6 +452,13 @@ class InterviewController extends Controller
                 ]
             );
 
+            if ($audioPath !== null) {
+                \App\Models\VoiceVerificationLog::where('interview_session_id', $lockedSession->id)
+                    ->where('sample_audio_path', $audioPath)
+                    ->whereNull('interview_response_id')
+                    ->update(['interview_response_id' => $response->id]);
+            }
+
             if ($study !== null) {
                 $feedback = $study->record($response, $targetQuestion->questionBank);
             }
@@ -488,9 +525,17 @@ class InterviewController extends Controller
     {
         abort_unless($interview->isVisibleToUser($request->user()), 404);
 
-        $session = InterviewSession::where('interview_id', $interview->id)
+        $session = InterviewSession::with('proctoringSession')
+            ->where('interview_id', $interview->id)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($this->isQualificationInterview($interview) && app(\App\Services\Vault\VaultInterviewQualificationService::class)->isForfeitedSession($interview, $session)) {
+            return response()->json([
+                'message' => 'This Vault AI Interview set was exited early and cannot be scored. This attempt was marked as wasted.',
+                'code' => 'vault_attempt_forfeited',
+            ], 403);
+        }
 
         abort_unless($session->status === InterviewSession::STATUS_COMPLETED, 422, 'This interview is not complete yet.');
 
@@ -556,9 +601,17 @@ class InterviewController extends Controller
     {
         abort_unless($interview->isVisibleToUser($request->user()), 404);
 
-        $session = InterviewSession::where('interview_id', $interview->id)
+        $session = InterviewSession::with('proctoringSession')
+            ->where('interview_id', $interview->id)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($this->isQualificationInterview($interview) && app(\App\Services\Vault\VaultInterviewQualificationService::class)->isForfeitedSession($interview, $session)) {
+            return response()->json([
+                'message' => 'This Vault AI Interview set was exited early and cannot be scored. This attempt was marked as wasted.',
+                'code' => 'vault_attempt_forfeited',
+            ], 403);
+        }
 
         abort_unless($session->status === InterviewSession::STATUS_COMPLETED, 422, 'This interview is not complete yet.');
 
@@ -596,11 +649,25 @@ class InterviewController extends Controller
     /** Explicit early-exit if the candidate bails mid-interview. Idempotent no-op if already complete. */
     public function complete(Request $request, Interview $interview)
     {
-        $session = InterviewSession::where('interview_id', $interview->id)
+        $session = InterviewSession::with('proctoringSession')
+            ->where('interview_id', $interview->id)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
 
         if ($session->status !== InterviewSession::STATUS_COMPLETED) {
+            if ($this->isQualificationInterview($interview)) {
+                $totalQuestions = $interview->interviewQuestions()->count();
+                if ($totalQuestions === 0 || $session->responses()->count() < $totalQuestions) {
+                    $qualService = app(\App\Services\Vault\VaultInterviewQualificationService::class);
+                    if ($qualService->hasEnteredLiveSession($session)) {
+                        $setNum = $interview->practice_config['set_number'] ?? '?';
+                        $qualService->forfeitInterruptedSession($session, "Exited Set {$setNum} before answering all questions");
+
+                        return response()->json(['session' => $session->fresh(), 'forfeited' => true]);
+                    }
+                }
+            }
+
             $session->update(['status' => InterviewSession::STATUS_COMPLETED, 'completed_at' => now()]);
 
             // Bailing out of a study interview: what was answered already has its match, so there is nothing to wait for.
@@ -610,6 +677,36 @@ class InterviewController extends Controller
         }
 
         return response()->json(['session' => $session->fresh()]);
+    }
+
+    /**
+     * Triggered via keepalive/pagehide or navigation exit when leaving an active Vault AI Interview.
+     * Immediately forfeits the current Vault qualification attempt if the live exam room was entered.
+     */
+    public function abandon(Request $request, Interview $interview)
+    {
+        abort_unless($interview->isVisibleToUser($request->user()), 404);
+
+        $session = InterviewSession::with('proctoringSession')
+            ->where('interview_id', $interview->id)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if ($session === null || $session->status === InterviewSession::STATUS_COMPLETED) {
+            return response()->json(['abandoned' => true, 'forfeited' => false]);
+        }
+
+        $forfeited = false;
+        if ($this->isQualificationInterview($interview)) {
+            $qualService = app(\App\Services\Vault\VaultInterviewQualificationService::class);
+            if ($qualService->hasEnteredLiveSession($session)) {
+                $setNum = $interview->practice_config['set_number'] ?? '?';
+                $qualService->forfeitInterruptedSession($session, "Exited or closed Set {$setNum} before completing and submitting all 3 sets");
+                $forfeited = true;
+            }
+        }
+
+        return response()->json(['abandoned' => true, 'forfeited' => $forfeited]);
     }
 
     /**
@@ -790,7 +887,13 @@ class InterviewController extends Controller
             'estimated_total_seconds' => $questions->count() > 0
                 ? (int) $questions->sum(fn (InterviewQuestion $q) => ($q->questionBank->expected_duration_seconds ?? 0) + self::PREP_SECONDS_PER_QUESTION)
                 : null,
-            'my_session_status' => $session?->status,
+            'my_session_status' => ($session?->status === InterviewSession::STATUS_IN_PROGRESS
+                && $this->isQualificationInterview($interview)
+                && ! app(\App\Services\Vault\VaultInterviewQualificationService::class)->hasEnteredLiveSession($session))
+                ? null
+                : $session?->status,
+            'forfeited' => $this->isQualificationInterview($interview)
+                && app(\App\Services\Vault\VaultInterviewQualificationService::class)->isForfeitedSession($interview, $session),
             // A Vault AI Interview qualification set is sat in the Vault AI Interview's own pages, not the Mock AI Interview's: these
             // tell the page which one this is and where in the series it sits.
             'is_qualification' => $this->isQualificationInterview($interview),

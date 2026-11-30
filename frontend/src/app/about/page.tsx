@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Eye, ShieldCheck, UserCheck } from "lucide-react";
 import { MarketingShell } from "@/components/marketing-site/MarketingShell";
+import { StructuredData } from "@/components/seo/StructuredData";
+import { buildPublicMetadata, buildWebPageSchema } from "@/lib/seo";
 import { PageHero } from "@/components/marketing-site/PageHero";
 import { Container } from "@/components/layout/Container";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -11,11 +12,12 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { FOOTER_FEATURE_GROUPS, featureHref, getFeaturePage } from "@/data/featurePages";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = {
-  title: "About — AptRun",
-  description: "AptRun is the placement sandbox for colleges, built by Mellow Vault.",
-  alternates: { canonical: "/about" },
-};
+export const metadata = buildPublicMetadata({
+  title: "About AptRun — The Placement Sandbox for Colleges",
+  description: "AptRun is the placement sandbox for colleges, built by Mellow Vault to unify campus drives, AI interviews, coding practice, and hiring.",
+  path: "/about",
+  keywords: ["About AptRun", "Mellow Vault", "Prayukti Development Private Limited", "campus placement platform"],
+});
 
 const PRINCIPLES: { icon: typeof ShieldCheck; tone: Tone; title: string; body: string }[] = [
   {
@@ -135,6 +137,18 @@ export default function AboutPage() {
           </div>
         </Container>
       </section>
+      <StructuredData
+        data={buildWebPageSchema({
+          name: "About AptRun — The Placement Sandbox for Colleges",
+          description:
+            "AptRun is the placement sandbox for colleges, built by Mellow Vault to unify campus drives, AI interviews, coding practice, and hiring.",
+          path: "/about",
+          breadcrumbs: [
+            { name: "AptRun", path: "/" },
+            { name: "About", path: "/about" },
+          ],
+        })}
+      />
     </MarketingShell>
   );
 }

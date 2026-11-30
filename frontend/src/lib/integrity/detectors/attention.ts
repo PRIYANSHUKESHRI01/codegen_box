@@ -20,8 +20,13 @@ export interface Observation {
   /** Normalised head-turn and head-tilt of the first face (see `headPose`), or null when no face / not measurable. */
   yaw: number | null;
   pitch: number | null;
+  /** Optional normalised eye-iris offset (-0.5..+0.5) when 478-landmark iris tracking is available. */
+  eyeYaw?: number | null;
+  eyePitch?: number | null;
   /** Best "cell phone" score from the object detector for this frame, if it ran. */
   phone?: number;
+  /** Best prohibited background/secondary object (laptop, external monitor/TV, book) for this frame, if it ran. */
+  prohibitedObject?: { category: string; label: string; score: number } | null;
   /** Normalized cosine similarity (0.0 - 1.0) compared to verified photo baseline, or null if baseline not set / no face. */
   faceSimilarity?: number | null;
 }
@@ -29,20 +34,33 @@ export interface Observation {
 export type Finding =
   | { type: "no_face"; data: { seconds: number } }
   | { type: "multiple_faces"; data: { faces: number; seconds: number } }
-  | { type: "face_away"; data: { seconds: number; yaw: number; pitch: number } }
+  | { type: "face_away"; data: { seconds: number; yaw: number; pitch: number; screenDistance?: number } }
   | { type: "phone_detected"; data: { score: number } }
+  | { type: "prohibited_object"; data: { object: string; label: string; score: number } }
   | { type: "face_mismatch"; data: { similarity: number; seconds: number } };
 
 export const NO_FACE_MS = 8_000;
 export const MULTI_MS = 4_000;
 export const AWAY_MS = 8_000;
 export const MISMATCH_MS = 3_000;
-const REARM_MS = { no_face: 45_000, multiple_faces: 60_000, face_away: 45_000, phone_detected: 60_000, face_mismatch: 45_000 } as const;
+const REARM_MS = { no_face: 45_000, multiple_faces: 60_000, face_away: 45_000, phone_detected: 60_000, prohibited_object: 60_000, face_mismatch: 45_000 } as const;
 
-const YAW_LIMIT = 0.36;
-const PITCH_DOWN_LIMIT = 0.35;
-const PITCH_UP_LIMIT = 0.28;
+/**
+ * L^4 Superellipse (rounded-rectangle) screen-gaze boundary constants.
+ * A monitor is rectangular, so looking at Top-Left, Top-Right, Bottom-Left, or Bottom-Right corners
+ * stays inside D_4 <= SCREEN_BOUNDARY_LIMIT, while looking off any edge or diagonally past a corner exceeds it.
+ */
+export const SCREEN_U_MAX = 0.375;
+export const SCREEN_V_DOWN_MAX = 0.39;
+export const SCREEN_V_UP_MAX = 0.295;
+export const SCREEN_BOUNDARY_LIMIT = 1.065;
+export const SCREEN_RECOVER_LIMIT = 0.96;
+export const SCREEN_SEVERE_LIMIT = 1.24;
+const EYE_YAW_WEIGHT = 0.35;
+const EYE_PITCH_WEIGHT = 0.25;
+
 const PHONE_SCORE = 0.5;
+const OBJECT_SCORE = 0.48;
 const PHONE_CONFIRM_GAP_MS = 10_000;
 const BASELINE_FRAMES = 8;
 
@@ -52,18 +70,88 @@ export interface Point {
   y: number;
 }
 
+export interface ScreenGazeEvaluation {
+  onScreen: boolean;
+  recovered: boolean;
+  severeOffScreen: boolean;
+  screenDistance: number;
+  yawDelta: number;
+  signedPitchDelta: number;
+  u: number;
+  v: number;
+}
+
 /**
- * Head turn (yaw) and tilt (pitch) from five face-mesh landmarks, as ratios rather than degrees — they only need to be
- * stable and monotonic, since `AttentionRules` compares them against the student's own baseline.
+ * Computes whether a candidate's head pose (+ optional iris gaze) falls inside the rectangular monitor surface
+ * (including Top-Left, Top-Right, Bottom-Left, Bottom-Right corners) using an L^4 superellipse distance metric:
+ *   D_4(u, v) = (u^4 + v^4)^(1/4)
+ */
+export function evaluateScreenGaze(params: {
+  yaw: number;
+  pitch: number;
+  baseYaw: number;
+  basePitch: number;
+  eyeYaw?: number | null;
+  eyePitch?: number | null;
+  baseEyeYaw?: number | null;
+  baseEyePitch?: number | null;
+}): ScreenGazeEvaluation {
+  const rawYawDelta = params.yaw - params.baseYaw;
+  const yawDelta = Math.abs(rawYawDelta);
+  const signedPitchDelta = params.pitch - params.basePitch;
+
+  const eyeYawDelta =
+    params.eyeYaw !== undefined && params.eyeYaw !== null
+      ? Math.abs(params.eyeYaw - (params.baseEyeYaw ?? 0))
+      : 0;
+  const rawEyePitchDelta =
+    params.eyePitch !== undefined && params.eyePitch !== null
+      ? params.eyePitch - (params.baseEyePitch ?? 0)
+      : 0;
+
+  // Add iris contribution only when aligned in direction (prevents counter-rotating eyes from masking extreme head turns
+  // while detecting pure eye-darting off-screen).
+  const sameYawDir = params.eyeYaw === undefined || params.eyeYaw === null || (rawYawDelta * (params.eyeYaw - (params.baseEyeYaw ?? 0))) >= 0;
+  const effYaw = yawDelta + (sameYawDir ? EYE_YAW_WEIGHT * eyeYawDelta : 0);
+
+  const u = effYaw / SCREEN_U_MAX;
+  let v: number;
+  if (signedPitchDelta >= 0) {
+    const effDown = signedPitchDelta + Math.max(0, EYE_PITCH_WEIGHT * rawEyePitchDelta);
+    v = effDown / SCREEN_V_DOWN_MAX;
+  } else {
+    const effUp = Math.abs(signedPitchDelta) + Math.max(0, EYE_PITCH_WEIGHT * -rawEyePitchDelta);
+    v = effUp / SCREEN_V_UP_MAX;
+  }
+
+  const screenDistance = Math.pow(Math.pow(u, 4) + Math.pow(v, 4), 0.25);
+
+  return {
+    onScreen: screenDistance <= SCREEN_BOUNDARY_LIMIT,
+    recovered: screenDistance <= SCREEN_RECOVER_LIMIT,
+    severeOffScreen: screenDistance >= SCREEN_SEVERE_LIMIT,
+    screenDistance: round(screenDistance),
+    yawDelta: round(yawDelta),
+    signedPitchDelta: round(signedPitchDelta),
+    u: round(u),
+    v: round(v),
+  };
+}
+
+/**
+ * Head turn (yaw) and tilt (pitch) from five face-mesh landmarks, with foreshortening stabilization
+ * so turning toward wide screen corners does not hyperbolically inflate yaw.
  *   nose tip (1), left/right cheek (234 / 454), forehead (10), chin (152)
  */
 export function headPose(nose: Point, leftCheek: Point, rightCheek: Point, forehead: Point, chin: Point): { yaw: number; pitch: number } | null {
-  const width = rightCheek.x - leftCheek.x;
-  const height = chin.y - forehead.y;
-  if (Math.abs(width) < 1e-4 || Math.abs(height) < 1e-4) return null;
+  const width = Math.abs(rightCheek.x - leftCheek.x);
+  const height = Math.abs(chin.y - forehead.y);
+  if (width < 1e-4 || height < 1e-4) return null;
+
+  const stableWidth = Math.max(width, height * 0.65);
 
   return {
-    yaw: (nose.x - (leftCheek.x + rightCheek.x) / 2) / width,
+    yaw: (nose.x - (leftCheek.x + rightCheek.x) / 2) / stableWidth,
     pitch: (nose.y - (forehead.y + chin.y) / 2) / height,
   };
 }
@@ -80,8 +168,9 @@ export class AttentionRules {
   private awaySince: number | null = null;
   private mismatchSince: number | null = null;
   private firstPhoneAt: number | null = null;
-  private baseline: { yaw: number; pitch: number } | null = null;
-  private samples: { yaw: number[]; pitch: number[] } = { yaw: [], pitch: [] };
+  private firstObjectAt: number | null = null;
+  private baseline: { yaw: number; pitch: number; eyeYaw: number; eyePitch: number } | null = null;
+  private samples: { yaw: number[]; pitch: number[]; eyeYaw: number[]; eyePitch: number[] } = { yaw: [], pitch: [], eyeYaw: [], eyePitch: [] };
   private lastFired: Partial<Record<Finding["type"], number>> = {};
 
   /** @returns the findings this frame completes (usually none) */
@@ -108,22 +197,46 @@ export class AttentionRules {
       this.multiSince = null;
     }
 
-    // ── looking away from where they started ──
+    // ── looking away from the rectangular monitor surface (all 4 corners permitted) ──
     if (o.faces === 1 && o.yaw !== null && o.pitch !== null) {
       if (this.baseline === null) {
         this.samples.yaw.push(o.yaw);
         this.samples.pitch.push(o.pitch);
-        if (this.samples.yaw.length >= BASELINE_FRAMES) this.baseline = { yaw: median(this.samples.yaw), pitch: median(this.samples.pitch) };
+        if (o.eyeYaw !== undefined && o.eyeYaw !== null) this.samples.eyeYaw.push(o.eyeYaw);
+        if (o.eyePitch !== undefined && o.eyePitch !== null) this.samples.eyePitch.push(o.eyePitch);
+        if (this.samples.yaw.length >= BASELINE_FRAMES) {
+          this.baseline = {
+            yaw: median(this.samples.yaw),
+            pitch: median(this.samples.pitch),
+            eyeYaw: median(this.samples.eyeYaw),
+            eyePitch: median(this.samples.eyePitch),
+          };
+        }
       } else {
-        const dy = Math.abs(o.yaw - this.baseline.yaw);
-        const signedPitch = o.pitch - this.baseline.pitch;
-        const dp = Math.abs(signedPitch);
-        if (dy > YAW_LIMIT || signedPitch > PITCH_DOWN_LIMIT || -signedPitch > PITCH_UP_LIMIT) {
+        const gaze = evaluateScreenGaze({
+          yaw: o.yaw,
+          pitch: o.pitch,
+          baseYaw: this.baseline.yaw,
+          basePitch: this.baseline.pitch,
+          eyeYaw: o.eyeYaw,
+          eyePitch: o.eyePitch,
+          baseEyeYaw: this.baseline.eyeYaw,
+          baseEyePitch: this.baseline.eyePitch,
+        });
+        if (!gaze.onScreen) {
           this.awaySince ??= o.t;
           if (o.t - this.awaySince >= AWAY_MS && this.armed("face_away", o.t)) {
-            out.push({ type: "face_away", data: { seconds: Math.round((o.t - this.awaySince) / 1000), yaw: round(dy), pitch: round(dp) } });
+            out.push({
+              type: "face_away",
+              data: {
+                seconds: Math.round((o.t - this.awaySince) / 1000),
+                yaw: gaze.yawDelta,
+                pitch: round(Math.abs(gaze.signedPitchDelta)),
+                screenDistance: gaze.screenDistance,
+              },
+            });
           }
-        } else {
+        } else if (gaze.recovered) {
           this.awaySince = null;
         }
       }
@@ -162,6 +275,27 @@ export class AttentionRules {
         } else if (o.t - this.firstPhoneAt >= 1000 && this.armed("phone_detected", o.t)) {
           out.push({ type: "phone_detected", data: { score: round(o.phone) } });
           this.firstPhoneAt = null;
+        }
+      }
+    }
+
+    // ── a prohibited background/secondary object (laptop, monitor/TV, book), seen twice ──
+    if (o.prohibitedObject !== undefined) {
+      if (this.firstObjectAt !== null && o.t - this.firstObjectAt > PHONE_CONFIRM_GAP_MS) this.firstObjectAt = null;
+
+      if (o.prohibitedObject && o.prohibitedObject.score >= OBJECT_SCORE) {
+        if (this.firstObjectAt === null) {
+          this.firstObjectAt = o.t;
+        } else if (o.t - this.firstObjectAt >= 1000 && this.armed("prohibited_object", o.t)) {
+          out.push({
+            type: "prohibited_object",
+            data: {
+              object: o.prohibitedObject.category,
+              label: o.prohibitedObject.label,
+              score: round(o.prohibitedObject.score),
+            },
+          });
+          this.firstObjectAt = null;
         }
       }
     }

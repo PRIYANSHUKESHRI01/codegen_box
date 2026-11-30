@@ -102,6 +102,9 @@ function VoiceVerificationContent() {
   const engineRef = useRef<VoiceEngine>(new BrowserVoiceEngine());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAtRef = useRef<number>(0);
+  const audioUrlRef = useRef<string | null>(null);
+  const fallbackAcousticRef = useRef<Awaited<ReturnType<typeof extractAcousticSignature>>>(null);
+  const autoStoppingRef = useRef(false);
   const signal = useRoomSignal();
 
   const needsProctoring = Boolean(
@@ -156,12 +159,25 @@ function VoiceVerificationContent() {
   };
 
   useEffect(() => {
+    audioUrlRef.current = audioUrl;
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      engineRef.current.cancel();
       if (audioUrl) URL.revokeObjectURL(audioUrl);
     };
   }, [audioUrl]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      engine.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (proctoring.cameraStream) {
+      engineRef.current.primeStream?.(proctoring.cameraStream);
+    }
+  }, [proctoring.cameraStream]);
 
   const activePrompt: VoiceVerificationPromptItem | null = useMemo(
     () => data?.prompts.find((p) => p.position === activeIndex) ?? data?.prompts[0] ?? null,
@@ -178,16 +194,27 @@ function VoiceVerificationContent() {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
     setAudioUrl(null);
     setAudioBlob(null);
+    fallbackAcousticRef.current = null;
+    autoStoppingRef.current = false;
     setTranscript("");
     setInterimText("");
     setElapsedSec(0);
     setErrorMsg(null);
     setPhase("idle");
     signal.level = 0;
-  }, [audioUrl, signal]);
+  }, [signal]);
+
+  const activeBaseOtherSec = useMemo(() => {
+    if (!data) return 0;
+    const prevPromptSec = activePrompt?.completed ? activePrompt.recorded_duration_seconds : 0;
+    return Math.max(0, data.total_duration_seconds - prevPromptSec);
+  }, [data, activePrompt]);
 
   const handleStartRecording = async () => {
     if (!activePrompt) return;
@@ -197,75 +224,109 @@ function VoiceVerificationContent() {
     }
 
     resetCapture();
-    try {
-      await api.post("/voice-verification/start", {});
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-        return;
+    // Ensure pre-warmed mic track is ready before starting synchronously.
+    engineRef.current.primeStream?.(proctoring.cameraStream);
+
+    const now = Date.now();
+    startedAtRef.current = now;
+    setPhase("recording");
+
+    const maxTotal = data?.required_duration_seconds ?? 300;
+    timerRef.current = setInterval(() => {
+      const sec = Math.floor((Date.now() - startedAtRef.current) / 1000);
+      setElapsedSec(sec);
+      if (activeBaseOtherSec + sec >= maxTotal && !autoStoppingRef.current) {
+        autoStoppingRef.current = true;
+        void handleStopRecording();
       }
+    }, 250);
+
+    // Non-blocking profile init if not started yet (proctoringStart usually already created it).
+    if (!data || data.status === "not_started") {
+      void api.post("/voice-verification/start", {}).catch(() => undefined);
     }
 
-    startedAtRef.current = Date.now();
-    setPhase("recording");
-    timerRef.current = setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - startedAtRef.current) / 1000));
-    }, 400);
-
-    await engineRef.current.startListening({
-      onInterimTranscript: (full, parts) => {
-        setTranscript(parts?.final ?? full);
-        setInterimText(full);
-      },
-      onAudioLevel: (lvl) => {
-        signal.level = lvl;
-      },
-      onError: (kind) => {
-        if (kind === "permission_denied") {
-          setErrorMsg("Microphone permission was denied. Please allow microphone access to record your voice verification.");
-        }
-      },
-    });
+    try {
+      await engineRef.current.startListening({
+        onInterimTranscript: (full, parts) => {
+          setTranscript(parts?.final ?? full);
+          setInterimText(full);
+        },
+        onAudioLevel: (lvl) => {
+          signal.level = lvl;
+        },
+        onError: (kind) => {
+          if (kind === "permission_denied") {
+            setErrorMsg("Microphone permission was denied. Please allow microphone access to record your voice verification.");
+          }
+        },
+      });
+    } catch (err) {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      signal.level = 0;
+      setPhase("idle");
+      setErrorMsg(err instanceof Error ? "Could not access your microphone. Please check permissions and retry." : "Microphone start failed.");
+    }
   };
 
-  const handleStopRecording = async () => {
+  const stopCaptureInternal = async () => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-    const { transcript: finalTxt, audioBlob: blob } = await engineRef.current.stopListening();
+    const { transcript: finalTxt, audioBlob: blob, fallbackSignature } = await engineRef.current.stopListening();
     const dur = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
     setElapsedSec(dur);
     signal.level = 0;
+    fallbackAcousticRef.current = fallbackSignature ?? null;
 
-    if (finalTxt.trim()) {
-      setTranscript(finalTxt.trim());
+    const cleanTxt = finalTxt.trim();
+    if (cleanTxt) {
+      setTranscript(cleanTxt);
     }
-    if (blob) {
+    if (blob && blob.size > 0) {
       setAudioBlob(blob);
       setAudioUrl(URL.createObjectURL(blob));
+    } else {
+      setAudioBlob(null);
+      setAudioUrl(null);
     }
+    return { dur, cleanTxt, blob, fallbackSignature: fallbackSignature ?? null };
+  };
+
+  const handleStopRecording = async () => {
+    await stopCaptureInternal();
     setPhase("review");
   };
 
-  const handleSaveSample = async () => {
-    if (!activePrompt || !audioBlob) {
-      setErrorMsg("No audio recording was captured. Please record your response again.");
+  const uploadAndOptionallyComplete = async (opts: {
+    blob: Blob | null;
+    dur: number;
+    text: string;
+    fallbackSig: Awaited<ReturnType<typeof extractAcousticSignature>>;
+    completeAfter: boolean;
+  }) => {
+    if (!activePrompt || !opts.blob || opts.blob.size === 0) {
+      setErrorMsg("No audio recording was captured. Please check your microphone and record again.");
+      setPhase("idle");
       return;
     }
 
-    setPhase("saving");
+    setPhase(opts.completeAfter ? "completing" : "saving");
     setErrorMsg(null);
 
     try {
       const fd = new FormData();
       fd.append("prompt_index", String(activePrompt.position));
-      fd.append("audio", audioBlob, `voice_prompt_${activePrompt.position}.webm`);
-      fd.append("duration_seconds", String(Math.max(1, elapsedSec)));
-      if (transcript.trim()) {
-        fd.append("transcript_text", transcript.trim());
+      fd.append("audio", opts.blob, `voice_prompt_${activePrompt.position}.webm`);
+      fd.append("duration_seconds", String(Math.max(1, opts.dur)));
+      if (opts.text.trim()) {
+        fd.append("transcript_text", opts.text.trim());
       }
-      const sig = await extractAcousticSignature(audioBlob);
+      const sig = (await extractAcousticSignature(opts.blob)) ?? opts.fallbackSig;
       if (sig) {
         fd.append("acoustic_features", JSON.stringify(sig));
       }
@@ -274,6 +335,18 @@ function VoiceVerificationContent() {
         "/voice-verification/sample",
         fd
       );
+
+      if (opts.completeAfter && res.voice_verification.ready_to_complete) {
+        const finalRes = await api.post<{ message: string; voice_verification: VoiceVerificationStatusResponse }>(
+          "/voice-verification/complete",
+          {}
+        );
+        proctoring.endSession();
+        setData(finalRes.voice_verification);
+        resetCapture();
+        toast.success("Voice Verification complete! All AI interviews are now unlocked.");
+        return;
+      }
 
       setData(res.voice_verification);
       toast.success(`Prompt ${activePrompt.position} saved!`);
@@ -284,13 +357,34 @@ function VoiceVerificationContent() {
         setActiveIndex(nextIncomplete.position);
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 423) {
+      if (err instanceof ApiError && err.status === 423 && err.code === "proctoring_locked") {
         proctoring.lockSession(err.message);
         return;
       }
       setErrorMsg(err instanceof ApiError ? err.message : "Could not save your voice sample. Please try again.");
       setPhase("review");
     }
+  };
+
+  const handleStopAndSubmit = async () => {
+    const { dur, cleanTxt, blob, fallbackSignature } = await stopCaptureInternal();
+    await uploadAndOptionallyComplete({
+      blob,
+      dur,
+      text: cleanTxt || transcript,
+      fallbackSig: fallbackSignature,
+      completeAfter: true,
+    });
+  };
+
+  const handleSaveSample = async (completeAfter = false) => {
+    await uploadAndOptionallyComplete({
+      blob: audioBlob,
+      dur: Math.max(1, elapsedSec),
+      text: transcript,
+      fallbackSig: fallbackAcousticRef.current,
+      completeAfter,
+    });
   };
 
   const handleCompleteEnrollment = async () => {
@@ -385,11 +479,14 @@ function VoiceVerificationContent() {
 
   const totalSec = data?.total_duration_seconds ?? 0;
   const targetTotalSec = data?.required_duration_seconds ?? 300;
-  const minEnrollSec = data?.min_enroll_duration_seconds ?? 100;
+  const minEnrollSec = data?.min_enroll_duration_seconds ?? 60;
   const promptTarget = activePrompt?.target_seconds ?? 60;
   const promptMin = activePrompt?.min_seconds ?? 20;
+  const cumulativeSec = activeBaseOtherSec + elapsedSec;
+  const metSubmitMin = cumulativeSec >= minEnrollSec;
   const metPromptMin = elapsedSec >= promptMin;
-  const promptRatio = promptTarget > 0 ? elapsedSec / promptTarget : 0;
+  const promptRatio = minEnrollSec > 0 ? Math.min(1, cumulativeSec / minEnrollSec) : 0;
+  const busySaving = phase === "saving" || phase === "completing";
 
   // Live proctored enrollment studio layout (mirrors InterviewRoom.tsx)
   if (hudActive && data && activePrompt) {
@@ -415,7 +512,7 @@ function VoiceVerificationContent() {
               <span className="hidden h-6 w-px bg-border-strong sm:block" aria-hidden />
               <div className="hidden min-w-0 sm:block">
                 <p className="text-2xs font-extrabold leading-tight text-primary">Voice Identity Studio</p>
-                <p className="text-3xs font-semibold leading-tight text-text-muted">One-time 5-min baseline · Complete once</p>
+                <p className="text-3xs font-semibold leading-tight text-text-muted">Submit after 60s · Continue up to 5 min</p>
               </div>
             </div>
 
@@ -505,10 +602,10 @@ function VoiceVerificationContent() {
                 <PromptProgressRing
                   ratio={promptRatio}
                   active={phase === "recording"}
-                  metMin={metPromptMin}
+                  metMin={metSubmitMin || metPromptMin}
                 />
                 <AptRunOrb
-                  mode={phase === "recording" ? "listening" : phase === "saving" || phase === "completing" ? "thinking" : "idle"}
+                  mode={phase === "recording" ? "listening" : busySaving ? "thinking" : "idle"}
                   signal={signal}
                   className="w-44 sm:w-52"
                 />
@@ -516,23 +613,25 @@ function VoiceVerificationContent() {
 
               <div className="mt-5 space-y-1.5">
                 <p className="text-3xl font-black tracking-tight tabular-nums text-primary">
-                  {formatClock(elapsedSec)}
+                  {formatClock(phase === "recording" || phase === "review" || busySaving ? cumulativeSec : elapsedSec)}
                 </p>
                 <p className="text-sm font-bold text-primary">
                   {phase === "recording"
-                    ? metPromptMin
-                      ? "Great pace — keep speaking or stop to review"
-                      : `Listening — speak at least ${Math.max(0, promptMin - elapsedSec)}s more`
+                    ? metSubmitMin
+                      ? "60s reached — Stop & Submit now, or continue speaking up to 5:00"
+                      : `Listening — ${Math.max(0, minEnrollSec - cumulativeSec)}s left to unlock Submit`
                     : phase === "review"
-                      ? "Review your recording before saving"
-                      : phase === "saving"
-                        ? "Analyzing vocal signature..."
+                      ? metSubmitMin
+                        ? "Ready to submit your voice baseline!"
+                        : "Review your recording before saving"
+                      : busySaving
+                        ? "Saving & analyzing your voiceprint..."
                         : activePrompt.completed
                           ? `Prompt ${activePrompt.position} saved (${activePrompt.recorded_duration_seconds}s)`
                           : `Ready for Prompt ${activePrompt.position} of ${data.total_prompts}`}
                 </p>
                 <p className="text-2xs text-text-muted">
-                  Target ~{promptTarget}s · Minimum {promptMin}s clear speech
+                  Minimum {formatClock(minEnrollSec)} to submit · Up to {formatClock(targetTotalSec)} (Prompt target ~{promptTarget}s)
                 </p>
               </div>
 
@@ -549,37 +648,97 @@ function VoiceVerificationContent() {
                 )}
 
                 {phase === "recording" && (
-                  <button
-                    type="button"
-                    onClick={handleStopRecording}
-                    className="inline-flex items-center justify-center gap-2.5 rounded-full bg-status-danger px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-status-danger/30 transition-all hover:opacity-95"
-                  >
-                    <Square className="h-4 w-4 fill-current" aria-hidden />
-                    Stop &amp; Review ({elapsedSec}s)
-                  </button>
+                  <>
+                    {metSubmitMin ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleStopAndSubmit()}
+                          className="inline-flex items-center justify-center gap-2.5 rounded-full bg-emerald-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 transition-all hover:bg-emerald-500"
+                        >
+                          <ShieldCheck className="h-4 w-4" aria-hidden />
+                          Stop &amp; Submit Voice ({formatClock(cumulativeSec)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleStopRecording}
+                          className="inline-flex items-center justify-center gap-2 rounded-full border border-border-strong bg-surface/90 px-5 py-3.5 text-xs font-bold text-text-secondary shadow-sm hover:text-primary"
+                        >
+                          <Square className="h-3.5 w-3.5 fill-current" aria-hidden />
+                          Stop &amp; Review
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleStopRecording}
+                        className="inline-flex items-center justify-center gap-2.5 rounded-full bg-status-danger px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-status-danger/30 transition-all hover:opacity-95"
+                      >
+                        <Square className="h-4 w-4 fill-current" aria-hidden />
+                        Stop &amp; Review ({elapsedSec}s)
+                      </button>
+                    )}
+                  </>
                 )}
 
-                {(phase === "review" || phase === "saving") && (
+                {(phase === "review" || busySaving) && (
                   <>
+                    {metSubmitMin ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busySaving}
+                          onClick={() => void handleSaveSample(true)}
+                          className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition-all hover:bg-emerald-500 disabled:opacity-60"
+                        >
+                          {phase === "completing" ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Submitting Voiceprint...
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="h-4 w-4" aria-hidden /> Submit &amp; Unlock Interviews
+                            </>
+                          )}
+                        </button>
+                        {activePrompt.position < data.total_prompts && cumulativeSec < targetTotalSec && (
+                          <button
+                            type="button"
+                            disabled={busySaving}
+                            onClick={() => void handleSaveSample(false)}
+                            className="inline-flex items-center justify-center gap-2 rounded-full border border-accent-primary/40 bg-accent-primary/10 px-5 py-3.5 text-xs font-bold text-accent-primary hover:bg-accent-primary/15 disabled:opacity-60"
+                          >
+                            {phase === "saving" ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Saving...
+                              </>
+                            ) : (
+                              <>Save Prompt &amp; Continue (up to 5:00)</>
+                            )}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busySaving}
+                        onClick={() => void handleSaveSample(false)}
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition-all hover:bg-emerald-500 disabled:opacity-60"
+                      >
+                        {busySaving ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Saving &amp; Analyzing...
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-4 w-4" aria-hidden /> Save Prompt {activePrompt.position} &amp; Continue
+                          </>
+                        )}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={phase === "saving"}
-                      onClick={handleSaveSample}
-                      className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition-all hover:bg-emerald-500 disabled:opacity-60"
-                    >
-                      {phase === "saving" ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Saving &amp; Analyzing...
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="h-4 w-4" aria-hidden /> Save Prompt {activePrompt.position}
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={phase === "saving"}
+                      disabled={busySaving}
                       onClick={handleStartRecording}
                       className="inline-flex items-center justify-center gap-2 rounded-full border border-border-strong bg-surface/90 px-5 py-3.5 text-xs font-bold text-text-secondary shadow-sm hover:text-primary"
                     >
@@ -665,28 +824,30 @@ function VoiceVerificationContent() {
                 </div>
               )}
 
-              {(phase === "review" || phase === "saving") && (
+              {(phase === "review" || busySaving) && (
                 <AnswerEditor
                   label={`Prompt ${activePrompt.position} Recording`}
                   value={transcript}
                   audioUrl={audioUrl}
                   recordedSeconds={elapsedSec}
-                  disabled={phase === "saving"}
-                  placeholder="Your audio recording is ready — click Save Prompt to analyze & transcribe."
+                  disabled={busySaving}
+                  placeholder="Your audio recording is ready — click Submit & Unlock (or Save Prompt) to finalize."
                 />
               )}
 
               {data.ready_to_complete ? (
                 <div className="flex flex-col gap-3 rounded-3xl border-2 border-emerald-500/45 bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 p-5 shadow-lg sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-sm font-extrabold text-primary">All {data.total_prompts} voice prompts captured!</p>
+                    <p className="text-sm font-extrabold text-primary">
+                      Voice baseline ready ({formatClock(totalSec)} recorded across {data.samples_count} {data.samples_count === 1 ? "prompt" : "prompts"})!
+                    </p>
                     <p className="text-xs text-text-secondary">
-                      Finalize to create your biometric voice profile and unlock Vault AI &amp; Mock AI interviews.
+                      Submit now to unlock all Vault AI &amp; Mock AI interviews, or continue recording up to 5 minutes.
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={phase === "completing" || phase === "recording"}
+                    disabled={phase === "completing" || phase === "recording" || phase === "saving"}
                     onClick={handleCompleteEnrollment}
                     className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500 disabled:opacity-60"
                   >
@@ -703,8 +864,8 @@ function VoiceVerificationContent() {
                 </div>
               ) : (
                 <p className="text-center text-2xs font-medium text-text-muted sm:text-left">
-                  Progress: <strong className="text-primary">{data.samples_count}/{data.total_prompts}</strong> prompts saved ·{" "}
-                  Minimum <strong className="text-primary">{formatClock(minEnrollSec)}</strong> total speech required ({formatClock(totalSec)} recorded)
+                  Progress: <strong className="text-primary">{formatClock(totalSec)}</strong> / {formatClock(minEnrollSec)} minimum required to submit (up to {formatClock(targetTotalSec)}) ·{" "}
+                  <strong className="text-primary">{data.samples_count}/{data.total_prompts}</strong> prompts saved
                 </p>
               )}
             </section>

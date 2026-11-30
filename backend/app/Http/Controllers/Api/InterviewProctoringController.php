@@ -38,6 +38,7 @@ class InterviewProctoringController extends Controller
 
         $validated = $request->validate([
             'device_info' => ['nullable', 'array'],
+            'identity_photo' => ['nullable', 'string', 'max:300000'],
             'integrity' => ['nullable', 'array'],
         ]);
 
@@ -45,6 +46,10 @@ class InterviewProctoringController extends Controller
         $this->integrity->preflight($request->user(), 'interview', $request);
 
         $proctoringSession = $this->proctoring->startOrResume($session, $validated['device_info'] ?? []);
+
+        if (! empty($validated['identity_photo'])) {
+            $this->proctoring->storeIdentityPhoto($proctoringSession, $validated['identity_photo']);
+        }
 
         // The integrity layer (heartbeat, evidence, device/address binding). Null when it is switched off.
         $integrity = $this->integrity->attach(

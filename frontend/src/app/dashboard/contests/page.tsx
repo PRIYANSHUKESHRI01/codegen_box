@@ -3,7 +3,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Swords, CheckCircle2, Trophy, Radio, CalendarClock, History } from "lucide-react";
+import { Swords, CheckCircle2, Trophy, Radio, CalendarClock, History, ChevronDown, ChevronUp } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { DailyChallengeHero, DailyChallengeLogo } from "@/components/contests/DailyChallenge";
@@ -71,7 +71,7 @@ export default function ContestsListPage() {
         <div className="space-y-10">
           {live.length > 0 && <ContestSection title="Live now" subtitle="Happening right now — jump in before it ends" icon={Radio} tone="rose" contests={live} accent="danger" />}
           {upcoming.length > 0 && <ContestSection title="Upcoming" subtitle="Register early so you are ready at the start" icon={CalendarClock} tone="indigo" contests={upcoming} accent="primary" />}
-          {ended.length > 0 && <ContestSection title="Past contests" subtitle="Results and standings" icon={History} tone="slate" contests={ended} accent="muted" />}
+          {ended.length > 0 && <ContestSection title="Past contests" subtitle="Results and standings" icon={History} tone="slate" contests={ended} accent="muted" initialLimit={6} />}
         </div>
       )}
     </DashboardShell>
@@ -85,6 +85,7 @@ function ContestSection({
   tone,
   contests,
   accent,
+  initialLimit,
 }: {
   title: string;
   subtitle: string;
@@ -92,7 +93,24 @@ function ContestSection({
   tone: HpTone;
   contests: ContestSummary[];
   accent: "danger" | "primary" | "muted";
+  initialLimit?: number;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const canToggle = typeof initialLimit === "number" && contests.length > initialLimit;
+  const visibleContests = canToggle && !expanded ? contests.slice(0, initialLimit) : contests;
+
+  const toggleButton = canToggle ? (
+    <button
+      type="button"
+      onClick={() => setExpanded((prev) => !prev)}
+      aria-expanded={expanded}
+      className={cn(hpBtn("secondary", "sm"), "inline-flex items-center gap-1.5")}
+    >
+      <span>{expanded ? "View less" : `View all (${contests.length})`}</span>
+      {expanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
+    </button>
+  ) : undefined;
+
   return (
     <section className="space-y-4">
       <HpSectionHeader
@@ -107,9 +125,10 @@ function ContestSection({
           </span>
         }
         subtitle={subtitle}
+        action={toggleButton}
       />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {contests.map((contest) => {
+        {visibleContests.map((contest) => {
           const minutesFromNow = Math.round((new Date(contest.start_at).getTime() - Date.now()) / 60000);
           const minutesToEnd = Math.round((new Date(contest.end_at).getTime() - Date.now()) / 60000);
 
@@ -169,6 +188,19 @@ function ContestSection({
           );
         })}
       </div>
+      {canToggle && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            className={cn(hpBtn("secondary", "md"), "inline-flex items-center gap-2")}
+          >
+            <span>{expanded ? "View less" : `View all ${contests.length} past contests`}</span>
+            {expanded ? <ChevronUp className="h-4 w-4" aria-hidden /> : <ChevronDown className="h-4 w-4" aria-hidden />}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

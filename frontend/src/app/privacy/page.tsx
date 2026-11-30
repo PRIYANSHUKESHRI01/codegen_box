@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { MarketingShell } from "@/components/marketing-site/MarketingShell";
 import { LegalPage, type LegalSection } from "@/components/marketing-site/LegalPage";
+import { buildPublicMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = buildPublicMetadata({
   title: "Privacy Policy — AptRun",
-  description: "What AptRun collects, how it is used, who can see it, and the choices you have.",
-  alternates: { canonical: "/privacy" },
-};
+  description: "What AptRun collects, how it is used, who can see it, and the privacy choices available to students, colleges, and hiring partners.",
+  path: "/privacy",
+});
 
 const SECTIONS: LegalSection[] = [
   {

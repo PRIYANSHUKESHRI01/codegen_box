@@ -117,6 +117,8 @@ export function ProctoringOverlay({
                 <p className="text-xs font-black uppercase tracking-wider text-white">
                   {graceWarning.type === "phone_detected"
                     ? "PROHIBITED DEVICE DETECTED"
+                    : graceWarning.type === "prohibited_object"
+                    ? "PROHIBITED BACKGROUND OBJECT DETECTED"
                     : graceWarning.type === "face_mismatch"
                     ? "FACE IDENTITY MISMATCH"
                     : graceWarning.type === "no_face"

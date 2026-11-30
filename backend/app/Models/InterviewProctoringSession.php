@@ -25,6 +25,8 @@ class InterviewProctoringSession extends Model
         'locked_at',
         'completed_at',
         'device_info',
+        'identity_photo_path',
+        'identity_photo_captured_at',
     ];
 
     protected function casts(): array
@@ -35,6 +37,7 @@ class InterviewProctoringSession extends Model
             'locked_at' => 'datetime',
             'completed_at' => 'datetime',
             'device_info' => 'array',
+            'identity_photo_captured_at' => 'datetime',
         ];
     }
 

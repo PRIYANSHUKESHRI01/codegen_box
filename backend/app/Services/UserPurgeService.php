@@ -114,6 +114,11 @@ class UserPurgeService
                     ->whereNotNull('audio_path')
                     ->pluck('audio_path')
                     ->all(),
+                DB::table('interview_proctoring_sessions')
+                    ->whereIn('interview_session_id', DB::table('interview_sessions')->whereIn('user_id', $chunk)->select('id'))
+                    ->whereNotNull('identity_photo_path')
+                    ->pluck('identity_photo_path')
+                    ->all(),
                 // The PDF reports about this person (they follow the student; the rows cascade away with the account).
                 \App\Services\Reports\ReportArchive::pathsForUsers($chunk),
                 // The code AptRun packed out of their Project Lab editor: what they saved and what they handed in.

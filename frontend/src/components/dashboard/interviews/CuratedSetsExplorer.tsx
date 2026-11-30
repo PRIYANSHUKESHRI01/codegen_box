@@ -26,6 +26,7 @@ import {
   Bell,
   BellRing,
   Hourglass,
+  ShieldCheck,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { getCachedCatalog } from "@/lib/catalogCache";
@@ -218,6 +219,7 @@ function AttemptMarkers({ current, max, failed }: { current: number; max: number
 function SetCard({
   set,
   total,
+  previousSetCompleted,
   isStarting,
   expanded,
   onToggle,
@@ -226,6 +228,7 @@ function SetCard({
 }: {
   set: QualificationSetDetail;
   total: number;
+  previousSetCompleted: boolean;
   isStarting: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -233,17 +236,17 @@ function SetCard({
   index: number;
 }) {
   const isCompleted = set.status === "completed";
-  const isInProgress = set.status === "in_progress";
   const isScoring = set.status === "scoring";
+  const isLockedBySequence = !isCompleted && !isScoring && !previousSetCompleted;
   const passed = isCompleted && set.score_percent !== null && set.score_percent >= BENCHMARK;
-  const tone = isCompleted ? (passed ? "emerald" : "amber") : isInProgress ? "amber" : isScoring ? "indigo" : "slate";
+  const tone = isCompleted ? (passed ? "emerald" : "amber") : isScoring ? "indigo" : "slate";
 
   return (
     <Rise i={index} className="h-full">
       <div
         className={cn(
           "group relative flex h-full flex-col gap-4 overflow-hidden rounded-2xl border bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-card",
-          isCompleted ? (passed ? "border-emerald-500/35" : "border-amber-500/35") : isInProgress ? "border-amber-500/40" : isScoring ? "border-indigo-500/35" : "border-border-subtle hover:border-accent-primary/40"
+          isCompleted ? (passed ? "border-emerald-500/35" : "border-amber-500/35") : isScoring ? "border-indigo-500/35" : "border-border-subtle hover:border-accent-primary/40"
         )}
       >
         {/* status hairline */}
@@ -251,7 +254,7 @@ function SetCard({
           aria-hidden
           className={cn(
             "absolute inset-x-0 top-0 h-[3px]",
-            isCompleted ? (passed ? "bg-gradient-to-r from-emerald-400 to-teal-400" : "bg-gradient-to-r from-amber-400 to-orange-400") : isInProgress ? "bg-gradient-to-r from-amber-400 to-orange-400" : isScoring ? "bg-gradient-to-r from-indigo-400 to-violet-400" : "bg-gradient-to-r from-border-strong/0 via-border-strong to-border-strong/0 opacity-70 transition-opacity group-hover:opacity-100"
+            isCompleted ? (passed ? "bg-gradient-to-r from-emerald-400 to-teal-400" : "bg-gradient-to-r from-amber-400 to-orange-400") : isScoring ? "bg-gradient-to-r from-indigo-400 to-violet-400" : "bg-gradient-to-r from-border-strong/0 via-border-strong to-border-strong/0 opacity-70 transition-opacity group-hover:opacity-100"
           )}
         />
         {isCompleted && <div aria-hidden className={cn("pointer-events-none absolute inset-0", passed ? "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(16,185,129,0.09),transparent_60%)]" : "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(245,158,11,0.09),transparent_60%)]")} />}
@@ -334,8 +337,7 @@ function SetCard({
 
         <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-border-subtle pt-3.5">
           <span className="inline-flex items-center gap-1.5 text-3xs font-semibold text-text-muted">
-            {isInProgress && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-amber-500 motion-safe:animate-pulse-subtle" />}
-            {isCompleted ? "Completed" : isScoring ? "Scoring…" : isInProgress ? "In Progress" : "Ready to Start"}
+            {isCompleted ? "Completed" : isScoring ? "Scoring…" : isLockedBySequence ? `Locked until Set ${set.set_number - 1}` : "Ready to Start"}
           </span>
 
           {set.interview_slug && (isCompleted || isScoring) ? (
@@ -346,6 +348,11 @@ function SetCard({
               <span>{isScoring ? "View Result" : "View Critique"}</span>
               <ArrowRight className="h-3 w-3 text-text-muted" aria-hidden />
             </Link>
+          ) : isLockedBySequence ? (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-elevated px-3.5 py-2 text-xs font-bold text-text-muted">
+              <Lock className="h-3.5 w-3.5" aria-hidden />
+              <span>Finish Set {set.set_number - 1} first</span>
+            </span>
           ) : (
             <button
               type="button"
@@ -366,7 +373,7 @@ function SetCard({
               ) : (
                 <>
                   <Mic className="h-3.5 w-3.5" aria-hidden />
-                  <span>{isInProgress ? `Resume Set ${set.set_number}` : `Start Set ${set.set_number}`}</span>
+                  <span>{`Start Set ${set.set_number}`}</span>
                 </>
               )}
             </button>
@@ -444,8 +451,18 @@ function PastAttempts({ attempts }: { attempts?: VaultQualificationStatusRespons
             return (
               <li key={`${a.attempt}-${a.evaluated_at || index}`} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="text-13 font-bold text-primary">Attempt {a.attempt}</p>
+                  <p className="flex flex-wrap items-center gap-2 text-13 font-bold text-primary">
+                    <span>Attempt {a.attempt}</span>
+                    {a.forfeited && (
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-3xs font-extrabold uppercase tracking-wide text-rose-700 ring-1 ring-inset ring-rose-500/30 dark:text-rose-300">
+                        Attempt Wasted
+                      </span>
+                    )}
+                  </p>
                   {dateStr && <p className="text-2xs text-text-muted">{dateStr}</p>}
+                  {a.forfeited && a.forfeit_reason && (
+                    <p className="mt-0.5 text-2xs font-medium text-rose-600 dark:text-rose-300">{a.forfeit_reason}</p>
+                  )}
                 </div>
                 {scoreEntries.length > 0 && (
                   <div className="flex items-center gap-1.5">
@@ -1127,19 +1144,52 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
           ) : (
             /* OUTCOME C: ACTIVE SERIES (SETS 1, 2, 3) */
             <div className="space-y-5">
-              {qualification && qualification.current_attempt > 1 && (
-                <Rise>
-                  <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4 text-xs text-amber-800 dark:text-amber-200">
-                    <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden />
-                    <div>
-                      <strong className="font-bold">
-                        New Series Unlocked for Attempt {qualification.current_attempt} of {qualification.max_attempts}:
-                      </strong>{" "}
-                      Your previous attempt did not reach the 60% composite readiness threshold. You have been assigned <strong className="font-bold">Series {qualification.current_attempt}</strong> with a completely fresh set of authentic interview questions. Complete all 3 Sets below!
-                    </div>
-                  </div>
-                </Rise>
-              )}
+              {(() => {
+                const lastAttempt = qualification?.past_attempts?.[qualification.past_attempts.length - 1];
+                const lastForfeited = Boolean(lastAttempt?.forfeited);
+                if (lastForfeited && qualification) {
+                  return (
+                    <Rise>
+                      <div className="flex items-start gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/[0.08] p-4 text-xs text-rose-800 dark:text-rose-200">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" aria-hidden />
+                        <div>
+                          <strong className="font-bold">
+                            Attempt {lastAttempt?.attempt} Was Wasted — Now on Attempt {qualification.current_attempt} of {qualification.max_attempts}:
+                          </strong>{" "}
+                          {lastAttempt?.forfeit_reason || "You exited an active set before completion."} Vault AI Interviews have <strong className="font-bold">no resume</strong> option — complete all 3 sets sequentially (Set 1, Set 2, Set 3) without closing or leaving.
+                        </div>
+                      </div>
+                    </Rise>
+                  );
+                }
+                if (qualification && qualification.current_attempt > 1) {
+                  return (
+                    <Rise>
+                      <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4 text-xs text-amber-800 dark:text-amber-200">
+                        <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+                        <div>
+                          <strong className="font-bold">
+                            New Series Unlocked for Attempt {qualification.current_attempt} of {qualification.max_attempts}:
+                          </strong>{" "}
+                          Your previous attempt did not reach the 60% composite readiness threshold. You have been assigned <strong className="font-bold">Series {qualification.current_attempt}</strong> with a completely fresh set of authentic interview questions. Complete all 3 Sets below!
+                        </div>
+                      </div>
+                    </Rise>
+                  );
+                }
+                return null;
+              })()}
+
+              <Rise>
+                <div className="flex items-start gap-2.5 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-xs text-text-secondary">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" aria-hidden />
+                  <span>
+                    <strong className="font-bold text-primary">Final Interview Commitment:</strong>{" "}
+                    Sets unlock sequentially (Set 1 → Set 2 → Set 3) and must all be completed and submitted. There is{" "}
+                    <strong className="font-bold text-primary">no resume option</strong> — closing, refreshing, or cutting a live set mid-interview wastes the current attempt.
+                  </span>
+                </div>
+              </Rise>
 
               {(() => {
                 const sets: QualificationSetDetail[] =
@@ -1155,18 +1205,23 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
                       <SeriesRail sets={sets} average={qualification?.active_series.series_average ?? null} />
                     </Rise>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                      {sets.map((set, i) => (
-                        <SetCard
-                          key={set.set_number}
-                          set={set}
-                          total={sets.length}
-                          index={i}
-                          isStarting={startingSetNumber === set.set_number}
-                          expanded={!!expandedSets[set.set_id]}
-                          onToggle={() => togglePreview(set.set_id)}
-                          onStart={() => handleStartSet(set.set_number)}
-                        />
-                      ))}
+                      {sets.map((set, i) => {
+                        const prev = i === 0 ? null : sets[i - 1];
+                        const previousSetCompleted = prev === null || prev.status === "completed" || prev.status === "scoring";
+                        return (
+                          <SetCard
+                            key={set.set_number}
+                            set={set}
+                            total={sets.length}
+                            previousSetCompleted={previousSetCompleted}
+                            index={i}
+                            isStarting={startingSetNumber === set.set_number}
+                            expanded={!!expandedSets[set.set_id]}
+                            onToggle={() => togglePreview(set.set_id)}
+                            onStart={() => handleStartSet(set.set_number)}
+                          />
+                        );
+                      })}
                     </div>
                   </>
                 );

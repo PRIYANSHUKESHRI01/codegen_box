@@ -65,12 +65,14 @@ class VoiceVerificationService
      */
     public function statusPayload(User $user): array
     {
+        $this->ensurePromptsSeeded();
         $profile = VoiceVerificationProfile::with('samples')->where('user_id', $user->id)->first();
         $prompts = VoiceVerificationPrompt::where('is_active', true)->orderBy('position')->get();
 
         $samplesByIndex = ($profile?->samples ?? collect())->keyBy('prompt_index');
         $requiredTotal = (int) config('voice_verification.total_duration_seconds', 300);
-        $minEnrollDuration = (int) config('voice_verification.min_enroll_duration_seconds', 100);
+        $minEnrollDuration = (int) config('voice_verification.min_enroll_duration_seconds', 60);
+        $minPrompts = max(1, (int) config('voice_verification.min_prompts_to_complete', 1));
 
         $promptList = $prompts->map(function (VoiceVerificationPrompt $prompt) use ($samplesByIndex) {
             /** @var VoiceVerificationSample|null $sample */
@@ -97,7 +99,7 @@ class VoiceVerificationService
         $samplesCount = (int) ($profile?->samples_count ?? 0);
         $promptCount = $prompts->count();
         $readyToComplete = $promptCount > 0
-            && $samplesCount >= $promptCount
+            && $samplesCount >= $minPrompts
             && $totalDuration >= $minEnrollDuration;
 
         $maxAttempts = $profile?->maxEnrollmentAttempts() ?? (int) config('voice_verification.max_enrollment_attempts', 3);
@@ -275,6 +277,7 @@ class VoiceVerificationService
         // Strict proctoring gate: camera + fullscreen + live telemetry must be active during enrollment.
         app(IntegrityService::class)->gate('voice_verification', $profile, $user);
 
+        $this->ensurePromptsSeeded();
         $prompt = VoiceVerificationPrompt::where('position', $promptIndex)->where('is_active', true)->firstOrFail();
 
         $minSec = max(10, (int) $prompt->min_seconds);
@@ -309,8 +312,9 @@ class VoiceVerificationService
         }
 
         $minWords = (int) config('voice_verification.min_words_per_prompt', 8);
-        $hasVoicedAudio = ($cleanFeatures['voicedRatio'] ?? 0.0) >= 0.08 && ! empty($cleanFeatures['mfccMean']);
-        if (($words < $minWords && ! $hasVoicedAudio) || strcasecmp($transcript, '(No audible speech detected)') === 0) {
+        $hasVoicedAudio = ($cleanFeatures['voicedRatio'] ?? 0.0) >= 0.03 && ! empty($cleanFeatures['bands']);
+        $hasSubstantialAudio = $cleanFeatures === null && ($audioFile->getSize() ?: 0) >= 12000;
+        if (($words < $minWords && ! $hasVoicedAudio && ! $hasSubstantialAudio) || strcasecmp($transcript, '(No audible speech detected)') === 0) {
             throw new HttpResponseException(response()->json([
                 'message' => "We could not detect enough clear speech in your recording for Prompt {$promptIndex}. Please check your microphone and speak clearly for at least {$minSec} seconds.",
                 'code' => 'insufficient_speech',
@@ -320,8 +324,8 @@ class VoiceVerificationService
             $transcript = '(Voice biometric audio sample recorded)';
         }
 
-        $ext = strtolower($audioFile->getClientOriginalExtension() ?: 'webm');
-        if (! in_array($ext, ['webm', 'weba', 'ogg', 'oga', 'wav', 'mp3', 'm4a', 'mp4'], true)) {
+        $ext = strtolower($audioFile->getClientOriginalExtension() ?: $audioFile->guessExtension() ?: 'webm');
+        if (! in_array($ext, ['webm', 'weba', 'ogg', 'oga', 'wav', 'mp3', 'm4a', 'mp4', 'mkv'], true)) {
             $ext = 'webm';
         }
         $storedPath = $audioFile->storeAs(
@@ -329,6 +333,12 @@ class VoiceVerificationService
             "prompt_{$promptIndex}_" . now()->format('YmdHis') . ".{$ext}",
             'local'
         );
+        if (! is_string($storedPath) || $storedPath === '') {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Could not save your audio recording on the server. Please check storage permissions and try again.',
+                'code' => 'audio_store_failed',
+            ], 500));
+        }
 
         DB::transaction(function () use ($profile, $user, $prompt, $promptIndex, $storedPath, $durationSeconds, $transcript, $cleanFeatures) {
             $existingSample = VoiceVerificationSample::where('voice_verification_profile_id', $profile->id)
@@ -401,11 +411,12 @@ class VoiceVerificationService
         }
 
         $activePromptCount = VoiceVerificationPrompt::where('is_active', true)->count();
-        $minDuration = (int) config('voice_verification.min_enroll_duration_seconds', 100);
+        $minPrompts = max(1, (int) config('voice_verification.min_prompts_to_complete', 1));
+        $minDuration = (int) config('voice_verification.min_enroll_duration_seconds', 60);
 
-        if ($profile->samples->count() < $activePromptCount) {
+        if ($profile->samples->count() < min($minPrompts, max(1, $activePromptCount))) {
             throw new HttpResponseException(response()->json([
-                'message' => "Please complete all {$activePromptCount} spoken prompts before finalizing your voice profile.",
+                'message' => 'Please record at least one voice prompt before finalizing your voice profile.',
                 'code' => 'incomplete_prompts',
                 'voice_verification' => $this->statusPayload($user),
             ], 422));
@@ -413,7 +424,7 @@ class VoiceVerificationService
 
         if ($profile->total_duration_seconds < $minDuration) {
             throw new HttpResponseException(response()->json([
-                'message' => "Please record at least {$minDuration} seconds of total spoken voice across the 5 prompts (currently {$profile->total_duration_seconds}s).",
+                'message' => "Please record at least {$minDuration} seconds of total spoken voice before submitting (currently {$profile->total_duration_seconds}s).",
                 'code' => 'insufficient_total_duration',
                 'voice_verification' => $this->statusPayload($user),
             ], 422));
@@ -466,7 +477,7 @@ class VoiceVerificationService
         }
 
         $profile = VoiceVerificationProfile::with('samples')->where('user_id', $user->id)->first();
-        if (! $profile || ! $profile->master_audio_path) {
+        if (! $profile || (! $profile->master_audio_path && empty($profile->acoustic_signature))) {
             return ['verdict' => VoiceVerificationLog::VERDICT_INCONCLUSIVE, 'similarity_score' => null, 'acoustic_score' => null, 'ai_score' => null, 'reason' => 'No baseline voice profile found.', 'blocked' => false, 'warning' => false];
         }
 
@@ -482,12 +493,14 @@ class VoiceVerificationService
             ];
         }
 
-        if (! Storage::disk('local')->exists($liveAudioStoragePath) || ! Storage::disk('local')->exists($profile->master_audio_path)) {
+        $hasLiveAudio = Storage::disk('local')->exists($liveAudioStoragePath);
+        $hasMasterAudio = $profile->master_audio_path && Storage::disk('local')->exists($profile->master_audio_path);
+        if (! $hasLiveAudio) {
             return ['verdict' => VoiceVerificationLog::VERDICT_INCONCLUSIVE, 'similarity_score' => null, 'acoustic_score' => null, 'ai_score' => null, 'reason' => 'Audio sample missing on storage.', 'blocked' => false, 'warning' => false];
         }
 
         $liveBytes = Storage::disk('local')->get($liveAudioStoragePath);
-        if ($liveBytes === null || strlen($liveBytes) < 4000 || ($durationSeconds > 0 && $durationSeconds < 3)) {
+        if ($liveBytes === null || strlen($liveBytes) < 1500 || ($durationSeconds > 0 && $durationSeconds < 3)) {
             // Very short clips (<3s) are unreliable for speaker identification; log inconclusive instead of false-blocking.
             $this->recordLog($user, $profile, $interview, $session, $response, $liveAudioStoragePath, null, null, null, VoiceVerificationLog::VERDICT_INCONCLUSIVE, 'Audio clip too short for reliable speaker matching.');
 
@@ -527,7 +540,7 @@ class VoiceVerificationService
             : ($aggScore ?? $top2Avg);
 
         // 2. Optional Gemini speaker comparison ONLY when voice_verification.use_ai_api is explicitly enabled (false by default -> $0 cost)
-        $aiResult = (bool) config('voice_verification.use_ai_api', false)
+        $aiResult = ($hasMasterAudio && (bool) config('voice_verification.use_ai_api', false))
             ? $this->compareVoicesWithGemini($profile->master_audio_path, $liveAudioStoragePath, $profile->voice_summary)
             : [];
 
@@ -676,6 +689,11 @@ class VoiceVerificationService
                     ],
                     'occurred_at' => now(),
                 ]);
+
+                IntegritySession::where('surface', IntegritySession::SURFACE_INTERVIEW)
+                    ->where('surface_id', $proctoringSession->id)
+                    ->where('status', IntegritySession::STATUS_ACTIVE)
+                    ->update(['status' => IntegritySession::STATUS_LOCKED]);
             }
         });
 
@@ -1155,6 +1173,64 @@ PROMPT;
         }
 
         return round(max(0.0, min(1.0, $blended)) * 100, 2);
+    }
+
+    /**
+     * Shared Laravel validation rules for browser-recorded audio uploads (WebM/Opus, Ogg, MP4, WAV).
+     * Handles container MIME quirks across browsers and OS fileinfo databases.
+     *
+     * @return list<mixed>
+     */
+    public static function audioUploadRules(bool $required = true): array
+    {
+        return [
+            $required ? 'required' : 'nullable',
+            'file',
+            'max:25600',
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! $value instanceof UploadedFile) {
+                    $fail('Please upload a valid audio recording.');
+                    return;
+                }
+
+                $allowedExt = ['webm', 'weba', 'ogg', 'oga', 'wav', 'mp3', 'm4a', 'mp4', 'mkv', 'opus', 'aac'];
+                $guessed = strtolower((string) ($value->guessExtension() ?? ''));
+                $clientExt = strtolower($value->getClientOriginalExtension());
+                $mime = strtolower((string) ($value->getMimeType() ?? $value->getClientMimeType() ?? ''));
+
+                if (in_array($guessed, $allowedExt, true)) {
+                    return;
+                }
+
+                if (
+                    in_array($clientExt, $allowedExt, true)
+                    && (
+                        str_starts_with($mime, 'audio/')
+                        || in_array($mime, ['video/webm', 'video/mp4', 'video/ogg', 'video/x-matroska', 'application/ogg', 'application/octet-stream'], true)
+                    )
+                ) {
+                    return;
+                }
+
+                $fail('The audio field must be a file of type: webm, weba, ogg, oga, wav, mp3, m4a, mp4.');
+            },
+        ];
+    }
+
+    /**
+     * Ensures the default voice verification prompts exist even on a fresh deployment where the seeder wasn't run manually.
+     */
+    private function ensurePromptsSeeded(): void
+    {
+        if (VoiceVerificationPrompt::query()->exists()) {
+            return;
+        }
+
+        try {
+            (new \Database\Seeders\VoiceVerificationSeeder)->run();
+        } catch (Throwable $e) {
+            Log::warning('[VoiceVerification] Lazy prompt seeding failed', ['error' => $e->getMessage()]);
+        }
     }
 
     private function mimeFromPath(string $path): string

@@ -70,6 +70,25 @@ class ScoreInterviewSessionJob implements ShouldQueue
         $transcriber = app(AudioTranscriptionService::class);
         $resultsByResponseId = collect();
         $itemsToScore = [];
+        $interviewMode = ! empty($interview->practice_config['qualification_id'])
+            ? 'vault'
+            : ($interview->isStudyMode() ? 'study' : ($interview->is_mock ? 'mock' : 'standard'));
+        $scoringOptions = ['interview_mode' => $interviewMode];
+
+        $buildItem = static function ($response, string $transcript): array {
+            $bank = $response->interviewQuestion->questionBank;
+
+            return [
+                'response_id' => $response->id,
+                'question_text' => $bank->question_text,
+                'category' => $bank->category,
+                'difficulty' => $bank->difficulty,
+                'notes_for_reviewer' => $bank->notes_for_reviewer,
+                'expected_duration_seconds' => $bank->expected_duration_seconds,
+                'audio_duration_seconds' => $response->audio_duration_seconds,
+                'transcript_text' => $transcript,
+            ];
+        };
 
         foreach ($session->responses as $response) {
             $transcript = trim((string) ($response->transcript_text ?? ''));
@@ -100,20 +119,13 @@ class ScoreInterviewSessionJob implements ShouldQueue
                     'feedback' => 'No audible speech or transcript was recorded for this question.',
                 ]);
             } else {
-                $itemsToScore[] = [
-                    'response_id' => $response->id,
-                    'question_text' => $response->interviewQuestion->questionBank->question_text,
-                    'category' => $response->interviewQuestion->questionBank->category,
-                    'difficulty' => $response->interviewQuestion->questionBank->difficulty,
-                    'notes_for_reviewer' => $response->interviewQuestion->questionBank->notes_for_reviewer,
-                    'transcript_text' => $transcript,
-                ];
+                $itemsToScore[$response->id] = $buildItem($response, $transcript);
             }
         }
 
         if (! empty($itemsToScore)) {
             try {
-                $results = $scoringService->score($itemsToScore, (string) $role, $interview->effectiveDiscipline());
+                $results = $scoringService->score(array_values($itemsToScore), (string) $role, $interview->effectiveDiscipline(), $scoringOptions);
                 foreach ($results as $res) {
                     $resultsByResponseId->put($res['response_id'], $res);
                 }
@@ -125,51 +137,35 @@ class ScoreInterviewSessionJob implements ShouldQueue
             }
         }
 
-        // Resilient partial-recovery: if any responses are still missing from the result set,
-        // recover them individually or assign an honest calibrated baseline rather than bricking the whole session.
-        foreach ($session->responses as $response) {
-            if ($resultsByResponseId->has($response->id)) {
+        // Recover any missing individual spoken responses via single-item scoring before deciding whether AI scoring succeeded.
+        $unscoredRealResponses = [];
+        foreach ($itemsToScore as $responseId => $item) {
+            if ($resultsByResponseId->has($responseId)) {
                 continue;
             }
 
-            $transcript = trim((string) ($response->transcript_text ?? ''));
-            $item = [
-                'response_id' => $response->id,
-                'question_text' => $response->interviewQuestion->questionBank->question_text,
-                'category' => $response->interviewQuestion->questionBank->category,
-                'difficulty' => $response->interviewQuestion->questionBank->difficulty,
-                'notes_for_reviewer' => $response->interviewQuestion->questionBank->notes_for_reviewer,
-                'transcript_text' => $transcript,
-            ];
-
-            // Attempt single-item fallback call
             try {
-                $single = $scoringService->score([$item], (string) $role, $interview->effectiveDiscipline());
+                $single = $scoringService->score([$item], (string) $role, $interview->effectiveDiscipline(), $scoringOptions);
                 if (! empty($single)) {
-                    $resultsByResponseId->put($response->id, $single[0]);
+                    $resultsByResponseId->put($responseId, $single[0]);
                     continue;
                 }
             } catch (Throwable $e) {
                 Log::warning('[ScoreInterviewSessionJob] single item fallback scoring failed', [
-                    'response_id' => $response->id,
+                    'response_id' => $responseId,
                     'error' => $e->getMessage(),
                 ]);
             }
 
-            // Fallback baseline: ensure response is scored and session is never permanently bricked
-            $wordCount = str_word_count($transcript);
-            $baselineScore = $wordCount >= 20 ? 40 : ($wordCount >= 5 ? 20 : 0);
-            $resultsByResponseId->put($response->id, [
-                'response_id' => $response->id,
-                'score' => $baselineScore,
-                'feedback' => $baselineScore > 0
-                    ? 'Spoken response captured. Key technical principles and architectural depth could be expanded.'
-                    : 'Response was too brief or incomplete to demonstrate required technical competency.',
-            ]);
+            $unscoredRealResponses[] = $responseId;
         }
 
-        if ($resultsByResponseId->isEmpty()) {
-            Log::warning('[ScoreInterviewSessionJob] all scoring recovery paths exhausted', ['session_id' => $session->id]);
+        // Never fabricate fake percentage scores if AI evaluation failed on real spoken responses — preserve answers for retry or human review.
+        if (! empty($unscoredRealResponses) || $resultsByResponseId->isEmpty()) {
+            Log::warning('[ScoreInterviewSessionJob] scoring unavailable for session responses; marking scoring_failed_at', [
+                'session_id' => $session->id,
+                'unscored_ids' => $unscoredRealResponses,
+            ]);
             $session->update(['scoring_failed_at' => now()]);
 
             return;

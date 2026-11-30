@@ -47,6 +47,8 @@ export interface VoiceEngine {
   isSttSupported(): boolean;
   /** Must be called inside the initial user gesture click to unlock browser audio & Web Speech synthesis across delayed awaits. */
   unlockAudio?(): void;
+  /** Pre-warms the microphone stream and AudioContext (e.g. cloning the live proctoring audio track) so startListening() begins instantaneously. */
+  primeStream?(externalStream?: MediaStream | null): void;
   /** Speaks the question text aloud. Resolves when speech finishes (or immediately if TTS isn't supported, or if the browser never reports an end). */
   speak(text: string, callbacks?: VoiceSpeakCallbacks, options?: VoiceSpeakOptions): Promise<void>;
   /**
@@ -64,7 +66,13 @@ export interface VoiceEngine {
    * `hasSpeechGap` is true when speech-to-text stalled or errored (e.g. prolonged silent pause timeout or non-Latin mis-decode)
    * while voiced audio was captured, signaling the caller to recover the full transcript from server AI audio transcription.
    */
-  stopListening(): Promise<{ transcript: string; audioBlob: Blob | null; voicedMs: number | null; hasSpeechGap?: boolean }>;
+  stopListening(): Promise<{
+    transcript: string;
+    audioBlob: Blob | null;
+    voicedMs: number | null;
+    hasSpeechGap?: boolean;
+    fallbackSignature?: import("./acousticSignature").AcousticSignature | null;
+  }>;
   /** Stops any in-flight speech/listening without resolving a result — used on navigation away mid-question. */
   cancel(): void;
 }

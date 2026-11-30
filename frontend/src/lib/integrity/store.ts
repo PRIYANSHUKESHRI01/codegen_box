@@ -19,7 +19,7 @@ export interface GuardianUi {
 }
 
 export interface GraceWarning {
-  type: "face_mismatch" | "phone_detected" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited";
+  type: "face_mismatch" | "phone_detected" | "prohibited_object" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited";
   message: string;
   secondsRemaining: number;
 }

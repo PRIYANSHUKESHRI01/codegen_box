@@ -50,6 +50,9 @@ class GeminiQuestionGeneratorService
         ?string $skills,
         array $avoidQuestionTexts = [],
         ?string $discipline = null,
+        array $techStack = [],
+        ?int $expectedDurationSeconds = null,
+        ?string $customInstructions = null,
     ): array {
         $rotationService = app(GeminiKeyRotationService::class);
 
@@ -58,7 +61,17 @@ class GeminiQuestionGeneratorService
         }
 
         $perCategoryCounts = $this->splitCountAcrossCategories($count, $categories);
-        $prompt = $this->buildPrompt($role, $difficulty, $perCategoryCounts, $skills, $avoidQuestionTexts, $discipline);
+        $prompt = $this->buildPrompt(
+            $role,
+            $difficulty,
+            $perCategoryCounts,
+            $skills,
+            $avoidQuestionTexts,
+            $discipline,
+            $techStack,
+            $expectedDurationSeconds,
+            $customInstructions,
+        );
         $models = GeminiKeyRotationService::modelChain();
 
         $lastException = null;
@@ -137,20 +150,42 @@ class GeminiQuestionGeneratorService
         return array_filter($split);
     }
 
-    private function buildPrompt(string $role, string $difficulty, array $perCategoryCounts, ?string $skills, array $avoidQuestionTexts, ?string $discipline = null): string
-    {
+    private function buildPrompt(
+        string $role,
+        string $difficulty,
+        array $perCategoryCounts,
+        ?string $skills,
+        array $avoidQuestionTexts,
+        ?string $discipline = null,
+        array $techStack = [],
+        ?int $expectedDurationSeconds = null,
+        ?string $customInstructions = null,
+    ): string {
         $breakdown = collect($perCategoryCounts)
             ->map(fn (int $n, string $category) => "{$n} ".self::CATEGORY_LABELS[$category].($n === 1 ? ' question' : ' questions'))
             ->implode(', ');
 
+        $difficultyLine = $difficulty === 'mixed'
+            ? 'Difficulty progression: mixed — start with approachable easy warm-up questions, progress through medium core reasoning questions, and include hard depth/edge-case questions.'
+            : "Difficulty level: {$difficulty}.";
+
         $lines = [
             'You are helping build a permanent question bank for a professional AI-powered voice interview platform used by colleges and hiring companies to screen real students and job candidates.',
             "Generate exactly: {$breakdown}.",
-            "Target role: \"{$role}\". Difficulty level: {$difficulty}.",
+            "Target role: \"{$role}\". {$difficultyLine}",
         ];
+
+        $stackClean = array_values(array_unique(array_filter(array_map('trim', $techStack), fn ($s) => $s !== '')));
+        if (! empty($stackClean)) {
+            $lines[] = 'Primary Tech Stack / Tools to test: '.implode(', ', $stackClean).'.';
+        }
 
         if ($skills) {
             $lines[] = "Focus areas / key skills to probe: {$skills}.";
+        }
+
+        if ($customInstructions) {
+            $lines[] = 'Author / Placement Cell Special Instructions: '.trim($customInstructions);
         }
 
         $lines[] = 'Requirements for every question:';
@@ -160,9 +195,13 @@ class GeminiQuestionGeneratorService
         $lines[] = InterviewDiscipline::generationGuidance($discipline) ?? '- Technical questions: favor reasoning, system design, and conceptual understanding over rote trivia lookup.';
         $lines[] = '- Behavioral/situational questions: phrase as a real scenario the candidate can answer with a concrete example (STAR-friendly).';
         $lines[] = '- HR questions: genuinely about motivation, fit, and career goals — not generic filler.';
-        $lines[] = '- expected_duration_seconds should realistically reflect how long a thoughtful spoken answer takes (60-300 seconds).';
+        if ($expectedDurationSeconds !== null) {
+            $lines[] = "- expected_duration_seconds: target ~{$expectedDurationSeconds} seconds (between 60 and 300) matching this depth budget.";
+        } else {
+            $lines[] = '- expected_duration_seconds should realistically reflect how long a thoughtful spoken answer takes (60-300 seconds).';
+        }
         $lines[] = '- tags: 2-4 short lowercase topic tags.';
-        $lines[] = '- notes_for_reviewer: one short sentence on what a strong answer should cover — this is shown only to the human who reviews the candidate\'s recorded answer afterward, never to the candidate.';
+        $lines[] = '- notes_for_reviewer: one concise sentence stating the exact technical points/examples a passing answer must cover (used as the AI scoring rubric and reviewer guide).';
 
         if (! empty($avoidQuestionTexts)) {
             $lines[] = 'Do not repeat or closely paraphrase any of these already-existing questions:';

@@ -2,13 +2,22 @@
 
 namespace App\Services\Reports;
 
+use App\Models\IntegrityEvidence;
+use App\Models\IntegrityEvent;
+use App\Models\IntegritySession;
 use App\Models\Interview;
+use App\Models\InterviewProctoringSession;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewResponse;
 use App\Models\InterviewSession;
 use App\Models\User;
+use App\Services\Integrity\EventCatalog;
+use App\Services\Integrity\EvidenceVault;
+use App\Services\InterviewProctoringService;
 use App\Services\Interviews\InterviewAudience;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * What a college's mock AI interview produced — for the results screen, the cohort PDF and the single-student PDF. Everything
@@ -168,7 +177,12 @@ class MockInterviewReportService
      */
     public function sitting(InterviewSession $session): array
     {
-        $session->loadMissing(['interview:id,title,slug,description,owning_college_id,qualifying_score_percent', 'interview.owningCollege:id,name,city,state', 'user:id,name,email,roll_number,section,branch,college_id', 'proctoringSession.violations']);
+        $session->loadMissing([
+            'interview:id,title,slug,description,owning_college_id,qualifying_score_percent',
+            'interview.owningCollege:id,name,city,state',
+            'user:id,name,email,roll_number,section,branch,college_id',
+            'proctoringSession.violations.interviewQuestion:id,display_order',
+        ]);
 
         $interview = $session->interview;
         $responses = $session->responses()
@@ -202,12 +216,10 @@ class MockInterviewReportService
             ->sortByDesc('answers')->values()->all();
 
         $ps = $session->proctoringSession;
-        $violations = $ps ? $ps->violations->sortBy('occurred_at')->map(fn (InterviewProctoringViolation $v) => [
-            'type' => $v->type,
-            'label' => $this->violationLabel($v->type),
-            'counted' => (bool) $v->counted_toward_lock,
-            'at' => $v->occurred_at?->toIso8601String(),
-        ])->values()->all() : [];
+        $photo = $this->resolveCandidatePhoto($ps);
+        $events = $this->buildConductEvents($session, $ps);
+        $warningCount = count(array_filter($events, fn (array $e) => $e['kind'] === 'warning'));
+        $strikeEventCount = count(array_filter($events, fn (array $e) => $e['kind'] === 'strike'));
 
         $sorted = $scored;
         usort($sorted, fn (array $a, array $b) => $b['score'] <=> $a['score']);
@@ -235,8 +247,12 @@ class MockInterviewReportService
             'weakest' => count($sorted) > 2 ? array_slice(array_reverse($sorted), 0, 2) : [],
             'integrity' => [
                 'strikes' => (int) ($ps?->violation_count ?? 0),
+                'warnings' => $warningCount,
+                'strike_events' => $strikeEventCount,
                 'locked' => $ps?->status === 'locked',
-                'events' => $violations,
+                'photo_data_uri' => $photo['data_uri'],
+                'photo_captured_at' => $photo['captured_at'],
+                'events' => $events,
             ],
         ];
     }
@@ -344,7 +360,284 @@ class MockInterviewReportService
             InterviewProctoringViolation::TYPE_WINDOW_BLUR => 'Window lost focus',
             InterviewProctoringViolation::TYPE_CONTEXT_MENU_BLOCKED => 'Right-click blocked',
             InterviewProctoringViolation::TYPE_TAB_CLOSE_ATTEMPT => 'Tried to close the tab',
-            default => ucfirst(str_replace('_', ' ', $type)),
+            default => EventCatalog::label($type),
         };
+    }
+
+    /**
+     * Resolves the candidate's lobby snapshot as an embedded JPEG data URI so Dompdf
+     * renders it offline without remote fetches, falling back to earliest encrypted
+     * webcam evidence for older sessions that predate identity_photo_path.
+     *
+     * @return array{data_uri: ?string, captured_at: ?string}
+     */
+    private function resolveCandidatePhoto(?InterviewProctoringSession $ps): array
+    {
+        if ($ps === null) {
+            return ['data_uri' => null, 'captured_at' => null];
+        }
+
+        if ($ps->identity_photo_path && Storage::disk('local')->exists($ps->identity_photo_path)) {
+            $bytes = Storage::disk('local')->get($ps->identity_photo_path);
+            if ($bytes !== null && $bytes !== '') {
+                return [
+                    'data_uri' => 'data:image/jpeg;base64,'.base64_encode($bytes),
+                    'captured_at' => ($ps->identity_photo_captured_at ?? $ps->consented_at)?->toIso8601String(),
+                ];
+            }
+        }
+
+        $integritySession = IntegritySession::where('surface', IntegritySession::SURFACE_INTERVIEW)
+            ->where('surface_id', $ps->id)
+            ->first(['id']);
+
+        if ($integritySession === null) {
+            return ['data_uri' => null, 'captured_at' => null];
+        }
+
+        $evidence = IntegrityEvidence::where('integrity_session_id', $integritySession->id)
+            ->where('kind', 'webcam')
+            ->orderBy('captured_at')
+            ->first();
+
+        if ($evidence === null) {
+            return ['data_uri' => null, 'captured_at' => null];
+        }
+
+        $raw = app(EvidenceVault::class)->read($evidence);
+        if ($raw === null) {
+            return ['data_uri' => null, 'captured_at' => null];
+        }
+
+        $compact = InterviewProctoringService::compactJpegFromBytes($raw, 220, 62);
+        if ($compact === null) {
+            return ['data_uri' => null, 'captured_at' => null];
+        }
+
+        return [
+            'data_uri' => 'data:image/jpeg;base64,'.base64_encode($compact),
+            'captured_at' => $evidence->captured_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Merges proctoring violations (strikes + browser warnings) with unmirrored telemetry
+     * warnings from integrity_events, annotated with exact elapsed minutes & seconds and
+     * full explanatory detail messages.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function buildConductEvents(InterviewSession $session, ?InterviewProctoringSession $ps): array
+    {
+        if ($ps === null) {
+            return [];
+        }
+
+        $startRef = collect([$session->started_at, $ps->consented_at, $session->created_at])
+            ->filter(fn ($d) => $d !== null)
+            ->sortBy(fn (Carbon $d) => $d->getTimestamp())
+            ->first();
+
+        $events = [];
+        $seen = [];
+
+        foreach ($ps->violations->sortBy('occurred_at') as $v) {
+            /** @var InterviewProctoringViolation $v */
+            $meta = is_array($v->meta) ? $v->meta : [];
+            $isStrike = (bool) $v->counted_toward_lock;
+            $qOrder = $v->interviewQuestion?->display_order !== null ? ($v->interviewQuestion->display_order + 1) : null;
+            $occurredAt = $v->occurred_at;
+            $elapsedSec = ($startRef && $occurredAt) ? max(0, (int) $startRef->diffInSeconds($occurredAt, false)) : null;
+
+            $events[] = [
+                'kind' => $isStrike ? 'strike' : 'warning',
+                'type' => $v->type,
+                'label' => $this->violationLabel($v->type),
+                'detail' => $this->violationDetail($v->type, $meta, $isStrike, $qOrder),
+                'counted' => $isStrike,
+                'question_order' => $qOrder,
+                'elapsed_seconds' => $elapsedSec,
+                'elapsed' => self::formatMinutesSeconds($elapsedSec),
+                'at' => $occurredAt?->toIso8601String(),
+                '_ts' => $occurredAt?->getTimestamp() ?? 0,
+            ];
+
+            if ($occurredAt !== null) {
+                $seen[] = ['type' => $v->type, 'ts' => $occurredAt->getTimestamp()];
+            }
+        }
+
+        $integritySession = IntegritySession::where('surface', IntegritySession::SURFACE_INTERVIEW)
+            ->where('surface_id', $ps->id)
+            ->first(['id']);
+
+        if ($integritySession !== null) {
+            $ignoredLifecycle = [
+                'session_started', 'session_resumed', 'session_ended', 'focus_regained',
+                'attempt_locked', 'instance_replaced', 'guardian_paired', 'guardian_started',
+            ];
+
+            $rows = IntegrityEvent::where('integrity_session_id', $integritySession->id)
+                ->whereNotIn('type', $ignoredLifecycle)
+                ->orderBy('occurred_at')
+                ->get();
+
+            foreach ($rows as $row) {
+                $occurredAt = $row->occurred_at;
+                $ts = $occurredAt?->getTimestamp() ?? 0;
+
+                // Skip rows already mirrored into interview_proctoring_violations within +-2 seconds
+                $duplicate = false;
+                foreach ($seen as $s) {
+                    if ($s['type'] === $row->type && abs($s['ts'] - $ts) <= 2) {
+                        $duplicate = true;
+                        break;
+                    }
+                }
+                if ($duplicate) {
+                    continue;
+                }
+
+                $meta = $row->data();
+                $isStrike = ((int) $row->strike) > 0;
+                $elapsedSec = ($startRef && $occurredAt) ? max(0, (int) $startRef->diffInSeconds($occurredAt, false)) : null;
+
+                $events[] = [
+                    'kind' => $isStrike ? 'strike' : 'warning',
+                    'type' => $row->type,
+                    'label' => $this->violationLabel($row->type),
+                    'detail' => $this->violationDetail($row->type, $meta, $isStrike, null),
+                    'counted' => $isStrike,
+                    'question_order' => null,
+                    'elapsed_seconds' => $elapsedSec,
+                    'elapsed' => self::formatMinutesSeconds($elapsedSec),
+                    'at' => $occurredAt?->toIso8601String(),
+                    '_ts' => $ts,
+                ];
+            }
+        }
+
+        usort($events, fn (array $a, array $b) => $a['_ts'] <=> $b['_ts']);
+
+        return array_map(function (array $e) {
+            unset($e['_ts']);
+
+            return $e;
+        }, $events);
+    }
+
+    /**
+     * Produces a detailed, audit-ready explanation of why a warning or strike was issued.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function violationDetail(string $type, array $meta, bool $isStrike, ?int $questionOrder): string
+    {
+        $parts = [];
+
+        $reason = match ($type) {
+            InterviewProctoringViolation::TYPE_PROHIBITED_OBJECT => $this->describeObjectEvent($meta, 'Prohibited background object or second screen detected on camera'),
+            InterviewProctoringViolation::TYPE_PHONE_DETECTED => $this->describeObjectEvent($meta, 'Mobile phone or handheld device detected in the camera frame'),
+            InterviewProctoringViolation::TYPE_FACE_MISMATCH => $this->describeFaceMismatch($meta),
+            InterviewProctoringViolation::TYPE_MULTIPLE_FACES => ! empty($meta['grace_period_exceeded'])
+                ? sprintf('Multiple faces remained visible in the camera past the %ss grace period (%s faces detected)', (string) ($meta['grace_seconds'] ?? '6'), (string) ($meta['faces'] ?? '2+'))
+                : sprintf('Multiple faces (%s) briefly appeared in the camera frame', (string) ($meta['faces'] ?? '2+')),
+            InterviewProctoringViolation::TYPE_VOICE_MISMATCH => $this->describeVoiceMismatch($meta),
+            InterviewProctoringViolation::TYPE_FULLSCREEN_EXIT => 'Candidate exited fullscreen mode during the proctored interview',
+            InterviewProctoringViolation::TYPE_TAB_SWITCH => 'Candidate switched to another browser tab or external window',
+            InterviewProctoringViolation::TYPE_DEVTOOLS_DETECTED => 'Browser developer tools or inspect console was opened',
+            InterviewProctoringViolation::TYPE_PASTE_ATTEMPT => 'Clipboard paste shortcut or action was attempted during the interview',
+            InterviewProctoringViolation::TYPE_WINDOW_BLUR => 'Interview browser window lost input focus',
+            InterviewProctoringViolation::TYPE_CONTEXT_MENU_BLOCKED => 'Right-click context menu was attempted inside the exam window',
+            InterviewProctoringViolation::TYPE_TAB_CLOSE_ATTEMPT => 'Candidate attempted to close or navigate away from the interview tab',
+            'focus_lost' => isset($meta['duration_ms'])
+                ? sprintf('Exam window lost focus for %.1f seconds', ((float) $meta['duration_ms']) / 1000)
+                : 'Exam window lost active focus',
+            'speech_detected' => 'Unprompted background or candidate speech detected outside an active answer window',
+            'no_face' => 'No face was visible inside the webcam frame during a scheduled check',
+            'face_away' => 'Gaze moved outside the monitored screen region (beyond screen boundary tolerance)',
+            'camera_frozen' => 'Webcam video stream appeared frozen or static',
+            'camera_blocked' => 'Webcam lens appeared covered, obstructed, or blank',
+            'camera_lost' => 'Webcam stream disconnected during the session',
+            'virtual_camera' => 'A virtual or software-simulated camera device was detected',
+            'mic_lost' => 'Microphone audio input disconnected during the interview',
+            'screen_share_stopped' => 'Entire-screen share was stopped by the candidate mid-interview',
+            'screen_share_changed' => 'Screen share changed from entire screen to a single tab or window',
+            'multi_monitor' => 'Multiple displays / extended monitor configuration detected',
+            'telemetry_gap' => 'Heartbeat signal between browser and proctoring server was interrupted',
+            'ip_changed' => 'Client network IP address changed mid-session',
+            'webrtc_ip_mismatch' => 'WebRTC peer IP did not match the session connection address',
+            'screenshot_key' => 'System screenshot key combination was pressed',
+            'shortcut_blocked' => 'Restricted keyboard shortcut was intercepted and blocked',
+            'offline_period' => 'Candidate browser went offline temporarily during the session',
+            default => $this->violationLabel($type),
+        };
+
+        $parts[] = $reason.'.';
+
+        if (! empty($meta['note']) && is_string($meta['note'])) {
+            $parts[] = trim($meta['note']);
+        }
+        if ($questionOrder !== null) {
+            $parts[] = "Occurred during Q{$questionOrder}.";
+        }
+        if ($isStrike && empty($meta['grace_period_exceeded'])) {
+            $parts[] = 'Counted as an official proctoring strike.';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /** @param array<string, mixed> $meta */
+    private function describeObjectEvent(array $meta, string $fallback): string
+    {
+        $object = $meta['object'] ?? $meta['label'] ?? null;
+        $score = isset($meta['score']) ? round(((float) $meta['score']) * (((float) $meta['score']) <= 1 ? 100 : 1)) : null;
+
+        if (is_string($object) && $object !== '') {
+            $label = ucfirst(str_replace('_', ' ', $object));
+
+            return $score !== null
+                ? "Detected object '{$label}' in background/camera frame ({$score}% confidence)"
+                : "Detected prohibited object '{$label}' in background/camera frame";
+        }
+
+        return $score !== null ? "{$fallback} ({$score}% confidence)" : $fallback;
+    }
+
+    /** @param array<string, mixed> $meta */
+    private function describeFaceMismatch(array $meta): string
+    {
+        if (isset($meta['similarity'])) {
+            $pct = round(((float) $meta['similarity']) * (((float) $meta['similarity']) <= 1 ? 100 : 1), 1);
+
+            return "Live webcam face did not match verified lobby identity ({$pct}% similarity)";
+        }
+
+        return 'Live webcam face did not match the candidate photo verified at check-in';
+    }
+
+    /** @param array<string, mixed> $meta */
+    private function describeVoiceMismatch(array $meta): string
+    {
+        if (! empty($meta['reason']) && is_string($meta['reason'])) {
+            return 'Voice biometric check flagged a mismatch: '.trim($meta['reason']);
+        }
+        if (isset($meta['similarity'])) {
+            $pct = round(((float) $meta['similarity']) * (((float) $meta['similarity']) <= 1 ? 100 : 1), 1);
+
+            return "Spoken audio did not match enrolled voiceprint ({$pct}% similarity)";
+        }
+
+        return 'Spoken audio did not match the enrolled baseline voiceprint';
+    }
+
+    private static function formatMinutesSeconds(?int $seconds): string
+    {
+        if ($seconds === null) {
+            return '—';
+        }
+
+        return sprintf('%02dm %02ds', intdiv($seconds, 60), $seconds % 60);
     }
 }

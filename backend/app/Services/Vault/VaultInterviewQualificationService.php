@@ -121,7 +121,7 @@ class VaultInterviewQualificationService
             ];
         }
 
-        $qual = $this->reconcile($this->getOrCreateQualification($user, $stackKey));
+        $qual = $this->reconcile($this->getOrCreateQualification($user, $stackKey), forfeitInterrupted: true);
 
         $seriesNumber = $qual->current_attempt;
         $scores = $qual->series_scores ?? [];
@@ -136,11 +136,12 @@ class VaultInterviewQualificationService
 
             $existingInterview = $this->interviewFor($qual, $setNum);
             $existingSession = $existingInterview
-                ? InterviewSession::where('interview_id', $existingInterview->id)->where('user_id', $user->id)->first()
+                ? InterviewSession::with('proctoringSession')->where('interview_id', $existingInterview->id)->where('user_id', $user->id)->first()
                 : null;
 
             // The recorded score is the only thing that counts as "completed"; a finished interview whose score has
             // not landed yet is "scoring" (it has not been, and may never be, turned into a score).
+            // Pre-consent sittings (never entered live room) remain "not_started" — Vault interviews have no resume.
             $scoreVal = isset($scores[(string) $setNum]) ? (int) $scores[(string) $setNum] : null;
 
             $setStatus = 'not_started';
@@ -149,7 +150,7 @@ class VaultInterviewQualificationService
                 $completedCount++;
             } elseif ($existingSession?->status === InterviewSession::STATUS_COMPLETED) {
                 $setStatus = 'scoring';
-            } elseif ($existingSession?->status === InterviewSession::STATUS_IN_PROGRESS) {
+            } elseif ($existingSession?->status === InterviewSession::STATUS_IN_PROGRESS && $this->hasEnteredLiveSession($existingSession)) {
                 $setStatus = 'in_progress';
             }
 
@@ -203,6 +204,9 @@ class VaultInterviewQualificationService
                     'average' => isset($item['average']) ? round((float) $item['average'], 2) : 0.0,
                     'evaluated_at' => (string) ($item['evaluated_at'] ?? $qual->updated_at?->toIso8601String() ?? now()->toIso8601String()),
                     'passed' => (bool) ($item['passed'] ?? false),
+                    'forfeited' => ! empty($item['forfeited']),
+                    'forfeit_reason' => isset($item['forfeit_reason']) ? (string) $item['forfeit_reason'] : null,
+                    'abandoned_set' => isset($item['abandoned_set']) ? (int) $item['abandoned_set'] : null,
                 ];
             }, array_slice($qual->attempt_history ?? [], (int) $qual->cycle_start))),
         ];
@@ -234,6 +238,9 @@ class VaultInterviewQualificationService
             // Two taps on "Start" must land on one interview: serialise on the qualification row.
             $qual = VaultInterviewQualification::where('user_id', $user->id)->where('stack_key', $stackKey)->lockForUpdate()->firstOrFail();
 
+            // Reconcile any interrupted or proctoring-locked active set before validating current attempt/cooldown.
+            $qual = $this->reconcile($qual, forfeitInterrupted: true);
+
             // 1. Guard against cooldown lockout and against re-qualifying what is already qualified
             if ($qual->isCoolingDown()) {
                 $formattedDate = $qual->cooldown_until?->format('d M Y');
@@ -247,12 +254,29 @@ class VaultInterviewQualificationService
                 throw new AccessDeniedHttpException('You have already qualified for Mellow Vault in this stack.');
             }
 
-            // 2. Validate set number
+            // 2. Validate set number and strict sequential progression (Set 1 -> Set 2 -> Set 3)
             if ($setNumber < 1 || $setNumber > 3) {
                 throw new NotFoundHttpException("Invalid set number [{$setNumber}]. Qualification series consist of Set 1, Set 2, and Set 3.");
             }
 
-            // 3. Already launched in this attempt? Resume it.
+            if ($setNumber > 1) {
+                $prevSet = $setNumber - 1;
+                $scores = $qual->series_scores ?? [];
+                $prevScoreExists = isset($scores[(string) $prevSet]);
+                $prevInterview = $this->interviewFor($qual, $prevSet);
+                $prevCompleted = $prevInterview
+                    ? InterviewSession::where('interview_id', $prevInterview->id)
+                        ->where('user_id', $user->id)
+                        ->where('status', InterviewSession::STATUS_COMPLETED)
+                        ->exists()
+                    : false;
+
+                if (! $prevScoreExists && ! $prevCompleted) {
+                    throw new AccessDeniedHttpException("Please complete and submit Set {$prevSet} before starting Set {$setNumber}.");
+                }
+            }
+
+            // 3. Already created in this attempt (and not forfeited/entered yet)? Return it.
             $existing = $this->interviewFor($qual, $setNumber);
             if ($existing) {
                 return $existing;
@@ -450,10 +474,140 @@ class VaultInterviewQualificationService
     }
 
     /**
+     * Determines whether the candidate actually entered the live proctored exam room
+     * (consented camera/mic/fullscreen or submitted an answer).
+     */
+    public function hasEnteredLiveSession(InterviewSession $session): bool
+    {
+        $session->loadMissing('proctoringSession');
+
+        return $session->proctoringSession?->consented_at !== null
+            || (int) $session->current_question_order > 0
+            || $session->responses()->exists();
+    }
+
+    /**
+     * Marks a completed qualification session as forfeited when it ended early (cut/abandoned/locked)
+     * before all questions were answered.
+     */
+    public function isForfeitedSession(Interview $interview, ?InterviewSession $session): bool
+    {
+        if ($session === null || empty($interview->practice_config['qualification_id'])) {
+            return false;
+        }
+        if ($session->status !== InterviewSession::STATUS_COMPLETED) {
+            return false;
+        }
+
+        $session->loadMissing('proctoringSession');
+        if ($session->proctoringSession?->isLocked()) {
+            return true;
+        }
+
+        $totalQuestions = $interview->relationLoaded('interviewQuestions')
+            ? $interview->interviewQuestions->count()
+            : $interview->interviewQuestions()->count();
+
+        return $totalQuestions > 0 && $session->responses()->count() < $totalQuestions && $session->ai_scored_at === null && $session->scoring_failed_at === null;
+    }
+
+    /**
+     * Immediately wastes the current Vault qualification attempt when a student cuts, exits,
+     * refreshes, or gets proctoring-locked during any live set, advancing them to the next attempt
+     * (or 45-day cooldown if Attempt 3 of 3 was forfeited). Idempotent.
+     */
+    public function forfeitInterruptedSession(InterviewSession $session, string $reason): ?VaultInterviewQualification
+    {
+        $session->loadMissing('interview', 'proctoringSession');
+        $interview = $session->interview;
+        if (! $interview) {
+            return null;
+        }
+
+        $practiceConfig = $interview->practice_config ?? [];
+        $qualId = $practiceConfig['qualification_id'] ?? null;
+        $setNumber = (int) ($practiceConfig['set_number'] ?? 0);
+        $seriesNumber = (int) ($practiceConfig['series_number'] ?? 0);
+
+        if (! $qualId || $setNumber < 1 || $setNumber > 3 || ! $seriesNumber) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($qualId, $setNumber, $seriesNumber, $practiceConfig, $interview, $session, $reason) {
+            $qual = VaultInterviewQualification::whereKey($qualId)->lockForUpdate()->first();
+            $lockedSession = InterviewSession::whereKey($session->id)->lockForUpdate()->first();
+
+            if (! $qual
+                || ! $lockedSession
+                || (int) $qual->user_id !== (int) $interview->created_by
+                || $qual->status !== VaultInterviewQualification::STATUS_IN_PROGRESS
+                || $seriesNumber !== (int) $qual->current_attempt
+                || (isset($practiceConfig['attempt_seq']) && (int) $practiceConfig['attempt_seq'] !== $this->attemptSeq($qual))) {
+                return $qual;
+            }
+
+            if ($lockedSession->status === InterviewSession::STATUS_COMPLETED && $lockedSession->composite_score_percent !== null) {
+                return $qual;
+            }
+
+            $lockedSession->update([
+                'status' => InterviewSession::STATUS_COMPLETED,
+                'completed_at' => $lockedSession->completed_at ?? now(),
+                'composite_score_percent' => 0,
+            ]);
+
+            if ($lockedSession->proctoringSession && $lockedSession->proctoringSession->completed_at === null) {
+                $lockedSession->proctoringSession->update(['completed_at' => now()]);
+            }
+
+            $existingScores = $qual->series_scores ?? [];
+            $historyScores = [];
+            $sum = 0;
+            for ($n = 1; $n <= 3; $n++) {
+                $val = isset($existingScores[(string) $n]) ? (int) $existingScores[(string) $n] : 0;
+                $historyScores[(string) $n] = $val;
+                $sum += $val;
+            }
+            $avg = round($sum / 3, 2);
+
+            $history = $qual->attempt_history ?? [];
+            $history[] = [
+                'attempt' => $qual->current_attempt,
+                'series_number' => $qual->current_attempt,
+                'scores' => $historyScores,
+                'average' => $avg,
+                'evaluated_at' => Carbon::now()->toIso8601String(),
+                'passed' => false,
+                'forfeited' => true,
+                'forfeit_reason' => $reason,
+                'abandoned_set' => $setNumber,
+            ];
+            $qual->attempt_history = $history;
+
+            if ($qual->current_attempt < VaultInterviewQualification::MAX_ATTEMPTS) {
+                $nextAttempt = $qual->current_attempt + 1;
+                $qual->current_attempt = $nextAttempt;
+                $qual->active_series_id = "{$qual->role_key}-{$qual->stack_key}-series-{$nextAttempt}";
+                $qual->series_scores = [];
+                $qual->series_average = null;
+            } else {
+                $qual->status = VaultInterviewQualification::STATUS_COOLING_DOWN;
+                $qual->cooldown_until = Carbon::now()->addDays(VaultInterviewQualification::COOLDOWN_DAYS);
+            }
+
+            $qual->save();
+            $this->refreshLedger($qual);
+
+            return $qual;
+        });
+    }
+
+    /**
      * Scores that exist on a finished interview but never reached the qualification (the call from the scoring job
      * failed, or the app was deployed mid-attempt) are recorded now, so a set can never be stuck "scoring".
+     * When `$forfeitInterrupted` is true, any live consented or proctoring-locked incomplete set wastes the current attempt.
      */
-    private function reconcile(VaultInterviewQualification $qual): VaultInterviewQualification
+    private function reconcile(VaultInterviewQualification $qual, bool $forfeitInterrupted = false): VaultInterviewQualification
     {
         for ($setNum = 1; $setNum <= 3; $setNum++) {
             if ($qual->status !== VaultInterviewQualification::STATUS_IN_PROGRESS) {
@@ -466,11 +620,28 @@ class VaultInterviewQualificationService
 
             $interview = $this->interviewFor($qual, $setNum);
             $session = $interview
-                ? InterviewSession::where('interview_id', $interview->id)->where('user_id', $qual->user_id)->first()
+                ? InterviewSession::with('proctoringSession')->where('interview_id', $interview->id)->where('user_id', $qual->user_id)->first()
                 : null;
 
-            if ($session?->status === InterviewSession::STATUS_COMPLETED && $session->composite_score_percent !== null) {
+            if ($session === null) {
+                continue;
+            }
+
+            if ($session->status === InterviewSession::STATUS_COMPLETED && $session->composite_score_percent !== null) {
                 $qual = $this->recordSetScoreAndEvaluate($interview, (int) round($session->composite_score_percent)) ?? $qual;
+                continue;
+            }
+
+            if ($session->status === InterviewSession::STATUS_IN_PROGRESS) {
+                if ($session->proctoringSession?->isLocked()) {
+                    $qual = $this->forfeitInterruptedSession($session, "Proctoring lock triggered during Set {$setNum}") ?? $qual;
+                    break;
+                }
+
+                if ($forfeitInterrupted && $this->hasEnteredLiveSession($session)) {
+                    $qual = $this->forfeitInterruptedSession($session, "Exited Set {$setNum} before completing and submitting all 3 sets") ?? $qual;
+                    break;
+                }
             }
         }
 

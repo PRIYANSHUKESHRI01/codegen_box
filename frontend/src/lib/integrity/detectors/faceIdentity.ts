@@ -152,3 +152,46 @@ export function captureVideoStill(video: HTMLVideoElement, quality = 0.82): stri
     return null;
   }
 }
+
+/**
+ * Downscales a JPEG/PNG data URL to a compact thumbnail (~4-8 KB) for lightweight archival storage.
+ */
+export async function compressPhotoThumbnail(
+  dataUrl: string,
+  maxWidth = 220,
+  quality = 0.6,
+): Promise<string> {
+  if (!dataUrl.startsWith("data:image/")) return dataUrl;
+  if (typeof document === "undefined" || typeof Image === "undefined") return dataUrl;
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          resolve(dataUrl);
+          return;
+        }
+        const targetW = Math.min(maxWidth, w);
+        const targetH = Math.max(1, Math.round(targetW * (h / w)));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const compact = canvas.toDataURL("image/jpeg", quality);
+        resolve(compact && compact.length < dataUrl.length ? compact : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}

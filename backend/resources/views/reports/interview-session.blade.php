@@ -12,6 +12,14 @@
 @endphp
 
 <table style="width:100%; border-collapse:collapse;"><tr>
+    @if (!empty($data['integrity']['photo_data_uri']))
+        <td style="width:94px; vertical-align:top; padding-right:10px;">
+            <div class="card" style="padding:3px; text-align:center;">
+                <img src="{{ $data['integrity']['photo_data_uri'] }}" alt="Candidate photo" style="width:82px; height:auto; border-radius:4px; display:block;">
+                <div class="small muted" style="font-size:6.5px; margin-top:2px;">Verified Photo</div>
+            </div>
+        </td>
+    @endif
     <td style="vertical-align:top;">
         <h1>{{ $st['name'] }}</h1>
         <p class="muted">{{ $st['roll_number'] ?: 'No roll number on file' }}@if ($st['branch']) · {{ $st['branch'] }}@endif @if ($st['section']) · Section {{ $st['section'] }}@endif</p>
@@ -89,19 +97,7 @@
 @endforelse
 
 <h2>Exam conduct</h2>
-@if ($data['integrity']['strikes'] === 0 && !$data['integrity']['locked'])
-    <div class="callout good">No proctoring strikes were recorded during this sitting.</div>
-@else
-    <p>{{ $data['integrity']['strikes'] }} strike(s) recorded{{ $data['integrity']['locked'] ? '; the sitting was locked' : '' }}.</p>
-    @if ($data['integrity']['events'])
-        <table class="grid">
-            <tr><th>What happened</th><th>Counted as a strike</th><th class="right">When</th></tr>
-            @foreach ($data['integrity']['events'] as $k => $e)
-                <tr class="{{ $k % 2 ? 'alt' : '' }}"><td>{{ $e['label'] }}</td><td>{{ $e['counted'] ? 'Yes' : 'No' }}</td><td class="right nowrap">{{ F::date($e['at'], true) }}</td></tr>
-            @endforeach
-        </table>
-    @endif
-@endif
+@include('reports.partials.proctoring-events', ['integrity' => $data['integrity']])
 
 <p class="small muted" style="margin-top:14px;">
     Marked {{ $r['scored_by'] === 'reviewer' ? 'by a reviewer' : ($r['scored_by'] === 'ai' ? 'automatically by the AI interviewer' : 'not yet') }}. Practice results help you prepare; they are not a hiring decision.

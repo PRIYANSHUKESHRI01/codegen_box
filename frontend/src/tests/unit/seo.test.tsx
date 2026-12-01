@@ -41,7 +41,7 @@ describe("SEO & crawl security helpers", () => {
       expect(urls).toContain(`https://aptrun.com/features/${f.slug}`);
     }
 
-    for (const blocked of ["/admin", "/dashboard", "/superadmin", "/coordinator", "/mellow-internal", "/settings", "/marketing"]) {
+    for (const blocked of ["/admin", "/dashboard", "/superadmin", "/coordinator", "/aptrun-staff", "/mellow-internal", "/settings", "/marketing"]) {
       expect(urls.some((u) => u.includes(blocked))).toBe(false);
     }
   });

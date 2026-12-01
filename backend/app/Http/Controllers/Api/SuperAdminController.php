@@ -19,6 +19,7 @@ use App\Models\InterviewProctoringSession;
 use App\Models\InterviewSession;
 use App\Models\NewsletterSubscriber;
 use App\Models\Plan;
+use App\Models\StaffRoleTemplate;
 use App\Models\Submission;
 use App\Models\Subscription;
 use App\Models\User;
@@ -39,6 +40,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -1126,6 +1128,8 @@ class SuperAdminController extends Controller
             'section' => $user->section,
             'company' => $user->company ? ['id' => $user->company->id, 'name' => $user->company->name] : null,
             'permissions' => $user->permissions,
+            'is_read_only_staff' => (bool) $user->is_read_only_staff,
+            'staff_access_preset' => $user->staff_access_preset,
             'is_blocked' => $user->is_blocked,
             'blocked_reason' => $user->blocked_reason,
             'created_at' => $user->created_at,
@@ -1153,16 +1157,30 @@ class SuperAdminController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:32'],
             'handle' => ['nullable', 'string', 'max:64', 'alpha_dash', 'unique:users,handle'],
-            'role' => ['required', Rule::in([User::ROLE_ADMIN_INTERNAL, User::ROLE_ADMIN_MARKETING, User::ROLE_ADMIN_TPO, User::ROLE_USER])],
+            'password' => ['nullable', 'string', 'min:8', 'max:128'],
+            'must_change_password' => ['nullable', 'boolean'],
+            'role' => [
+                'required',
+                Rule::in([
+                    User::ROLE_ADMIN_INTERNAL,
+                    User::ROLE_ADMIN_MARKETING,
+                    User::ROLE_ADMIN_TPO,
+                    User::ROLE_SECTION_COORDINATOR,
+                    User::ROLE_USER,
+                ]),
+            ],
             'college_id' => [
-                Rule::requiredIf(fn () => $request->input('role') === User::ROLE_ADMIN_TPO),
+                Rule::requiredIf(fn () => in_array($request->input('role'), [User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR], true)),
                 'nullable',
                 'integer',
                 'exists:colleges,id',
             ],
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string'],
+            'is_read_only_staff' => ['nullable', 'boolean'],
+            'staff_access_preset' => ['nullable', 'string', 'max:64'],
         ]);
 
         // Same seat cap every other student-creation path enforces — a
@@ -1193,20 +1211,40 @@ class SuperAdminController extends Controller
             }
         }
 
-        $temporaryPassword = Str::password(16);
+        $chosenPassword = isset($validated['password']) && trim($validated['password']) !== ''
+            ? $validated['password']
+            : null;
+        $temporaryPassword = $chosenPassword ?? Str::password(16);
+        $requireChange = array_key_exists('must_change_password', $validated)
+            ? (bool) $validated['must_change_password']
+            : ($chosenPassword === null);
         $allowedPermissions = User::permissionCatalogForRole($validated['role']);
         $grantedPermissions = array_values(array_intersect($validated['permissions'] ?? [], $allowedPermissions));
+
+        $isStaffRole = in_array($validated['role'], [User::ROLE_ADMIN_INTERNAL, User::ROLE_ADMIN_MARKETING], true);
 
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'handle' => $validated['handle'] ?? Str::slug($validated['name']).'-'.Str::lower(Str::random(4)),
+            'phone' => $validated['phone'] ?? null,
+            'handle' => ! empty($validated['handle'])
+                ? $validated['handle']
+                : Str::slug($validated['name']).'-'.Str::lower(Str::random(4)),
             'password' => Hash::make($temporaryPassword),
-            'must_change_password' => true,
+            'must_change_password' => $requireChange,
             'role' => $validated['role'],
             'college_id' => $validated['college_id'] ?? null,
             'permissions' => $allowedPermissions !== [] ? $grantedPermissions : null,
         ]);
+
+        if ($isStaffRole) {
+            $user->forceFill([
+                'is_read_only_staff' => (bool) ($validated['is_read_only_staff'] ?? false),
+                'staff_access_preset' => $validated['staff_access_preset'] ?? null,
+            ])->save();
+        }
+
+        Cache::forget('superadmin:overview:v1');
 
         app(IssuedCredentialVault::class)->keep($user, $temporaryPassword, 'created', $request->user());
 
@@ -1610,6 +1648,18 @@ class SuperAdminController extends Controller
      * frontend always sends the complete intended list, so there's no
      * ambiguity about "did they mean to remove this one".
      */
+    /** Preset RBAC templates shown in Superadmin → AptRun Staff when onboarding/editing employees. */
+    public function staffRoleTemplates(): JsonResponse
+    {
+        return response()->json([
+            'templates' => StaffRoleTemplate::where('is_active', true)->orderBy('sort_order')->get(),
+        ]);
+    }
+
+    /**
+     * Adjust an admin_internal/admin_marketing employee's granted access
+     * sections and optional strict read-only observer lock — replacing the list atomically.
+     */
     public function updatePermissions(Request $request, User $user)
     {
         $allowedPermissions = User::permissionCatalogForRole($user->role);
@@ -1621,9 +1671,21 @@ class SuperAdminController extends Controller
         $validated = $request->validate([
             'permissions' => ['required', 'array'],
             'permissions.*' => ['string'],
+            'is_read_only_staff' => ['sometimes', 'boolean'],
+            'staff_access_preset' => ['sometimes', 'nullable', 'string', 'max:64'],
         ]);
 
         $user->permissions = array_values(array_intersect($validated['permissions'], $allowedPermissions));
+        $extra = [];
+        if (array_key_exists('is_read_only_staff', $validated)) {
+            $extra['is_read_only_staff'] = (bool) $validated['is_read_only_staff'];
+        }
+        if (array_key_exists('staff_access_preset', $validated)) {
+            $extra['staff_access_preset'] = $validated['staff_access_preset'];
+        }
+        if ($extra !== []) {
+            $user->forceFill($extra);
+        }
         $user->save();
 
         ActivityLog::record(
@@ -1631,7 +1693,11 @@ class SuperAdminController extends Controller
             'Updated an employee\'s granted access',
             'User',
             $user->name,
-            ['permissions' => $user->permissions]
+            [
+                'permissions' => $user->permissions,
+                'is_read_only_staff' => (bool) $user->is_read_only_staff,
+                'staff_access_preset' => $user->staff_access_preset,
+            ]
         );
 
         return response()->json(['user' => $user->fresh()]);
@@ -1645,37 +1711,65 @@ class SuperAdminController extends Controller
      */
     public function overview()
     {
+        if (app()->runningUnitTests()) {
+            return response()->json($this->buildOverviewPayload());
+        }
+
+        $payload = Cache::remember('superadmin:overview:v1', now()->addSeconds(20), fn () => $this->buildOverviewPayload());
+
+        return response()->json($payload);
+    }
+
+    private function buildOverviewPayload(): array
+    {
+        $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
+        $userStats = DB::table('users')
+            ->selectRaw('SUM(CASE WHEN role = ? AND college_id IS NOT NULL THEN 1 ELSE 0 END) as students', [User::ROLE_USER])
+            ->selectRaw('SUM(CASE WHEN role = ? AND college_id IS NULL AND invited_by_company_id IS NULL THEN 1 ELSE 0 END) as leads', [User::ROLE_USER])
+            ->selectRaw('SUM(CASE WHEN role = ? AND invited_by_company_id IS NOT NULL THEN 1 ELSE 0 END) as candidates', [User::ROLE_USER])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as admin_tpo', [User::ROLE_ADMIN_TPO])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as admin_internal', [User::ROLE_ADMIN_INTERNAL])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as admin_marketing', [User::ROLE_ADMIN_MARKETING])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as admin_company', [User::ROLE_ADMIN_COMPANY])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as superadmin', [User::ROLE_SUPERADMIN])
+            ->selectRaw('SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as signups_last_7_days', [$sevenDaysAgo])
+            ->first();
+
+        $contactStats = DB::table('contact_requests')
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw('SUM(CASE WHEN assigned_marketing_id IS NULL THEN 1 ELSE 0 END) as unassigned')
+            ->first();
+
         $segments = [
-            'students' => User::where('role', User::ROLE_USER)->whereNotNull('college_id')->count(),
-            'leads' => User::mellowDirectLeads()->count(),
+            'students' => (int) ($userStats->students ?? 0),
+            'leads' => (int) ($userStats->leads ?? 0),
             // "Talk to Our Team" contact requests — a different lead type
             // from the Mellow Direct leads above (never a User row, see
             // ContactRequest's own docblock), so its own segment.
-            'contact_requests' => ContactRequest::count(),
-            'unassigned_contact_requests' => ContactRequest::whereNull('assigned_marketing_id')->count(),
+            'contact_requests' => (int) ($contactStats->total ?? 0),
+            'unassigned_contact_requests' => (int) ($contactStats->unassigned ?? 0),
             'newsletter_subscribers' => NewsletterSubscriber::whereNull('unsubscribed_at')->count(),
             // A company-invited candidate is neither a student (no college)
             // nor a Mellow Direct lead (see scopeMellowDirectLeads) — its
             // own segment, rather than silently missing from this breakdown.
-            'candidates' => User::where('role', User::ROLE_USER)->whereNotNull('invited_by_company_id')->count(),
+            'candidates' => (int) ($userStats->candidates ?? 0),
             'colleges' => College::count(),
             'companies' => Company::where('account_type', Company::ACCOUNT_TYPE_HIRING_TENANT)->count(),
-            'admin_tpo' => User::where('role', User::ROLE_ADMIN_TPO)->count(),
-            'admin_internal' => User::where('role', User::ROLE_ADMIN_INTERNAL)->count(),
-            'admin_marketing' => User::where('role', User::ROLE_ADMIN_MARKETING)->count(),
-            'admin_company' => User::where('role', User::ROLE_ADMIN_COMPANY)->count(),
-            'superadmin' => User::where('role', User::ROLE_SUPERADMIN)->count(),
+            'admin_tpo' => (int) ($userStats->admin_tpo ?? 0),
+            'admin_internal' => (int) ($userStats->admin_internal ?? 0),
+            'admin_marketing' => (int) ($userStats->admin_marketing ?? 0),
+            'admin_company' => (int) ($userStats->admin_company ?? 0),
+            'superadmin' => (int) ($userStats->superadmin ?? 0),
         ];
 
-        $individualSubs = Subscription::where('status', Subscription::STATUS_ACTIVE)
-            ->where('subscriber_type', User::class)
+        $activeSubs = Subscription::where('status', Subscription::STATUS_ACTIVE)
+            ->whereIn('subscriber_type', [User::class, College::class])
             ->with('plan')
-            ->get();
+            ->get()
+            ->groupBy('subscriber_type');
 
-        $institutionalSubs = Subscription::where('status', Subscription::STATUS_ACTIVE)
-            ->where('subscriber_type', College::class)
-            ->with('plan')
-            ->get();
+        $individualSubs = $activeSubs->get(User::class, collect());
+        $institutionalSubs = $activeSubs->get(College::class, collect());
 
         // Add-on rows (Project Lab) sit in the same table as plans. They are
         // revenue, but not additional "subscribers" — one student on Expert +
@@ -1703,10 +1797,10 @@ class SuperAdminController extends Controller
 
         $institutionalPriced = $institutionalSubs->filter(fn (Subscription $s) => $s->plan?->annual_price !== null);
 
-        return response()->json([
+        return [
             'segments' => $segments,
             'submissions_today' => Submission::where('submitted_on', now()->toDateString())->count(),
-            'signups_last_7_days' => User::where('created_at', '>=', now()->subDays(7))->count(),
+            'signups_last_7_days' => (int) ($userStats->signups_last_7_days ?? 0),
             // Each individual subscription's price (what the student was charged,
             // else the plan's sale price) spread over its own billing term and
             // expressed per 30 days — so a ₹1,199 yearly plan counts as about ₹98
@@ -1728,7 +1822,7 @@ class SuperAdminController extends Controller
                 'custom_priced_count' => $institutionalSubs->count() - $institutionalPriced->count(),
             ],
             'recent_activity' => ActivityLog::with('actor:id,name')->latest()->limit(6)->get(),
-        ]);
+        ];
     }
 
     /**

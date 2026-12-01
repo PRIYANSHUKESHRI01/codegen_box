@@ -87,7 +87,7 @@ export default function InternalCustomersPage() {
     <DashboardShell
       role={me?.role === "superadmin" ? "superadmin" : "admin_internal"}
       title="My Customers"
-      subtitle="Converted Mellow Direct leads handed off from the Marketing team — real subscribers, now yours to onboard and support."
+      subtitle="Converted AptRun Direct leads handed off from AptRun Marketing — real subscribers, now yours to onboard and support."
     >
       <div className="space-y-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">

@@ -293,7 +293,7 @@ export function OverviewPanel({ onViewAuditLog, onOpenTab }: { onViewAuditLog: (
           sub="Enrolled via a college"
         />
         <KpiCard
-          label="Mellow Direct Leads"
+          label="AptRun Direct Leads"
           value={segments.leads.toLocaleString()}
           icon={UserSearch}
           accent="bg-rose-500/10 text-rose-500"
@@ -315,14 +315,14 @@ export function OverviewPanel({ onViewAuditLog, onOpenTab }: { onViewAuditLog: (
           accentLine="bg-gradient-to-r from-cyan-500 to-teal-500"
         />
         <KpiCard
-          label="Mellow Ops Staff"
+          label="AptRun Staff (Ops)"
           value={segments.admin_internal.toLocaleString()}
           icon={Shield}
           accent="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
           accentLine="bg-gradient-to-r from-indigo-500 to-purple-500"
         />
         <KpiCard
-          label="Mellow Marketing Staff"
+          label="AptRun Marketing Staff"
           value={segments.admin_marketing.toLocaleString()}
           icon={Megaphone}
           accent="bg-rose-500/10 text-rose-600 dark:text-rose-400"

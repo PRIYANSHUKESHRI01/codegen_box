@@ -76,6 +76,6 @@ class AdminInterviewRoleTemplateController extends Controller
     /** A college/company's own private template belongs entirely to them — Ops can see it above for oversight, but must never edit it through this controller. */
     private function guardManagedElsewhere(InterviewRoleTemplate $template): void
     {
-        abort_unless($template->isGlobal(), 403, 'This role template is managed by its owning college/company, not Mellow Ops.');
+        abort_unless($template->isGlobal(), 403, 'This role template is managed by its owning college/company, not AptRun Staff.');
     }
 }

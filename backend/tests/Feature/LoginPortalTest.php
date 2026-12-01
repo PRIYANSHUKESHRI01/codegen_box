@@ -91,7 +91,7 @@ class LoginPortalTest extends TestCase
 
         $this->signIn($user, 'staff')
             ->assertStatus(422)
-            ->assertJsonPath('errors.email.0', 'This sign-in is for Mellow staff accounts only.');
+            ->assertJsonPath('errors.email.0', 'This sign-in is for AptRun staff accounts only.');
 
         $this->assertSame(0, $user->tokens()->count());
     }

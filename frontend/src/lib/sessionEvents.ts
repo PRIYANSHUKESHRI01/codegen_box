@@ -22,6 +22,12 @@ export interface SessionEndedDetail {
 /** The `code` the API attaches when it refuses a blocked account (EnsureAccountIsActive). */
 export const ACCOUNT_BLOCKED_CODE = "account_blocked";
 
+/** The `code` the API attaches when an employee leaves Office WiFi mid-session without WFH permission. */
+export const OFFICE_WIFI_REQUIRED_CODE = "office_wifi_required";
+
+/** The `code` the API attaches when an employee's shift window is locked. */
+export const OUTSIDE_WORKING_HOURS_CODE = "outside_working_hours";
+
 let announced = false;
 
 /** Tell the app the session is over. Fires once per page load: a burst of failing requests is one event. */

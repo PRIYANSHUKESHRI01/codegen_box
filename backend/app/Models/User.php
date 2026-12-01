@@ -139,15 +139,51 @@ class User extends Authenticatable
         self::PERM_PROJECT_LAB,
         self::PERM_HACKATHONS,
         self::PERM_CORE_PREP,
+        self::PERM_BLOG,
+        self::PERM_BLOG_PUBLISH,
+    ];
+
+    /** Read-only Superadmin monitoring & analytics insights assignable to trusted AptRun Staff. */
+    public const PERM_SA_OVERVIEW = 'sa_overview';
+
+    public const PERM_SA_ANALYTICS = 'sa_analytics';
+
+    public const PERM_SA_ACTIVITY = 'sa_activity';
+
+    public const PERM_SA_USERS_DIR = 'sa_users_directory';
+
+    public const PERM_SA_MARKETING_VIEW = 'sa_marketing_view';
+
+    public const PERM_SA_ACADEMICS_VIEW = 'sa_academics_view';
+
+    public const PERM_SA_BILLING_VIEW = 'sa_billing_view';
+
+    public const PERM_SA_AUDIT_INFRA = 'sa_audit_infra';
+
+    public const PERMISSIONS_SUPERADMIN_INSIGHTS = [
+        self::PERM_SA_OVERVIEW,
+        self::PERM_SA_ANALYTICS,
+        self::PERM_SA_ACTIVITY,
+        self::PERM_SA_USERS_DIR,
+        self::PERM_SA_MARKETING_VIEW,
+        self::PERM_SA_ACADEMICS_VIEW,
+        self::PERM_SA_BILLING_VIEW,
+        self::PERM_SA_AUDIT_INFRA,
     ];
 
     public const PERM_LEADS = 'leads';
 
     public const PERM_LEAD_OUTREACH = 'lead_outreach';
 
+    public const PERM_BLOG = 'blog';
+
+    public const PERM_BLOG_PUBLISH = 'blog_publish';
+
     public const PERMISSIONS_MARKETING = [
         self::PERM_LEADS,
         self::PERM_LEAD_OUTREACH,
+        self::PERM_BLOG,
+        self::PERM_BLOG_PUBLISH,
     ];
 
     /** A college-less student is a business lead ("Mellow Direct") the marketing team owns — this is the one place that definition lives. */
@@ -277,6 +313,15 @@ class User extends Authenticatable
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'permissions' => 'array',
+            'is_read_only_staff' => 'boolean',
+            'allow_work_from_home' => 'boolean',
+            'wfh_expires_at' => 'datetime',
+            'custom_allowed_ips' => 'array',
+            'last_login_at' => 'datetime',
+            'joined_at' => 'date',
+            'offboarded_at' => 'datetime',
+            'work_hours_restricted' => 'boolean',
+            'work_days' => 'array',
             // Which branches of its section a Section Coordinator looks after ({disciplines, branches}); null = the whole
             // section. forceFill-only, like is_blocked: only SectionCoordinatorService writes it.
             'coordinator_scope' => 'array',
@@ -778,6 +823,12 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ADMIN_INTERNAL;
     }
 
+    public function isReadOnlyStaff(): bool
+    {
+        return in_array($this->role, [self::ROLE_ADMIN_INTERNAL, self::ROLE_ADMIN_MARKETING], true)
+            && (bool) $this->is_read_only_staff;
+    }
+
     public function isCollegeTpo(): bool
     {
         return $this->role === self::ROLE_ADMIN_TPO;
@@ -974,7 +1025,7 @@ class User extends Authenticatable
     public static function permissionCatalogForRole(string $role): array
     {
         return match ($role) {
-            self::ROLE_ADMIN_INTERNAL => self::PERMISSIONS_INTERNAL,
+            self::ROLE_ADMIN_INTERNAL => [...self::PERMISSIONS_INTERNAL, ...self::PERMISSIONS_SUPERADMIN_INSIGHTS],
             self::ROLE_ADMIN_MARKETING => self::PERMISSIONS_MARKETING,
             default => [],
         };
@@ -1377,5 +1428,39 @@ class User extends Authenticatable
     public function trustedDevices(): HasMany
     {
         return $this->hasMany(SuperadminTrustedDevice::class, 'user_id')->latest('id');
+    }
+
+    public function employeeAccessLogs(): HasMany
+    {
+        return $this->hasMany(EmployeeAccessLog::class, 'user_id')->latest('id');
+    }
+
+    public function reportingManager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reporting_manager_id');
+    }
+
+    public function directReports(): HasMany
+    {
+        return $this->hasMany(self::class, 'reporting_manager_id');
+    }
+
+    public function isPlatformEmployee(): bool
+    {
+        return in_array($this->role, self::PLATFORM_STAFF_ROLES, true);
+    }
+
+    public function hasActiveWorkFromHome(): bool
+    {
+        if (! (bool) ($this->allow_work_from_home ?? true)) {
+            return false;
+        }
+
+        return $this->wfh_expires_at === null || $this->wfh_expires_at->isFuture();
+    }
+
+    public function effectiveWorkMode(): string
+    {
+        return $this->hasActiveWorkFromHome() ? 'work_from_home' : 'office_only';
     }
 }

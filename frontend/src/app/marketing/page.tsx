@@ -2,6 +2,7 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -21,11 +22,15 @@ import {
   ArrowDown,
   ArrowUpDown,
   Inbox,
+  Megaphone,
+  LineChart,
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Modal } from "@/components/ui/Modal";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { LeadDetailDrawer } from "@/components/leads/LeadDetailDrawer";
+import { CampaignComposerModal } from "@/components/marketing/CampaignComposerModal";
+import type { MarketingEmailTemplate } from "@/types/marketingCampaign";
 import { EnquiryBanner } from "@/components/marketing-site/EnquiryBanner";
 import { LeadPipelineBar } from "@/components/leads/LeadPipelineBar";
 import { LeadKanbanBoard } from "@/components/leads/LeadKanbanBoard";
@@ -111,6 +116,8 @@ function MarketingLeadsPageContent() {
   const [activeLeadId, setActiveLeadId] = useState<number | null>(null);
   const [notifyConfirmOpen, setNotifyConfirmOpen] = useState(false);
   const [sendingNotify, setSendingNotify] = useState(false);
+  const [campaignComposerOpen, setCampaignComposerOpen] = useState(false);
+  const [campaignTemplates, setCampaignTemplates] = useState<MarketingEmailTemplate[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("board");
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -249,17 +256,47 @@ function MarketingLeadsPageContent() {
     return sortDir === "asc" ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />;
   };
 
+  const openTrackedCampaignForSelection = async () => {
+    setCampaignComposerOpen(true);
+    if (campaignTemplates.length === 0) {
+      try {
+        const res = await api.get<{ templates: MarketingEmailTemplate[] }>("/marketing/templates");
+        setCampaignTemplates(res.templates);
+      } catch {
+        // Non-blocking: composer still opens with blank/custom template.
+      }
+    }
+  };
+
   return (
     <DashboardShell
       role={me?.role === "superadmin" ? "superadmin" : "admin_marketing"}
-      title="Lead Management"
+      title="AptRun Marketing"
       subtitle={
         me?.role === "superadmin"
-          ? "Every Mellow Direct lead, platform-wide — track progress, log outreach, and convert."
-          : "Mellow Direct leads assigned to you — track progress, log outreach, and convert."
+          ? "Every AptRun Direct lead, platform-wide — track progress, log outreach, and convert."
+          : "AptRun Direct leads assigned to you — track progress, log outreach, and convert."
       }
     >
       <div className="space-y-6">
+        <div className="flex items-center justify-end gap-2 flex-wrap">
+          {hasOutreachAccess && (
+            <Link
+              href="/marketing/campaigns"
+              className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold flex items-center gap-1.5 shadow-subtle"
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>Campaign Studio</span>
+            </Link>
+          )}
+          <Link
+            href="/marketing/analytics"
+            className="px-3 py-1.5 rounded-control border border-border-subtle bg-surface hover:border-border-strong text-xs font-bold text-primary flex items-center gap-1.5"
+          >
+            <LineChart className="w-3.5 h-3.5 text-accent-primary" />
+            <span>Growth Analytics</span>
+          </Link>
+        </div>
         {/* Enquiries from the "Talk to Our Team" form waiting on the desk, when there are any. */}
         <EnquiryBanner isSuperadmin={me?.role === "superadmin"} />
 
@@ -361,13 +398,22 @@ function MarketingLeadsPageContent() {
             >
               <span className="text-xs font-semibold text-primary">{selectedIds.size} lead(s) selected</span>
               {hasOutreachAccess ? (
-                <button
-                  onClick={() => setNotifyConfirmOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors shadow-subtle"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>Email Selected ({selectedIds.size})</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={() => void openTrackedCampaignForSelection()}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors shadow-subtle"
+                  >
+                    <Megaphone className="w-3.5 h-3.5" />
+                    <span>Launch Tracked Campaign ({selectedIds.size})</span>
+                  </button>
+                  <button
+                    onClick={() => setNotifyConfirmOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-border-subtle bg-surface hover:border-border-strong text-primary text-2xs font-bold transition-colors"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Quick Check-in</span>
+                  </button>
+                </div>
               ) : (
                 <span className="text-2xs text-text-muted">Bulk email isn&apos;t granted to your account.</span>
               )}
@@ -419,7 +465,7 @@ function MarketingLeadsPageContent() {
             </div>
             <p className="text-xs text-text-muted max-w-xs">
               {leads.length === 0
-                ? "No Mellow Direct leads yet — they'll show up here as soon as someone signs up without a college."
+                ? "No AptRun Direct leads yet — they'll show up here as soon as someone signs up without a college."
                 : "No leads match your search."}
             </p>
           </div>
@@ -550,6 +596,19 @@ function MarketingLeadsPageContent() {
           </p>
         </Modal>
       )}
+
+      <CampaignComposerModal
+        open={campaignComposerOpen}
+        onClose={() => setCampaignComposerOpen(false)}
+        onCreated={() => {
+          setSelectedIds(new Set());
+          router.push("/marketing/campaigns");
+        }}
+        templates={campaignTemplates}
+        onTemplateSaved={(tpl) => setCampaignTemplates((prev) => [tpl, ...prev])}
+        initialLeadIds={Array.from(selectedIds)}
+        initialCampaignName={`Selected Leads Outreach (${selectedIds.size})`}
+      />
     </DashboardShell>
   );
 }

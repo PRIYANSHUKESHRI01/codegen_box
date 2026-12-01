@@ -13,9 +13,9 @@
                                 @elseif ($user->role === 'superadmin')
                                     AptRun has set up your Superadmin account. Use the credentials below to sign in via the internal console.
                                 @elseif ($user->role === 'admin_internal')
-                                    AptRun has set up your internal staff account. Use the credentials below to sign in.
+                                    AptRun has set up your AptRun Staff account. Use the credentials below to sign in.
                                 @elseif ($user->role === 'admin_marketing')
-                                    AptRun has set up your marketing team account. Use the credentials below to sign in.
+                                    AptRun has set up your AptRun Marketing account. Use the credentials below to sign in.
                                 @elseif ($user->role === 'section_coordinator')
                                     AptRun has set up your Section Coordinator account for Section {{ $user->section }} at {{ $user->college?->name ?? 'your college' }}.
                                     Use the credentials below to sign in and look after your section's students.

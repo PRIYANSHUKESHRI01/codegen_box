@@ -47,8 +47,8 @@ export const ROLE_NAME: Record<ActivityRole, string> = {
   admin_tpo: "TPO",
   section_coordinator: "Coordinator",
   admin_company: "Hiring partner",
-  admin_internal: "Mellow Ops",
-  admin_marketing: "Marketing",
+  admin_internal: "AptRun Staff",
+  admin_marketing: "AptRun Marketing",
   superadmin: "Superadmin",
 };
 

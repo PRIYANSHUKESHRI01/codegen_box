@@ -12,6 +12,7 @@ use App\Services\Activity\AuthEventRecorder;
 use App\Services\IssuedCredentialVault;
 use App\Services\LifecycleMailService;
 use App\Services\PasswordResetService;
+use App\Services\Security\EmployeeNetworkPolicyService;
 use App\Services\Security\SuperadminLoginTelemetryService;
 use App\Services\Vault\MellowVaultUserSyncService;
 use App\Support\SingleMail;
@@ -153,6 +154,41 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => [$this->wrongPortalMessage($user, $portal)]]);
         }
 
+        // Enforce Office WiFi vs Work-From-Home IP policy for all AptRun employees (superadmin, admin_internal, admin_marketing).
+        $networkEval = null;
+        if ($user->isPlatformEmployee()) {
+            $networkPolicy = app(EmployeeNetworkPolicyService::class);
+            $networkEval = $networkPolicy->evaluate($user, $request);
+
+            if (! $networkEval['allowed']) {
+                $networkPolicy->logEvent(
+                    $user,
+                    $networkEval['event'],
+                    $request,
+                    $networkEval['matched_network'],
+                    $networkEval['reason']
+                );
+                $log->record(AuthEvent::LOGIN_BLOCKED, $user, $request, null, $networkEval['reason'], $portal);
+
+                if ($user->role === User::ROLE_SUPERADMIN) {
+                    $saTelemetry->record(
+                        SuperadminLoginLog::EVENT_LOGIN_REJECTED_DEVICE_IP,
+                        $user,
+                        $request,
+                        null,
+                        $networkEval['reason'],
+                        $portal,
+                        null,
+                        $clientTelemetry,
+                    );
+                }
+
+                throw ValidationException::withMessages([
+                    'email' => [$networkPolicy->denialMessage($networkEval['ip'], $networkEval['reason'], $user)],
+                ]);
+            }
+        }
+
         // Future-ready strict Laptop & IP allowlist enforcement for superadmin accounts (opt-in via enforce_trusted_login).
         if ($user->role === User::ROLE_SUPERADMIN && $user->enforce_trusted_login) {
             $matchedDevice = $saTelemetry->findMatchingTrustedDevice($user, $request, $clientTelemetry);
@@ -199,6 +235,22 @@ class AuthController extends Controller
         $token = $tokenModel->plainTextToken;
 
         $this->touchLastSeen($user, force: true);
+        if ($user->isPlatformEmployee()) {
+            $user->forceFill([
+                'last_login_ip' => $request->ip(),
+                'last_login_at' => now(),
+            ])->save();
+
+            if ($networkEval !== null) {
+                app(EmployeeNetworkPolicyService::class)->logEvent(
+                    $user,
+                    $networkEval['event'],
+                    $request,
+                    $networkEval['matched_network'],
+                    'login_success'
+                );
+            }
+        }
         $log->record(AuthEvent::LOGIN, $user, $request, null, null, $portal);
 
         if ($user->role === User::ROLE_SUPERADMIN) {
@@ -215,9 +267,23 @@ class AuthController extends Controller
         }
 
         return response()->json([
-            'user' => $user->load(['college.collegeDepartments', 'company']),
+            'user' => $this->hydrateAuthUser($user),
             'token' => $token,
         ]);
+    }
+
+    /** Load college/company relations only when the user actually belongs to one. */
+    private function hydrateAuthUser(User $user): User
+    {
+        $relations = [];
+        if ($user->college_id !== null) {
+            $relations[] = 'college.collegeDepartments';
+        }
+        if ($user->company_id !== null) {
+            $relations[] = 'company';
+        }
+
+        return $relations === [] ? $user : $user->load($relations);
     }
 
     /** What to tell someone who signed in on the wrong tab: which tab is theirs, so they are one tap from success. */
@@ -227,7 +293,7 @@ class AuthController extends Controller
         $own = $user->ownLoginPortal();
 
         if ($portal === 'staff' || $own === null || ! isset($labels[$own])) {
-            return 'This sign-in is for Mellow staff accounts only.';
+            return 'This sign-in is for AptRun staff accounts only.';
         }
 
         return "This is a {$labels[$own]} account. Choose the {$labels[$own]} tab to sign in.";
@@ -268,7 +334,7 @@ class AuthController extends Controller
         }
 
         return response()->json([
-            'user' => $request->user()->load(['college.collegeDepartments', 'company']),
+            'user' => $this->hydrateAuthUser($request->user()),
         ]);
     }
 

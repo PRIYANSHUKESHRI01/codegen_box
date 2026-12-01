@@ -240,7 +240,7 @@ describe("university and role filters", () => {
 
     const students = await screen.findByRole("button", { name: /students & coders/i });
     expect(students.textContent).toContain("230");
-    expect(screen.getByRole("button", { name: /mellow staff/i }).textContent).toContain("3"); // ops 1 + marketing 2
+    expect(screen.getByRole("button", { name: /aptrun staff/i }).textContent).toContain("3"); // ops 1 + marketing 2
     expect(screen.getByRole("button", { name: /all accounts/i }).textContent).toContain("242");
   });
 

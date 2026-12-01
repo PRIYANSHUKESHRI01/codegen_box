@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/vault`, lastModified: BUILD_DATE, changeFrequency: "weekly", priority: 0.9 },
     { url: `${SITE_URL}/recruiters`, lastModified: BUILD_DATE, changeFrequency: "weekly", priority: 0.85 },
     { url: `${SITE_URL}/pricing`, lastModified: BUILD_DATE, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${SITE_URL}/blog`, lastModified: BUILD_DATE, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/rewards`, lastModified: BUILD_DATE, changeFrequency: "weekly", priority: 0.85 },
     { url: `${SITE_URL}/about`, lastModified: BUILD_DATE, changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE_URL}/contact`, lastModified: BUILD_DATE, changeFrequency: "monthly", priority: 0.75 },

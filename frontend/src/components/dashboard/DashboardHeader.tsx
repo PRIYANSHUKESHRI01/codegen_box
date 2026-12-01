@@ -230,7 +230,7 @@ export function DashboardHeader({
     },
     {
       id: "mellow_ops",
-      title: "Mellow Operations Center",
+      title: "AptRun Staff Operations",
       subtext: "Problem review, testcase runs & plagiarism radar",
       icon: Cpu,
       category: "Administration",
@@ -257,8 +257,8 @@ export function DashboardHeader({
     },
     {
       id: "marketing_leads",
-      title: "Lead Management",
-      subtext: "Mellow Direct leads — status, notes and outreach",
+      title: "AptRun Marketing",
+      subtext: "AptRun Direct leads — status, notes and outreach",
       icon: Megaphone,
       category: "Administration",
       roles: ["admin_marketing", "superadmin"],

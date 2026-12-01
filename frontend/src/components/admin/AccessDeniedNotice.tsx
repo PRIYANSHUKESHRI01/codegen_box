@@ -18,7 +18,7 @@ export function AccessDeniedNotice({ section }: { section: string }) {
         </div>
         <h2 className="text-base font-bold text-primary">Access not granted</h2>
         <p className="text-xs text-text-muted leading-relaxed">
-          You haven&apos;t been granted access to {section} yet. Ask your superadmin to grant it from the Mellow Staff
+          You haven&apos;t been granted access to {section} yet. Ask your superadmin to grant it from the AptRun Staff
           tab&apos;s &quot;Manage Access&quot;.
         </p>
       </div>

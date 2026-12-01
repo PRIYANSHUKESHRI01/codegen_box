@@ -40,6 +40,8 @@ export interface ApiPlatformUser {
   vault_ai_score?: number | null;
   /** Granular section access — only ever non-null for admin_internal/admin_marketing rows. See User::hasPermission on the backend. */
   permissions: string[] | null;
+  is_read_only_staff?: boolean;
+  staff_access_preset?: string | null;
   /** True while the account still has the temporary password it was issued (it must pick its own at next login). */
   must_change_password?: boolean;
   /** When the login-credentials email was last sent, or null if it never was (or the last attempt failed). */
@@ -55,6 +57,16 @@ export interface ApiPlatformUser {
   mellow_vault_stack_key?: string | null;
   mellow_vault_stack_name?: string | null;
   vault_ai_invite_sent_at?: string | null;
+}
+
+export interface StaffRoleTemplate {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  role: "admin_internal" | "admin_marketing";
+  is_read_only: boolean;
+  permissions: string[];
 }
 
 /**
@@ -120,8 +132,8 @@ export interface ApiCollege {
 
 export const ROLE_LABEL: Record<PlatformRole, string> = {
   superadmin: "Superadmin",
-  admin_internal: "Mellow Staff (Ops)",
-  admin_marketing: "Mellow Staff (Marketing)",
+  admin_internal: "AptRun Staff",
+  admin_marketing: "AptRun Marketing",
   admin_tpo: "College TPO",
   section_coordinator: "Section Coordinator",
   admin_company: "Hiring Company",

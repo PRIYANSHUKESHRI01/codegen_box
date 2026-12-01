@@ -112,6 +112,7 @@ const COLUMNS: FooterColumn[] = [
     icon: Building2,
     links: [
       { label: "About", href: "/about" },
+      { label: "Blog", href: "/blog" },
       { label: "Pricing", href: "/pricing" },
       { label: "Rewards", href: "/rewards" },
       { label: "FAQ", href: "/#faq" },

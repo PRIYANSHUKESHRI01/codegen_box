@@ -24,7 +24,7 @@
             @if (!empty($s['year_label'])) · {{ $s['year_label'] }}@endif
         </p>
         <p class="small muted">
-            {{ $data['college']['name'] ?? 'Mellow Direct (no college)' }}@if (!empty($data['college']['city'])), {{ $data['college']['city'] }}@endif
+            {{ $data['college']['name'] ?? 'AptRun Direct (no college)' }}@if (!empty($data['college']['city'])), {{ $data['college']['city'] }}@endif
             · {{ $s['email'] }}@if ($s['phone']) · {{ $s['phone'] }}@endif
             @if ($isStaff && !empty($s['parent_phone'])) · Parent: {{ $s['parent_phone'] }}@endif
         </p>

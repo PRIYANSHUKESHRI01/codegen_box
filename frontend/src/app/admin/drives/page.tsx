@@ -180,7 +180,7 @@ function toPendingRow(mapping: ApiPendingMapping): PendingRow {
   return {
     ...toRow(mapping.placement_drive, mapping),
     mappingId: mapping.id,
-    proposedByName: mapping.mapped_by?.name ?? "Mellow Ops",
+    proposedByName: mapping.mapped_by?.name ?? "AptRun Staff",
     proposedAtIso: mapping.mapped_at,
   };
 }

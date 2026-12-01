@@ -28,6 +28,11 @@ const nextConfig = {
   // braces if this is ever self-hosted behind a proxy that doesn't compress.
   compress: true,
 
+  // Strip debug/trace console.* logs in production bundles (keeping warn/error).
+  compiler: {
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+
   experimental: {
     // Next rewrites `import { X } from "lucide-react"` (and the others
     // below) into per-icon deep imports at build time, so a page using 5
@@ -35,7 +40,7 @@ const nextConfig = {
     // whole package's barrel file. Zero code changes required anywhere —
     // lucide-react alone is imported in dozens of files across this app,
     // making this the single highest-value, lowest-risk bundle win available.
-    optimizePackageImports: ["lucide-react", "framer-motion", "@monaco-editor/react"],
+    optimizePackageImports: ["lucide-react", "framer-motion", "@monaco-editor/react", "katex", "react-markdown"],
 
     // How long the browser keeps a visited page's route data before Back / Forward / a link has to
     // fetch it again. Next's default is 30 seconds — shorter than the time it takes to solve a problem —

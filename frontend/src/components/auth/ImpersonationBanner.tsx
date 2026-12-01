@@ -10,8 +10,8 @@ const ROLE_LABEL: Record<string, string> = {
   admin_tpo: "College TPO",
   section_coordinator: "Section Coordinator",
   admin_company: "Hiring partner",
-  admin_internal: "Mellow staff (Ops)",
-  admin_marketing: "Mellow staff (Marketing)",
+  admin_internal: "AptRun Staff (Ops)",
+  admin_marketing: "AptRun Marketing",
 };
 
 function formatRemaining(ms: number): string {

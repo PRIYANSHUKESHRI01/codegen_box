@@ -66,7 +66,7 @@ describe("DeleteCollegeModal", () => {
     expect(screen.getByText(/student accounts/i)).toBeTruthy();
     expect(screen.getByText(/placement drives the college created/i)).toBeTruthy();
     expect(screen.queryByText(/mock contest/i)).toBeNull();
-    expect(screen.getByText(/2 Mellow staff \/ company account\(s\)/i)).toBeTruthy();
+    expect(screen.getByText(/2 AptRun staff \/ company account\(s\)/i)).toBeTruthy();
     expect(get).toHaveBeenCalledWith("/superadmin/colleges/9/deletion-preview");
   });
 

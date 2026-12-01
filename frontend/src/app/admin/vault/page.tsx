@@ -375,7 +375,7 @@ function StudentsTab({ onToast }: { onToast: ToastTrigger }) {
                     <div className="text-3xs text-text-muted">{row.user?.email}</div>
                     {row.user?.is_blocked && <div className="text-3xs font-bold text-status-danger">Account blocked</div>}
                   </td>
-                  <td className="px-4 py-3 text-text-secondary">{row.user?.college?.name ?? "Mellow Direct"}</td>
+                  <td className="px-4 py-3 text-text-secondary">{row.user?.college?.name ?? "AptRun Direct"}</td>
                   <td className="px-4 py-3">
                     <div className="font-mono font-bold text-accent-primary">{row.readiness_score}</div>
                     <div className="text-3xs text-text-muted">peak {row.peak_readiness}{row.qualification_source === "legacy_contest" ? " · from Talent Pool" : ""}</div>

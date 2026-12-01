@@ -444,6 +444,7 @@ export function AptBotWidget() {
     p === "/" ||
     p.startsWith("/login") ||
     p.startsWith("/signup") ||
+    p.startsWith("/aptrun-staff") ||
     p.startsWith("/mellow-internal") ||
     p.startsWith("/admin") ||
     p.startsWith("/superadmin") ||

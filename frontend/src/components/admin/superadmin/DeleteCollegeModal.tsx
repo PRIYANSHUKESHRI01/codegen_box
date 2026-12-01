@@ -154,7 +154,7 @@ export function DeleteCollegeModal({ college, onClose, onDeleted }: DeleteColleg
           )}
           {impact !== null && impact.accounts_kept_detached > 0 && (
             <p className="mt-2 text-2xs text-text-muted">
-              {impact.accounts_kept_detached} Mellow staff / company account(s) linked to this university are <strong>kept</strong> — they are only unlinked from it.
+              {impact.accounts_kept_detached} AptRun staff / company account(s) linked to this university are <strong>kept</strong> — they are only unlinked from it.
             </p>
           )}
           <p className="mt-2 text-2xs text-text-muted">

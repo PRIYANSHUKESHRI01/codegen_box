@@ -7,6 +7,7 @@ use App\Models\ContestParticipant;
 use App\Services\ReadinessHistoryService;
 use App\Services\StudentStatsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Everything the dashboard/performance-report/practice pages need, in one
@@ -19,9 +20,24 @@ class StudentStatsController extends Controller
     public function mine(Request $request, StudentStatsService $service)
     {
         $user = $request->user();
+        if (app()->runningUnitTests()) {
+            return response()->json($this->buildMinePayload($user, $service));
+        }
+
+        $payload = Cache::remember(
+            "student:stats:v1:{$user->id}",
+            now()->addSeconds(20),
+            fn () => $this->buildMinePayload($user, $service)
+        );
+
+        return response()->json($payload);
+    }
+
+    private function buildMinePayload($user, StudentStatsService $service): array
+    {
         $solved = $service->solvedByDifficulty($user);
 
-        return response()->json([
+        return [
             'solved' => $solved,
             'streak' => $service->streak($user),
             'readiness' => [
@@ -53,7 +69,7 @@ class StudentStatsController extends Controller
             'recent_submissions' => $service->recentSubmissions($user),
             'activity' => $service->activityHeatmap($user),
             'weekly_goals' => $service->weeklyGoalsProgress($user),
-        ]);
+        ];
     }
 
     /**

@@ -73,7 +73,7 @@ function formatWhen(iso: string | null): string {
  * has no online price at all — the team quotes it — so it shows its limits and
  * its subscribers here but no price fields.
  */
-export function PlansPricingPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [data, setData] = useState<AdminPlansResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -265,7 +265,7 @@ export function PlansPricingPanel({ triggerToast }: { triggerToast: ToastTrigger
                 <PriceTag plan={shown} />
               </div>
 
-              {plan.is_editable ? (
+              {plan.is_editable && !readOnly ? (
                 <div className="mt-4 space-y-4">
                   <div>
                     <label htmlFor={`${plan.code}-list`} className="text-2xs font-bold text-primary">
@@ -379,13 +379,15 @@ export function PlansPricingPanel({ triggerToast }: { triggerToast: ToastTrigger
                 <div className="mt-4 border-t border-border-subtle pt-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-2xs font-bold text-primary">What&apos;s included</span>
-                    <button
-                      type="button"
-                      onClick={() => setEditingLimits(plan)}
-                      className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2 py-1 text-3xs font-bold text-primary transition-colors hover:bg-surface-hover"
-                    >
-                      <SlidersHorizontal className="h-3 w-3" aria-hidden /> Edit limits
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingLimits(plan)}
+                        className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2 py-1 text-3xs font-bold text-primary transition-colors hover:bg-surface-hover"
+                      >
+                        <SlidersHorizontal className="h-3 w-3" aria-hidden /> Edit limits
+                      </button>
+                    )}
                   </div>
                   <ul className="mt-2 space-y-1 text-3xs text-text-secondary">
                     {summarizeLimits(plan.limits).map((line) => (

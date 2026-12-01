@@ -270,7 +270,7 @@ function PracticeArenaPageContent() {
               </h2>
               <p className="text-xs text-text-muted mt-0.5">
                 {curatedSlugs
-                  ? `Curated by Mellow staff for ${companyParam ?? "your"} interviews.`
+                  ? `Curated by AptRun staff for ${companyParam ?? "your"} interviews.`
                   : "Every real problem in the catalog — filter by title, tag, or difficulty."}
               </p>
             </div>

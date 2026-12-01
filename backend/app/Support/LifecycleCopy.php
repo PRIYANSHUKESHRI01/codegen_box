@@ -174,18 +174,18 @@ final class LifecycleCopy
             ],
             User::ROLE_ADMIN_MARKETING => [
                 'Marketing team member',
-                'Mellow Vault',
-                'You work the leads and website inquiries that come in to AptRun.',
+                'AptRun',
+                'You work the leads and website inquiries that come in to AptRun Marketing.',
                 self::permissionAreas($user, [
                     User::PERM_LEADS => 'Follow up your assigned leads and move them from new to converted.',
                     User::PERM_LEAD_OUTREACH => 'Send outreach messages to your leads.',
-                ], 'Your administrator decides which parts of the marketing workspace you can use.'),
+                ], 'Your administrator decides which parts of the AptRun Marketing workspace you can use.'),
                 '/marketing',
             ],
             default => [   // User::ROLE_ADMIN_INTERNAL
-                'Internal team member',
-                'Mellow Vault',
-                'You can use the parts of the admin workspace that your administrator has switched on for you.',
+                'Internal staff member',
+                'AptRun',
+                'You can use the parts of the AptRun Staff workspace that your administrator has switched on for you.',
                 self::permissionAreas($user, [
                     User::PERM_COLLEGES => 'Colleges and their plans',
                     User::PERM_PLATFORM_USERS => 'Platform users',

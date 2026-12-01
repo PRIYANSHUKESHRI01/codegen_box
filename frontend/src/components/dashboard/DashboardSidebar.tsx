@@ -60,7 +60,7 @@ import { departmentShort, loadBranchCatalog, useBranchCatalog } from "@/lib/bran
 import { capabilitiesOf, codesAtAll, useDomainPrepLabel } from "@/lib/departments";
 import { buildStudentNav } from "./studentNav";
 import { useVaultAiAccess } from "@/lib/useVaultAiAccess";
-import { getStoredUser } from "@/lib/auth";
+import { getStoredUser, userHasPermission } from "@/lib/auth";
 import { useAuth } from "@/lib/AuthContext";
 import { getRatingTier } from "@/lib/rating";
 import { isTopPlan } from "@/lib/pricing";
@@ -342,7 +342,7 @@ export function DashboardSidebar({
     // branches can never drift out of sync with each other.
     const mellowOpsSections: NavSection[] = [
       {
-        title: "Mellow Ops",
+        title: "AptRun Staff",
         items: [
           { label: "Overview", href: "/admin?view=mellow&tab=overview", icon: LayoutDashboard },
           {
@@ -425,6 +425,14 @@ export function DashboardSidebar({
             badgeTone: "count",
           },
           {
+            label: "Blog Studio",
+            href: "/admin/blog",
+            icon: BookOpen,
+            matchPrefix: true,
+            badge: "SEO",
+            badgeTone: "new",
+          },
+          {
             label: "Vault",
             href: "/admin/vault",
             icon: Award,
@@ -476,7 +484,7 @@ export function DashboardSidebar({
       // Duplicates already present in Executive or Governance ("Overview",
       // "Partner Colleges & TPOs", "Platform Users", "Hackathons") are removed.
       const platformOpsForSuperadmin = mellowOpsSections.map((section) =>
-        section.title === "Mellow Ops"
+        section.title === "AptRun Staff"
           ? {
               ...section,
               title: "Platform Operations",
@@ -485,7 +493,8 @@ export function DashboardSidebar({
                   item.label !== "Overview" &&
                   item.label !== "Partner Colleges & TPOs" &&
                   item.label !== "Platform Users" &&
-                  item.label !== "Hackathons"
+                  item.label !== "Hackathons" &&
+                  item.label !== "Blog Studio"
               ),
             }
           : section
@@ -517,9 +526,11 @@ export function DashboardSidebar({
             { label: "Vault AI Results", href: "/superadmin?tab=vault_ai", icon: ShieldCheck },
             { label: "Leads", href: "/superadmin?tab=leads", icon: UserSearch },
             { label: "Marketing Performance", href: "/superadmin?tab=marketing", icon: Megaphone },
-            { label: "Marketing Team", href: "/superadmin?tab=marketing_team", icon: UserCog },
+            { label: "AptRun Marketing", href: "/superadmin?tab=marketing_team", icon: UserCog },
+            { label: "Blog Studio", href: "/superadmin?tab=blog_studio", icon: BookOpen, badge: "SEO", badgeTone: "new" },
+            { label: "Employee Management", href: "/superadmin?tab=employees", icon: ShieldCheck, badge: "IP Lock", badgeTone: "live" },
             { label: "Superadmins & Security", href: "/superadmin?tab=superadmins", icon: ShieldCheck },
-            { label: "Mellow Staff", href: "/superadmin?tab=staff", icon: Users2 },
+            { label: "AptRun Staff", href: "/superadmin?tab=staff", icon: Users2 },
             { label: "Accounts & Logins", href: "/superadmin?tab=accounts", icon: KeyRound },
             {
               label: "Audit & Security",
@@ -557,7 +568,75 @@ export function DashboardSidebar({
       currentRole === "admin_internal" ||
       (currentRole === "admin_tpo" && currentTpoView === "mellow" && storedUser?.role !== "admin_tpo")
     ) {
-      return mellowOpsSections;
+      const PERM_BY_HREF: Record<string, string | string[] | null> = {
+        "/admin?view=mellow&tab=overview": null,
+        "/admin?view=mellow&tab=colleges": "colleges",
+        "/admin?view=mellow&tab=users": "platform_users",
+        "/admin?view=mellow&tab=problems": "problem_bank",
+        "/admin/placements": "placements",
+        "/admin/contests": "contests",
+        "/admin/interviews": "interviews",
+        "/admin/soft-skills": "soft_skills",
+        "/admin/core-prep": "core_prep",
+        "/admin/projects": "project_lab",
+        "/admin/hackathons": "hackathons",
+        "/admin/articles": "articles",
+        "/admin/blog": ["blog", "blog_publish"],
+        "/admin/vault": "vault",
+        "/admin/customers": "customers",
+      };
+
+      const filteredOpsSections = mellowOpsSections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => {
+            const reqPerm = PERM_BY_HREF[item.href];
+            if (reqPerm === undefined || reqPerm === null) return true;
+            return Array.isArray(reqPerm)
+              ? reqPerm.some((p) => userHasPermission(storedUser ?? null, p))
+              : userHasPermission(storedUser ?? null, reqPerm);
+          }),
+        }))
+        .filter((section) => section.items.length > 0);
+
+      const insightItems: NavItem[] = [];
+      if (userHasPermission(storedUser ?? null, "sa_analytics")) {
+        insightItems.push({ label: "Data & Usage Graphs", href: "/admin?view=mellow&tab=platform_usage", icon: BarChart3 });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_activity")) {
+        insightItems.push({ label: "Live Activity", href: "/admin?view=mellow&tab=activity", icon: Activity, badge: "Live", badgeTone: "live" });
+      }
+      if (
+        userHasPermission(storedUser ?? null, "sa_analytics") ||
+        userHasPermission(storedUser ?? null, "sa_users_directory") ||
+        userHasPermission(storedUser ?? null, "platform_users")
+      ) {
+        insightItems.push({ label: "Vault AI Results", href: "/admin?view=mellow&tab=vault_ai", icon: ShieldCheck });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_users_directory")) {
+        insightItems.push({ label: "Student Directory", href: "/admin?view=mellow&tab=students_dir", icon: GraduationCap });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_marketing_view")) {
+        insightItems.push({ label: "Marketing Analytics", href: "/admin?view=mellow&tab=marketing_view", icon: Megaphone });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_billing_view")) {
+        insightItems.push({ label: "Billing & Plans", href: "/admin?view=mellow&tab=billing_view", icon: Wallet });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_academics_view")) {
+        insightItems.push({ label: "Assessments & Rewards", href: "/admin?view=mellow&tab=academics_view", icon: Gift });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_audit_infra")) {
+        insightItems.push({ label: "Audit & Infra Health", href: "/admin?view=mellow&tab=audit_infra", icon: Cpu });
+      }
+
+      if (insightItems.length > 0) {
+        filteredOpsSections.push({
+          title: "Insights (Read-Only)",
+          items: insightItems,
+        });
+      }
+
+      return filteredOpsSections;
     }
 
     if (currentRole === "admin_tpo" || currentTpoView === "tpo") {
@@ -682,6 +761,47 @@ export function DashboardSidebar({
     }
 
     if (currentRole === "admin_marketing") {
+      const canLeads = userHasPermission(storedUser ?? null, "leads");
+      const canOutreach = userHasPermission(storedUser ?? null, "lead_outreach");
+      const canBlog =
+        userHasPermission(storedUser ?? null, "blog") || userHasPermission(storedUser ?? null, "blog_publish");
+      const growthItems: NavItem[] = [];
+
+      if (canOutreach) {
+        growthItems.push({
+          label: "Campaign Studio",
+          href: "/marketing/campaigns",
+          icon: Megaphone,
+          matchPrefix: true,
+          badge: "New",
+          badgeTone: "new",
+        });
+        growthItems.push({
+          label: "Audiences & Lists",
+          href: "/marketing/audiences",
+          icon: Users,
+        });
+      }
+
+      if (canBlog) {
+        growthItems.push({
+          label: "Blog Studio",
+          href: "/marketing/blog",
+          icon: BookOpen,
+          matchPrefix: true,
+          badge: "SEO",
+          badgeTone: "new",
+        });
+      }
+
+      if (canLeads) {
+        growthItems.push({
+          label: "Growth Analytics",
+          href: "/marketing/analytics",
+          icon: LineChart,
+        });
+      }
+
       return [
         {
           title: "Lead Management",
@@ -692,6 +812,14 @@ export function DashboardSidebar({
             { label: "Inquiries", href: "/marketing/inquiries", icon: Inbox },
           ],
         },
+        ...(growthItems.length > 0
+          ? [
+              {
+                title: "Email & Growth",
+                items: growthItems,
+              },
+            ]
+          : []),
       ];
     }
 
@@ -752,15 +880,17 @@ export function DashboardSidebar({
       subtext: "Master Console",
     },
     admin_internal: {
-      label: "Mellow Staff",
-      badge: "Platform Ops",
+      label: "AptRun Staff",
+      badge: storedUser?.is_read_only_staff ? "Read-Only" : "Platform Ops",
       icon: Sliders,
       iconColor: "text-indigo-400",
       iconBg: "bg-indigo-500/15 border-indigo-500/30",
-      activeBadge: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
+      activeBadge: storedUser?.is_read_only_staff
+        ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+        : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
       name: "Priya Sundaram",
       email: "priya@mellow.ai",
-      subtext: "Platform Ops",
+      subtext: storedUser?.is_read_only_staff ? "Read-Only Observer" : "Operations Console",
     },
     admin_tpo: {
       label: "College TPO",
@@ -774,7 +904,7 @@ export function DashboardSidebar({
       subtext: "Placement Hub",
     },
     admin_marketing: {
-      label: "Mellow Marketing",
+      label: "AptRun Marketing",
       badge: "Lead Growth",
       icon: Megaphone,
       iconColor: "text-rose-400",
@@ -782,7 +912,7 @@ export function DashboardSidebar({
       activeBadge: "bg-rose-500/10 text-rose-400 border-rose-500/20",
       name: "Marketing Team",
       email: "marketing@mellow.ai",
-      subtext: "Lead Management",
+      subtext: "AptRun Marketing",
     },
     user: {
       label: "Student Coder",

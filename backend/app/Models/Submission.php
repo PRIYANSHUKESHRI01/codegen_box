@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class Submission extends Model
 {
@@ -48,6 +49,19 @@ class Submission extends Model
             'runtime_ms' => 'integer',
             'memory_kb' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $submission): void {
+            if ($submission->user_id !== null) {
+                Cache::forget("student:stats:v1:{$submission->user_id}");
+            }
+            Cache::forget('superadmin:overview:v1');
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     public function user(): BelongsTo

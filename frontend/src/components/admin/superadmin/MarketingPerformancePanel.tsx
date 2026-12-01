@@ -113,7 +113,7 @@ export function MarketingPerformancePanel() {
 
       {employees.length === 0 ? (
         <div className="p-8 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
-          No marketing employees yet. Create one from the Mellow Staff tab to start assigning leads.
+          No marketing employees yet. Create one from the AptRun Staff tab to start assigning leads.
         </div>
       ) : (
         <div className="rounded-panel bg-surface border border-border-subtle overflow-hidden shadow-subtle">

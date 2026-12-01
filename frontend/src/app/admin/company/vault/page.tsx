@@ -549,7 +549,7 @@ function CandidateCard({ candidate: c, index, onView }: { candidate: VaultCandid
 
         <div className="relative mt-4 flex items-center gap-2.5 rounded-xl bg-elevated/60 px-2.5 py-2 ring-1 ring-inset ring-border-subtle">
           <CollegeMark name={u?.college?.name ?? null} />
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-text-secondary">{u?.college?.name ?? "Mellow Direct"}</span>
+          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-text-secondary">{u?.college?.name ?? "AptRun Direct"}</span>
           {u?.college?.short_code && (
             <span className="shrink-0 text-3xs font-bold uppercase tracking-wider text-text-muted">{u.college.short_code}</span>
           )}
@@ -778,7 +778,7 @@ function EngagementsTab({ onView, onBrowse }: { onView: (id: number) => void; on
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xs text-text-muted">
                       <span className="inline-flex min-w-0 items-center gap-1">
                         <GraduationCap className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{inq.profile.user?.college?.name ?? "Mellow Direct"}</span>
+                        <span className="truncate">{inq.profile.user?.college?.name ?? "AptRun Direct"}</span>
                       </span>
                       <span className="tabular">Readiness {inq.profile.readiness_score}</span>
                       {inq.interview_scheduled_at && (
@@ -1038,7 +1038,7 @@ function CandidateProfileModal({ candidateId, onClose, onToast }: { candidateId:
                   <div className="truncate text-lg font-extrabold tracking-tight text-primary sm:text-xl">{user?.name}</div>
                   <div className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-text-secondary">
                     <CollegeMark name={user?.college?.name ?? null} />
-                    <span className="truncate">{user?.college?.name ?? "Mellow Direct (no college)"}</span>
+                    <span className="truncate">{user?.college?.name ?? "AptRun Direct (no college)"}</span>
                   </div>
                   {location && (
                     <div className="mt-1 flex items-center gap-1 text-2xs text-text-muted">

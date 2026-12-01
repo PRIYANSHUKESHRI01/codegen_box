@@ -68,6 +68,10 @@ export interface AuthUser {
    * dashboard bothers to show.
    */
   permissions: string[] | null;
+  /** True when superadmin locked this AptRun Staff / Marketing account to strictly read-only viewing & exports. */
+  is_read_only_staff?: boolean;
+  /** Optional RBAC template slug assigned by Superadmin (e.g. `data_analyst`, `senior_staff`). */
+  staff_access_preset?: string | null;
   /**
    * The "recruiter-ready profile" fields — self-edited by a student via
    * StudentProfileController, meaningless (and always null/0) for any other
@@ -211,6 +215,7 @@ export function resolvePostLoginRoute(role: Role, rawRedirect?: string | null): 
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/signup" ||
+    pathname === "/aptrun-staff" ||
     pathname === "/mellow-internal"
   ) {
     return fallback;

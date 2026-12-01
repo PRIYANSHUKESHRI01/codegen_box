@@ -271,6 +271,10 @@ class DatabaseSeeder extends Seeder
         $this->call(MockInterviewQuestionsSeeder::class);
         $this->call(MockInterviewParentSetsSeeder::class);
         $this->call(MockInterviewBlueprintSeeder::class);
+        $this->call(StaffRoleTemplateSeeder::class);
+        $this->call(MarketingEmailTemplateSeeder::class);
+        $this->call(OfficeNetworkSeeder::class);
+        $this->call(EmployeeDirectorySeeder::class);
         $this->call(GeminiApiKeySeeder::class);
         $this->call(AptBotFaqSeeder::class);
         $this->call(TpoEnterpriseBackfillSeeder::class);
@@ -279,5 +283,6 @@ class DatabaseSeeder extends Seeder
         $this->call(LaunchpadProgramSeeder::class);
         $this->call(MellowVaultStackMappingSeeder::class);
         $this->call(MellowVaultProfileSyncSeeder::class);
+        $this->call(BlogSeeder::class);
     }
 }

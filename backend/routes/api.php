@@ -66,8 +66,10 @@ use App\Http\Controllers\Api\JudgeResultController;
 use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\LearningCentreController;
 use App\Http\Controllers\Api\ListeningLabController;
+use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingContactRequestController;
 use App\Http\Controllers\Api\MarketingLeadController;
+use App\Http\Controllers\Api\MarketingTrackingController;
 use App\Http\Controllers\Api\MySubmissionsController;
 use App\Http\Controllers\Api\EmailPreferenceController;
 use App\Http\Controllers\Api\NewsletterController;
@@ -79,7 +81,9 @@ use App\Http\Controllers\Api\AdminProjectLabController;
 use App\Http\Controllers\Api\ProjectLabController;
 use App\Http\Controllers\Api\ProjectWorkspaceController;
 use App\Http\Controllers\Api\PublicController;
+use App\Http\Controllers\Api\PublicBlogController;
 use App\Http\Controllers\Api\PublicLandingController;
+use App\Http\Controllers\Api\EditorialBlogController;
 use App\Http\Controllers\Api\AdminCoreImportController;
 use App\Http\Controllers\Api\AdminCoreTestController;
 use App\Http\Controllers\Api\CoreTestProctoringController;
@@ -118,6 +122,7 @@ use App\Http\Controllers\Api\SuperAdminCollegeAssessmentController;
 use App\Http\Controllers\Api\SuperAdminCollegeController;
 use App\Http\Controllers\Api\SuperAdminLaunchpadProgramController;
 use App\Http\Controllers\Api\SuperAdminManagementController;
+use App\Http\Controllers\Api\SuperAdminEmployeeManagementController;
 use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\SuperAdminMarketingTeamController;
 use App\Http\Controllers\Api\SuperAdminPlatformModuleController;
@@ -201,6 +206,14 @@ Route::middleware(['signed', 'throttle:30,1'])->group(function () {
     Route::post('/email/preferences/{user}', [EmailPreferenceController::class, 'update']);
 });
 
+// Public marketing campaign telemetry: 1x1 open beacon, safe link click redirect, and RFC 8058 one-click unsubscribe.
+Route::middleware('throttle:240,1')->prefix('t/m')->group(function () {
+    Route::get('/o/{token}', [MarketingTrackingController::class, 'open'])->name('marketing.track.open');
+    Route::get('/c/{linkToken}/{token}', [MarketingTrackingController::class, 'click'])->name('marketing.track.click');
+    Route::get('/u/{token}', [MarketingTrackingController::class, 'unsubscribeShow'])->name('marketing.track.unsubscribe');
+    Route::post('/u/{token}', [MarketingTrackingController::class, 'unsubscribePost']);
+});
+
 // The only unauthenticated data reads in this API — the public marketing
 // landing page's real-numbers Stats section and Problem Explorer/navbar
 // search preview. See PublicController's own docblock for exactly what's
@@ -211,6 +224,14 @@ Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('/problems/sample', [PublicController::class, 'sampleProblems']);
     // The branch catalogue (names/codes only) every branch picker reads.
     Route::get('/branches', [BranchController::class, 'index']);
+
+    // Public SEO Blog: index, category/tag/search filters, single post by slug, sitemap, RSS, engagement
+    Route::get('/blog', [PublicBlogController::class, 'index']);
+    Route::get('/blog/sitemap.xml', [PublicBlogController::class, 'sitemap']);
+    Route::get('/blog/rss.xml', [PublicBlogController::class, 'rss']);
+    Route::get('/blog/media/{filename}', [PublicBlogController::class, 'media']);
+    Route::get('/blog/{slug}', [PublicBlogController::class, 'show']);
+    Route::post('/blog/{slug}/engagement', [PublicBlogController::class, 'trackEngagement']);
 });
 
 // The pricing page's live price list. Its own named limiter, not the 60/min group above: the
@@ -360,7 +381,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     // Mellow-internal-staff-only: manage partner colleges and their TPO
     // accounts. A logged-in admin_tpo user gets a 403 from every route in
     // this group, so the Mellow dashboard is unreachable to them server-side.
-    Route::middleware('role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_SUPERADMIN)
+    Route::middleware(['role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_SUPERADMIN, 'not.readonly.staff'])
         ->prefix('admin')
         ->group(function () {
             // Real, harmless aggregate counts — every admin_internal account
@@ -368,6 +389,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // decides *management* access per section below, not whether an
             // employee can see the platform-wide pulse at all).
             Route::get('/overview', [AdminController::class, 'overview']);
+
+            // Platform-wide Vault AI Interview results (accessible both to User Managers & Data Visualizers read-only)
+            Route::middleware('permission:'.User::PERM_PLATFORM_USERS.','.User::PERM_SA_ANALYTICS.','.User::PERM_SA_USERS_DIR)
+                ->get('/vault-ai/results', [VaultAiResultController::class, 'adminIndex']);
 
             // Each sub-group below requires the matching granular
             // permission (see User::hasPermission / EnsureUserHasPermission)
@@ -430,8 +455,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::post('/students/{student}/reports', [ReportDocumentController::class, 'store'])->middleware('throttle:report-generate');
                 Route::get('/students/{student}/reports', [ReportDocumentController::class, 'indexForStudent']);
                 Route::get('/reports/{report}/download', [ReportDocumentController::class, 'download']);
-                // Vault AI Interview results across every college, and one student's results (the Manage drawer).
-                Route::get('/vault-ai/results', [VaultAiResultController::class, 'adminIndex']);
+                // Vault AI Interview results for one student (the Manage drawer) & PDF generation
                 Route::get('/vault-ai/students/{student}/results', [VaultAiResultController::class, 'adminStudent']);
                 Route::post('/vault-ai/results/{result}/report', [VaultAiResultController::class, 'adminGenerate'])->middleware('throttle:report-generate');
             });
@@ -759,23 +783,99 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     // platform's real audit trail. admin_internal is excluded from this
     // group entirely (not just its own routes above), unlike the "colleges"
     // endpoints which superadmin reuses from the admin_internal group below.
+    // Superadmin monitoring & analytics (read-only `GET` views assignable via `staff.view:...` to AptRun Staff,
+    // while `SuperAdmin` always passes). Mutations and sensitive endpoints below stay strictly `role:superadmin`.
+    Route::prefix('superadmin')->group(function () {
+        Route::middleware('staff.view:'.User::PERM_SA_OVERVIEW)->group(function () {
+            Route::get('/overview', [SuperAdminController::class, 'overview']);
+            Route::get('/traffic-pulse', [SuperAdminController::class, 'trafficPulse']);
+            Route::get('/attention', [SuperAdminActivityController::class, 'attention'])->middleware('throttle:superadmin-activity');
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_ANALYTICS)->group(function () {
+            Route::get('/students/readiness-summary', [SuperAdminController::class, 'readinessSummary']);
+            Route::get('/students/readiness-export', [SuperAdminController::class, 'exportReadinessReport']);
+            Route::middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
+                Route::get('/patterns', [SuperAdminActivityController::class, 'patterns']);
+                Route::get('/feature-usage', [SuperAdminActivityController::class, 'featureUsage']);
+                Route::get('/usage-timeline', [SuperAdminActivityController::class, 'usageTimeline']);
+                Route::get('/glance', [SuperAdminActivityController::class, 'glance']);
+            });
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY)->middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
+            Route::get('/live', [SuperAdminActivityController::class, 'live']);
+            Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);
+            Route::get('/colleges', [SuperAdminActivityController::class, 'colleges']);
+            Route::get('/colleges/{college}', [SuperAdminActivityController::class, 'college']);
+            Route::get('/colleges/{college}/people', [SuperAdminActivityController::class, 'people']);
+            Route::get('/visitors', [SuperAdminActivityController::class, 'visitors']);
+            Route::get('/users/{user}', [SuperAdminActivityController::class, 'person']);
+            Route::get('/sign-ins', [SuperAdminActivityController::class, 'signIns']);
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_USERS_DIR)->group(function () {
+            Route::get('/users', [SuperAdminController::class, 'users']);
+            Route::get('/users/export', [SuperAdminController::class, 'exportUsers']);
+            Route::get('/users/facets', [SuperAdminController::class, 'directoryFacets']);
+            Route::get('/users/{user}/detail', [SuperAdminController::class, 'showUser']);
+            Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
+            Route::get('/vault-ai/students/{user}', [SuperAdminVaultAiController::class, 'show']);
+            Route::get('/readiness/{user}', [SuperAdminReadinessController::class, 'show']);
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_MARKETING_VIEW)->group(function () {
+            Route::get('/marketing-performance', [SuperAdminController::class, 'marketingPerformance']);
+            Route::get('/marketing-team', [SuperAdminMarketingTeamController::class, 'index']);
+            Route::get('/marketing-team/{user}/workload', [SuperAdminMarketingTeamController::class, 'workload']);
+            Route::get('/marketing-employees', [SuperAdminMarketingTeamController::class, 'activeEmployees']);
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_BILLING_VIEW)->group(function () {
+            Route::get('/payments', [SuperAdminPaymentController::class, 'index']);
+            Route::get('/subscriptions', [SuperAdminSubscriptionController::class, 'index']);
+            Route::get('/students/search', [SuperAdminSubscriptionController::class, 'searchStudents']);
+            Route::get('/plans', [SuperAdminPlanController::class, 'index']);
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_AUDIT_INFRA)->group(function () {
+            Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
+            Route::get('/judge-nodes', [SuperAdminController::class, 'judgeNodes']);
+            Route::get('/feature-flags', [SuperAdminController::class, 'featureFlags']);
+            Route::get('/voice-verification', [VoiceVerificationController::class, 'adminIndex']);
+        });
+
+        // Static paths under college-assessments remain superadmin-only and MUST sit before `{collegeAssessment}` below.
+        Route::middleware('role:'.User::ROLE_SUPERADMIN)->group(function () {
+            Route::get('/college-assessments/builder-options', [SuperAdminCollegeAssessmentController::class, 'builderOptions']);
+            Route::get('/college-assessments/students', [SuperAdminCollegeAssessmentController::class, 'students']);
+        });
+
+        Route::middleware('staff.view:'.User::PERM_SA_ACADEMICS_VIEW)->group(function () {
+            Route::get('/college-assessments', [SuperAdminCollegeAssessmentController::class, 'index']);
+            Route::get('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'show']);
+            Route::get('/college-assessments/{collegeAssessment}/export', [SuperAdminCollegeAssessmentController::class, 'exportCsv']);
+            Route::get('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'index']);
+            Route::get('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'show']);
+            Route::get('/launchpad-programs/{launchpadProgram}/export', [SuperAdminLaunchpadProgramController::class, 'exportCsv']);
+            Route::get('/weekly-rewards', [SuperAdminWeeklyRewardController::class, 'index']);
+            Route::get('/weekly-rewards/winners', [SuperAdminWeeklyRewardController::class, 'winners']);
+            Route::get('/departments', [SuperAdminDepartmentController::class, 'index']);
+            Route::get('/branches', [SuperAdminBranchController::class, 'index']);
+            Route::get('/platform-modules', [SuperAdminPlatformModuleController::class, 'index']);
+        });
+    });
+
+    // Strict Superadmin-only mutations, staff RBAC governance, credentials, Gemini keys, and destructive actions.
     Route::middleware('role:'.User::ROLE_SUPERADMIN)
         ->prefix('superadmin')
         ->group(function () {
-            Route::get('/overview', [SuperAdminController::class, 'overview']);
-            Route::get('/traffic-pulse', [SuperAdminController::class, 'trafficPulse']);
-            Route::get('/users', [SuperAdminController::class, 'users']);
+            Route::get('/staff-templates', [SuperAdminController::class, 'staffRoleTemplates']);
             Route::post('/users/bulk-action', [SuperAdminController::class, 'bulkAction']);
-            Route::get('/users/export', [SuperAdminController::class, 'exportUsers']);
-            Route::get('/students/readiness-export', [SuperAdminController::class, 'exportReadinessReport']);
-            Route::get('/students/readiness-summary', [SuperAdminController::class, 'readinessSummary']);
             Route::post('/users', [SuperAdminController::class, 'storeUser']);
-            Route::get('/users/{user}/detail', [SuperAdminController::class, 'showUser']);
-            Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
             Route::post('/users/{user}/toggle-block', [SuperAdminController::class, 'toggleBlock']);
             Route::post('/users/{user}/reinstate-proctoring', [SuperAdminController::class, 'reinstateProctoring'])
                 ->middleware('throttle:superadmin-subscriptions');
-            Route::get('/voice-verification', [VoiceVerificationController::class, 'adminIndex']);
             Route::post('/voice-verification/{user}/unblock', [VoiceVerificationController::class, 'unblock']);
             Route::post('/voice-verification/{user}/reset', [VoiceVerificationController::class, 'adminReset']);
             Route::post('/voice-verification/{user}/block', [VoiceVerificationController::class, 'adminBlock']);
@@ -786,8 +886,6 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/users/{user}/sync-mellow-vault', [MellowVaultSyncApiController::class, 'syncUser']);
             Route::get('/users/{user}/mellow-vault-status', [MellowVaultSyncApiController::class, 'userStatus']);
             Route::post('/mellow-vault/batch-sync', [MellowVaultSyncApiController::class, 'syncBatch']);
-            // Filter-bar facets for the account directory: accounts per role and per university under the current filters.
-            Route::get('/users/facets', [SuperAdminController::class, 'directoryFacets']);
             // The temporary login an account was issued, until its owner replaces it. Unlock = re-enter your own password
             // (10 minutes, this session only); both are limited and audited, and nothing here is ever cached.
             Route::get('/credentials/status', [SuperAdminCredentialController::class, 'status']);
@@ -803,28 +901,19 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/colleges/{college}/deletion-preview', [SuperAdminController::class, 'collegeDeletionPreview']);
             Route::delete('/colleges/{college}', [SuperAdminController::class, 'destroyCollege'])
                 ->middleware('throttle:superadmin-sensitive');
-            Route::get('/marketing-performance', [SuperAdminController::class, 'marketingPerformance']);
             // The marketing team: who is on it, what each is carrying, hand their work over, delete one (re-asks for the caller's password).
-            Route::get('/marketing-team', [SuperAdminMarketingTeamController::class, 'index']);
-            Route::get('/marketing-team/{user}/workload', [SuperAdminMarketingTeamController::class, 'workload']);
             Route::post('/marketing-team/{user}/reassign', [SuperAdminMarketingTeamController::class, 'reassign'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::delete('/marketing-team/{user}', [SuperAdminMarketingTeamController::class, 'destroy'])
                 ->middleware('throttle:superadmin-sensitive');
-            Route::get('/marketing-employees', [SuperAdminMarketingTeamController::class, 'activeEmployees']);
             Route::post('/marketing-team/assign-leads', [SuperAdminMarketingTeamController::class, 'assignLeads']);
-            Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
-            Route::get('/judge-nodes', [SuperAdminController::class, 'judgeNodes']);
             // Whole sections switched on/off for every student (Merchant Navy). The switch is explicit and audited.
-            Route::get('/platform-modules', [SuperAdminPlatformModuleController::class, 'index']);
             Route::put('/platform-modules/{key}', [SuperAdminPlatformModuleController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
             // The weekly leaderboard's voucher cards: pick the cards for this week or any of the next few (?week=YYYY-MM-DD, a Monday),
             // copy a week's setup forward, see the board, and work the winners ledger (who was sent which voucher).
-            Route::get('/weekly-rewards', [SuperAdminWeeklyRewardController::class, 'index']);
             Route::post('/weekly-rewards/copy', [SuperAdminWeeklyRewardController::class, 'copy'])
                 ->middleware('throttle:superadmin-sensitive');
-            Route::get('/weekly-rewards/winners', [SuperAdminWeeklyRewardController::class, 'winners']);
             Route::post('/weekly-rewards/winners/finalize', [SuperAdminWeeklyRewardController::class, 'finalizeWeek'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/weekly-rewards/give-coupon', [SuperAdminWeeklyRewardController::class, 'giveCoupon'])
@@ -834,25 +923,6 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::put('/weekly-rewards/{card}', [SuperAdminWeeklyRewardController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
 
-            // Live Activity: who is on right now, who came today / this week, which colleges opened the logins they were given and
-            // what they did after. Read-only. The poll (/activity/pulse) is every ~10 s per open tab, so its limiter is generous.
-            Route::middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
-                Route::get('/live', [SuperAdminActivityController::class, 'live']);
-                Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);
-                Route::get('/patterns', [SuperAdminActivityController::class, 'patterns']);
-                Route::get('/feature-usage', [SuperAdminActivityController::class, 'featureUsage']);
-                Route::get('/usage-timeline', [SuperAdminActivityController::class, 'usageTimeline']);
-                Route::get('/glance', [SuperAdminActivityController::class, 'glance']);
-                Route::get('/colleges', [SuperAdminActivityController::class, 'colleges']);
-                Route::get('/colleges/{college}', [SuperAdminActivityController::class, 'college']);
-                Route::get('/colleges/{college}/people', [SuperAdminActivityController::class, 'people']);
-                Route::get('/visitors', [SuperAdminActivityController::class, 'visitors']);
-                Route::get('/users/{user}', [SuperAdminActivityController::class, 'person']);
-                Route::get('/sign-ins', [SuperAdminActivityController::class, 'signIns']);
-            });
-            // What needs the superadmin today (logins nobody opened, plans ending, stuck payments, a scheduler that stopped…).
-            Route::get('/attention', [SuperAdminActivityController::class, 'attention'])->middleware('throttle:superadmin-activity');
-            Route::get('/feature-flags', [SuperAdminController::class, 'featureFlags']);
             Route::post('/feature-flags/{flag}/toggle', [SuperAdminController::class, 'toggleFeatureFlag']);
 
             // One account, any role: the 360° "Manage" drawer and its hand tools. Everything that
@@ -885,57 +955,73 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-sensitive');
             Route::get('/superadmin-logins', [SuperAdminManagementController::class, 'loginLogs']);
 
-            // Subscriptions: every plan anyone holds, and the hand tools to give, extend and end them.
-            // A change is live on the holder's next request (see SuperAdminSubscriptionController).
-            Route::get('/subscriptions', [SuperAdminSubscriptionController::class, 'index']);
-            Route::get('/students/search', [SuperAdminSubscriptionController::class, 'searchStudents']);
+            // Unified Employee Management (Superadmins + AptRun Staff + AptRun Marketing):
+            // Onboarding & direct password provisioning, HRIS profile & shift windows, Office WiFi vs WFH toggles,
+            // per-session revocation, CSV export, safe offboarding, & IP audit logs.
+            Route::get('/employees', [SuperAdminEmployeeManagementController::class, 'index']);
+            Route::post('/employees', [SuperAdminEmployeeManagementController::class, 'store'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::get('/employees/export', [SuperAdminEmployeeManagementController::class, 'exportCsv']);
+            Route::get('/employees/{user}', [SuperAdminEmployeeManagementController::class, 'show']);
+            Route::put('/employees/{user}', [SuperAdminEmployeeManagementController::class, 'updateProfile'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/employees/{user}/set-password', [SuperAdminEmployeeManagementController::class, 'setPassword'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/employees/{user}/work-mode', [SuperAdminEmployeeManagementController::class, 'updateWorkMode'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/employees/bulk-work-mode', [SuperAdminEmployeeManagementController::class, 'bulkUpdateWorkMode'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/employees/{user}/revoke-sessions', [SuperAdminEmployeeManagementController::class, 'revokeSessions'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::delete('/employees/{user}/sessions/{tokenId}', [SuperAdminEmployeeManagementController::class, 'revokeSingleSession'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/employees/{user}/offboard', [SuperAdminEmployeeManagementController::class, 'offboard'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::get('/office-networks', [SuperAdminEmployeeManagementController::class, 'officeNetworks']);
+            Route::post('/office-networks', [SuperAdminEmployeeManagementController::class, 'storeOfficeNetwork'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::put('/office-networks/{officeNetwork}', [SuperAdminEmployeeManagementController::class, 'updateOfficeNetwork'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::delete('/office-networks/{officeNetwork}', [SuperAdminEmployeeManagementController::class, 'destroyOfficeNetwork'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/office-networks/test-ip', [SuperAdminEmployeeManagementController::class, 'testIp']);
+            Route::get('/employee-access-logs', [SuperAdminEmployeeManagementController::class, 'accessLogs']);
+
+            // Subscriptions: grant, extend and cancel.
             Route::post('/users/{user}/subscription', [SuperAdminSubscriptionController::class, 'grant'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/subscriptions/{subscription}/extend', [SuperAdminSubscriptionController::class, 'extend'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/subscriptions/{subscription}/cancel', [SuperAdminSubscriptionController::class, 'cancel'])
                 ->middleware('throttle:superadmin-sensitive');
-            // Plans & Pricing: the live price and discount of the individual plans. A change is
-            // visible on the public pricing page at once, so it shares the sensitive-action limiter.
-            Route::get('/plans', [SuperAdminPlanController::class, 'index']);
+            // Plans & Pricing mutations
             Route::put('/plans/{plan:code}', [SuperAdminPlanController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
-            // What a plan INCLUDES (daily limits, free tries, Arena / Pool / Project Lab access) — live too.
             Route::put('/plans/{plan:code}/entitlements', [SuperAdminPlanController::class, 'updateEntitlements'])
                 ->middleware('throttle:superadmin-sensitive');
 
-            // Branches: the catalogue (disciplines, branches, spellings) behind every branch picker and
-            // eligibility check. Adding a spelling re-resolves every student with that label at once.
-            // Departments (Engineering, Management, Commerce, Arts …): their modules, disciplines, and per-branch Domain Prep coverage.
-            Route::get('/departments', [SuperAdminDepartmentController::class, 'index']);
+            // Departments & Branches mutations
             Route::post('/departments', [SuperAdminDepartmentController::class, 'store']);
             Route::put('/departments/{department:code}', [SuperAdminDepartmentController::class, 'update']);
             Route::delete('/departments/{department:code}', [SuperAdminDepartmentController::class, 'destroy']);
             Route::post('/disciplines', [SuperAdminDepartmentController::class, 'storeDiscipline']);
             Route::put('/disciplines/{discipline:code}', [SuperAdminDepartmentController::class, 'updateDiscipline']);
-
-            Route::get('/branches', [SuperAdminBranchController::class, 'index']);
             Route::post('/branches', [SuperAdminBranchController::class, 'storeBranch']);
             Route::put('/branches/{branch:code}', [SuperAdminBranchController::class, 'updateBranch']);
             Route::post('/branch-aliases', [SuperAdminBranchController::class, 'storeAlias']);
             Route::delete('/branch-aliases/{alias}', [SuperAdminBranchController::class, 'destroyAlias']);
-            // Core Prep go-live: a business decision (it changes what every student of a branch sees), so superadmin only.
             Route::post('/core/disciplines/{discipline}/live', [AdminCoreTaxonomyController::class, 'setLive'])
                 ->middleware('throttle:superadmin-sensitive');
-            // Staged rollout: show a branch's Core Prep to chosen pilot colleges before it is live for everyone.
             Route::put('/core/disciplines/{discipline}/pilots', [AdminCoreTaxonomyController::class, 'setPilots'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/branches/re-resolve', [SuperAdminBranchController::class, 'reresolveAll'])
                 ->middleware('throttle:superadmin-sensitive');
 
-            // Payments: every plan purchase and what it is worth; "re-check" asks the order's gateway again for one order.
-            Route::get('/payments', [SuperAdminPaymentController::class, 'index']);
+            // Payments reconciliation
             Route::post('/payments/{payment:public_id}/reconcile', [SuperAdminPaymentController::class, 'reconcile'])
                 ->middleware('throttle:superadmin-sensitive');
 
-            // Vault AI Interview: every student's qualification, and the hand tools to give a blocked student their attempts back,
-            // correct marks, qualify someone outright or take a qualification back. Changes are live on the student's next request.
-            Route::get('/vault-ai/students/{user}', [SuperAdminVaultAiController::class, 'show']);
+            // Vault AI Interview admin actions
             Route::post('/vault-ai/students/{user}/stacks/{stackKey}/reset', [SuperAdminVaultAiController::class, 'reset'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/stacks/{stackKey}/grant-attempt', [SuperAdminVaultAiController::class, 'grantAttempt'])
@@ -950,14 +1036,13 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/mellow-vault/sync-profiles', [VaultProfileSyncController::class, 'adminSync']);
 
-            // Readiness: every student's score, and the hand tool to set it. A hand-set score replaces the calculated one everywhere.
-            Route::get('/readiness/{user}', [SuperAdminReadinessController::class, 'show']);
+            // Readiness score overrides
             Route::put('/readiness/{user}', [SuperAdminReadinessController::class, 'update'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::delete('/readiness/{user}', [SuperAdminReadinessController::class, 'destroy'])
                 ->middleware('throttle:superadmin-subscriptions');
 
-            // Gemini API Keys & Real-Time Schedule Rotation (Multi-key fallback pool)
+            // Gemini API Keys & Real-Time Schedule Rotation
             Route::get('/gemini-keys', [SuperAdminGeminiKeyController::class, 'index']);
             Route::post('/gemini-keys', [SuperAdminGeminiKeyController::class, 'store'])
                 ->middleware('throttle:superadmin-sensitive');
@@ -980,31 +1065,23 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/gemini-keys/sync-to-env', [SuperAdminGeminiKeyController::class, 'syncToEnv'])
                 ->middleware('throttle:superadmin-sensitive');
 
-            // SuperAdmin College Assessments (Soft Skills + Coding + AI Interview mapped college/branch/student-wise)
-            Route::get('/college-assessments', [SuperAdminCollegeAssessmentController::class, 'index']);
-            Route::get('/college-assessments/builder-options', [SuperAdminCollegeAssessmentController::class, 'builderOptions']);
-            Route::get('/college-assessments/students', [SuperAdminCollegeAssessmentController::class, 'students']);
+            // SuperAdmin College Assessments mutations
             Route::post('/college-assessments', [SuperAdminCollegeAssessmentController::class, 'store']);
-            Route::get('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'show']);
             Route::put('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'update']);
             Route::post('/college-assessments/{collegeAssessment}/publish', [SuperAdminCollegeAssessmentController::class, 'publish']);
             Route::post('/college-assessments/{collegeAssessment}/unpublish', [SuperAdminCollegeAssessmentController::class, 'unpublish']);
             Route::post('/college-assessments/{collegeAssessment}/close', [SuperAdminCollegeAssessmentController::class, 'close']);
             Route::post('/college-assessments/{collegeAssessment}/assignments', [SuperAdminCollegeAssessmentController::class, 'syncAssignments']);
             Route::delete('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'destroy']);
-            Route::get('/college-assessments/{collegeAssessment}/export', [SuperAdminCollegeAssessmentController::class, 'exportCsv']);
 
-            // Mellow Vault Launchpad 2026 Multi-Assessment Campaigns (Tech 21d & Non-Tech 5d with Set 1-3 Rotation)
-            Route::get('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'index']);
+            // Mellow Vault Launchpad 2026 Multi-Assessment Campaigns mutations
             Route::post('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'store']);
-            Route::get('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'show']);
             Route::post('/launchpad-programs/{launchpadProgram}/publish', [SuperAdminLaunchpadProgramController::class, 'publish']);
             Route::post('/launchpad-programs/{launchpadProgram}/unpublish', [SuperAdminLaunchpadProgramController::class, 'unpublish']);
             Route::post('/launchpad-programs/{launchpadProgram}/close', [SuperAdminLaunchpadProgramController::class, 'close']);
             Route::post('/launchpad-programs/{launchpadProgram}/remind', [SuperAdminLaunchpadProgramController::class, 'remind']);
             Route::post('/launchpad-programs/{launchpadProgram}/assignments', [SuperAdminLaunchpadProgramController::class, 'syncAssignments']);
             Route::delete('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'destroy']);
-            Route::get('/launchpad-programs/{launchpadProgram}/export', [SuperAdminLaunchpadProgramController::class, 'exportCsv']);
         });
 
     // Compatibility aliases for gemini-keys without the /superadmin prefix
@@ -1020,10 +1097,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     // convention every other role group already follows; admin_internal is
     // deliberately excluded — Ops staff have no route into this controller,
     // matching how marketing has none into the admin_internal group above.
-    Route::middleware('role:'.User::ROLE_ADMIN_MARKETING.','.User::ROLE_SUPERADMIN)
+    Route::middleware(['role:'.User::ROLE_ADMIN_MARKETING.','.User::ROLE_SUPERADMIN, 'not.readonly.staff'])
         ->prefix('marketing')
         ->group(function () {
             Route::middleware('permission:'.User::PERM_LEADS)->group(function () {
+                Route::get('/analytics', [MarketingCampaignController::class, 'analytics']);
                 Route::get('/leads', [MarketingLeadController::class, 'index']);
                 Route::get('/leads/{lead}', [MarketingLeadController::class, 'show']);
                 Route::post('/leads/{lead}/status', [MarketingLeadController::class, 'updateStatus']);
@@ -1039,8 +1117,57 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::post('/contact-requests/{contactRequest}/notes', [MarketingContactRequestController::class, 'storeNote']);
             });
 
-            Route::middleware('permission:'.User::PERM_LEAD_OUTREACH)
-                ->post('/leads/notify', [MarketingLeadController::class, 'notify']);
+            Route::middleware('permission:'.User::PERM_LEAD_OUTREACH)->group(function () {
+                Route::post('/leads/notify', [MarketingLeadController::class, 'notify']);
+
+                Route::get('/templates', [MarketingCampaignController::class, 'templates']);
+                Route::post('/templates', [MarketingCampaignController::class, 'storeTemplate']);
+                Route::delete('/templates/{template}', [MarketingCampaignController::class, 'destroyTemplate']);
+
+                Route::post('/audiences/preview', [MarketingCampaignController::class, 'previewAudience']);
+                Route::get('/audiences/newsletter', [MarketingCampaignController::class, 'newsletterSubscribers']);
+
+                Route::get('/suppressions', [MarketingCampaignController::class, 'suppressions']);
+                Route::post('/suppressions', [MarketingCampaignController::class, 'storeSuppression']);
+                Route::delete('/suppressions/{suppression}', [MarketingCampaignController::class, 'destroySuppression']);
+
+                Route::get('/campaigns', [MarketingCampaignController::class, 'index']);
+                Route::post('/campaigns', [MarketingCampaignController::class, 'store']);
+                Route::get('/campaigns/{campaign}', [MarketingCampaignController::class, 'show']);
+                Route::put('/campaigns/{campaign}', [MarketingCampaignController::class, 'update']);
+                Route::delete('/campaigns/{campaign}', [MarketingCampaignController::class, 'destroy']);
+                Route::post('/campaigns/{campaign}/send', [MarketingCampaignController::class, 'send']);
+                Route::post('/campaigns/{campaign}/pause', [MarketingCampaignController::class, 'pause']);
+                Route::post('/campaigns/{campaign}/resume', [MarketingCampaignController::class, 'resume']);
+                Route::post('/campaigns/{campaign}/retry-failed', [MarketingCampaignController::class, 'retryFailed']);
+                Route::post('/campaigns/{campaign}/test', [MarketingCampaignController::class, 'sendTest']);
+            });
+        });
+
+    // Shared Editorial Blog Studio — open to AptRun Marketing (`admin_marketing`), AptRun Staff
+    // (`admin_internal`), and Superadmin (`superadmin`) when granted `blog` or `blog_publish`
+    // permission (Read-only staff remain excluded via `not.readonly.staff`).
+    Route::middleware([
+        'role:'.User::ROLE_ADMIN_MARKETING.','.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_SUPERADMIN,
+        'not.readonly.staff',
+        'permission:'.User::PERM_BLOG.','.User::PERM_BLOG_PUBLISH,
+    ])
+        ->prefix('editorial')
+        ->group(function () {
+            Route::get('/blog', [EditorialBlogController::class, 'index']);
+            Route::post('/blog', [EditorialBlogController::class, 'store']);
+            Route::post('/blog/media', [EditorialBlogController::class, 'uploadMedia'])->middleware('throttle:30,1');
+            Route::get('/blog/{blogPost}', [EditorialBlogController::class, 'show']);
+            Route::put('/blog/{blogPost}', [EditorialBlogController::class, 'update']);
+            Route::delete('/blog/{blogPost}', [EditorialBlogController::class, 'destroy']);
+            Route::post('/blog/{blogPost}/submit-review', [EditorialBlogController::class, 'submitReview']);
+            Route::post('/blog/{blogPost}/approve', [EditorialBlogController::class, 'approve']);
+            Route::post('/blog/{blogPost}/reject', [EditorialBlogController::class, 'reject']);
+            Route::post('/blog/{blogPost}/toggle-featured', [EditorialBlogController::class, 'toggleFeatured']);
+
+            Route::get('/blog-categories', [EditorialBlogController::class, 'categories']);
+            Route::post('/blog-categories', [EditorialBlogController::class, 'storeCategory']);
+            Route::delete('/blog-categories/{blogCategory}', [EditorialBlogController::class, 'destroyCategory']);
         });
 
     // College-TPO-only: map/unmap already-published drives to their own
@@ -1536,10 +1663,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     // AI-generated interview questions (Gemini) — shared across every
     // authoring role exactly like the browse route above. A write action
     // (persists real bank rows), so it's rate-limited per user.
-    Route::middleware('role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY)
+    Route::middleware(['role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY, 'not.readonly.staff'])
         ->post('/interview-question-bank/generate', [InterviewQuestionGenerationController::class, 'generate'])
         ->middleware('throttle:ai-generation');
-    Route::middleware('role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY)
+    Route::middleware(['role:'.User::ROLE_ADMIN_INTERNAL.','.User::ROLE_ADMIN_TPO.','.User::ROLE_SUPERADMIN.','.User::ROLE_ADMIN_COMPANY, 'not.readonly.staff'])
         ->patch('/interview-question-bank/{interviewQuestionBank}', [InterviewQuestionBankController::class, 'update']);
 
     // Student-only: read-only access to drives mapped to their own college,

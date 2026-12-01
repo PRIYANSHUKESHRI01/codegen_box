@@ -64,7 +64,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "da
  * Refunds are issued from the gateway's own dashboard and flow back here (and into the student's access)
  * by webhook. Orders from both gateways (PayU, Razorpay) share this list, so switching gateways loses nothing.
  */
-export function PaymentsPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function PaymentsPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [data, setData] = useState<AdminPaymentsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -294,7 +294,7 @@ export function PaymentsPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
                     {payment.test_mode && <div className="mt-0.5 font-sans font-bold uppercase text-status-warning">test</div>}
                   </td>
                   <td className="p-3 text-right">
-                    {canRecheck && (
+                    {!readOnly && canRecheck && (
                       <button
                         type="button"
                         onClick={() => void recheck(payment)}

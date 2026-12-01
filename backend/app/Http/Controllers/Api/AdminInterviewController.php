@@ -380,7 +380,7 @@ class AdminInterviewController extends Controller
         abort_if(
             $interview->isTpoMock() || $interview->isCompanyHiring(),
             403,
-            'This interview is managed by its owning college/company, not Mellow Ops.'
+            'This interview is managed by its owning college/company, not AptRun Staff.'
         );
     }
 }

@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   UserCheck,
   UserCog,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import { MvProfileBadge } from "./MvProfileBadge";
 import { APTRUN_USER_ROLES, PLAN_FILTERS, roleInfo } from "./accountRoles";
 import { UserManageDrawer } from "./UserManageDrawer";
 import { RoleChips, UniversityPicker, useDirectoryFacets } from "./DirectoryFilters";
+import { AddAptRunUserModal } from "./AddAptRunUserModal";
 import { ago } from "./activity/format";
 import { type ToastTrigger } from "@/lib/toast";
 
@@ -56,6 +58,8 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
   const [syncingMv, setSyncingMv] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [managedId, setManagedId] = useState<number | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [facetsRefresh, setFacetsRefresh] = useState(0);
 
   // Bulk operations for scale concurrency
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -88,6 +92,7 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
     plan: planFilter,
     status: statusFilter,
     excludeRole: "superadmin",
+    refreshKey: facetsRefresh,
   });
 
   const buildParams = useCallback(
@@ -303,6 +308,14 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-1.5 text-xs font-bold text-white shadow-glow hover:bg-accent-primary-hover transition-colors"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Add User</span>
+          </button>
           <button
             type="button"
             onClick={handleSyncMvProfiles}
@@ -838,6 +851,18 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
           userId={managedId}
           onClose={() => setManagedId(null)}
           onChanged={load}
+          triggerToast={triggerToast}
+        />
+      )}
+
+      {addOpen && (
+        <AddAptRunUserModal
+          colleges={facets?.colleges ?? []}
+          onClose={() => setAddOpen(false)}
+          onCreated={() => {
+            load();
+            setFacetsRefresh((v) => v + 1);
+          }}
           triggerToast={triggerToast}
         />
       )}

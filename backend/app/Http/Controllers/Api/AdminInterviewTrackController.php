@@ -169,7 +169,7 @@ class AdminInterviewTrackController extends Controller
         abort_if(
             $track->isTpoMock() || $track->isCompanyHiring(),
             403,
-            'This track is managed by its owning college/company, not Mellow Ops.'
+            'This track is managed by its owning college/company, not AptRun Staff.'
         );
     }
 }

@@ -85,7 +85,11 @@ class VaultAiResultController extends Controller
 
     public function adminIndex(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasPermission(User::PERM_PLATFORM_USERS), 404);
+        $user = $request->user();
+        $allowed = $user->hasPermission(User::PERM_PLATFORM_USERS)
+            || $user->hasPermission(User::PERM_SA_ANALYTICS)
+            || $user->hasPermission(User::PERM_SA_USERS_DIR);
+        abort_unless($allowed, 404);
 
         $this->results->backfillMissing();
 

@@ -17,7 +17,7 @@ const ROLE_OPTIONS: { id: RoleFilter; label: string }[] = [
   { id: "user", label: "Students" },
   { id: "admin_tpo", label: "TPOs" },
   { id: "section_coordinator", label: "Coordinators" },
-  { id: "staff", label: "Mellow staff" },
+  { id: "staff", label: "AptRun staff" },
 ];
 
 const POLL_MS = 10_000;

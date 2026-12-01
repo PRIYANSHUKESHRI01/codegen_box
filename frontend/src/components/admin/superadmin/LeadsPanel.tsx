@@ -243,7 +243,7 @@ export function LeadsPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-primary">Mellow Direct Leads</h2>
+          <h2 className="text-lg font-bold text-primary">AptRun Direct Leads</h2>
           <p className="text-xs text-text-muted" aria-live="polite">
             {total === null
               ? error
@@ -380,7 +380,7 @@ export function LeadsPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
         </div>
       ) : leads.length === 0 ? (
         <div className="p-8 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
-          {answeredFiltered ? "No leads match these filters." : "No Mellow Direct leads yet."}
+          {answeredFiltered ? "No leads match these filters." : "No AptRun Direct leads yet."}
         </div>
       ) : (
         <div className={cn("rounded-panel bg-surface border border-border-subtle overflow-hidden shadow-subtle transition-opacity", fetching && "opacity-60")} aria-busy={fetching}>

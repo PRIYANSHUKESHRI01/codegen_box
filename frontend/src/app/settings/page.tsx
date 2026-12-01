@@ -80,7 +80,8 @@ const TABS: { id: TabId; label: string; icon: typeof User }[] = [
 
 const ROLE_LABEL: Record<string, string> = {
   user: "Student Coder",
-  admin_internal: "Mellow Staff",
+  admin_internal: "AptRun Staff",
+  admin_marketing: "AptRun Marketing",
   admin_tpo: "College TPO",
   superadmin: "Super Admin",
   section_coordinator: "Section Coordinator",
@@ -1152,7 +1153,7 @@ export default function SettingsPage() {
                 </Link>
               ) : (
                 <span className="text-2xs text-text-muted shrink-0 max-w-[220px] text-right">
-                  Only Mellow staff can change your institution&apos;s plan — contact support to upgrade or renew.
+                  Only AptRun staff can change your institution&apos;s plan — contact support to upgrade or renew.
                 </span>
               )}
             </div>

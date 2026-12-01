@@ -1,5 +1,5 @@
 import { getToken } from "./auth";
-import { ACCOUNT_BLOCKED_CODE, announceSessionEnded } from "./sessionEvents";
+import { ACCOUNT_BLOCKED_CODE, OFFICE_WIFI_REQUIRED_CODE, OUTSIDE_WORKING_HOURS_CODE, announceSessionEnded } from "./sessionEvents";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api";
 
@@ -27,7 +27,11 @@ async function throwForFailedResponse(res: Response, hadToken = false): Promise<
   // The server ended this session behind the page's back. Say so once, app-wide, instead of every
   // screen failing separately: a superadmin blocked the account (403 account_blocked), or signed it
   // out of every device / the token expired (401 on a request that carried a token).
-  if (hadToken && res.status === 403 && code === ACCOUNT_BLOCKED_CODE) {
+  if (
+    hadToken &&
+    res.status === 403 &&
+    (code === ACCOUNT_BLOCKED_CODE || code === OFFICE_WIFI_REQUIRED_CODE || code === OUTSIDE_WORKING_HOURS_CODE)
+  ) {
     announceSessionEnded({ reason: "blocked", message });
   } else if (hadToken && res.status === 401) {
     announceSessionEnded({ reason: "signed_out", message: "You were signed out. Please sign in again." });

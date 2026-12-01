@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Users2, Search, Plus, Ban, CheckCircle2, ShieldCheck, UserCog, RefreshCw, AlertTriangle } from "lucide-react";
+import { Users2, Search, Plus, Ban, CheckCircle2, ShieldCheck, UserCog, RefreshCw, AlertTriangle, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { credentialsEmailNote } from "@/lib/credentialsEmail";
 import { Modal } from "@/components/ui/Modal";
 import { UserManageDrawer } from "./UserManageDrawer";
-import { ROLE_LABEL, ROLE_BADGE_CLASS, formatDateTime, type ApiPage, type ApiPlatformUser, type ApiCollege } from "./types";
-import { permissionCatalogForRole, PERMISSION_LABELS, PERMISSION_DESCRIPTIONS, type Permission } from "@/types/permissions";
+import { ROLE_LABEL, ROLE_BADGE_CLASS, formatDateTime, type ApiPage, type ApiPlatformUser, type ApiCollege, type StaffRoleTemplate } from "./types";
+import { permissionCatalogForRole, INTERNAL_PERMISSIONS, isSuperadminInsightPermission, type Permission } from "@/types/permissions";
+import { StaffAccessConfigurator } from "./StaffAccessConfigurator";
 import { type ToastTrigger } from "@/lib/toast";
 import { RoleChips, useDirectoryFacets } from "./DirectoryFilters";
 
@@ -57,23 +58,38 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
   const facets = useDirectoryFacets({ role: STAFF_ROLES, collegeId: "", search: searchDebounced, refreshKey: facetsVersion });
 
   const [colleges, setColleges] = useState<{ id: number; name: string }[]>([]);
+  const [templates, setTemplates] = useState<StaffRoleTemplate[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<"admin_internal" | "admin_tpo" | "user">("admin_internal");
   const [newStaffTeam, setNewStaffTeam] = useState<"ops" | "marketing">("ops");
   const [newCollegeId, setNewCollegeId] = useState("");
-  // Superadmin decides exactly which sections this one hire can reach —
-  // defaults to the full catalog for whichever team is picked (most new
-  // hires are trusted with their whole team's toolkit), easy to narrow by
-  // unchecking. The backend re-validates against the same catalog
-  // regardless of what's sent, so this default is purely a UX convenience.
-  const [newPermissions, setNewPermissions] = useState<Permission[]>([...permissionCatalogForRole("admin_internal")]);
+  const [newPermissions, setNewPermissions] = useState<Permission[]>([...INTERNAL_PERMISSIONS]);
+  const [newReadOnly, setNewReadOnly] = useState(false);
+  const [newPreset, setNewPreset] = useState<string | null>(null);
 
   const [managedId, setManagedId] = useState<number | null>(null);
   const [accessModalTarget, setAccessModalTarget] = useState<ApiPlatformUser | null>(null);
   const [accessPermissions, setAccessPermissions] = useState<Permission[]>([]);
+  const [accessReadOnly, setAccessReadOnly] = useState(false);
+  const [accessPreset, setAccessPreset] = useState<string | null>(null);
   const [savingAccess, setSavingAccess] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<{ templates: StaffRoleTemplate[] }>("/superadmin/staff-templates")
+      .then((res) => {
+        if (active) setTemplates(res.templates ?? []);
+      })
+      .catch(() => {
+        // Safe fallback when endpoints aren't mocked in isolated unit tests.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search), 350);
@@ -168,6 +184,8 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
         role: resolvedRole,
         college_id: newCollegeId ? Number(newCollegeId) : null,
         permissions: newRole === "admin_internal" ? newPermissions : undefined,
+        is_read_only_staff: newRole === "admin_internal" ? newReadOnly : undefined,
+        staff_access_preset: newRole === "admin_internal" ? newPreset : undefined,
       });
 
       // A new staff account may not belong under the team or search on screen, and the chip counts moved: read both again.
@@ -181,7 +199,9 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
       setNewCollegeId("");
       setNewRole("admin_internal");
       setNewStaffTeam("ops");
-      setNewPermissions([...permissionCatalogForRole("admin_internal")]);
+      setNewPermissions([...INTERNAL_PERMISSIONS]);
+      setNewReadOnly(false);
+      setNewPreset(null);
       triggerToast(`Created ${ROLE_LABEL[res.user.role]} account for ${res.user.name}. Temporary password: ${res.temporary_password}.${credentialsEmailNote(res.credentials_email_sent, res.user.email)}`);
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to create account.", "error");
@@ -194,6 +214,8 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
     try {
       const res = await api.post<{ user: ApiPlatformUser }>(`/superadmin/users/${accessModalTarget.id}/permissions`, {
         permissions: accessPermissions,
+        is_read_only_staff: accessReadOnly,
+        staff_access_preset: accessPreset,
       });
       setStaff((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
       setAccessModalTarget(null);
@@ -221,10 +243,10 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
         <div>
           <h2 className="text-lg font-bold text-primary flex items-center gap-2">
             <Users2 className="w-5 h-5 text-accent-primary" />
-            <span>Mellow Staff</span>
+            <span>AptRun Staff</span>
           </h2>
           <p className="text-xs text-text-muted" aria-live="polite">
-            {total === null ? (error ? "Couldn't load the staff." : "Loading staff…") : `${total.toLocaleString()} ${answeredFiltered ? "match this filter" : "internal account(s) — Ops, Marketing, and Superadmins"}.`}
+            {total === null ? (error ? "Couldn't load the staff." : "Loading staff…") : `${total.toLocaleString()} ${answeredFiltered ? "match this filter" : "internal account(s) — AptRun Staff (Ops), AptRun Marketing, and Superadmins"}.`}
             {loaded && fetching && (
               <span className="ml-2 inline-flex items-center gap-1 text-accent-primary">
                 <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
@@ -341,9 +363,21 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={cn("px-2 py-0.5 text-3xs font-bold rounded-full border", ROLE_BADGE_CLASS[usr.role])}>
-                        {ROLE_LABEL[usr.role]}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={cn("px-2 py-0.5 text-3xs font-bold rounded-full border", ROLE_BADGE_CLASS[usr.role])}>
+                          {ROLE_LABEL[usr.role]}
+                        </span>
+                        {usr.is_read_only_staff && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-3xs font-bold rounded-full border border-amber-500/35 bg-amber-500/10 text-amber-500">
+                            <Eye className="w-2.5 h-2.5" /> Read-Only
+                          </span>
+                        )}
+                        {(usr.role === "admin_internal" || usr.role === "admin_marketing") && usr.permissions && (
+                          <span className="text-3xs text-text-muted">
+                            {usr.permissions.filter((p) => !isSuperadminInsightPermission(p)).length} ops · {usr.permissions.filter((p) => isSuperadminInsightPermission(p)).length} insights
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-text-muted">{formatDateTime(usr.created_at)}</td>
                     <td className="px-4 py-3">
@@ -372,6 +406,8 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                             onClick={() => {
                               setAccessModalTarget(usr);
                               setAccessPermissions((usr.permissions ?? []) as Permission[]);
+                              setAccessReadOnly(Boolean(usr.is_read_only_staff));
+                              setAccessPreset(usr.staff_access_preset ?? null);
                             }}
                             className="px-2.5 py-1 rounded-control text-xs font-semibold transition-colors border bg-elevated hover:bg-surface-hover text-text-secondary hover:text-primary border-border-subtle flex items-center gap-1"
                           >
@@ -425,7 +461,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
           onClose={() => setShowAddModal(false)}
           title="Create Staff or Student Account"
           icon={Users2}
-          size="lg"
+          size="2xl"
           footer={
             <>
               <button
@@ -480,7 +516,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                     }}
                     className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
                   >
-                    <option value="admin_internal">Mellow Staff (Internal Ops)</option>
+                    <option value="admin_internal">AptRun Staff (Ops &amp; Marketing)</option>
                     <option value="admin_tpo">College TPO (add a 2nd TPO to a college)</option>
                     <option value="user">Student / Candidate Coder</option>
                   </select>
@@ -496,69 +532,51 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                         type="button"
                         onClick={() => {
                           setNewStaffTeam("ops");
-                          setNewPermissions([...permissionCatalogForRole("admin_internal")]);
+                          setNewPermissions([...INTERNAL_PERMISSIONS]);
+                          setNewPreset(null);
+                          setNewReadOnly(false);
                         }}
                         className={cn(
                           "py-2 rounded-control text-xs font-bold border transition-colors",
                           newStaffTeam === "ops" ? "bg-accent-primary text-white border-accent-primary" : "bg-surface text-text-secondary border-border-subtle hover:text-primary"
                         )}
                       >
-                        Internal Ops
+                        AptRun Staff (Ops)
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           setNewStaffTeam("marketing");
                           setNewPermissions([...permissionCatalogForRole("admin_marketing")]);
+                          setNewPreset(null);
+                          setNewReadOnly(false);
                         }}
                         className={cn(
                           "py-2 rounded-control text-xs font-bold border transition-colors",
                           newStaffTeam === "marketing" ? "bg-rose-500 text-white border-rose-500" : "bg-surface text-text-secondary border-border-subtle hover:text-primary"
                         )}
                       >
-                        Marketing Team
+                        AptRun Marketing
                       </button>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="font-semibold text-text-secondary mb-2 flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" />
-                      Granted access — pick exactly what this employee can reach
-                    </label>
-                    <div className="space-y-1.5">
-                      {permissionCatalogForRole(newStaffTeam === "marketing" ? "admin_marketing" : "admin_internal").map((perm) => {
-                        const checked = newPermissions.includes(perm);
-                        return (
-                          <label
-                            key={perm}
-                            className={cn(
-                              "flex items-start gap-2.5 p-2.5 rounded-control border cursor-pointer transition-colors",
-                              checked ? "bg-accent-primary/5 border-accent-primary/30" : "bg-surface border-border-subtle hover:border-border-strong"
-                            )}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setNewPermissions((prev) => (checked ? prev.filter((p) => p !== perm) : [...prev, perm]))
-                              }
-                              className="mt-0.5 rounded"
-                            />
-                            <span>
-                              <span className="block font-semibold text-primary">{PERMISSION_LABELS[perm]}</span>
-                              <span className="block text-2xs text-text-muted">{PERMISSION_DESCRIPTIONS[perm]}</span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    {newPermissions.length === 0 && (
-                      <p className="mt-1.5 text-2xs text-status-warning">
-                        No access granted — this employee will only see the read-only Overview until you grant something.
-                      </p>
-                    )}
-                  </div>
+                  <StaffAccessConfigurator
+                    role={newStaffTeam === "marketing" ? "admin_marketing" : "admin_internal"}
+                    permissions={newPermissions}
+                    onPermissionsChange={setNewPermissions}
+                    isReadOnly={newReadOnly}
+                    onReadOnlyChange={setNewReadOnly}
+                    selectedPreset={newPreset}
+                    onPresetChange={setNewPreset}
+                    templates={templates}
+                  />
+
+                  {newPermissions.length === 0 && (
+                    <p className="mt-1.5 text-2xs text-status-warning">
+                      No access granted — this employee will only see the basic Overview until you grant something.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -597,7 +615,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
           title={`Manage Access — ${accessModalTarget.name}`}
           subtitle={ROLE_LABEL[accessModalTarget.role]}
           icon={ShieldCheck}
-          size="lg"
+          size="2xl"
           footer={
             <>
               <button
@@ -619,38 +637,23 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
             </>
           }
         >
-            <div className="space-y-1.5">
-              {permissionCatalogForRole(accessModalTarget.role === "admin_marketing" ? "admin_marketing" : "admin_internal").map((perm) => {
-                const checked = accessPermissions.includes(perm);
-                return (
-                  <label
-                    key={perm}
-                    className={cn(
-                      "flex items-start gap-2.5 p-2.5 rounded-control border cursor-pointer transition-colors text-xs",
-                      checked ? "bg-accent-primary/5 border-accent-primary/30" : "bg-elevated border-border-subtle hover:border-border-strong"
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setAccessPermissions((prev) => (checked ? prev.filter((p) => p !== perm) : [...prev, perm]))
-                      }
-                      className="mt-0.5 rounded"
-                    />
-                    <span>
-                      <span className="block font-semibold text-primary">{PERMISSION_LABELS[perm]}</span>
-                      <span className="block text-2xs text-text-muted">{PERMISSION_DESCRIPTIONS[perm]}</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+          <div className="space-y-3">
+            <StaffAccessConfigurator
+              role={accessModalTarget.role === "admin_marketing" ? "admin_marketing" : "admin_internal"}
+              permissions={accessPermissions}
+              onPermissionsChange={setAccessPermissions}
+              isReadOnly={accessReadOnly}
+              onReadOnlyChange={setAccessReadOnly}
+              selectedPreset={accessPreset}
+              onPresetChange={setAccessPreset}
+              templates={templates}
+            />
             {accessPermissions.length === 0 && (
               <p className="text-2xs text-status-warning">
-                No access granted — {accessModalTarget.name} will only see the read-only Overview.
+                No access granted — {accessModalTarget.name} will only see the basic Overview.
               </p>
             )}
+          </div>
         </Modal>
       )}
 

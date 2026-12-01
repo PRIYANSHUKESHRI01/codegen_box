@@ -1,17 +1,27 @@
 "use client";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { cn } from "@/lib/utils";
 import { OverviewPanel } from "@/components/admin/superadmin/OverviewPanel";
-import { AptRunUsersPanel } from "@/components/admin/superadmin/AptRunUsersPanel";
-import { StudentsPanel } from "@/components/admin/superadmin/StudentsPanel";
-import { LeadsPanel } from "@/components/admin/superadmin/LeadsPanel";
-import { MarketingPerformancePanel } from "@/components/admin/superadmin/MarketingPerformancePanel";
+import { useToast } from "@/lib/toast";
+
+const PanelSkeleton = () => (
+  <div className="h-64 animate-pulse rounded-2xl border border-border-default bg-surface/60" />
+);
+
+const lazyPanel = <P extends object>(loader: () => Promise<ComponentType<P>>) =>
+  dynamic(loader, { ssr: false, loading: PanelSkeleton });
+
+const AptRunUsersPanel = lazyPanel(() => import("@/components/admin/superadmin/AptRunUsersPanel").then((m) => m.AptRunUsersPanel));
+const StudentsPanel = lazyPanel(() => import("@/components/admin/superadmin/StudentsPanel").then((m) => m.StudentsPanel));
+const LeadsPanel = lazyPanel(() => import("@/components/admin/superadmin/LeadsPanel").then((m) => m.LeadsPanel));
+const MarketingPerformancePanel = lazyPanel(() => import("@/components/admin/superadmin/MarketingPerformancePanel").then((m) => m.MarketingPerformancePanel));
 // Reuses the exact same component Mellow Ops uses at /admin?tab=colleges
 // (PartnerCollegesPanel) rather than the superadmin-only CollegesPanel that
 // used to live here — that second implementation had quietly drifted out of
@@ -26,32 +36,33 @@ import { MarketingPerformancePanel } from "@/components/admin/superadmin/Marketi
 // DashboardSidebar's comment on why that was rejected before) while
 // guaranteeing superadmin can never again fall behind on a feature added
 // here.
-import { PartnerCollegesPanel } from "@/components/admin/mellow/PartnerCollegesPanel";
-import { MellowStaffPanel } from "@/components/admin/superadmin/MellowStaffPanel";
-import { AccountsPanel } from "@/components/admin/superadmin/AccountsPanel";
-import { InfrastructurePanel } from "@/components/admin/superadmin/InfrastructurePanel";
-import { AuditLogPanel } from "@/components/admin/superadmin/AuditLogPanel";
-import { PlansPricingPanel } from "@/components/admin/superadmin/PlansPricingPanel";
-import { PaymentsPanel } from "@/components/admin/superadmin/PaymentsPanel";
-import { SubscriptionsPanel } from "@/components/admin/superadmin/SubscriptionsPanel";
-import { DepartmentsPanel } from "@/components/admin/superadmin/DepartmentsPanel";
-import { MarketingTeamPanel } from "@/components/admin/superadmin/marketingTeam/MarketingTeamPanel";
-import { MerchantNavyPanel } from "@/components/admin/superadmin/MerchantNavyPanel";
-import { WeeklyRewardsPanel } from "@/components/admin/superadmin/WeeklyRewardsPanel";
-import { ActivityPanel } from "@/components/admin/superadmin/activity/ActivityPanel";
-import { SuperAdminHackathonsPanel } from "@/components/admin/superadmin/SuperAdminHackathonsPanel";
-import { GeminiKeysPanel } from "@/components/admin/superadmin/GeminiKeysPanel";
-import { PlatformUsageAnalytics } from "@/components/admin/superadmin/PlatformUsageAnalytics";
-import { PlatformUsageTimelineGraph } from "@/components/admin/superadmin/PlatformUsageTimelineGraph";
-import { TrafficPulseBar } from "@/components/admin/superadmin/TrafficPulseBar";
-import { VaultAiResultsList } from "@/components/admin/vault/VaultAiResultsList";
-import { SuperAdminDrivesPanel } from "@/components/admin/superadmin/SuperAdminDrivesPanel";
-import { VoiceVerificationPanel } from "@/components/admin/superadmin/VoiceVerificationPanel";
-import { CollegeAssessmentsPanel } from "@/components/admin/superadmin/CollegeAssessmentsPanel";
-import { SuperadminsPanel } from "@/components/admin/superadmin/SuperadminsPanel";
-import { useToast } from "@/lib/toast";
+const PartnerCollegesPanel = lazyPanel(() => import("@/components/admin/mellow/PartnerCollegesPanel").then((m) => m.PartnerCollegesPanel));
+const MellowStaffPanel = lazyPanel(() => import("@/components/admin/superadmin/MellowStaffPanel").then((m) => m.MellowStaffPanel));
+const AccountsPanel = lazyPanel(() => import("@/components/admin/superadmin/AccountsPanel").then((m) => m.AccountsPanel));
+const InfrastructurePanel = lazyPanel(() => import("@/components/admin/superadmin/InfrastructurePanel").then((m) => m.InfrastructurePanel));
+const AuditLogPanel = lazyPanel(() => import("@/components/admin/superadmin/AuditLogPanel").then((m) => m.AuditLogPanel));
+const PlansPricingPanel = lazyPanel(() => import("@/components/admin/superadmin/PlansPricingPanel").then((m) => m.PlansPricingPanel));
+const PaymentsPanel = lazyPanel(() => import("@/components/admin/superadmin/PaymentsPanel").then((m) => m.PaymentsPanel));
+const SubscriptionsPanel = lazyPanel(() => import("@/components/admin/superadmin/SubscriptionsPanel").then((m) => m.SubscriptionsPanel));
+const DepartmentsPanel = lazyPanel(() => import("@/components/admin/superadmin/DepartmentsPanel").then((m) => m.DepartmentsPanel));
+const MarketingTeamPanel = lazyPanel(() => import("@/components/admin/superadmin/marketingTeam/MarketingTeamPanel").then((m) => m.MarketingTeamPanel));
+const MerchantNavyPanel = lazyPanel(() => import("@/components/admin/superadmin/MerchantNavyPanel").then((m) => m.MerchantNavyPanel));
+const WeeklyRewardsPanel = lazyPanel(() => import("@/components/admin/superadmin/WeeklyRewardsPanel").then((m) => m.WeeklyRewardsPanel));
+const ActivityPanel = lazyPanel(() => import("@/components/admin/superadmin/activity/ActivityPanel").then((m) => m.ActivityPanel));
+const SuperAdminHackathonsPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperAdminHackathonsPanel").then((m) => m.SuperAdminHackathonsPanel));
+const GeminiKeysPanel = lazyPanel(() => import("@/components/admin/superadmin/GeminiKeysPanel").then((m) => m.GeminiKeysPanel));
+const PlatformUsageAnalytics = lazyPanel(() => import("@/components/admin/superadmin/PlatformUsageAnalytics").then((m) => m.PlatformUsageAnalytics));
+const PlatformUsageTimelineGraph = lazyPanel(() => import("@/components/admin/superadmin/PlatformUsageTimelineGraph").then((m) => m.PlatformUsageTimelineGraph));
+const TrafficPulseBar = lazyPanel(() => import("@/components/admin/superadmin/TrafficPulseBar").then((m) => m.TrafficPulseBar));
+const VaultAiResultsList = lazyPanel(() => import("@/components/admin/vault/VaultAiResultsList").then((m) => m.VaultAiResultsList));
+const SuperAdminDrivesPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperAdminDrivesPanel").then((m) => m.SuperAdminDrivesPanel));
+const VoiceVerificationPanel = lazyPanel(() => import("@/components/admin/superadmin/VoiceVerificationPanel").then((m) => m.VoiceVerificationPanel));
+const CollegeAssessmentsPanel = lazyPanel(() => import("@/components/admin/superadmin/CollegeAssessmentsPanel").then((m) => m.CollegeAssessmentsPanel));
+const SuperadminsPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperadminsPanel").then((m) => m.SuperadminsPanel));
+const EmployeeManagementPanel = lazyPanel(() => import("@/components/admin/superadmin/EmployeeManagementPanel").then((m) => m.EmployeeManagementPanel));
+const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPanel").then((m) => m.BlogStudioPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "drives" | "hackathons" | "vault_ai" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "drives" | "hackathons" | "vault_ai" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -67,7 +78,8 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "students", label: "Students", icon: GraduationCap },
   { id: "leads", label: "Leads", icon: UserSearch },
   { id: "marketing", label: "Marketing Performance", icon: Megaphone },
-  { id: "marketing_team", label: "Marketing Team", icon: UserCog },
+  { id: "marketing_team", label: "AptRun Marketing", icon: UserCog },
+  { id: "blog_studio", label: "Blog Studio", icon: LayoutDashboard },
   { id: "colleges", label: "Colleges & TPOs", icon: Building2 },
   { id: "departments", label: "Departments", icon: Layers },
   { id: "merchant_navy", label: "Merchant Navy", icon: Anchor },
@@ -75,8 +87,9 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "plans", label: "Plans & Pricing", icon: Wallet },
   { id: "subscriptions", label: "Subscriptions", icon: BadgeCheck },
   { id: "payments", label: "Payments", icon: CreditCard },
+  { id: "employees", label: "Employee Management", icon: ShieldCheck },
   { id: "superadmins", label: "Superadmins & Security", icon: ShieldCheck },
-  { id: "staff", label: "Mellow Staff", icon: Users2 },
+  { id: "staff", label: "AptRun Staff", icon: Users2 },
   { id: "accounts", label: "Accounts & Logins", icon: KeyRound },
   { id: "infrastructure", label: "Infrastructure & Flags", icon: Cpu },
   { id: "audit", label: "Audit Log", icon: ShieldAlert },
@@ -194,6 +207,7 @@ function SuperAdminPageContent() {
       {activeTab === "leads" && <LeadsPanel triggerToast={triggerToast} />}
       {activeTab === "marketing" && <MarketingPerformancePanel />}
       {activeTab === "marketing_team" && <MarketingTeamPanel triggerToast={triggerToast} />}
+      {activeTab === "blog_studio" && <BlogStudioPanel />}
       {activeTab === "colleges" && <PartnerCollegesPanel triggerToast={triggerToast} canDeleteColleges canManageDetails />}
       {activeTab === "departments" && <DepartmentsPanel triggerToast={triggerToast} />}
       {activeTab === "merchant_navy" && <MerchantNavyPanel triggerToast={triggerToast} />}
@@ -201,6 +215,7 @@ function SuperAdminPageContent() {
       {activeTab === "plans" && <PlansPricingPanel triggerToast={triggerToast} />}
       {activeTab === "subscriptions" && <SubscriptionsPanel triggerToast={triggerToast} />}
       {activeTab === "payments" && <PaymentsPanel triggerToast={triggerToast} />}
+      {activeTab === "employees" && <EmployeeManagementPanel triggerToast={triggerToast} />}
       {activeTab === "superadmins" && <SuperadminsPanel triggerToast={triggerToast} />}
       {activeTab === "staff" && <MellowStaffPanel meId={me.id} triggerToast={triggerToast} onOpenSuperadmins={() => goToTab("superadmins")} />}
       {activeTab === "accounts" && <AccountsPanel triggerToast={triggerToast} />}

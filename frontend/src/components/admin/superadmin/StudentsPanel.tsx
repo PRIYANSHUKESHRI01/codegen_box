@@ -22,7 +22,7 @@ const TIER_BADGE_CLASS: Record<string, string> = {
 /** After this long a first load is worth explaining rather than leaving a bare placeholder on screen. */
 const SLOW_AFTER_MS = 4_000;
 
-export function StudentsPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [students, setStudents] = useState<ApiPlatformUser[]>([]);
   // `loaded` flips once any answer has arrived; until then there is nothing to show but a placeholder. After that a new
   // filter keeps the previous rows on screen (dimmed) while the next answer is on its way, instead of blanking the table.
@@ -343,16 +343,18 @@ export function StudentsPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
             <option value="mellow_vault">Mellow Vault Synced</option>
             <option value="aptrun_only">AptRun Only (Null MV)</option>
           </select>
-          <button
-            type="button"
-            onClick={handleSyncMvProfiles}
-            disabled={syncingMv}
-            title="Fetch latest profile completion % from Mellow Vault for all matching users"
-            className="inline-flex items-center gap-1.5 rounded-control border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 shadow-subtle hover:bg-indigo-500/20 disabled:opacity-50"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", syncingMv && "animate-spin")} />
-            <span>{syncingMv ? "Syncing MV..." : "Sync MV %"}</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={handleSyncMvProfiles}
+              disabled={syncingMv}
+              title="Fetch latest profile completion % from Mellow Vault for all matching users"
+              className="inline-flex items-center gap-1.5 rounded-control border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 shadow-subtle hover:bg-indigo-500/20 disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", syncingMv && "animate-spin")} />
+              <span>{syncingMv ? "Syncing MV..." : "Sync MV %"}</span>
+            </button>
+          )}
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
             <input
@@ -563,7 +565,7 @@ export function StudentsPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
       )}
 
       {/* Floating Bulk Operations Toolbar for 2k-3k scale operations */}
-      {selectedIds.size > 0 && (
+      {!readOnly && selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-5 py-3 rounded-panel bg-elevated/95 backdrop-blur-md border border-accent-primary/50 shadow-2xl animate-in fade-in slide-in-from-bottom-4">
           <div className="flex items-center gap-2">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent-primary text-3xs font-black text-white">

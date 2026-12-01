@@ -2,22 +2,22 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\EmployeeAccessLog;
+use App\Services\Security\EmployeeNetworkPolicyService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Makes "Block account" take effect on the very next request.
+ * Makes "Block account" AND Office-WiFi-Only enforcement take effect on the very next request.
  *
- * `is_blocked` used to be read only at login, so a session that was already open
- * (a token in someone's browser) kept working for as long as that token lived:
- * blocking a student mid-exam, or a departed staff member, did nothing until they
- * happened to sign out. The user row is already loaded for authentication, so this
- * costs no extra query.
+ * `is_blocked` and `allow_work_from_home` are checked on every authenticated API request so
+ * an employee whose Work-From-Home pass was revoked, or who leaves Office WiFi mid-session,
+ * is stopped immediately on their next API call rather than continuing with a stale token.
  *
- * Sign-out stays allowed so a blocked browser can still discard its own token.
- * The `code` is what the frontend keys on to end the session cleanly instead of
- * showing a wall of "forbidden" errors.
+ * Sign-out (`api/logout`) stays allowed so a browser can always discard its token cleanly.
  */
 class EnsureAccountIsActive
 {
@@ -32,6 +32,35 @@ class EnsureAccountIsActive
                 'message' => 'This account has been blocked. Contact an administrator.',
                 'code' => self::CODE,
             ], 403);
+        }
+
+        if ($user !== null && $user->isPlatformEmployee() && ! $request->is('api/logout')) {
+            $policy = app(EmployeeNetworkPolicyService::class);
+            $eval = $policy->evaluate($user, $request);
+
+            if (! $eval['allowed']) {
+                // Throttled audit log (max once per 5 mins per employee + IP) so parallel API calls don't spam the log table.
+                $cacheKey = 'employee_ip_denied:'.$user->id.':'.md5((string) $eval['ip']);
+                if (Cache::add($cacheKey, true, 300)) {
+                    $policy->logEvent(
+                        $user,
+                        EmployeeAccessLog::EVENT_SESSION_REVOKED_IP,
+                        $request,
+                        $eval['matched_network'],
+                        $eval['reason']
+                    );
+                }
+
+                $token = $user->currentAccessToken();
+                if ($token instanceof PersonalAccessToken) {
+                    $token->delete();
+                }
+
+                return response()->json([
+                    'message' => $policy->denialMessage($eval['ip'], $eval['reason'], $user),
+                    'code' => $eval['code'] ?? EmployeeNetworkPolicyService::CODE_OFFICE_WIFI_REQUIRED,
+                ], 403);
+            }
         }
 
         return $next($request);

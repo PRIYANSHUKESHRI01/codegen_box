@@ -147,6 +147,8 @@ Schedule::command('lifecycle:send')
 // (App\Support\SingleMail). Without it those sit in the `jobs` table for ever. If a real `queue:work` is also running,
 // the two simply share the jobs (each job is claimed atomically). The judge never runs here: it uses its own named
 // queues (judge-*), and a `--queue=default` worker does not read those.
+Schedule::command('marketing:process-scheduled')->everyMinute()->withoutOverlapping(5);
+
 if (config('lifecycle_mail.drain_queue_from_scheduler') && config('queue.default') !== 'sync') {
     Schedule::command('queue:work --queue=default --stop-when-empty --max-time=55 --tries=3 --sleep=1')
         ->everyMinute()

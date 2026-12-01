@@ -103,6 +103,14 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
             <blockquote className="my-4 pl-4 border-l-2 border-accent-primary/40 text-text-muted italic">{children}</blockquote>
           ),
           hr: () => <hr className="my-8 border-border-subtle" />,
+          img: ({ src, alt }) => (
+            <img
+              src={src}
+              alt={alt || "Article visual"}
+              loading="lazy"
+              className="my-5 w-full rounded-2xl border border-border-subtle object-cover shadow-subtle"
+            />
+          ),
           table: ({ children }) => (
             <div className="my-4 overflow-x-auto rounded-control border border-border-subtle">
               <table className="w-full text-13">{children}</table>

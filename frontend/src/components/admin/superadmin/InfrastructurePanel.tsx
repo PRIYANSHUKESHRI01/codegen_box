@@ -58,7 +58,7 @@ interface FeatureFlag {
  * "clusters" that implied capacity the platform never had. Feature flags are
  * real, persisted toggles; application code does not branch on them yet.
  */
-export function InfrastructurePanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function InfrastructurePanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [telemetry, setTelemetry] = useState<JudgeTelemetry | null>(null);
   const [nodesLoading, setNodesLoading] = useState(true);
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
@@ -265,9 +265,11 @@ export function InfrastructurePanel({ triggerToast }: { triggerToast: ToastTrigg
 
                 <Toggle
                   checked={flag.enabled}
-                  onChange={() => handleToggleFlag(flag)}
+                  onChange={() => {
+                    if (!readOnly) void handleToggleFlag(flag);
+                  }}
                   label={flag.name}
-                  disabled={togglingId === flag.id}
+                  disabled={readOnly || togglingId === flag.id}
                 />
               </div>
             ))}

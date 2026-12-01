@@ -79,7 +79,7 @@ describe("Leads tab — loading", () => {
 
     expect(screen.getByRole("status", { name: "Loading leads" })).toBeTruthy();
     expect(screen.getByText("Loading leads…")).toBeTruthy();
-    expect(screen.queryByText("No Mellow Direct leads yet.")).toBeNull();
+    expect(screen.queryByText("No AptRun Direct leads yet.")).toBeNull();
 
     await act(async () => release(page(ALL)));
 
@@ -103,7 +103,7 @@ describe("Leads tab — loading", () => {
     render(<LeadsPanel triggerToast={toast} />);
 
     expect((await screen.findByRole("alert")).textContent).toContain("The server hit a snag.");
-    expect(screen.queryByText("No Mellow Direct leads yet.")).toBeNull();
+    expect(screen.queryByText("No AptRun Direct leads yet.")).toBeNull();
     expect(toast).toHaveBeenCalledWith("The server hit a snag.", "error");
 
     fail = false;
@@ -114,7 +114,7 @@ describe("Leads tab — loading", () => {
   it("says there are no leads yet only when there really are none", async () => {
     get.mockResolvedValue(page([], { facets: { total: 0, by_status: { new: 0, contacted: 0, engaged: 0, converted: 0, lost: 0 }, unassigned: 0 }, kpis: { total_leads: 0, new_this_week: 0, converted_count: 0, conversion_rate: 0 } }));
     render(<LeadsPanel triggerToast={toast} />);
-    expect(await screen.findByText("No Mellow Direct leads yet.")).toBeTruthy();
+    expect(await screen.findByText("No AptRun Direct leads yet.")).toBeTruthy();
   });
 
   it("keeps the rows (dimmed, 'Updating…') while a new filter loads, and never claims the old rows match it", async () => {

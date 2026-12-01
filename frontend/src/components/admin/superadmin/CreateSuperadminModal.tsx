@@ -80,7 +80,7 @@ export function CreateSuperadminModal({ onClose, onCreated, triggerToast }: Crea
 
   const copyCredentials = async () => {
     if (!created) return;
-    const text = `AptRun Superadmin Login\nURL: ${window.location.origin}/mellow-internal\nEmail: ${created.superadmin.email}\nPassword: ${created.initial_password}`;
+    const text = `AptRun Superadmin Login\nURL: ${window.location.origin}/aptrun-staff\nEmail: ${created.superadmin.email}\nPassword: ${created.initial_password}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -146,7 +146,7 @@ export function CreateSuperadminModal({ onClose, onCreated, triggerToast }: Crea
             </div>
             <div className="flex items-center justify-between">
               <span className="text-text-muted">Sign-in Portal</span>
-              <span className="font-mono text-accent-primary">/mellow-internal</span>
+              <span className="font-mono text-accent-primary">/aptrun-staff</span>
             </div>
           </div>
 

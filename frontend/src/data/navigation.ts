@@ -7,6 +7,7 @@ export const NAV_LINKS: NavLink[] = [
   { label: "Students", href: "/students" },
   { label: "Rewards", href: "/rewards" },
   { label: "Mellow Vault", href: "/vault" },
+  { label: "Blog", href: "/blog" },
   { label: "Pricing", href: "/pricing" },
 ];
 

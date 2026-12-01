@@ -6,8 +6,8 @@
  */
 export const ACCOUNT_ROLE: Record<string, { label: string; badge: string }> = {
   superadmin: { label: "Superadmin", badge: "bg-amber-500/10 text-amber-500 border-amber-500/25" },
-  admin_internal: { label: "Mellow Staff (Ops)", badge: "bg-indigo-500/10 text-indigo-400 border-indigo-500/25" },
-  admin_marketing: { label: "Mellow Staff (Marketing)", badge: "bg-rose-500/10 text-rose-400 border-rose-500/25" },
+  admin_internal: { label: "AptRun Staff (Ops)", badge: "bg-indigo-500/10 text-indigo-400 border-indigo-500/25" },
+  admin_marketing: { label: "AptRun Marketing", badge: "bg-rose-500/10 text-rose-400 border-rose-500/25" },
   admin_tpo: { label: "College TPO", badge: "bg-cyan-500/10 text-cyan-400 border-cyan-500/25" },
   section_coordinator: { label: "Section Coordinator", badge: "bg-sky-500/10 text-sky-400 border-sky-500/25" },
   admin_company: { label: "Hiring Company", badge: "bg-violet-500/10 text-violet-400 border-violet-500/25" },
@@ -22,7 +22,7 @@ export const ROLE_FILTERS: { value: string; label: string }[] = [
   { value: "section_coordinator", label: "Section Coordinators" },
   { value: "user", label: "Students & coders" },
   { value: "admin_company", label: "Hiring companies" },
-  { value: "admin_internal,admin_marketing", label: "Mellow staff" },
+  { value: "admin_internal,admin_marketing", label: "AptRun staff" },
   { value: "superadmin", label: "Superadmins" },
 ];
 
@@ -33,7 +33,7 @@ export const APTRUN_USER_ROLES: { value: string; label: string }[] = [
   { value: "admin_tpo", label: "College TPOs" },
   { value: "section_coordinator", label: "Coordinators" },
   { value: "admin_company", label: "Hiring Companies" },
-  { value: "admin_internal,admin_marketing", label: "Mellow Staff" },
+  { value: "admin_internal,admin_marketing", label: "AptRun Staff" },
 ];
 
 /** Plan filter values the user directory understands (see SuperAdminController::users()). */
@@ -43,5 +43,4 @@ export const PLAN_FILTERS: { value: string; label: string }[] = [
   { value: "grandmaster", label: "Grandmaster (Mellow Academy)" },
   { value: "expert", label: "Expert" },
   { value: "free", label: "Free (Coder)" },
-  { value: "none", label: "No running plan" },
 ];

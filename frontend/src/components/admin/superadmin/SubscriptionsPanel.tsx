@@ -60,7 +60,7 @@ function Stat({ label, value, hint, onClick, active, tone }: { label: string; va
  * The free Coder plan every student starts on is hidden by default (there would be
  * thousands of them); "Show free plans" brings them back.
  */
-export function SubscriptionsPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function SubscriptionsPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [data, setData] = useState<AdminSubscriptionsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -180,13 +180,15 @@ export function SubscriptionsPanel({ triggerToast }: { triggerToast: ToastTrigge
           >
             <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} /> Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => setGranting(true)}
-            className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white shadow-subtle transition-colors hover:bg-accent-primary-hover"
-          >
-            <Gift className="h-3.5 w-3.5" /> Give a plan
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setGranting(true)}
+              className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white shadow-subtle transition-colors hover:bg-accent-primary-hover"
+            >
+              <Gift className="h-3.5 w-3.5" /> Give a plan
+            </button>
+          )}
         </div>
       </div>
 
@@ -320,38 +322,40 @@ export function SubscriptionsPanel({ triggerToast }: { triggerToast: ToastTrigge
                 </td>
                 <td className="whitespace-nowrap p-3 font-mono text-primary">{row.price_paid === null ? "—" : row.price_paid === 0 ? "Free" : formatInr(row.price_paid)}</td>
                 <td className="p-3 text-right">
-                  <div className="inline-flex flex-wrap justify-end gap-1.5">
-                    {row.subscriber.type === "user" && row.subscriber.id && (
-                      <button
-                        type="button"
-                        onClick={() => setManagedUserId(row.subscriber.id)}
-                        aria-label={`Manage ${row.subscriber.name}`}
-                        className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary transition-colors hover:bg-surface-hover"
-                      >
-                        <UserCog className="h-3 w-3" /> Manage
-                      </button>
-                    )}
-                    {row.can_extend && (
-                      <button
-                        type="button"
-                        onClick={() => setAction({ mode: "extend", row })}
-                        aria-label={`Extend ${row.subscriber.name}'s ${row.plan?.name}`}
-                        className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary transition-colors hover:bg-surface-hover"
-                      >
-                        <CalendarPlus className="h-3 w-3" /> Extend
-                      </button>
-                    )}
-                    {row.can_cancel && (
-                      <button
-                        type="button"
-                        onClick={() => setAction({ mode: "cancel", row })}
-                        aria-label={`End ${row.subscriber.name}'s ${row.plan?.name}`}
-                        className="inline-flex items-center gap-1 rounded-control border border-status-danger/30 bg-status-danger/10 px-2.5 py-1.5 text-2xs font-bold text-status-danger transition-colors hover:bg-status-danger/20"
-                      >
-                        <Ban className="h-3 w-3" /> End
-                      </button>
-                    )}
-                  </div>
+                  {!readOnly && (
+                    <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      {row.subscriber.type === "user" && row.subscriber.id && (
+                        <button
+                          type="button"
+                          onClick={() => setManagedUserId(row.subscriber.id)}
+                          aria-label={`Manage ${row.subscriber.name}`}
+                          className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary transition-colors hover:bg-surface-hover"
+                        >
+                          <UserCog className="h-3 w-3" /> Manage
+                        </button>
+                      )}
+                      {row.can_extend && (
+                        <button
+                          type="button"
+                          onClick={() => setAction({ mode: "extend", row })}
+                          aria-label={`Extend ${row.subscriber.name}'s ${row.plan?.name}`}
+                          className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary transition-colors hover:bg-surface-hover"
+                        >
+                          <CalendarPlus className="h-3 w-3" /> Extend
+                        </button>
+                      )}
+                      {row.can_cancel && (
+                        <button
+                          type="button"
+                          onClick={() => setAction({ mode: "cancel", row })}
+                          aria-label={`End ${row.subscriber.name}'s ${row.plan?.name}`}
+                          className="inline-flex items-center gap-1 rounded-control border border-status-danger/30 bg-status-danger/10 px-2.5 py-1.5 text-2xs font-bold text-status-danger transition-colors hover:bg-status-danger/20"
+                        >
+                          <Ban className="h-3 w-3" /> End
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

@@ -52,6 +52,13 @@ class BranchController extends Controller
             $payload['aliases'] = (object) array_filter($catalog->aliases(), fn (string $code) => isset($codes[$code]));
         }
 
-        return response()->json($payload);
+        $response = response()->json($payload);
+        $response->setEtag(md5((string) $response->getContent()));
+        $response->setPublic();
+        $response->setMaxAge(300);
+        $response->setSharedMaxAge(600);
+        $response->isNotModified($request);
+
+        return $response;
     }
 }

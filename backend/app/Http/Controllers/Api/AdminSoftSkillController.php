@@ -161,7 +161,7 @@ class AdminSoftSkillController extends Controller
         abort_if(
             $softSkillAssessment->assessment_type !== SoftSkillAssessment::TYPE_GENERAL,
             403,
-            'This assessment is managed by its owning college/company, not Mellow Ops.'
+            'This assessment is managed by its owning college/company, not AptRun Staff.'
         );
     }
 }

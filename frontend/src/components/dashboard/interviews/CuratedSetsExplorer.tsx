@@ -33,6 +33,8 @@ import { getCachedCatalog } from "@/lib/catalogCache";
 import { cn } from "@/lib/utils";
 import { CARD, Rise, isLive, roleIconOf, shortName, stackIconOf, themeOf } from "./curatedKit";
 import { Aurora, ScoreRing, VaSkeleton } from "@/components/dashboard/vaultAi/vaultKit";
+import { VaultStackQuotaCard } from "@/components/dashboard/vaultAi/VaultStackQuotaCard";
+import { VaultProctoringAuditNotice } from "@/components/dashboard/vaultAi/VaultProctoringAuditNotice";
 import type {
   CuratedCatalogResponse,
   CuratedInterviewSetSummary,
@@ -694,6 +696,25 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
   };
   const resetToStacks = () => setSelectedStackKey(null);
 
+  const stackQuota =
+    (qualification && "stack_quota" in qualification ? qualification.stack_quota : undefined) ??
+    catalog?.stack_quota ??
+    null;
+
+  const stackLimitBlocked = Boolean(
+    stackQuota &&
+      stackQuota.limit_reached &&
+      selectedStackKey &&
+      !stackQuota.attempted_stack_keys.includes(selectedStackKey)
+  );
+
+  const jumpToStack = (stackKey: string) => {
+    const ownerRole = roles.find((r) => r.stacks.some((s) => s.key === stackKey));
+    if (ownerRole) setSelectedRoleKey(ownerRole.key);
+    setSelectedStackKey(stackKey);
+    setSearchQuery("");
+  };
+
   if (loading) {
     return (
       <div className={cn("space-y-4", className)} role="status" aria-label="Loading curated qualification sets">
@@ -776,6 +797,10 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
             Dismiss
           </button>
         </div>
+      )}
+
+      {stackQuota && (stackQuota.used_count > 0 || stackQuota.extra_stacks > 0) && !stackLimitBlocked && (
+        <VaultStackQuotaCard quota={stackQuota} onSelectStack={jumpToStack} />
       )}
 
       {/* VIEW 1: SEARCH RESULTS */}
@@ -1053,37 +1078,40 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
           ) : qualification?.is_qualified ? (
             /* OUTCOME A: QUALIFIED (>= 60%) */
             <Rise>
-              <div className="relative overflow-hidden rounded-3xl border border-emerald-400/40 bg-[#06141a] p-6 text-white shadow-[0_28px_70px_-26px_rgba(16,185,129,0.6)] md:p-8">
-                <Aurora tone="emerald" />
-                <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3.5">
-                      <div className="va-pop flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-[0_14px_34px_-8px_rgba(16,185,129,0.85)] ring-1 ring-inset ring-white/30">
-                        <Trophy className="h-7 w-7" />
+              <div className="space-y-4">
+                <div className="relative overflow-hidden rounded-3xl border border-emerald-400/40 bg-[#06141a] p-6 text-white shadow-[0_28px_70px_-26px_rgba(16,185,129,0.6)] md:p-8">
+                  <Aurora tone="emerald" />
+                  <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="va-pop flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-[0_14px_34px_-8px_rgba(16,185,129,0.85)] ring-1 ring-inset ring-white/30">
+                          <Trophy className="h-7 w-7" />
+                        </div>
+                        <div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-3xs font-black uppercase tracking-wider text-emerald-200 ring-1 ring-inset ring-emerald-300/40">
+                            <CheckCircle2 className="h-3 w-3" /> Mellow Vault Verified
+                          </span>
+                          <h4 className="mt-1 text-lg font-black md:text-xl">Congratulations! You Are Qualified for Mellow Vault</h4>
+                        </div>
                       </div>
-                      <div>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-3xs font-black uppercase tracking-wider text-emerald-200 ring-1 ring-inset ring-emerald-300/40">
-                          <CheckCircle2 className="h-3 w-3" /> Mellow Vault Verified
-                        </span>
-                        <h4 className="mt-1 text-lg font-black md:text-xl">Congratulations! You Are Qualified for Mellow Vault</h4>
-                      </div>
+                      <p className="max-w-2xl text-13 leading-relaxed text-white/75">
+                        You successfully cleared all three assessment rounds with a composite score meeting the 60% engineering benchmark. Your talent profile is officially eligible for discovery by top hiring partners on Mellow Vault.
+                      </p>
+                      <Link
+                        href="/dashboard/vault"
+                        className="va-sheen relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-emerald-300 to-teal-200 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.45)] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(16,185,129,0.6)]"
+                      >
+                        <span>View Your Vault Profile</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
                     </div>
-                    <p className="max-w-2xl text-13 leading-relaxed text-white/75">
-                      You successfully cleared all three assessment rounds with a composite score meeting the 60% engineering benchmark. Your talent profile is officially eligible for discovery by top hiring partners on Mellow Vault.
-                    </p>
-                    <Link
-                      href="/dashboard/vault"
-                      className="va-sheen relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-emerald-300 to-teal-200 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.45)] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(16,185,129,0.6)]"
-                    >
-                      <span>View Your Vault Profile</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    <ScoreRing value={qualification.active_series.series_average} size={130} stroke={11} tone="emerald" label="Qualifying series average" className="self-center">
+                      <span className="tabular text-3xl font-extrabold leading-none">{qualification.active_series.series_average === null ? "—" : Math.round(qualification.active_series.series_average)}</span>
+                      <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/60">series avg %</span>
+                    </ScoreRing>
                   </div>
-                  <ScoreRing value={qualification.active_series.series_average} size={130} stroke={11} tone="emerald" label="Qualifying series average" className="self-center">
-                    <span className="tabular text-3xl font-extrabold leading-none">{qualification.active_series.series_average === null ? "—" : Math.round(qualification.active_series.series_average)}</span>
-                    <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/60">series avg %</span>
-                  </ScoreRing>
                 </div>
+                <VaultProctoringAuditNotice score={qualification.active_series.series_average} />
               </div>
             </Rise>
           ) : qualification?.is_cooling_down ? (
@@ -1141,6 +1169,13 @@ export function CuratedSetsExplorer({ className, initialStack }: { className?: s
                 <PastAttempts attempts={qualification.past_attempts} />
               </div>
             </Rise>
+          ) : stackLimitBlocked && stackQuota ? (
+            /* OUTCOME C0: 2-TECH-STACK LIMIT REACHED — SHOW ALREADY ATTEMPTED STACKS & SCORES */
+            <VaultStackQuotaCard
+              quota={stackQuota}
+              blockedForStackName={currentStack.name}
+              onSelectStack={jumpToStack}
+            />
           ) : (
             /* OUTCOME C: ACTIVE SERIES (SETS 1, 2, 3) */
             <div className="space-y-5">

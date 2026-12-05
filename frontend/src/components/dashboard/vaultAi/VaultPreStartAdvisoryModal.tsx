@@ -9,9 +9,11 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   X,
 } from "lucide-react";
+import { VaultPlacementGuide } from "@/components/proctoring/VaultPlacementGuide";
 import { cn } from "@/lib/utils";
 
 export interface VaultPreStartAdvisoryModalProps {
@@ -103,7 +105,7 @@ export function VaultPreStartAdvisoryModal({
       data-testid="vault-prestart-advisory-modal"
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md"
     >
-      <div className="relative w-full max-w-2xl overflow-hidden rounded-[26px] border border-indigo-500/30 bg-surface shadow-[0_32px_90px_-20px_rgba(15,23,42,0.75)]">
+      <div className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-[26px] border border-indigo-500/30 bg-surface shadow-[0_32px_90px_-20px_rgba(15,23,42,0.75)]">
         {/* Top gradient bar */}
         <div
           aria-hidden
@@ -151,6 +153,25 @@ export function VaultPreStartAdvisoryModal({
             >
               <X className="h-5 w-5" />
             </button>
+          </div>
+
+          {/* Back-Side Phone Camera Requirement Banner + 3 Visual Placement Examples */}
+          <div className="rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.08] via-violet-500/[0.04] to-transparent p-4 space-y-3.5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                <Smartphone className="h-4.5 w-4.5" aria-hidden />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-extrabold text-primary">
+                  Back-Side Phone Camera Required via QR Code
+                </p>
+                <p className="text-2xs leading-relaxed text-text-secondary">
+                  Keep a charged smartphone ready. In the next step, you will scan a QR code on screen to connect your phone camera and place it <strong className="text-primary">behind &amp; beside you</strong> so your full laptop screen and workspace are visible.
+                </p>
+              </div>
+            </div>
+
+            <VaultPlacementGuide compact />
           </div>
 
           {/* Explanation banner */}

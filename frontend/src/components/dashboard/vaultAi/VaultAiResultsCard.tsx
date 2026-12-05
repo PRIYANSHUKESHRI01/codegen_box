@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileText, Loader2, RefreshCw, Trophy } from "lucide-react";
 import { Reveal, ScoreRing } from "@/components/dashboard/vaultAi/vaultKit";
+import { VaultProctoringAuditNotice } from "@/components/dashboard/vaultAi/VaultProctoringAuditNotice";
 import { api, ApiError } from "@/lib/api";
 import { downloadStoredReport } from "@/lib/reportDocuments";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,8 @@ export function VaultAiResultsCard() {
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-primary">
           <Trophy className="h-4 w-4 text-amber-500" aria-hidden /> Your results
         </h2>
+
+        <VaultProctoringAuditNotice />
 
         {error && (
           <p role="alert" className="rounded-control border border-status-danger/25 bg-status-danger/10 p-3 text-2xs text-status-danger">

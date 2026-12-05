@@ -378,6 +378,10 @@ class User extends Authenticatable
             'mv_profile_percentage' => 'integer',
             'mellow_vault_profile_synced_at' => 'datetime',
             'vault_ai_invite_sent_at' => 'datetime',
+            // Admin-granted extra Vault AI tech-stack slots beyond the strict 2-stack student limit — VaultQualificationAdminService only.
+            'vault_ai_extra_stacks' => 'integer',
+            'vault_ai_disqualified_at' => 'datetime',
+            'vault_ai_disqualified_by' => 'integer',
             // Set by the unsubscribe link in a nudge e-mail (EmailPreferenceController) — never mass-assigned.
             'email_nudges_opt_out_at' => 'datetime',
             // What the person MUTED in Settings → Notifications ({"muted": ["hackathons"]}) — written only by NotificationService.

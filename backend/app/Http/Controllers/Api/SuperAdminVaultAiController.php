@@ -126,13 +126,16 @@ class SuperAdminVaultAiController extends Controller
         $reason = $validated['reason'];
 
         DB::transaction(function () use ($student, $admin, $reason) {
-            // 1. Unblock student if blocked
-            if ($student->is_blocked) {
+            // 1. Unblock student and clear Vault AI disqualification if reinstated
+            if ($student->is_blocked || $student->vault_ai_disqualified_at !== null) {
                 $student->forceFill([
                     'is_blocked' => false,
                     'blocked_at' => null,
                     'blocked_by' => null,
                     'blocked_reason' => null,
+                    'vault_ai_disqualified_at' => null,
+                    'vault_ai_disqualified_reason' => null,
+                    'vault_ai_disqualified_by' => null,
                 ])->save();
             }
 
@@ -205,6 +208,54 @@ class SuperAdminVaultAiController extends Controller
         return response()->json($this->payload($student->fresh()));
     }
 
+    /**
+     * Re-give 1 or 2 additional Vault AI tech-stack interview slots beyond the strict 2-stack student limit.
+     *
+     * POST /api/superadmin/vault-ai/students/{user}/grant-stacks
+     */
+    public function grantStacks(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'slots' => ['required', 'integer', 'in:1,2'],
+            'reason' => ['required', 'string', 'min:3', 'max:300'],
+        ]);
+
+        $student = $this->student($user);
+        $this->admin->grantStackAccess($student, (int) $validated['slots'], $request->user(), $validated['reason']);
+
+        return response()->json($this->payload($student->fresh()));
+    }
+
+    /**
+     * Disqualify a student from the Vault AI Interview after dual-camera proctoring photograph review,
+     * revoke qualifications, and email them immediately.
+     *
+     * POST /api/superadmin/vault-ai/students/{user}/disqualify
+     */
+    public function disqualify(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'interview_session_id' => ['nullable', 'integer', 'exists:interview_sessions,id'],
+            'stack_key' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        if (! empty($validated['stack_key'])) {
+            $this->knownStack($validated['stack_key']);
+        }
+
+        $student = $this->student($user);
+        $meta = $this->admin->disqualifyForMisconduct(
+            user: $student,
+            admin: $request->user(),
+            reason: $validated['reason'],
+            interviewSessionId: isset($validated['interview_session_id']) ? (int) $validated['interview_session_id'] : null,
+            stackKey: $validated['stack_key'] ?? null,
+        );
+
+        return response()->json($this->payload($student->fresh()) + ['disqualification_meta' => $meta]);
+    }
+
     // ─────────────────────────────────── shaping ───────────────────────────────────
 
     /** @return array<string, mixed> */
@@ -220,6 +271,7 @@ class SuperAdminVaultAiController extends Controller
         $profile = VaultProfile::where('user_id', $student->id)->first();
         $breakdown = $student->readinessBreakdown();
         $gate = app(VaultAiAccessService::class)->forUser($student, true, false);
+        $stackQuota = app(\App\Services\Vault\VaultInterviewQualificationService::class)->stackQuotaSummary($student);
         $blockDetails = $this->buildBlockDetails($student, $qualifications, $gate);
 
         return [
@@ -234,7 +286,11 @@ class SuperAdminVaultAiController extends Controller
                 'blocked_at' => $student->blocked_at?->toIso8601String(),
                 'blocked_by' => $student->blockedBy?->name,
                 'vault_ai_score' => $student->vault_ai_score !== null ? (float) $student->vault_ai_score : null,
+                'vault_ai_extra_stacks' => (int) ($student->vault_ai_extra_stacks ?? 0),
+                'vault_ai_disqualified_at' => $student->vault_ai_disqualified_at?->toIso8601String(),
+                'vault_ai_disqualified_reason' => $student->vault_ai_disqualified_reason,
             ],
+            'stack_quota' => $stackQuota,
             // Read-only: looking at a student must never write their unlock.
             'gate' => $gate,
             'readiness' => [

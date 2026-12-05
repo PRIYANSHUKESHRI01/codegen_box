@@ -7,6 +7,7 @@ use App\Models\Interview;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewQuestion;
 use App\Models\InterviewSession;
+use App\Models\VaultPhonePairSession;
 use App\Services\Integrity\IntegrityService;
 use App\Services\InterviewProctoringService;
 use Illuminate\Http\Request;
@@ -40,7 +41,34 @@ class InterviewProctoringController extends Controller
             'device_info' => ['nullable', 'array'],
             'identity_photo' => ['nullable', 'string', 'max:300000'],
             'integrity' => ['nullable', 'array'],
+            'pair_token' => ['nullable', 'string', 'max:64'],
         ]);
+
+        // Vault AI Interviews require a live QR-paired back-side phone camera (when enabled).
+        $isVaultQualification = ! empty($interview->practice_config['qualification_id']);
+        if ($isVaultQualification
+            && config('integrity.enabled', true)
+            && config('proctoring.vault_dual_camera.enabled', true)
+            && config('proctoring.vault_dual_camera.back_camera_required', true)) {
+            $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+            $pairQuery = VaultPhonePairSession::where('user_id', $request->user()->id)
+                ->where('interview_id', $interview->id);
+            if (! empty($validated['pair_token'])) {
+                $pairQuery->where('pair_token', $validated['pair_token']);
+            }
+            $pair = $pairQuery->latest('id')->first();
+
+            if ($pair === null || ! $pair->isLive($staleSeconds)) {
+                return response()->json([
+                    'message' => 'Please scan the QR code and connect your back-side phone camera before starting your Vault AI Interview.',
+                    'code' => 'back_camera_required',
+                ], 428);
+            }
+
+            if ($pair->interview_session_id === null || (int) $pair->interview_session_id !== (int) $session->id) {
+                $pair->update(['interview_session_id' => $session->id]);
+            }
+        }
 
         // Before anything is created: may this attempt begin from here, on this machine?
         $this->integrity->preflight($request->user(), 'interview', $request);

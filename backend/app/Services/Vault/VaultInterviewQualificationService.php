@@ -36,6 +36,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class VaultInterviewQualificationService
 {
+    public const MAX_BASE_STACKS = 2;
+
     public function __construct(
         private readonly CuratedInterviewSetService $curatedService,
         private readonly VaultService $vault,
@@ -194,6 +196,7 @@ class VaultInterviewQualificationService
                 'all_sets_completed' => $completedCount >= 3,
                 'series_average' => $qual->series_average,
             ],
+            'stack_quota' => $this->stackQuotaSummary($user),
             'past_attempts' => array_values(array_map(function ($item) use ($qual) {
                 $item = (array) $item;
                 $scores = (array) ($item['scores'] ?? []);
@@ -240,6 +243,20 @@ class VaultInterviewQualificationService
 
             // Reconcile any interrupted or proctoring-locked active set before validating current attempt/cooldown.
             $qual = $this->reconcile($qual, forfeitInterrupted: true);
+
+            // 0. Enforce strict proctoring disqualification & per-student 2-tech-stack limit (+ any Superadmin-granted extra slots).
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($lockedUser->vault_ai_disqualified_at !== null) {
+                throw new AccessDeniedHttpException(
+                    'You have been disqualified from the Vault AI Interview following a proctoring audit.'
+                );
+            }
+            $quota = $this->stackQuotaSummary($lockedUser);
+            if (! in_array($stackKey, $quota['attempted_stack_keys'], true) && $quota['limit_reached']) {
+                throw new AccessDeniedHttpException(
+                    "You have already attempted {$quota['used_count']} of {$quota['max_stacks']} Vault AI tech stacks. You cannot start a new stack unless a Superadmin grants additional stack access."
+                );
+            }
 
             // 1. Guard against cooldown lockout and against re-qualifying what is already qualified
             if ($qual->isCoolingDown()) {
@@ -560,6 +577,12 @@ class VaultInterviewQualificationService
                 $lockedSession->proctoringSession->update(['completed_at' => now()]);
             }
 
+            \App\Models\VaultPhonePairSession::expireAllForInterview(
+                $lockedSession->id,
+                $lockedSession->user_id,
+                $lockedSession->interview_id,
+            );
+
             $existingScores = $qual->series_scores ?? [];
             $historyScores = [];
             $sum = 0;
@@ -730,5 +753,106 @@ class VaultInterviewQualificationService
             // The notification is a courtesy; the qualification is already recorded.
             report($e);
         }
+    }
+
+    /**
+     * Strict 2-tech-stack quota summary per student (2 base stacks + any Superadmin-granted extra stack slots).
+     * Browsing a stack page without starting an interview session or recording a score does not consume a slot.
+     *
+     * @return array<string, mixed>
+     */
+    public function stackQuotaSummary(User $user): array
+    {
+        $quals = VaultInterviewQualification::where('user_id', $user->id)
+            ->orderByDesc('updated_at')
+            ->get();
+
+        $sessionsByQual = [];
+        $startedSessions = InterviewSession::where('user_id', $user->id)
+            ->with('interview:id,practice_config')
+            ->latest('id')
+            ->get(['id', 'interview_id', 'composite_score_percent']);
+
+        foreach ($startedSessions as $startedSession) {
+            $qid = (int) ($startedSession->interview?->practice_config['qualification_id'] ?? 0);
+            if ($qid > 0) {
+                $sessionsByQual[$qid][] = $startedSession;
+            }
+        }
+
+        $attemptedStacks = [];
+        $attemptedKeys = [];
+
+        foreach ($quals as $qual) {
+            $hasSessions = ! empty($sessionsByQual[$qual->id]);
+            $hasAttempt = ! empty($qual->series_scores)
+                || ! empty($qual->attempt_history)
+                || (int) $qual->current_attempt > 1
+                || $qual->status !== VaultInterviewQualification::STATUS_IN_PROGRESS
+                || (int) $qual->attempt_offset > 0
+                || $hasSessions;
+
+            if (! $hasAttempt) {
+                continue;
+            }
+
+            $stackMeta = $this->catalog->stack($qual->stack_key);
+            $stackName = $stackMeta['stack']['name'] ?? ucwords(str_replace('_', ' ', $qual->stack_key));
+
+            $seriesScores = array_map('floatval', (array) ($qual->series_scores ?? []));
+            $history = array_values((array) ($qual->attempt_history ?? []));
+
+            $average = null;
+            $displayScores = $qual->series_scores ?: [];
+
+            if ($qual->isQualified() && $qual->series_average !== null) {
+                $average = round((float) $qual->series_average, 1);
+            } elseif (! empty($seriesScores)) {
+                $average = round(array_sum($seriesScores) / count($seriesScores), 1);
+            } elseif (! empty($history)) {
+                $lastAttempt = (array) end($history);
+                if (isset($lastAttempt['average'])) {
+                    $average = round((float) $lastAttempt['average'], 1);
+                }
+                if (! empty($lastAttempt['scores']) && is_array($lastAttempt['scores'])) {
+                    $displayScores = $lastAttempt['scores'];
+                }
+            } elseif ($hasSessions) {
+                $scoredSession = collect($sessionsByQual[$qual->id])
+                    ->first(fn ($s) => $s->composite_score_percent !== null);
+                if ($scoredSession !== null) {
+                    $average = round((float) $scoredSession->composite_score_percent, 1);
+                }
+            }
+
+            $attemptedKeys[] = $qual->stack_key;
+            $attemptedStacks[] = [
+                'stack_key' => $qual->stack_key,
+                'stack_name' => $stackName,
+                'role_key' => $qual->role_key,
+                'status' => $qual->status,
+                'average' => $average,
+                'scores' => empty($displayScores) ? (object) [] : (object) $displayScores,
+                'current_attempt' => (int) $qual->current_attempt,
+                'max_attempts' => (int) $qual->max_attempts,
+                'qualified_at' => $qual->qualified_at?->toIso8601String(),
+                'updated_at' => $qual->updated_at?->toIso8601String(),
+            ];
+        }
+
+        $extraStacks = max(0, (int) ($user->vault_ai_extra_stacks ?? 0));
+        $maxStacks = self::MAX_BASE_STACKS + $extraStacks;
+        $usedCount = count($attemptedKeys);
+
+        return [
+            'max_base_stacks' => self::MAX_BASE_STACKS,
+            'extra_stacks' => $extraStacks,
+            'max_stacks' => $maxStacks,
+            'used_count' => $usedCount,
+            'remaining_count' => max(0, $maxStacks - $usedCount),
+            'limit_reached' => $usedCount >= $maxStacks,
+            'attempted_stack_keys' => $attemptedKeys,
+            'attempted_stacks' => $attemptedStacks,
+        ];
     }
 }

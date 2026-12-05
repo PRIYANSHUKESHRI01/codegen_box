@@ -145,6 +145,25 @@ class InterviewController extends Controller
 
         $existingSession = InterviewSession::where('interview_id', $interview->id)->where('user_id', $request->user()->id)->first();
 
+        if ($this->isQualificationInterview($interview) && $existingSession === null) {
+            if ($request->user()->vault_ai_disqualified_at !== null) {
+                return response()->json([
+                    'message' => 'You have been disqualified from the Vault AI Interview due to proctoring policy violation.',
+                    'code' => 'vault_disqualified',
+                ], 403);
+            }
+            $stackKey = (string) ($interview->practice_config['stack_key'] ?? '');
+            $qualService = app(\App\Services\Vault\VaultInterviewQualificationService::class);
+            $quota = $qualService->stackQuotaSummary($request->user());
+            if ($stackKey !== '' && ! in_array($stackKey, $quota['attempted_stack_keys'], true) && $quota['limit_reached']) {
+                return response()->json([
+                    'message' => "You have already attempted {$quota['used_count']} tech stacks for the Vault AI Interview.",
+                    'code' => 'vault_stack_limit_reached',
+                    'stack_quota' => $quota,
+                ], 403);
+            }
+        }
+
         // Placement Drive Gating: If this interview belongs to a placement drive,
         // the student must be registered for that drive to take the interview.
         if ($interview->placement_drive_id !== null && $existingSession === null) {
@@ -662,6 +681,10 @@ class InterviewController extends Controller
                     if ($qualService->hasEnteredLiveSession($session)) {
                         $setNum = $interview->practice_config['set_number'] ?? '?';
                         $qualService->forfeitInterruptedSession($session, "Exited Set {$setNum} before answering all questions");
+                        if ($session->fresh()?->status !== InterviewSession::STATUS_COMPLETED) {
+                            $session->update(['status' => InterviewSession::STATUS_COMPLETED, 'completed_at' => $session->completed_at ?? now()]);
+                        }
+                        \App\Models\VaultPhonePairSession::expireAllForInterview($session->id, $request->user()->id, $interview->id);
 
                         return response()->json(['session' => $session->fresh(), 'forfeited' => true]);
                     }
@@ -669,6 +692,7 @@ class InterviewController extends Controller
             }
 
             $session->update(['status' => InterviewSession::STATUS_COMPLETED, 'completed_at' => now()]);
+            \App\Models\VaultPhonePairSession::expireAllForInterview($session->id, $request->user()->id, $interview->id);
 
             // Bailing out of a study interview: what was answered already has its match, so there is nothing to wait for.
             if ($interview->isStudyMode() && $session->responses()->exists()) {
@@ -693,6 +717,8 @@ class InterviewController extends Controller
             ->first();
 
         if ($session === null || $session->status === InterviewSession::STATUS_COMPLETED) {
+            \App\Models\VaultPhonePairSession::expireAllForInterview($session?->id, $request->user()->id, $interview->id);
+
             return response()->json(['abandoned' => true, 'forfeited' => false]);
         }
 
@@ -704,7 +730,12 @@ class InterviewController extends Controller
                 $qualService->forfeitInterruptedSession($session, "Exited or closed Set {$setNum} before completing and submitting all 3 sets");
                 $forfeited = true;
             }
+            if ($session->fresh()?->status !== InterviewSession::STATUS_COMPLETED) {
+                $session->update(['status' => InterviewSession::STATUS_COMPLETED, 'completed_at' => $session->completed_at ?? now()]);
+            }
         }
+
+        \App\Models\VaultPhonePairSession::expireAllForInterview($session->id, $request->user()->id, $interview->id);
 
         return response()->json(['abandoned' => true, 'forfeited' => $forfeited]);
     }

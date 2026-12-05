@@ -3,15 +3,21 @@
 namespace App\Services\Vault;
 
 use App\Enums\NotificationType;
+use App\Mail\VaultProctoringDisqualificationMail;
 use App\Models\ActivityLog;
+use App\Models\InterviewProctoringSession;
+use App\Models\InterviewSession;
 use App\Models\User;
 use App\Models\VaultInterviewQualification;
+use App\Models\VaultPhonePairSession;
 use App\Models\VaultProfile;
 use App\Services\NotificationService;
 use App\Services\ScoreLedger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -258,6 +264,182 @@ class VaultQualificationAdminService
         ]);
 
         $this->tell($user, 'Vault AI Interview unlocked', 'The AptRun team has opened the Vault AI Interview for you. You can start whenever you are ready.', '/dashboard/vault-interviews');
+    }
+
+    /**
+     * Grants 1 or 2 additional Vault AI tech-stack interview slots beyond the strict 2-stack student limit.
+     *
+     * @return array<string, mixed>
+     */
+    public function grantStackAccess(User $user, int $slots, User $admin, string $reason): array
+    {
+        if (! in_array($slots, [1, 2], true)) {
+            throw new HttpException(422, 'Superadmin can grant either 1 or 2 Vault AI tech-stack interview slots per action.');
+        }
+
+        $updatedStudent = DB::transaction(function () use ($user, $slots, $admin, $reason) {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $currentExtra = max(0, (int) ($locked->vault_ai_extra_stacks ?? 0));
+            $locked->forceFill([
+                'vault_ai_extra_stacks' => $currentExtra + $slots,
+            ])->save();
+
+            ActivityLog::record($admin, "Granted +{$slots} Vault AI stack interview access", 'Vault AI Interview', $locked->name, [
+                'user_id' => $locked->id,
+                'slots_granted' => $slots,
+                'total_extra_stacks' => $locked->vault_ai_extra_stacks,
+                'reason' => $reason,
+            ]);
+
+            return $locked->fresh();
+        });
+
+        $plural = $slots === 1 ? 'slot' : 'slots';
+        $this->tell(
+            $updatedStudent,
+            "Additional Vault AI stack access (+{$slots})",
+            "The AptRun team has granted you +{$slots} extra Vault AI Interview tech stack {$plural}. Reason: {$reason}",
+            '/dashboard/vault-interviews'
+        );
+
+        return $this->qualifications->stackQuotaSummary($updatedStudent);
+    }
+
+    /**
+     * Disqualify a student from the Vault AI Interview after proctoring photograph review:
+     * revokes qualifications & Mellow Vault eligibility, locks proctoring, expires QR pairs,
+     * and emails the candidate immediately.
+     *
+     * @return array<string, mixed>
+     */
+    public function disqualifyForMisconduct(
+        User $user,
+        User $admin,
+        string $reason,
+        ?int $interviewSessionId = null,
+        ?string $stackKey = null,
+    ): array {
+        $resolvedStackName = $stackKey ? $this->stackName($stackKey) : null;
+        $resolvedInterviewTitle = null;
+
+        $touchedQuals = DB::transaction(function () use (
+            $user,
+            $admin,
+            $reason,
+            $interviewSessionId,
+            $stackKey,
+            &$resolvedStackName,
+            &$resolvedInterviewTitle,
+        ) {
+            $lockedStudent = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $lockedStudent->forceFill([
+                'vault_ai_disqualified_at' => now(),
+                'vault_ai_disqualified_reason' => $reason,
+                'vault_ai_disqualified_by' => $admin->id,
+                'vault_ai_score' => null,
+            ])->save();
+
+            // Lock associated / latest Vault interview session & proctoring session, and expire QR links
+            if ($interviewSessionId !== null) {
+                $targetSession = InterviewSession::with(['proctoringSession', 'interview'])
+                    ->where('id', $interviewSessionId)
+                    ->where('user_id', $lockedStudent->id)
+                    ->first();
+                if ($targetSession) {
+                    $resolvedInterviewTitle = $targetSession->interview?->title;
+                    $resolvedStackName ??= isset($targetSession->interview?->practice_config['stack_key'])
+                        ? $this->stackName((string) $targetSession->interview->practice_config['stack_key'])
+                        : null;
+                    if ($targetSession->proctoringSession && ! $targetSession->proctoringSession->isLocked()) {
+                        $targetSession->proctoringSession->update([
+                            'status' => InterviewProctoringSession::STATUS_LOCKED,
+                            'locked_at' => now(),
+                        ]);
+                    }
+                    VaultPhonePairSession::expireAllForInterview(
+                        $targetSession->id,
+                        $lockedStudent->id,
+                        $targetSession->interview_id
+                    );
+                }
+            }
+
+            // Revoke Vault AI qualifications (either specific stack or all) and refresh ledger
+            $qualsQuery = VaultInterviewQualification::where('user_id', $lockedStudent->id)->lockForUpdate();
+            if ($stackKey) {
+                $qualsQuery->where('stack_key', $stackKey);
+            }
+            $quals = $qualsQuery->get();
+
+            foreach ($quals as $qual) {
+                $was = $qual->status;
+                $resolvedStackName ??= $this->stackName($qual->stack_key);
+                $this->freshStart($qual);
+                $this->log($qual, $admin, 'disqualified', $reason, ['from' => $was]);
+                $qual->save();
+            }
+
+            // Withdraw Vault AI Interview qualification from Mellow Vault profile immediately
+            $this->vault->revokeAiInterviewQualification($lockedStudent->fresh(), null);
+            $this->vault->accountStateChanged($lockedStudent->fresh());
+            $this->resyncLedger($lockedStudent->fresh());
+
+            Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
+
+            ActivityLog::record($admin, 'Disqualified student from Vault AI Interview after proctoring audit', 'Vault AI Interview', $lockedStudent->name, [
+                'user_id' => $lockedStudent->id,
+                'interview_session_id' => $interviewSessionId,
+                'stack_key' => $stackKey,
+                'reason' => $reason,
+            ]);
+
+            return $quals;
+        });
+
+        foreach ($touchedQuals as $q) {
+            $this->qualifications->refreshLedger($q);
+        }
+
+        // Send in-app notification & immediate disqualification email
+        try {
+            app(NotificationService::class)->notify(
+                $user,
+                NotificationType::VaultActivity,
+                'Disqualified from Vault AI Interview',
+                "Your Vault AI Interview qualification has been revoked after dual-camera proctoring review. Reason: {$reason}",
+                [
+                    'url' => '/dashboard/vault-interviews',
+                    'severity' => 'error',
+                    'group_key' => 'vault.disqualified:'.$user->id.':'.now()->timestamp,
+                ]
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        $emailSent = false;
+        if (! empty($user->email)) {
+            try {
+                Mail::to($user->email)->send(new VaultProctoringDisqualificationMail(
+                    user: $user->fresh(),
+                    reason: $reason,
+                    stackName: $resolvedStackName,
+                    interviewTitle: $resolvedInterviewTitle,
+                    reviewedAtLabel: now()->format('d M Y, h:i A T'),
+                ));
+                $emailSent = true;
+            } catch (\Throwable $e) {
+                Log::warning('Failed sending Vault proctoring disqualification email: '.$e->getMessage(), [
+                    'user_id' => $user->id,
+                ]);
+            }
+        }
+
+        return [
+            'email_sent' => $emailSent,
+            'disqualified_at' => now()->toIso8601String(),
+        ];
     }
 
     // ─────────────────────────────────── internals ───────────────────────────────────

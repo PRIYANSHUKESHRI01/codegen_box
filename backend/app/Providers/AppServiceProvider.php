@@ -256,6 +256,20 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('integrity-evidence', function (Request $request) {
             return Limit::perMinute(40)->by('integrity-evidence:'.($request->user()?->id ?? $request->ip()));
         });
+        // Dual-camera QR proctoring (2,000+ concurrent interviews behind shared college NATs):
+        // always keyed by pairToken / user id, never by IP alone.
+        RateLimiter::for('vault-proctor-cam', function (Request $request) {
+            $key = (string) ($request->route('pairToken') ?: $request->query('t') ?: $request->query('code') ?: $request->ip());
+
+            return Limit::perMinute(90)->by('vault-proctor-cam:'.$key);
+        });
+        RateLimiter::for('vault-proctor-photo', function (Request $request) {
+            $key = $request->user()?->id
+                ? 'user:'.$request->user()->id
+                : 'token:'.(string) ($request->route('pairToken') ?: $request->ip());
+
+            return Limit::perMinute(40)->by('vault-proctor-photo:'.$key);
+        });
         // The Guardian beats every ~2 s. Keyed by its token (it has no login). Pairing is keyed per address but loose:
         // a whole lab pairs at the start of a session, and a 32^8 code space cannot be walked at this rate anyway.
         RateLimiter::for('guardian-beat', function (Request $request) {

@@ -18,11 +18,14 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Timer,
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { VaultPlacementGuide } from "@/components/proctoring/VaultPlacementGuide";
 import { Reveal, ScoreRing } from "@/components/dashboard/vaultAi/vaultKit";
+import { VaultProctoringAuditNotice } from "@/components/dashboard/vaultAi/VaultProctoringAuditNotice";
 import { BeforeYouStart, BriefingGrid, BriefingHero, HowItWorks, Rise } from "@/components/dashboard/interviews/briefing/BriefingParts";
 import { InterviewerCard } from "@/components/dashboard/interviews/briefing/InterviewerCard";
 import { VaultPreStartAdvisoryModal } from "@/components/dashboard/vaultAi/VaultPreStartAdvisoryModal";
@@ -297,12 +300,18 @@ function VaultInterviewSetContent() {
                     <Rise delay={2}>
                       <BeforeYouStart
                         items={[
-                          { icon: Camera, text: "Camera and microphone are required. Your camera stays visible in a small preview, like a video call." },
+                          { icon: Camera, text: "Front webcam and microphone are required. Your camera stays visible in a small preview, like a video call." },
+                          { icon: Smartphone, text: "Back-side phone camera required: keep a charged phone nearby to scan the QR code and place behind you so your screen is fully visible." },
                           { icon: Maximize, text: "It runs in fullscreen. Leaving fullscreen, switching tabs or opening dev tools counts as a strike." },
                           { icon: ShieldAlert, tone: "warn", text: "No resume option: exiting or closing a started set, or reaching 3 strikes, wastes this attempt. Complete all 3 sets." },
                           ...(estimatedTime ? [{ icon: Timer, text: `Set aside about ${estimatedTime.replace("~", "")}. Each answer has its own countdown, plus time to prepare.` }] : []),
                         ]}
                       />
+                    </Rise>
+                    <Rise delay={3}>
+                      <div className="rounded-2xl border border-indigo-500/20 bg-surface p-5 shadow-subtle">
+                        <VaultPlacementGuide />
+                      </div>
                     </Rise>
                   </>
                 )}
@@ -354,6 +363,8 @@ function VaultInterviewSetContent() {
                             </Link>
                           </div>
                         </div>
+
+                        <VaultProctoringAuditNotice score={score} />
 
                         {result.responses.length > 0 && (
                           <div className="space-y-2.5 border-t border-border-subtle pt-4">

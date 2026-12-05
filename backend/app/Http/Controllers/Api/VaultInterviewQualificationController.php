@@ -36,7 +36,10 @@ class VaultInterviewQualificationController extends Controller
     {
         $user = $this->student($request);
 
-        return response()->json(['access' => $this->access->forUser($user, persist: ! $user->isBeingImpersonated())]);
+        return response()->json([
+            'access' => $this->access->forUser($user, persist: ! $user->isBeingImpersonated()),
+            'stack_quota' => $this->qualificationService->stackQuotaSummary($user),
+        ]);
     }
 
     /**
@@ -79,6 +82,15 @@ class VaultInterviewQualificationController extends Controller
             'stack' => ['required', 'string', 'max:50'],
             'set_number' => ['required', 'integer', 'between:1,3'],
         ]);
+
+        $quota = $this->qualificationService->stackQuotaSummary($user);
+        if (! in_array($validated['stack'], $quota['attempted_stack_keys'], true) && $quota['limit_reached']) {
+            return response()->json([
+                'message' => "You have already attempted {$quota['used_count']} tech stacks for the Vault AI Interview. Review your attempted stack scores or request additional stack access.",
+                'code' => 'vault_stack_limit_reached',
+                'stack_quota' => $quota,
+            ], 403);
+        }
 
         $interview = $this->qualificationService->startSet(
             $request->user(),
@@ -138,6 +150,14 @@ class VaultInterviewQualificationController extends Controller
 
         if ($access['state'] === VaultAiAccessService::STATE_OPEN) {
             return null;
+        }
+
+        if (in_array(VaultAiAccessService::REASON_DISQUALIFIED, $access['reasons'] ?? [], true)) {
+            return response()->json([
+                'message' => 'Your Vault AI Interview access has been disqualified due to suspicious activity detected during proctoring photograph verification.',
+                'code' => 'vault_disqualified',
+                'access' => $access,
+            ], 403);
         }
 
         return response()->json([

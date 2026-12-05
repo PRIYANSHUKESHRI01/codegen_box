@@ -83,6 +83,10 @@ export interface EngineOptions {
   requireChromium?: boolean;
   /** The contest problem and (with a strike) the code open at that moment. */
   getContext?: (withCode: boolean) => Record<string, unknown> | null;
+  /** Optional extra fields sent on `/proctoring/start` (e.g. Vault AI `pair_token`). */
+  getStartExtras?: () => Record<string, unknown> | null;
+  /** Optional hook notified immediately when any suspicious event fires (used by Vault AI dual-camera photo capture). */
+  onSuspiciousEvent?: (type: WebEventType, data?: Record<string, unknown>) => void;
   handlers: EngineHandlers;
 }
 
@@ -479,18 +483,29 @@ export class IntegrityEngine {
         : this.mode === "integrity"
           ? this.policy.screen_share
           : "off";
+    // AI interviews keep AptRun Guardian optional so candidates aren't blocked on external desktop setup.
+    const effectiveGuardian =
+      this.mode === "integrity"
+        ? this.o.surface === "interview" && this.policy.guardian === "required"
+          ? "optional"
+          : this.policy.guardian
+        : "off";
+    if (this.mode === "integrity") {
+      this.policy = { ...this.policy, guardian: effectiveGuardian };
+    }
     const uiPolicy =
       this.mode === "integrity"
         ? {
             ...this.policy,
             screen_share: effectiveScreenShare,
+            guardian: effectiveGuardian,
             chromium_only: this.policy.chromium_only || Boolean(this.o.requireChromium),
           }
         : null;
 
     setIntegrityUi({
       policy: uiPolicy,
-      guardian: { ...getIntegrityUi().guardian, mode: this.mode === "integrity" ? this.policy.guardian : "off" },
+      guardian: { ...getIntegrityUi().guardian, mode: effectiveGuardian },
     });
   }
 
@@ -524,7 +539,9 @@ export class IntegrityEngine {
       // browser checks still apply in full); a required one cannot be met and says so up front instead of nagging.
       setCheck(
         canRunGuardian()
-          ? this.check("guardian", "pending", "Install and open the Guardian on this computer.")
+          ? this.policy.guardian === "required"
+            ? this.check("guardian", "pending", "Install and open the Guardian on this computer.")
+            : this.check("guardian", "skipped", "Optional — you can start the interview without installing Guardian.")
           : this.policy.guardian === "required"
             ? { ...this.check("guardian", "fail", "The Guardian only runs on Windows."), fix: "This attempt needs a Windows computer. Ask your college which computer to use." }
             : this.check("guardian", "skipped", isMac() ? "Not needed on a Mac — the other checks still apply." : "Not available on this device — the other checks still apply.")
@@ -617,7 +634,11 @@ export class IntegrityEngine {
       setIntegrityUi((s) => ({ guardian: { ...s.guardian, summary: g, error: null, pairing: g.connected ? null : s.guardian.pairing } }));
 
       if (!g.connected) {
-        setCheck({ ...this.check("guardian", "pending", "Not connected yet."), fix: "Open the Guardian on this computer and enter the code." });
+        if (this.policy.guardian === "required") {
+          setCheck({ ...this.check("guardian", "pending", "Not connected yet."), fix: "Open the Guardian on this computer and enter the code." });
+        } else {
+          setCheck(this.check("guardian", "skipped", "Optional — skipped unless you choose to connect Guardian."));
+        }
       } else if (g.outdated) {
         setCheck({ ...this.check("guardian", "fail", "This Guardian is out of date."), fix: "Download the latest Guardian and open it again." });
       } else if (g.blockers.length > 0) {
@@ -665,10 +686,12 @@ export class IntegrityEngine {
         ? await compressPhotoThumbnail(this.baselinePhoto, 220, 0.6).catch(() => this.baselinePhoto)
         : undefined;
 
+      const extra = this.o.getStartExtras?.() ?? {};
       let res: StartResponse;
       try {
         res = await api.post<StartResponse>(`${this.o.basePath}/proctoring/start`, {
           device_info: this.deviceInfo(),
+          ...extra,
           ...(identityPhoto ? { identity_photo: identityPhoto } : {}),
           ...(this.mode === "legacy"
             ? {}
@@ -853,6 +876,10 @@ export class IntegrityEngine {
       void this.legacyReport(type);
     }
 
+    if (type !== "focus_regained" && type !== "ai_unavailable" && type !== "offline_period") {
+      this.o.onSuspiciousEvent?.(type, data);
+    }
+
     // The student sees a blocked paste at once; strikes are shown when the server confirms them.
     if (type === "paste_attempt") {
       this.o.handlers.violation({ type, count: this.session?.violation_count ?? 0, max: this.session?.max_violations ?? 3 });
@@ -907,8 +934,10 @@ export class IntegrityEngine {
   /** The nonce chain broke: asking the server to start again (idempotent) hands back fresh credentials. */
   private async resync(): Promise<{ nonce: string; next_batch_id: number } | null> {
     try {
+      const extra = this.o.getStartExtras?.() ?? {};
       const res = await api.post<StartResponse>(`${this.o.basePath}/proctoring/start`, {
         device_info: this.deviceInfo(),
+        ...extra,
         integrity: { instance: this.instance, fp: this.ids?.fp, did: this.ids?.did },
       });
       if (res.integrity) return { nonce: res.integrity.nonce, next_batch_id: res.integrity.next_batch_id };
@@ -1407,6 +1436,7 @@ export class IntegrityEngine {
           this.emit(eventType, eventData);
         }
         void this.still("webcam", { flagged: true, reason: type });
+        this.o.onSuspiciousEvent?.(eventType, eventData);
         this.activeGraceViolation = null;
         setIntegrityUi({ graceWarning: null });
         this.lockNow(reason);

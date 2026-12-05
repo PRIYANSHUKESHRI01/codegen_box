@@ -1,5 +1,7 @@
 /** Superadmin → Vault AI. Mirrors SuperAdminVaultAiController. */
 
+import type { VaultStackQuotaSummary } from "./curatedInterviewSets";
+
 export type QualificationStatus = "in_progress" | "qualified" | "cooling_down";
 
 export interface VaultAiAttempt {
@@ -20,7 +22,7 @@ export interface VaultAiAdminLogEntry {
   at: string;
   by: string;
   by_id: number;
-  action: "reset" | "scores" | "qualified" | "grant_attempt";
+  action: "reset" | "scores" | "qualified" | "grant_attempt" | "grant_stacks" | "disqualified";
   reason: string;
   result?: string;
   average?: number;
@@ -136,7 +138,11 @@ export interface VaultAiStudentResponse {
     blocked_at?: string | null;
     blocked_by?: string | null;
     vault_ai_score: number | null;
+    vault_ai_extra_stacks?: number;
+    vault_ai_disqualified_at?: string | null;
+    vault_ai_disqualified_reason?: string | null;
   };
+  stack_quota?: VaultStackQuotaSummary;
   gate: VaultAiGate;
   readiness: { score: number; tier: string; overridden: boolean };
   vault: { status: string; is_eligible: boolean; source: string | null; ai_interview_stack: string | null } | null;

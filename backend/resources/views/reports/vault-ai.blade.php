@@ -143,10 +143,13 @@
                     <td class="right nowrap" style="width:110px;"><span class="badge {{ F::tone($q['score']) }}">{{ $q['score'] !== null ? $q['score'].'%' : 'not scored' }}</span></td>
                 </tr></table>
                 <p style="margin:3px 0 4px 0;"><b>{{ $q['question'] }}</b></p>
-                <div class="quote">{{ $q['answer'] !== '' ? \Illuminate\Support\Str::limit($q['answer'], 700) : '(no answer recorded)' }}</div>
+                <div class="quote" style="word-wrap:break-word; white-space:pre-wrap;">{{ $q['answer'] !== '' ? \Illuminate\Support\Str::limit($q['answer'], 3000) : '(no answer recorded)' }}</div>
                 @if ($q['feedback'])<p class="small" style="margin:4px 0 0 0;"><span class="info"><b>{{ $q['reviewed_by_human'] ? 'Reviewer feedback' : 'AI feedback' }}:</b></span> {{ $q['feedback'] }}</p>@endif
             </div>
         @endforeach
+    @elseif ($set['score'] !== null)
+        <h2>Set {{ $set['number'] }} in detail — {{ $set['title'] }}</h2>
+        <p class="small muted">Score recorded: {{ $set['score'] }}%. No spoken answer transcript was found for this set (marks were entered by staff or no interview answers were submitted).</p>
     @endif
 @endforeach
 

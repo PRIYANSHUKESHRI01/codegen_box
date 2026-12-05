@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BadgeCheck, Loader2, LockOpen, PencilLine, RotateCcw, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Ban, Layers, Loader2, LockOpen, PencilLine, RotateCcw, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { Modal } from "@/components/ui/Modal";
@@ -15,7 +15,9 @@ export type VaultAiAction =
   | { kind: "scores"; stackKey: string; stackName: string; row: VaultAiQualificationRow; attempt: VaultAiAttempt | null }
   | { kind: "qualify"; stackKey: string; stackName: string; row: VaultAiQualificationRow | null }
   | { kind: "unlock" }
-  | { kind: "reinstate_proctoring" };
+  | { kind: "reinstate_proctoring" }
+  | { kind: "grant_stacks"; defaultSlots: 1 | 2 }
+  | { kind: "disqualify" };
 
 interface Props {
   studentId: number;
@@ -41,6 +43,7 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
   const [error, setError] = useState<string | null>(null);
   const [resetMode, setResetMode] = useState<"full_reset" | "retry_attempt">("full_reset");
   const [targetAttempt, setTargetAttempt] = useState<number>(() => (action.kind === "reset" ? Math.max(1, Math.min(3, action.row.current_attempt || 3)) : 3));
+  const [grantSlots, setGrantSlots] = useState<1 | 2>(() => (action.kind === "grant_stacks" ? action.defaultSlots : 1));
 
   // Marks start from what is on record: the attempt being corrected, or the series being sat.
   const initialMarks = useMemo(() => {
@@ -102,6 +105,17 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
       } else if (action.kind === "reinstate_proctoring") {
         const res = await api.post<VaultAiStudentResponse>(`${base}/reinstate-proctoring`, { reason: reason.trim() });
         onDone(res, `Proctoring session reinstated and full access re-granted for ${studentName}.`);
+      } else if (action.kind === "grant_stacks") {
+        const res = await api.post<VaultAiStudentResponse>(`${base}/grant-stacks`, {
+          slots: grantSlots,
+          reason: reason.trim(),
+        });
+        onDone(res, `Granted +${grantSlots} Vault AI tech-stack interview access to ${studentName}.`);
+      } else if (action.kind === "disqualify") {
+        const res = await api.post<VaultAiStudentResponse>(`${base}/disqualify`, {
+          reason: reason.trim(),
+        });
+        onDone(res, `${studentName} has been disqualified from Vault AI Interview and notified by email.`);
       } else {
         const res = await api.post<VaultAiStudentResponse>(`${base}/unlock-access`, { reason: reason.trim() });
         onDone(res, `The Vault AI Interview is open for ${studentName}.`);
@@ -141,10 +155,12 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
     qualify: { title: "Mark qualified", icon: BadgeCheck, cta: "Mark qualified" },
     unlock: { title: "Open the interview now", icon: LockOpen, cta: "Open it" },
     reinstate_proctoring: { title: "Reinstate Proctoring & Re-grant Access", icon: ShieldCheck, cta: "Reinstate Access" },
+    grant_stacks: { title: "Re-give Vault AI Stack Access", icon: Layers, cta: `Grant +${grantSlots} Stack${grantSlots === 1 ? "" : "s"}` },
+    disqualify: { title: "Disqualify from Vault AI & Send Email", icon: Ban, cta: "Disqualify & Send Email" },
   }[action.kind];
 
-  const subtitle = action.kind === "unlock" || action.kind === "reinstate_proctoring" ? studentName : `${studentName} · ${action.stackName}`;
-  const destructive = action.kind === "reset" && action.row.status === "qualified";
+  const subtitle = action.kind === "unlock" || action.kind === "reinstate_proctoring" || action.kind === "grant_stacks" || action.kind === "disqualify" ? studentName : `${studentName} · ${action.stackName}`;
+  const destructive = action.kind === "disqualify" || (action.kind === "reset" && action.row.status === "qualified");
 
   return (
     <Modal
@@ -332,6 +348,44 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
             </p>
             <p className="text-3xs text-text-muted">
               An audit record will be logged with your reason, and the candidate will receive an immediate in-app notification confirming their access has been restored.
+            </p>
+          </div>
+        )}
+
+        {action.kind === "grant_stacks" && (
+          <div className="space-y-3">
+            <p className="text-xs leading-relaxed text-text-secondary">
+              Students are limited to <strong className="text-primary">2 Vault AI tech stacks</strong>. Choose how many extra tech-stack interview slots to give{" "}
+              <strong className="text-primary">{studentName}</strong>:
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              {([1, 2] as const).map((slotOption) => (
+                <button
+                  key={slotOption}
+                  type="button"
+                  onClick={() => setGrantSlots(slotOption)}
+                  className={cn(
+                    "rounded-control border p-3 text-left transition-colors",
+                    grantSlots === slotOption
+                      ? "border-accent-primary bg-accent-primary/10 text-primary"
+                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:border-border-strong"
+                  )}
+                >
+                  <div className="text-xs font-extrabold">+{slotOption} Tech Stack Access</div>
+                  <div className="mt-0.5 text-[11px] text-text-muted">
+                    Allows {slotOption === 1 ? "1 additional stack" : "2 additional stacks"} right away
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {action.kind === "disqualify" && (
+          <div className="rounded-2xl border border-status-danger/35 bg-status-danger/10 p-4 text-xs space-y-2">
+            <p className="font-bold text-status-danger">Permanent Proctoring Disqualification</p>
+            <p className="text-text-secondary leading-relaxed">
+              This will immediately revoke <strong className="text-primary">{studentName}</strong>&apos;s Vault AI Interview scores &amp; qualification, withdraw them from Mellow Vault hiring partner visibility, lock Vault AI access, and dispatch an official disqualification email explaining what was caught.
             </p>
           </div>
         )}

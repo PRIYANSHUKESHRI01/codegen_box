@@ -98,6 +98,7 @@ class InterviewProctoringService
             if ($locked->violation_count >= $threshold) {
                 $locked->update(['status' => InterviewProctoringSession::STATUS_LOCKED, 'locked_at' => now()]);
                 $justLocked = true;
+                \App\Models\VaultPhonePairSession::expireAllForInterview($locked->interview_session_id);
             }
 
             return ['session' => $locked->fresh(), 'locked' => $justLocked, 'already_locked' => false];

@@ -137,6 +137,8 @@ use App\Http\Controllers\Api\SuperAdminGeminiKeyController;
 use App\Http\Controllers\Api\SuperAdminPaymentController;
 use App\Http\Controllers\Api\SuperAdminReadinessController;
 use App\Http\Controllers\Api\SuperAdminVaultAiController;
+use App\Http\Controllers\Api\SuperAdminVaultProctoringController;
+use App\Http\Controllers\Api\VaultPhoneProctorController;
 use App\Http\Controllers\Api\SuperAdminPlanController;
 use App\Http\Controllers\Api\SuperAdminSubscriptionController;
 use App\Http\Controllers\Api\TpoContestController;
@@ -212,6 +214,15 @@ Route::middleware('throttle:240,1')->prefix('t/m')->group(function () {
     Route::get('/c/{linkToken}/{token}', [MarketingTrackingController::class, 'click'])->name('marketing.track.click');
     Route::get('/u/{token}', [MarketingTrackingController::class, 'unsubscribeShow'])->name('marketing.track.unsubscribe');
     Route::post('/u/{token}', [MarketingTrackingController::class, 'unsubscribePost']);
+});
+
+// Vault AI Interview Back-Side Phone Camera (token-scoped via QR scan — no student login needed on phone).
+Route::prefix('proctor-cam')->group(function () {
+    Route::get('/resolve', [VaultPhoneProctorController::class, 'resolvePhone'])->middleware('throttle:vault-proctor-cam');
+    Route::post('/{pairToken}/connect', [VaultPhoneProctorController::class, 'connectPhone'])->middleware('throttle:vault-proctor-cam');
+    Route::post('/{pairToken}/heartbeat', [VaultPhoneProctorController::class, 'heartbeatPhone'])->middleware('throttle:vault-proctor-cam');
+    Route::post('/{pairToken}/photo', [VaultPhoneProctorController::class, 'uploadPhonePhoto'])->middleware('throttle:vault-proctor-photo');
+    Route::post('/{pairToken}/disconnect', [VaultPhoneProctorController::class, 'disconnectPhone'])->middleware('throttle:vault-proctor-cam');
 });
 
 // The only unauthenticated data reads in this API — the public marketing
@@ -822,6 +833,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
             Route::get('/vault-ai/students/{user}', [SuperAdminVaultAiController::class, 'show']);
             Route::get('/readiness/{user}', [SuperAdminReadinessController::class, 'show']);
+            Route::get('/vault-proctoring/sessions', [SuperAdminVaultProctoringController::class, 'sessions']);
+            Route::get('/vault-proctoring/sessions/{interviewSession}', [SuperAdminVaultProctoringController::class, 'showSession']);
+            Route::get('/vault-proctoring/students/{user}', [SuperAdminVaultProctoringController::class, 'studentPhotos']);
+            Route::get('/vault-proctoring/photos/{photo}', [SuperAdminVaultProctoringController::class, 'showPhoto']);
         });
 
         Route::middleware('staff.view:'.User::PERM_SA_MARKETING_VIEW)->group(function () {
@@ -1032,7 +1047,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/unlock-access', [SuperAdminVaultAiController::class, 'unlockAccess'])
                 ->middleware('throttle:superadmin-subscriptions');
+            Route::post('/vault-ai/students/{user}/grant-stacks', [SuperAdminVaultAiController::class, 'grantStacks'])
+                ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/reinstate-proctoring', [SuperAdminVaultAiController::class, 'reinstateProctoring'])
+                ->middleware('throttle:superadmin-subscriptions');
+            Route::post('/vault-ai/students/{user}/disqualify', [SuperAdminVaultAiController::class, 'disqualify'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/mellow-vault/sync-profiles', [VaultProfileSyncController::class, 'adminSync']);
 
@@ -1821,6 +1840,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // frontend's tab-switch/fullscreen/devtools detectors call).
             Route::post('/interviews/{interview}/proctoring/start', [InterviewProctoringController::class, 'start'])->middleware('capability:ai_interviews');
             Route::post('/interviews/{interview}/proctoring/violations', [InterviewProctoringController::class, 'reportViolation'])->middleware('capability:ai_interviews')->middleware('throttle:proctoring-event');
+
+            // Vault AI Interview dual-camera QR pairing & front-webcam compressed photo evidence (Vault AI only, never Mock AI).
+            Route::post('/vault-proctoring/pair-session', [VaultPhoneProctorController::class, 'createPairSession'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
+            Route::get('/vault-proctoring/pair-session/{pairToken}/status', [VaultPhoneProctorController::class, 'pairStatus'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
+            Route::post('/vault-proctoring/pair-session/{pairToken}/signal', [VaultPhoneProctorController::class, 'signalDesktop'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
+            Route::post('/vault-proctoring/photos', [VaultPhoneProctorController::class, 'uploadFrontPhoto'])->middleware(['capability:ai_interviews', 'throttle:vault-proctor-photo']);
 
             // Soft Skills — the option-based third pillar alongside
             // Contests/AI Interviews above (see SoftSkillAssessment's

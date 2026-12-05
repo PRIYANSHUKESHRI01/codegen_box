@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Loader2, RefreshCw, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { downloadStoredReport, saveBlob } from "@/lib/reportDocuments";
 import { cn } from "@/lib/utils";
@@ -74,13 +74,13 @@ export function VaultAiResultsList({ scope, triggerToast }: { scope: Scope; trig
     load();
   }, [load]);
 
-  const report = async (row: VaultAiResultRow) => {
+  const report = async (row: VaultAiResultRow, regenerate = false) => {
     setBusy(`r${row.id}`);
     try {
       let id = row.report_id;
       let filename = `AptRun-Vault-AI-${row.student.name.replace(/\s+/g, "-")}.pdf`;
 
-      if (!id) {
+      if (regenerate || !id) {
         const res = await api.post<{ report: VaultAiReportRecord }>(paths.generate(row.id));
         id = res.report.id;
         filename = res.report.filename;
@@ -230,10 +230,23 @@ export function VaultAiResultsList({ scope, triggerToast }: { scope: Scope; trig
                   <td className="py-3 pr-3 tabular-nums">{r.attempts}</td>
                   <td className="py-3 pr-3 text-text-muted">{when(r.last_at)}</td>
                   <td className="py-3 pr-4 text-right">
-                    <button type="button" onClick={() => report(r)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover disabled:opacity-60">
-                      {busy === `r${r.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : r.report_id ? <Download className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                      {r.report_id ? "PDF" : "Generate"}
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button type="button" onClick={() => report(r, false)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover disabled:opacity-60">
+                        {busy === `r${r.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : r.report_id ? <Download className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                        {r.report_id ? "PDF" : "Generate"}
+                      </button>
+                      {r.report_id && (
+                        <button
+                          type="button"
+                          onClick={() => report(r, true)}
+                          disabled={busy !== null}
+                          title="Regenerate PDF from latest answers & transcripts"
+                          className="inline-flex items-center rounded-control border border-border-subtle bg-surface px-2 py-1.5 text-2xs text-text-secondary hover:text-primary disabled:opacity-60"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

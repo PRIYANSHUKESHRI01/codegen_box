@@ -53,6 +53,7 @@ import {
   Star,
   Anchor,
   CalendarDays,
+  Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -524,6 +525,7 @@ export function DashboardSidebar({
             { label: "AptRun Users", href: "/superadmin?tab=users", icon: Users },
             { label: "Students", href: "/superadmin?tab=students", icon: GraduationCap },
             { label: "Vault AI Results", href: "/superadmin?tab=vault_ai", icon: ShieldCheck },
+            { label: "Vault Proctoring", href: "/superadmin?tab=vault_proctoring", icon: Camera, badge: "Dual Cam", badgeTone: "live" },
             { label: "Leads", href: "/superadmin?tab=leads", icon: UserSearch },
             { label: "Marketing Performance", href: "/superadmin?tab=marketing", icon: Megaphone },
             { label: "AptRun Marketing", href: "/superadmin?tab=marketing_team", icon: UserCog },

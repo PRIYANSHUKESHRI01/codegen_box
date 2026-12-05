@@ -7,7 +7,7 @@
  */
 export type VaultAiState = "open" | "locked" | "unavailable";
 
-export type VaultAiReason = "year_not_set" | "year_not_offered" | "waiting_period" | "readiness";
+export type VaultAiReason = "year_not_set" | "year_not_offered" | "waiting_period" | "readiness" | "disqualified";
 
 export interface VaultAiAccess {
   state: VaultAiState;
@@ -28,6 +28,9 @@ export interface VaultAiAccess {
   readiness: { score: number | null; required: number; met: boolean; points_needed: number } | null;
   /** The student's best Vault AI Interview series average (0-100), kept on the student; null until they complete a series. */
   vault_ai_score?: number | null;
+  disqualified?: boolean;
+  disqualified_at?: string | null;
+  disqualified_reason?: string | null;
 }
 
 /** The TPO's view of the same thing, one student at a time (a cohort row's `vault_ai`). */

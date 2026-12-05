@@ -50,6 +50,7 @@ const ROW_TONE: Record<CheckStatus, string> = {
 };
 
 const isDone = (status: CheckStatus) => status === "ok" || status === "skipped";
+const isSatisfied = (check: PreflightCheck) => isDone(check.status) || (!check.required && check.id === "guardian");
 
 /**
  * The pre-start system check: what this attempt needs, what passed, what to fix. Every row is a real check the engine
@@ -59,13 +60,15 @@ const isDone = (status: CheckStatus) => status === "ok" || status === "skipped";
 export function IntegrityChecklist({ onEnableDevices }: { onEnableDevices: () => void }) {
   const ui = useIntegrityUi();
   const reduceMotion = useReducedMotion();
+  const [showOptionalGuardian, setShowOptionalGuardian] = useState(false);
   if (ui.checks.length === 0) return null;
 
-  const ready = ui.checks.filter((c) => isDone(c.status)).length;
+  const ready = ui.checks.filter((c) => isSatisfied(c)).length;
   const total = ui.checks.length;
   const allReady = ready === total;
-  // The Guardian's row and its set-up steps are one thing: the steps hang straight off the row instead of repeating its title.
-  const guardianCard = ui.guardian.mode !== "off" && ui.checks.some((c) => c.id === "guardian") && !(ui.guardian.summary?.connected && ui.guardian.summary.blockers.length === 0 && !ui.guardian.summary.outdated);
+  const guardianRequired = ui.guardian.mode === "required" || Boolean(ui.checks.find((c) => c.id === "guardian")?.required);
+  const guardianHealthy = Boolean(ui.guardian.summary?.connected && ui.guardian.summary.blockers.length === 0 && !ui.guardian.summary.outdated);
+  const guardianCard = ui.guardian.mode !== "off" && ui.checks.some((c) => c.id === "guardian") && !guardianHealthy && (guardianRequired || showOptionalGuardian);
 
   return (
     <div className="space-y-3" role="list" aria-label="System check">
@@ -94,7 +97,15 @@ export function IntegrityChecklist({ onEnableDevices }: { onEnableDevices: () =>
       </div>
 
       {ui.checks.map((c) => (
-        <CheckRow key={c.id} check={c} onEnableDevices={onEnableDevices} actions={ui.actions} attached={c.id === "guardian" && guardianCard} />
+        <CheckRow
+          key={c.id}
+          check={c}
+          onEnableDevices={onEnableDevices}
+          actions={ui.actions}
+          attached={c.id === "guardian" && guardianCard}
+          onToggleOptionalGuardian={() => setShowOptionalGuardian((v) => !v)}
+          optionalGuardianOpen={showOptionalGuardian}
+        />
       ))}
 
       {guardianCard && <GuardianCard />}
@@ -139,14 +150,31 @@ function StatusTile({ check }: { check: PreflightCheck }) {
   );
 }
 
-function CheckRow({ check, onEnableDevices, actions, attached = false }: { check: PreflightCheck; onEnableDevices: () => void; actions: ReturnType<typeof useIntegrityUi>["actions"]; attached?: boolean }) {
+function CheckRow({
+  check,
+  onEnableDevices,
+  actions,
+  attached = false,
+  onToggleOptionalGuardian,
+  optionalGuardianOpen = false,
+}: {
+  check: PreflightCheck;
+  onEnableDevices: () => void;
+  actions: ReturnType<typeof useIntegrityUi>["actions"];
+  attached?: boolean;
+  onToggleOptionalGuardian?: () => void;
+  optionalGuardianOpen?: boolean;
+}) {
   const actionable = check.status === "pending" || check.status === "fail";
   const failed = check.status === "fail";
 
   const button =
-    check.id === "camera" ? { label: failed ? "Try again" : "Enable", run: onEnableDevices }
-    : check.id === "screen" ? { label: failed ? "Try again" : "Share screen", run: () => actions?.shareScreen() }
-    : check.id === "guardian" ? { label: "Connect", run: () => actions?.connectGuardian() }
+    check.id === "camera" ? { label: failed ? "Try again" : "Enable", run: onEnableDevices, subtle: false }
+    : check.id === "screen" ? { label: failed ? "Try again" : "Share screen", run: () => actions?.shareScreen(), subtle: false }
+    : check.id === "guardian"
+      ? check.required
+        ? { label: "Connect", run: () => actions?.connectGuardian(), subtle: false }
+        : { label: optionalGuardianOpen ? "Hide" : "Connect (Optional)", run: () => onToggleOptionalGuardian?.(), subtle: true }
     : null;
 
   return (
@@ -178,7 +206,9 @@ function CheckRow({ check, onEnableDevices, actions, attached = false }: { check
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
             failed
               ? "border-status-danger/40 bg-status-danger/10 text-status-danger hover:bg-status-danger/20"
-              : "border-transparent bg-accent-primary text-white shadow-subtle hover:opacity-90"
+              : button.subtle
+                ? "border-border-subtle bg-elevated text-text-secondary hover:text-primary"
+                : "border-transparent bg-accent-primary text-white shadow-subtle hover:opacity-90"
           )}
         >
           {button.label}

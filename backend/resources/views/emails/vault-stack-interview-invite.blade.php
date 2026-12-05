@@ -155,13 +155,31 @@
                         </td>
                     </tr>
 
+                    {{-- Dual-Camera & Setup Requirements Card --}}
+                    <tr>
+                        <td style="padding:8px 32px 6px 32px;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-box em-rule" style="background-color:#EEF2FF; border-radius:12px; border:1px solid #C7D2FE;">
+                                <tr>
+                                    <td style="padding:14px 16px; font-size:12.5px; line-height:1.6; color:#1E1B4B;">
+                                        <p style="margin:0 0 6px 0; font-weight:800; font-size:13px; color:#312E81;">
+                                            &#128241; Back-Side Phone Camera Required (Dual-Camera Proctoring)
+                                        </p>
+                                        <p style="margin:0;">
+                                            To keep Vault AI credentials trusted by hiring partners, please keep a <strong>charged smartphone</strong> ready alongside your laptop or desktop. Before your interview begins, you will scan a <strong>QR code</strong> on screen to connect your phone and place it <strong>behind and slightly to your side</strong> so your entire laptop screen, keyboard, and workspace remain clearly visible.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
                     {{-- Quick tip strip --}}
                     <tr>
-                        <td style="padding:8px 32px 14px 32px;">
+                        <td style="padding:6px 32px 14px 32px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="em-box em-rule" style="background-color:#FFFBEB; border-radius:10px; border:1px solid #FDE68A;">
                                 <tr>
                                     <td style="padding:11px 14px; font-size:12px; line-height:1.55; color:#92400E;">
-                                        <strong>Before you begin:</strong> Sit in a quiet space with a working microphone. Scoring <strong>60%+ across the 3 sets</strong> earns your verified AptRun technical credential on Mellow Vault.
+                                        <strong>Before you begin:</strong> Sit in a quiet, well-lit space with a working microphone and front webcam. Scoring <strong>60%+ across the 3 sets</strong> earns your verified AptRun technical credential on Mellow Vault.
                                     </td>
                                 </tr>
                             </table>

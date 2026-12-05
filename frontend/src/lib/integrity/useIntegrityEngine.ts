@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import type { ProctoringPhase, ProctoringSessionState, ViolationType } from "@/lib/proctoring/types";
 import { IntegrityEngine } from "./engine";
-import type { IntegritySurface } from "./types";
+import type { IntegritySurface, WebEventType } from "./types";
 
 export interface UseIntegrityEngineOptions {
   surface: IntegritySurface;
@@ -18,6 +18,8 @@ export interface UseIntegrityEngineOptions {
   requireScreenShare?: boolean;
   requireChromium?: boolean;
   getContext?: (withCode: boolean) => Record<string, unknown> | null;
+  getStartExtras?: () => Record<string, unknown> | null;
+  onSuspiciousEvent?: (type: WebEventType, data?: Record<string, unknown>) => void;
 }
 
 export interface UseIntegrityEngineResult {
@@ -58,6 +60,8 @@ export function useIntegrityEngine({
   requireScreenShare,
   requireChromium,
   getContext,
+  getStartExtras,
+  onSuspiciousEvent,
 }: UseIntegrityEngineOptions): UseIntegrityEngineResult {
   const { user } = useAuth();
   const userKey = String(user?.id ?? "anonymous");
@@ -76,6 +80,16 @@ export function useIntegrityEngine({
     contextRef.current = getContext;
   }, [getContext]);
 
+  const startExtrasRef = useRef(getStartExtras);
+  useEffect(() => {
+    startExtrasRef.current = getStartExtras;
+  }, [getStartExtras]);
+
+  const suspiciousRef = useRef(onSuspiciousEvent);
+  useEffect(() => {
+    suspiciousRef.current = onSuspiciousEvent;
+  }, [onSuspiciousEvent]);
+
   const engine = useMemo(
     () =>
       new IntegrityEngine({
@@ -87,6 +101,8 @@ export function useIntegrityEngine({
         requireScreenShare,
         requireChromium,
         getContext: (withCode) => contextRef.current?.(withCode) ?? null,
+        getStartExtras: () => startExtrasRef.current?.() ?? null,
+        onSuspiciousEvent: (type, data) => suspiciousRef.current?.(type, data),
         handlers: {
           phase: setPhase,
           session: setSession,

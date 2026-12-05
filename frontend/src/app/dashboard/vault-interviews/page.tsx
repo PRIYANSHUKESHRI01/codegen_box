@@ -61,6 +61,9 @@ function Intro({ access }: { access: VaultAiAccess | null }) {
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-3xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
                     <Check className="h-3 w-3" aria-hidden /> Unlocked
                   </span>
+                  <span className="rounded-full bg-indigo-500/10 px-2.5 py-1 text-3xs font-bold text-indigo-700 ring-1 ring-inset ring-indigo-500/25 dark:text-indigo-300">
+                    Dual-camera (Webcam + Back Phone QR)
+                  </span>
                   <span className="rounded-full bg-surface/80 px-2.5 py-1 text-3xs font-semibold text-text-secondary ring-1 ring-inset ring-border-subtle">No plan needed</span>
                   <span className="rounded-full bg-surface/80 px-2.5 py-1 text-3xs font-semibold text-text-secondary ring-1 ring-inset ring-border-subtle">~15 min per set</span>
                 </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, CalendarClock, CheckCircle2, Gauge, GraduationCap, Hourglass, Lock, Mic, ShieldQuestion, Target } from "lucide-react";
+import { ArrowRight, Ban, CalendarClock, CheckCircle2, Gauge, GraduationCap, Hourglass, Lock, Mic, ShieldQuestion, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { daysPhrase } from "@/lib/vaultAi";
 import type { VaultAiAccess } from "@/types/vaultAi";
@@ -78,6 +78,7 @@ function Requirement({
  * how far along they are, and what to do next. The numbers are the server's - this only lays them out.
  */
 export function VaultAiLockedPanel({ access }: { access: VaultAiAccess }) {
+  const disqualified = access.reasons.includes("disqualified") || Boolean(access.disqualified);
   const unavailable = access.state === "unavailable";
   const yearNotSet = access.reasons.includes("year_not_set");
   const waiting = access.reasons.includes("waiting_period");
@@ -86,6 +87,40 @@ export function VaultAiLockedPanel({ access }: { access: VaultAiAccess }) {
   const left = access.days_remaining ?? required;
   const served = required > 0 ? Math.max(0, required - left) : 0;
   const readiness = access.readiness;
+
+  if (disqualified) {
+    return (
+      <section className="space-y-5" aria-labelledby="vault-ai-disqualified-title">
+        <Reveal>
+          <div className="overflow-hidden rounded-2xl border-2 border-status-danger/40 bg-status-danger/[0.07] p-5 shadow-subtle sm:p-6">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-status-danger/15 text-status-danger ring-1 ring-inset ring-status-danger/30">
+                <Ban className="h-5 w-5" aria-hidden />
+              </span>
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 id="vault-ai-disqualified-title" className="text-lg font-extrabold tracking-tight text-status-danger">
+                    Disqualified from the Vault AI Interview
+                  </h2>
+                  <span className="rounded-full bg-status-danger/15 px-2.5 py-0.5 text-3xs font-black uppercase tracking-wider text-status-danger">
+                    Access Revoked
+                  </span>
+                </div>
+                <p className="max-w-2xl text-sm leading-relaxed text-primary">
+                  Your Vault AI Interview access and qualification have been revoked after our dual-camera proctoring photograph audit found unfair means / suspicious activity. An official notice has been sent to your registered email.
+                </p>
+                {access.disqualified_reason && (
+                  <p className="rounded-xl border border-status-danger/25 bg-surface/80 p-3 text-xs text-primary">
+                    <strong className="font-bold text-status-danger">Observed Finding:</strong> {access.disqualified_reason}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-5" aria-labelledby="vault-ai-lock-title">

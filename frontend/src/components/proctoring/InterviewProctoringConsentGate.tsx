@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Camera, Clock3, Maximize, Mic } from "lucide-react";
+import type { ReactNode } from "react";
+import { AlertTriangle, Camera, Clock3, Maximize, Mic, Smartphone } from "lucide-react";
 import { useIntegrityUi } from "@/lib/integrity/store";
 import type { ProctoringPhase } from "@/lib/proctoring/types";
 import { InterviewLobby } from "@/components/dashboard/interviews/room/InterviewLobby";
@@ -29,6 +30,9 @@ export function InterviewProctoringConsentGate({
   sessionLabel = "AI Interview",
   sessionNote,
   onLeave,
+  extraGateSlot,
+  extraGatePassed = true,
+  extraGatePendingText,
 }: {
   phase: ProctoringPhase;
   consentError: string | null;
@@ -41,11 +45,22 @@ export function InterviewProctoringConsentGate({
   sessionLabel?: string;
   sessionNote?: string;
   onLeave?: () => void;
+  extraGateSlot?: ReactNode;
+  extraGatePassed?: boolean;
+  extraGatePendingText?: string;
 }) {
   const integrity = useIntegrityUi().policy !== null;
 
   const rules = [
     { icon: Maximize, text: "Your screen will switch to fullscreen for the duration of the interview. Exiting it is logged as a violation." },
+    ...(extraGateSlot
+      ? [
+          {
+            icon: Smartphone,
+            text: "Your back-side phone camera stays positioned behind you so your screen is visible. Random compressed photos from both cameras and instant alert snapshots are stored for 30 days.",
+          },
+        ]
+      : []),
     integrity
       ? { icon: Camera, text: "Your camera stays on and visible in a small preview the whole time, like a video call." }
       : { icon: Camera, text: "Your camera stays on and visible in a small preview the whole time, like a video call — it's never uploaded or stored anywhere." },
@@ -76,6 +91,9 @@ export function InterviewProctoringConsentGate({
       disclosure={integrity ? <IntegrityDisclosure interview /> : null}
       footer="By continuing you consent to being recorded and monitored for the duration of this interview."
       onLeave={onLeave}
+      extraGateSlot={extraGateSlot}
+      extraGatePassed={extraGatePassed}
+      extraGatePendingText={extraGatePendingText}
     />
   );
 }

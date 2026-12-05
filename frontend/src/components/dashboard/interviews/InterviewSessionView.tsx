@@ -26,6 +26,8 @@ import { hasMediaRecorder, hasSpeechRecognition, hasSpeechSynthesis, type VoiceE
 import { useSpokenReveal } from "@/lib/voice/spokenReveal";
 import { SpeechAudioCache } from "@/lib/voice/speechAudio";
 import { useInterviewProctoring } from "@/lib/proctoring/useInterviewProctoring";
+import { useVaultDualCamera } from "@/lib/vaultProctoring/useVaultDualCamera";
+import { VaultBackCameraCard } from "@/components/proctoring/VaultBackCameraCard";
 import { InterviewProctoringConsentGate } from "@/components/proctoring/InterviewProctoringConsentGate";
 import { InterviewSessionHud, StrikePill } from "@/components/proctoring/InterviewSessionHud";
 import { InterviewProctoringLockedScreen } from "@/components/proctoring/InterviewProctoringLockedScreen";
@@ -383,6 +385,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
   const isCampusFlow = Boolean(assessmentSlug);
+  const dualCamStartExtrasRef = useRef<() => Record<string, unknown> | null>(() => null);
+  const dualCamSuspiciousRef = useRef<(type: string, data?: Record<string, unknown>) => void>(() => undefined);
+
   const proctoring = useInterviewProctoring({
     basePath,
     keepKey: isCampusFlow ? `assessment:${assessmentSlug}` : undefined,
@@ -390,7 +395,40 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     requireChromium: isCampusFlow,
     enabled: status === "ready" && interviewSessionReady,
     getContext: () => ({ phase, questionId: question?.interview_question_id, vault, answeredCount }),
+    getStartExtras: () => dualCamStartExtrasRef.current(),
+    onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
+
+  // Dual-camera QR pairing & 30-day photo capture is ONLY active for Vault AI Interviews (never Mock AI).
+  const dualCam = useVaultDualCamera({
+    enabled: vault && status === "ready" && interviewSessionReady,
+    interviewSlug: slug,
+    interviewLive: proctoring.phase === "active" || proctoring.phase === "fullscreen_lost",
+    interviewEnded: phase === "complete" || proctoring.phase === "locked" || proctoring.phase === "completed",
+    frontCameraStream: proctoring.cameraStream,
+    estimatedDurationSeconds: estimatedSeconds,
+  });
+
+  useEffect(() => {
+    dualCamStartExtrasRef.current = () => (dualCam.pairToken ? { pair_token: dualCam.pairToken } : null);
+  }, [dualCam.pairToken]);
+
+  useEffect(() => {
+    dualCamSuspiciousRef.current = (type, data) => {
+      if (vault) dualCam.triggerSuspiciousCapture(type, data);
+    };
+  }, [vault, dualCam]);
+
+  // If the paired back-side phone camera disconnects mid-interview, capture an instant front snapshot.
+  const prevPhoneLiveRef = useRef(false);
+  useEffect(() => {
+    if (!vault) return;
+    const isLiveRoom = proctoring.phase === "active" || proctoring.phase === "fullscreen_lost";
+    if (prevPhoneLiveRef.current && !dualCam.isPhoneLive && isLiveRoom && phase !== "complete") {
+      dualCam.triggerSuspiciousCapture("back_camera_disconnected");
+    }
+    prevPhoneLiveRef.current = dualCam.isPhoneLive;
+  }, [vault, dualCam, proctoring.phase, phase]);
 
   useEffect(() => {
     if (proctoring.cameraStream) {
@@ -807,6 +845,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         if (interviewStartedAtRef.current > 0) {
           setCompletionElapsedSeconds(Math.round((Date.now() - interviewStartedAtRef.current) / 1000));
         }
+        await dualCam.captureFinalScheduledIfNeeded();
         proctoring.endSession();
         setPhase("complete");
       } else {
@@ -854,6 +893,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             if (interviewStartedAtRef.current > 0) {
               setCompletionElapsedSeconds(Math.round((Date.now() - interviewStartedAtRef.current) / 1000));
             }
+            await dualCam.captureFinalScheduledIfNeeded();
             proctoring.endSession();
             setPhase("complete");
             return;
@@ -1330,6 +1370,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             sessionLabel={sessionLabel}
             sessionNote={sessionNote}
             onLeave={() => router.push(home)}
+            extraGateSlot={vault ? <VaultBackCameraCard dualCam={dualCam} /> : undefined}
+            extraGatePassed={!vault || dualCam.isPhoneLive}
+            extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
           />
         )}
 
@@ -1357,7 +1400,25 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
                 sessionNote={sessionNote}
                 steps={steps}
                 elapsedSeconds={elapsedSeconds}
-                strikes={proctoring.session ? <StrikePill session={proctoring.session} /> : null}
+                strikes={
+                  <div className="flex items-center gap-2">
+                    {vault && (
+                      <span
+                        className={cn(
+                          "hidden sm:inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1.5 text-2xs font-bold shadow-card",
+                          dualCam.isPhoneLive
+                            ? "border-status-success/30 bg-status-success/10 text-status-success"
+                            : "border-status-warning/40 bg-status-warning/10 text-status-warning"
+                        )}
+                        title="Back-side phone camera monitoring status"
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", dualCam.isPhoneLive ? "animate-pulse bg-status-success" : "bg-status-warning")} />
+                        {dualCam.isPhoneLive ? "Back Cam Live" : "Back Cam Offline"}
+                      </span>
+                    )}
+                    {proctoring.session ? <StrikePill session={proctoring.session} /> : null}
+                  </div>
+                }
                 mode={mode}
                 signal={signal}
                 status={roomStatus}

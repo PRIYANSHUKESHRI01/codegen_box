@@ -45,6 +45,8 @@ class VaultAiAccessService
 
     public const REASON_READINESS = 'readiness';
 
+    public const REASON_DISQUALIFIED = 'disqualified';
+
     /**
      * Where this student stands, for the dashboard card, the sidebar and the page itself.
      *
@@ -56,7 +58,28 @@ class VaultAiAccessService
     public function forUser(User $user, bool $fresh = false, bool $persist = true): array
     {
         // Their best Vault AI Interview series average so far (kept on the student), for the card and the page to show.
-        $best = ['vault_ai_score' => $user->vault_ai_score];
+        $best = [
+            'vault_ai_score' => $user->vault_ai_score,
+            'disqualified' => $user->vault_ai_disqualified_at !== null,
+            'disqualified_at' => $user->vault_ai_disqualified_at?->toIso8601String(),
+            'disqualified_reason' => $user->vault_ai_disqualified_reason,
+        ];
+
+        if ($user->vault_ai_disqualified_at !== null) {
+            return [
+                'state' => self::STATE_LOCKED,
+                'audience' => $user->isCollegeStudent() ? self::AUDIENCE_COLLEGE : self::AUDIENCE_DIRECT,
+                'study_year' => $user->study_year,
+                'year_label' => AcademicYear::label($user->study_year),
+                'reasons' => [self::REASON_DISQUALIFIED],
+                'required_days' => null,
+                'first_login_at' => $user->first_login_at?->toIso8601String(),
+                'unlocks_at' => null,
+                'days_remaining' => null,
+                'waiting_period_met' => null,
+                'readiness' => null,
+            ] + $best;
+        }
 
         if (! $user->isCollegeStudent()) {
             return $this->evaluate(false, null, null, null, null) + $best;

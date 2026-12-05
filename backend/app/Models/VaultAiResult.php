@@ -41,4 +41,9 @@ class VaultAiResult extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function report(): BelongsTo
+    {
+        return $this->belongsTo(GeneratedReport::class, 'report_id', 'public_id');
+    }
 }

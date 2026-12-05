@@ -59,4 +59,21 @@ return [
     // (a locked Core TEST is final — that is a separate rule). Raise it to add a waiting period.
     'study_lock_cooldown_minutes' => (int) env('PROCTORING_STUDY_COOLDOWN', 0),
 
+    // Vault AI Interview Dual-Camera Proctoring (front laptop webcam + back-side phone camera paired via QR code).
+    // Applies ONLY to Vault AI Interview qualification sets — never to Mock AI Interviews or other surfaces.
+    'vault_dual_camera' => [
+        'enabled' => (bool) env('VAULT_DUAL_CAMERA_ENABLED', true),
+        'back_camera_required' => (bool) env('VAULT_BACK_CAMERA_REQUIRED', true),
+        'pair_ttl_minutes' => (int) env('VAULT_PAIR_TTL_MINUTES', 90),
+        'heartbeat_stale_seconds' => (int) env('VAULT_PHONE_STALE_SECONDS', 35),
+        'scheduled_photos_per_camera' => (int) env('VAULT_SCHEDULED_PHOTOS_PER_CAM', 5),
+        'retention_days' => (int) env('VAULT_PHOTO_RETENTION_DAYS', 30),
+        'front_max_width' => (int) env('VAULT_FRONT_PHOTO_MAX_WIDTH', 480),
+        'front_quality' => (int) env('VAULT_FRONT_PHOTO_QUALITY', 52),
+        'back_max_width' => (int) env('VAULT_BACK_PHOTO_MAX_WIDTH', 640),
+        'back_quality' => (int) env('VAULT_BACK_PHOTO_QUALITY', 55),
+        'max_upload_bytes' => (int) env('VAULT_PHOTO_MAX_UPLOAD_BYTES', 512 * 1024),
+        'max_suspicious_per_camera' => (int) env('VAULT_MAX_SUSPICIOUS_PHOTOS_PER_CAM', 40),
+    ],
+
 ];

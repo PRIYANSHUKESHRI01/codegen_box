@@ -88,6 +88,8 @@ Schedule::call(function () {
 // retention (config/integrity.php → evidence.*), keeping the stills of flagged attempts longer.
 Schedule::command('integrity:sweep')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::command('integrity:prune')->dailyAt('03:20')->withoutOverlapping(120);
+// Auto-delete Vault AI dual-camera compressed proctoring photos strictly after 30 days.
+Schedule::command('vault-proctoring:prune')->everySixHours()->withoutOverlapping(30)->onOneServer();
 
 // Every 5 minutes: score/rate any contest whose end_at has passed. Kept
 // frequent (not hourly) since a contest's rating results are the whole

@@ -2,9 +2,11 @@
 
 namespace App\Services\Vault;
 
+use App\Models\GeneratedReport;
 use App\Models\User;
 use App\Models\VaultAiResult;
 use App\Models\VaultInterviewQualification;
+use App\Services\Reports\VaultAiReportService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -71,7 +73,12 @@ class VaultAiResultService
 
         $row->save();
 
-        return [$row, $before !== $this->fingerprint($row)];
+        $changed = $before !== $this->fingerprint($row);
+        if ($changed && $row->report_id !== null) {
+            $row->forceFill(['report_id' => null, 'report_generated_at' => null])->save();
+        }
+
+        return [$row, $changed];
     }
 
     /** Reconciles every stack a student has touched (the lazy backfill for results that predate the ledger). */
@@ -208,11 +215,19 @@ class VaultAiResultService
      *
      * @return array<string, mixed>
      */
-    public function present(VaultAiResult $r): array
+    public function present(VaultAiResult $r, ?array $reportParams = null): array
     {
         $history = collect($r->history ?? []);
         // The best series is the first one that reached the highest average (the same rule best() applies).
         $bestIndex = $history->isEmpty() ? null : $history->keys()->first(fn ($i) => (float) $history[$i]['average'] === (float) $history->max('average'));
+
+        $reportId = $r->report_id;
+        if ($reportId !== null) {
+            $params = $reportParams ?? $r->report()->value('params');
+            if (((int) ($params['v'] ?? 1)) < VaultAiReportService::REPORT_VERSION) {
+                $reportId = null;
+            }
+        }
 
         return [
             'id' => $r->id,
@@ -235,8 +250,8 @@ class VaultAiResultService
                 'at' => $e['at'], 'source' => $e['source'] ?? 'interview', 'reset' => (bool) ($e['reset'] ?? false),
                 'is_best' => $i === $bestIndex,
             ])->values()->all(),
-            'report_id' => $r->report_id,
-            'report_generated_at' => $r->report_generated_at?->toIso8601String(),
+            'report_id' => $reportId,
+            'report_generated_at' => $reportId !== null ? $r->report_generated_at?->toIso8601String() : null,
         ];
     }
 
@@ -303,10 +318,19 @@ class VaultAiResultService
         $total = (clone $filtered)->count();
         $perPage = max(10, min($perPage, 100));
 
-        $rows = $filtered->orderBy($order[0], $order[1])->orderBy('vault_ai_results.id')
+        $rawRows = $filtered->orderBy($order[0], $order[1])->orderBy('vault_ai_results.id')
             ->forPage(max(1, $page), $perPage)
-            ->get(['vault_ai_results.*', 'u.name as student_name', 'u.email as student_email', 'u.roll_number', 'u.branch', 'u.section', 'c.name as college_name'])
-            ->map(fn ($r) => $this->present($r) + [
+            ->get(['vault_ai_results.*', 'u.name as student_name', 'u.email as student_email', 'u.roll_number', 'u.branch', 'u.section', 'c.name as college_name']);
+
+        $reportIds = $rawRows->pluck('report_id')->filter()->unique()->values()->all();
+        $reportParamsById = empty($reportIds)
+            ? []
+            : GeneratedReport::whereIn('public_id', $reportIds)
+                ->get(['public_id', 'params'])
+                ->mapWithKeys(fn ($rep) => [$rep->public_id => $rep->params])
+                ->all();
+
+        $rows = $rawRows->map(fn ($r) => $this->present($r, $r->report_id ? ($reportParamsById[$r->report_id] ?? []) : null) + [
                 'student' => ['id' => $r->user_id, 'name' => $r->student_name, 'email' => $r->student_email, 'roll_number' => $r->roll_number, 'branch' => $r->branch, 'section' => $r->section],
                 'college' => $r->college_name,
                 'college_id' => $r->college_id,

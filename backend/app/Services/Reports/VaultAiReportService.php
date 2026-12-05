@@ -25,6 +25,8 @@ use Illuminate\Support\Str;
  */
 class VaultAiReportService
 {
+    public const REPORT_VERSION = 2;
+
     public function __construct(
         private readonly PdfRenderer $pdf,
         private readonly ReportArchive $archive,
@@ -56,7 +58,7 @@ class VaultAiReportService
             'subject_user_id' => $student->id,
             'audience' => GeneratedReport::AUDIENCE_STUDENT,
             'pages' => $rendered['pages'],
-            'params' => ['label' => $label, 'stack_key' => $result->stack_key, 'best_series' => $result->best_series],
+            'params' => ['v' => self::REPORT_VERSION, 'label' => $label, 'stack_key' => $result->stack_key, 'best_series' => $result->best_series],
             'summary' => [
                 'stack' => $result->stack_name,
                 'final_average' => $result->best_average,
@@ -93,18 +95,28 @@ class VaultAiReportService
         $bestEntry = $bestIndex !== null ? $history[$bestIndex] : null;
 
         $sets = [];
+        $targetSeries = $bestEntry !== null
+            ? (int) ($bestEntry['series'] ?? 1)
+            : (int) (VaultInterviewQualification::where('user_id', $result->user_id)
+                ->where('stack_key', $result->stack_key)
+                ->value('current_attempt') ?? 1);
 
-        if ($bestEntry !== null) {
-            foreach ([1, 2, 3] as $n) {
-                $score = $bestEntry['scores'][(string) $n] ?? null;
-                $meta = $this->sets->findSetBySeries($result->stack_key, (int) $bestEntry['series'], $n)['set'] ?? [];
+        foreach ([1, 2, 3] as $n) {
+            $score = $bestEntry !== null ? ($bestEntry['scores'][(string) $n] ?? $bestEntry['scores'][$n] ?? null) : null;
+            $meta = $this->sets->findSetBySeries($result->stack_key, $targetSeries, $n)['set'] ?? [];
+            $sitting = $this->sitting($result, $targetSeries, $n, $score !== null ? (int) $score : null);
 
+            if ($score === null && isset($sitting['result']['score']) && $sitting['result']['score'] !== null) {
+                $score = (int) round((float) $sitting['result']['score']);
+            }
+
+            if ($bestEntry !== null || $sitting !== null || $score !== null) {
                 $sets[] = [
                     'number' => $n,
                     // The catalogue names a set "Set 1: Core Foundations …"; the report already says which set it is.
                     'title' => preg_replace('/^\s*Set\s*\d+\s*[:\-–]\s*/iu', '', (string) ($meta['title'] ?? '')) ?: "Set {$n}",
                     'score' => $score,
-                    'sitting' => $score === null ? null : $this->sitting($result, (int) $bestEntry['series'], $n, (int) $score),
+                    'sitting' => $sitting,
                 ];
             }
         }
@@ -181,31 +193,91 @@ class VaultAiReportService
     }
 
     /**
-     * The student's actual sitting of one set of the best series: the interview whose finished score is the one recorded. Null when
-     * it cannot be found (an admin granted the result, or the interview was deleted) — the report then shows the score alone.
+     * The student's actual sitting of one set of the best series: matches across qualification/stack interviews
+     * cleanly in PHP (avoiding strict JSON int-vs-string query mismatches) and falls back if scores were rounded or adjusted.
      *
      * @return array<string, mixed>|null
      */
-    private function sitting(VaultAiResult $result, int $series, int $set, int $score): ?array
+    private function sitting(VaultAiResult $result, int $series, int $set, ?int $score): ?array
     {
-        $qual = VaultInterviewQualification::where('user_id', $result->user_id)->where('stack_key', $result->stack_key)->first();
-
-        if ($qual === null) {
-            return null;
-        }
+        $qual = VaultInterviewQualification::where('user_id', $result->user_id)
+            ->where('stack_key', $result->stack_key)
+            ->first();
 
         $interviews = Interview::where('created_by', $result->user_id)
-            ->where('practice_config->qualification_id', $qual->id)
-            ->where('practice_config->series_number', $series)
-            ->where('practice_config->set_number', $set)
+            ->with([
+                'sessions' => fn ($q) => $q
+                    ->where('user_id', $result->user_id)
+                    ->withCount('responses')
+                    ->orderByDesc('id'),
+            ])
             ->orderByDesc('id')
             ->get();
 
-        foreach ($interviews as $interview) {
-            $session = InterviewSession::where('interview_id', $interview->id)->where('user_id', $result->user_id)->first();
+        $sameSeriesCandidates = [];
+        $anySeriesCandidates = [];
 
-            if ($session !== null && $session->status === InterviewSession::STATUS_COMPLETED && $session->composite_score_percent !== null
-                && (int) round($session->composite_score_percent) === $score) {
+        foreach ($interviews as $interview) {
+            $cfg = (array) ($interview->practice_config ?? []);
+            if ((int) ($cfg['set_number'] ?? 0) !== $set) {
+                continue;
+            }
+
+            $matchesStack = (string) ($cfg['stack_key'] ?? '') === $result->stack_key
+                || ($qual !== null && (int) ($cfg['qualification_id'] ?? 0) === (int) $qual->id);
+            if (! $matchesStack) {
+                continue;
+            }
+
+            foreach ($interview->sessions as $session) {
+                if ((int) ($cfg['series_number'] ?? 0) === $series) {
+                    $sameSeriesCandidates[] = $session;
+                } else {
+                    $anySeriesCandidates[] = $session;
+                }
+            }
+        }
+
+        // Priority 1: Exact series, completed with responses and exact rounded score match
+        if ($score !== null) {
+            foreach ($sameSeriesCandidates as $session) {
+                if ($session->status === InterviewSession::STATUS_COMPLETED
+                    && $session->composite_score_percent !== null
+                    && (int) round((float) $session->composite_score_percent) === $score
+                    && (int) ($session->responses_count ?? 0) > 0) {
+                    return $this->sittings->sitting($session);
+                }
+            }
+        }
+
+        // Priority 2: Exact series, completed with responses (e.g. marks adjusted by admin or minor rounding diff)
+        foreach ($sameSeriesCandidates as $session) {
+            if ($session->status === InterviewSession::STATUS_COMPLETED && (int) ($session->responses_count ?? 0) > 0) {
+                return $this->sittings->sitting($session);
+            }
+        }
+
+        // Priority 3: Exact series, any session that recorded candidate responses
+        foreach ($sameSeriesCandidates as $session) {
+            if ((int) ($session->responses_count ?? 0) > 0) {
+                return $this->sittings->sitting($session);
+            }
+        }
+
+        // Priority 4: Any series for same stack/set matching the exact recorded score with responses
+        if ($score !== null) {
+            foreach ($anySeriesCandidates as $session) {
+                if ($session->composite_score_percent !== null
+                    && (int) round((float) $session->composite_score_percent) === $score
+                    && (int) ($session->responses_count ?? 0) > 0) {
+                    return $this->sittings->sitting($session);
+                }
+            }
+        }
+
+        // Priority 5: Any completed session with empty/0 responses (e.g. if zero answers were captured)
+        foreach ($sameSeriesCandidates as $session) {
+            if ($session->status === InterviewSession::STATUS_COMPLETED) {
                 return $this->sittings->sitting($session);
             }
         }

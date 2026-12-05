@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, Ban, Clock, History, LockOpen, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Ban, Clock, History, Layers, LockOpen, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { type ToastTrigger } from "@/lib/toast";
@@ -9,6 +9,7 @@ import type { VaultAiQualificationRow, VaultAiStudentResponse } from "@/types/su
 import { VaultAiActionModal, type VaultAiAction } from "../VaultAiActionModal";
 import { VaultAiStatusBadge } from "../vaultAiUi";
 import { VaultAiResultsBlock } from "./VaultAiResultsBlock";
+import { StudentVaultProctoringPhotos } from "../VaultProctoringPanel";
 
 const fmt = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const SELECT = "rounded-control border border-border-subtle bg-elevated px-2.5 py-2 text-xs text-primary outline-none focus:border-accent-primary";
@@ -219,6 +220,29 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
 
       {data && gate && (
         <>
+          {/* Disqualified Proctoring Notice */}
+          {data.student.vault_ai_disqualified_at && (
+            <div
+              role="alert"
+              className="rounded-panel border-2 border-status-danger/50 bg-status-danger/10 p-4 text-xs space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-extrabold text-status-danger">
+                  <Ban className="h-4 w-4" /> Disqualified from Vault AI Interview
+                  <span className="rounded-full bg-status-danger/20 px-2 py-0.5 text-[10px] font-black uppercase">
+                    Revoked
+                  </span>
+                </div>
+                <span className="text-[11px] text-text-muted">on {fmt(data.student.vault_ai_disqualified_at)}</span>
+              </div>
+              {data.student.vault_ai_disqualified_reason && (
+                <p className="text-primary font-medium leading-relaxed">
+                  <strong>Finding:</strong> {data.student.vault_ai_disqualified_reason}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Detailed Blocked Diagnostic Alert Card */}
           {(data.block_details?.is_blocked || data.student.is_blocked || rows.some((r) => r.is_blocked)) && (
             <div
@@ -359,7 +383,69 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
                 >
                   <ShieldCheck className="h-3 w-3" /> Reinstate Proctoring / Re-grant Access
                 </button>
+                {!data.student.vault_ai_disqualified_at && (
+                  <button
+                    type="button"
+                    onClick={() => setAction({ kind: "disqualify" })}
+                    className={cn(btn, "border-status-danger/40 bg-status-danger/10 text-status-danger hover:bg-status-danger/20")}
+                  >
+                    <Ban className="h-3 w-3" /> Disqualify from Vault AI &amp; Email
+                  </button>
+                )}
               </div>
+
+              {data.stack_quota && (
+                <div
+                  data-testid="superadmin-vault-stack-quota"
+                  className="mt-3 rounded-lg border border-border-subtle bg-surface/80 p-3 text-xs space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-primary">
+                      <Layers className="h-3.5 w-3.5 text-accent-primary" />
+                      <span>
+                        Tech Stack Quota: {data.stack_quota.used_count} / {data.stack_quota.max_stacks} stacks used
+                      </span>
+                      {data.stack_quota.extra_stacks > 0 && (
+                        <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
+                          +{data.stack_quota.extra_stacks} Extra
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setAction({ kind: "grant_stacks", defaultSlots: 1 })}
+                        className={cn(btn, "border-indigo-500/30 text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300")}
+                      >
+                        <Plus className="h-3 w-3" /> Re-give 1 Stack Access
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAction({ kind: "grant_stacks", defaultSlots: 2 })}
+                        className={cn(btn, "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300")}
+                      >
+                        <Plus className="h-3 w-3" /> Re-give 2 Stack Access
+                      </button>
+                    </div>
+                  </div>
+                  {data.stack_quota.attempted_stacks.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 text-[11px] text-text-secondary">
+                      {data.stack_quota.attempted_stacks.map((st) => (
+                        <span
+                          key={st.stack_key}
+                          className="rounded-md border border-border-subtle bg-elevated px-2 py-0.5 font-medium"
+                        >
+                          {st.stack_name}:{" "}
+                          <strong className="text-primary">
+                            {st.average !== null ? `${st.average}%` : "In progress"}
+                          </strong>{" "}
+                          ({st.status.replace("_", " ")})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="rounded-panel border border-border-subtle bg-elevated/50 p-3.5">
               <div className="text-3xs font-bold uppercase tracking-wide text-text-muted">Readiness</div>
@@ -372,6 +458,8 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
           </div>
 
           <VaultAiResultsBlock studentId={userId} refreshKey={data} triggerToast={triggerToast} />
+
+          <StudentVaultProctoringPhotos studentId={userId} />
 
           {rows.length === 0 && !extra && <p className="rounded-control border border-dashed border-border-subtle p-4 text-center text-xs text-text-muted">This student has not started any Vault AI Interview yet.</p>}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Camera, CheckCircle2, Loader2, ShieldCheck, Sparkles, UserCheck, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/brand/Logo";
@@ -50,6 +50,12 @@ export interface InterviewLobbyProps {
   intro?: string;
   /** Whether a baseline verification photo is required before Start becomes enabled (default true). */
   requireVerificationPhoto?: boolean;
+  /** Optional extra gate card (e.g. Vault AI back-side phone camera QR pairing). */
+  extraGateSlot?: ReactNode;
+  /** Whether the extra gate check is satisfied (defaults to true when omitted). */
+  extraGatePassed?: boolean;
+  /** Message shown in the bottom bar when `extraGatePassed` is false. */
+  extraGatePendingText?: string;
 }
 
 const PRIMARY =
@@ -87,6 +93,9 @@ export function InterviewLobby(props: InterviewLobbyProps) {
     badge = "Proctored interview",
     intro = "A quick look at your camera, microphone and screen — then we begin.",
     requireVerificationPhoto = true,
+    extraGateSlot,
+    extraGatePassed = true,
+    extraGatePendingText = "Connect your back-side phone camera to start.",
   } = props;
 
   const ui = useIntegrityUi();
@@ -99,6 +108,16 @@ export function InterviewLobby(props: InterviewLobbyProps) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [capturingPhoto, setCapturingPhoto] = useState(false);
   const [slowPhotoNotice, setSlowPhotoNotice] = useState(false);
+  const autoDeviceRequestedRef = useRef(false);
+
+  // Automatically start the permission & check sequence on entry:
+  // tries camera + microphone right away (stops to ask user if browser permission is needed).
+  // Manual actions (Take Verification Photo & Final Start Interview) NEVER auto-trigger.
+  useEffect(() => {
+    if (devicePreviewReady || blocked || consentError || autoDeviceRequestedRef.current) return;
+    autoDeviceRequestedRef.current = true;
+    onEnableDevices();
+  }, [blocked, consentError, devicePreviewReady, onEnableDevices]);
 
   // Preload ONLY the lightweight FaceLandmarker singleton as soon as camera preview opens,
   // so clicking "Take Verification Photo" is near-instant (<150ms) even on AWS.
@@ -110,9 +129,20 @@ export function InterviewLobby(props: InterviewLobbyProps) {
   const integrity = ui.policy !== null;
   const ready = !integrity || checksPass(ui.checks);
   const photoCaptured = Boolean(verifiedPhoto);
-  const canStart = ready && (!requireVerificationPhoto || photoCaptured);
+  const canStart = ready && (!requireVerificationPhoto || photoCaptured) && extraGatePassed;
   const missing = ui.checks.filter((c) => c.required && c.status !== "ok" && c.status !== "skipped").map((c) => c.label);
   const firstName = useMemo(() => candidateName.trim().split(/\s+/)[0] || "", [candidateName]);
+
+  const setupSteps = useMemo(
+    () => [
+      { key: "system", label: "System Checks", done: ready, auto: true, blocked: missing.length > 0 && devicePreviewReady },
+      { key: "devices", label: "Camera & Mic", done: devicePreviewReady, auto: true, blocked: blocked || !devicePreviewReady },
+      ...(extraGateSlot ? [{ key: "phone", label: "Back Phone QR", done: extraGatePassed, auto: true, blocked: devicePreviewReady && !extraGatePassed }] : []),
+      ...(requireVerificationPhoto ? [{ key: "photo", label: "Take Photo (Manual)", done: photoCaptured, auto: false, blocked: false }] : []),
+      { key: "start", label: "Start Interview (Manual)", done: false, auto: false, blocked: false },
+    ],
+    [blocked, devicePreviewReady, extraGatePassed, extraGateSlot, missing.length, photoCaptured, ready, requireVerificationPhoto]
+  );
 
   const handleCapturePhoto = async () => {
     setPhotoError(null);
@@ -180,9 +210,11 @@ export function InterviewLobby(props: InterviewLobbyProps) {
     ? { tone: "idle" as const, text: "First, allow your camera and microphone so we can check your setup." }
     : requireVerificationPhoto && !photoCaptured
       ? { tone: "todo" as const, text: "Click 'Take Verification Photo' first — required before you can start the interview." }
-      : !ready
-        ? { tone: "todo" as const, text: missing.length > 0 ? `Still needed: ${missing.join(" · ")}` : "A few checks are still running…" }
-        : { tone: "done" as const, text: "Everything checks out. Start when you are ready." };
+      : !extraGatePassed
+        ? { tone: "todo" as const, text: extraGatePendingText }
+        : !ready
+          ? { tone: "todo" as const, text: missing.length > 0 ? `Still needed: ${missing.join(" · ")}` : "A few checks are still running…" }
+          : { tone: "done" as const, text: "Everything checks out. Start when you are ready." };
 
   const enter = (delay: number) =>
     reduceMotion ? {} : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] as const, delay } };
@@ -211,7 +243,30 @@ export function InterviewLobby(props: InterviewLobbyProps) {
       </header>
 
       <div className="relative z-10 min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto grid w-full max-w-6xl gap-10 px-5 py-6 sm:px-8 lg:py-10", integrity ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16" : "max-w-2xl")}>
+        <div className="mx-auto w-full max-w-6xl px-5 pt-4 sm:px-8">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface/80 px-4 py-2.5 text-[11px] shadow-sm">
+            <span className="mr-1 font-extrabold uppercase tracking-wider text-text-muted">Auto Setup:</span>
+            {setupSteps.map((s, idx) => (
+              <div key={s.key} className="inline-flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold",
+                    s.done
+                      ? "bg-status-success/15 text-status-success"
+                      : s.blocked
+                        ? "bg-status-warning/20 text-status-warning"
+                        : "bg-elevated text-text-secondary"
+                  )}
+                >
+                  {s.done ? <CheckCircle2 className="h-3 w-3" aria-hidden /> : <span>{idx + 1}.</span>}
+                  <span>{s.label}</span>
+                </span>
+                {idx < setupSteps.length - 1 && <span aria-hidden className="text-text-muted">→</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={cn("mx-auto grid w-full max-w-6xl gap-10 px-5 py-6 sm:px-8 lg:py-8", integrity ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16" : "max-w-2xl")}>
           {/* ── Left: you, and the interviewer waiting for you ─────────────────────────────────────────────── */}
           <section aria-labelledby="lobby-title" className="space-y-6 lg:sticky lg:top-2 lg:self-start">
             <motion.div {...enter(0)} className="flex items-center gap-5">
@@ -358,6 +413,7 @@ export function InterviewLobby(props: InterviewLobbyProps) {
 
           {/* ── Right: what we check, and what to expect ───────────────────────────────────────────────────── */}
           <div className="space-y-8">
+            {extraGateSlot}
             {integrity && (
               <motion.section {...enter(0.14)} aria-label="System check">
                 <IntegrityChecklist onEnableDevices={onEnableDevices} />
@@ -441,6 +497,8 @@ export function InterviewLobby(props: InterviewLobbyProps) {
                 </>
               ) : requireVerificationPhoto && !photoCaptured ? (
                 "Take verification photo to start"
+              ) : !extraGatePassed ? (
+                "Connect back phone camera to start"
               ) : ready ? (
                 startLabel
               ) : (

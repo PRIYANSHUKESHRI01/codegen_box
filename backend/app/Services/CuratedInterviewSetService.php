@@ -128,7 +128,7 @@ class CuratedInterviewSetService
             ];
         }
 
-        return [
+        $payload = [
             'roles' => $roles,
             'stats' => [
                 'total_roles' => count($roles),
@@ -138,6 +138,13 @@ class CuratedInterviewSetService
                 'total_questions' => $totalQuestions,
             ],
         ];
+
+        if ($viewer !== null && $viewer->isStudent()) {
+            $payload['stack_quota'] = app(\App\Services\Vault\VaultInterviewQualificationService::class)
+                ->stackQuotaSummary($viewer);
+        }
+
+        return $payload;
     }
 
     /**

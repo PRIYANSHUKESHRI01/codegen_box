@@ -4,7 +4,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic } from "lucide-react";
+import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic, Camera } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,7 @@ const PlatformUsageAnalytics = lazyPanel(() => import("@/components/admin/supera
 const PlatformUsageTimelineGraph = lazyPanel(() => import("@/components/admin/superadmin/PlatformUsageTimelineGraph").then((m) => m.PlatformUsageTimelineGraph));
 const TrafficPulseBar = lazyPanel(() => import("@/components/admin/superadmin/TrafficPulseBar").then((m) => m.TrafficPulseBar));
 const VaultAiResultsList = lazyPanel(() => import("@/components/admin/vault/VaultAiResultsList").then((m) => m.VaultAiResultsList));
+const VaultProctoringPanel = lazyPanel(() => import("@/components/admin/superadmin/VaultProctoringPanel").then((m) => m.VaultProctoringPanel));
 const SuperAdminDrivesPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperAdminDrivesPanel").then((m) => m.SuperAdminDrivesPanel));
 const VoiceVerificationPanel = lazyPanel(() => import("@/components/admin/superadmin/VoiceVerificationPanel").then((m) => m.VoiceVerificationPanel));
 const CollegeAssessmentsPanel = lazyPanel(() => import("@/components/admin/superadmin/CollegeAssessmentsPanel").then((m) => m.CollegeAssessmentsPanel));
@@ -62,7 +63,7 @@ const SuperadminsPanel = lazyPanel(() => import("@/components/admin/superadmin/S
 const EmployeeManagementPanel = lazyPanel(() => import("@/components/admin/superadmin/EmployeeManagementPanel").then((m) => m.EmployeeManagementPanel));
 const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPanel").then((m) => m.BlogStudioPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "drives" | "hackathons" | "vault_ai" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -74,6 +75,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "drives", label: "Placement Drives", icon: Briefcase },
   { id: "hackathons", label: "Hackathons", icon: Rocket },
   { id: "vault_ai", label: "Vault AI Results", icon: ShieldCheck },
+  { id: "vault_proctoring", label: "Vault Proctoring", icon: Camera },
   { id: "users", label: "AptRun Users", icon: Users },
   { id: "students", label: "Students", icon: GraduationCap },
   { id: "leads", label: "Leads", icon: UserSearch },
@@ -202,6 +204,7 @@ function SuperAdminPageContent() {
           <VaultAiResultsList scope="platform" triggerToast={triggerToast} />
         </div>
       )}
+      {activeTab === "vault_proctoring" && <VaultProctoringPanel triggerToast={triggerToast} />}
       {activeTab === "users" && <AptRunUsersPanel triggerToast={triggerToast} />}
       {activeTab === "students" && <StudentsPanel triggerToast={triggerToast} />}
       {activeTab === "leads" && <LeadsPanel triggerToast={triggerToast} />}

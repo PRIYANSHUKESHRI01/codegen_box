@@ -70,6 +70,31 @@ export interface CuratedCatalogResponse {
     total_sets: number;
     total_questions: number;
   };
+  stack_quota?: VaultStackQuotaSummary;
+}
+
+export interface VaultStackQuotaAttempted {
+  stack_key: string;
+  stack_name: string;
+  role_key: string;
+  status: "in_progress" | "qualified" | "cooling_down";
+  average: number | null;
+  scores: Record<string, number>;
+  current_attempt: number;
+  max_attempts: number;
+  qualified_at: string | null;
+  updated_at: string | null;
+}
+
+export interface VaultStackQuotaSummary {
+  max_base_stacks: number;
+  extra_stacks: number;
+  max_stacks: number;
+  used_count: number;
+  remaining_count: number;
+  limit_reached: boolean;
+  attempted_stack_keys: string[];
+  attempted_stacks: VaultStackQuotaAttempted[];
 }
 
 export interface CuratedStartResponse {
@@ -142,4 +167,5 @@ export interface VaultQualificationStatusResponse {
     forfeit_reason?: string | null;
     abandoned_set?: number | null;
   }>;
+  stack_quota?: VaultStackQuotaSummary;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { surfaceFromBasePath, useIntegrityEngine, type UseIntegrityEngineResult } from "@/lib/integrity/useIntegrityEngine";
+import type { WebEventType } from "@/lib/integrity/types";
 
 interface UseInterviewProctoringOptions {
   /** e.g. `/interviews/backend-engineer-ai-interview`, `/soft-skills/sessions/12`, `/core/sessions/7`, `/me/sittings/41`. */
@@ -17,6 +18,8 @@ interface UseInterviewProctoringOptions {
    */
   activityLabel?: string;
   getContext?: (withCode: boolean) => Record<string, unknown> | null;
+  getStartExtras?: () => Record<string, unknown> | null;
+  onSuspiciousEvent?: (type: WebEventType, data?: Record<string, unknown>) => void;
 }
 
 export type UseInterviewProctoringResult = UseIntegrityEngineResult;
@@ -34,6 +37,8 @@ export function useInterviewProctoring({
   requireChromium,
   activityLabel = "interview",
   getContext,
+  getStartExtras,
+  onSuspiciousEvent,
 }: UseInterviewProctoringOptions): UseInterviewProctoringResult {
   return useIntegrityEngine({
     surface: surfaceFromBasePath(basePath),
@@ -44,5 +49,7 @@ export function useInterviewProctoring({
     requireScreenShare,
     requireChromium,
     getContext,
+    getStartExtras,
+    onSuspiciousEvent,
   });
 }

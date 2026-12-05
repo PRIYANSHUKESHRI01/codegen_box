@@ -8,9 +8,11 @@ import {
   CheckCircle2,
   ChevronDown,
   Loader2,
+  Power,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   SwitchCamera,
   Wifi,
 } from "lucide-react";
@@ -91,6 +93,7 @@ function ProctorCamContent() {
   const appliedDesktopIceCountRef = useRef(0);
   const pendingPhoneIceRef = useRef<RTCIceCandidateInit[]>([]);
   const pendingAnswerRef = useRef<RTCSessionDescriptionInit | null>(null);
+  const rtcFlushTimerRef = useRef<number | null>(null);
   const scheduleStartedRef = useRef(false);
   const slotTimersRef = useRef<number[]>([]);
   const lastCaptureAtRef = useRef<number>(0);
@@ -104,6 +107,10 @@ function ProctorCamContent() {
   }, [interviewActive]);
 
   const stopMediaAndRtc = useCallback(() => {
+    if (rtcFlushTimerRef.current !== null) {
+      window.clearTimeout(rtcFlushTimerRef.current);
+      rtcFlushTimerRef.current = null;
+    }
     slotTimersRef.current.forEach((id) => window.clearTimeout(id));
     slotTimersRef.current = [];
     if (pcRef.current) {
@@ -123,6 +130,33 @@ function ProctorCamContent() {
       wakeLockRef.current = null;
     }
   }, []);
+
+  const flushRtcSignalsSoon = useCallback(() => {
+    const token = pairTokenRef.current;
+    if (!token) return;
+    if (rtcFlushTimerRef.current !== null) return;
+    rtcFlushTimerRef.current = window.setTimeout(async () => {
+      rtcFlushTimerRef.current = null;
+      const body: Record<string, unknown> = {};
+      if (pendingAnswerRef.current) {
+        body.webrtc_answer = pendingAnswerRef.current;
+        pendingAnswerRef.current = null;
+      }
+      if (pendingPhoneIceRef.current.length > 0) {
+        body.ice_candidates = pendingPhoneIceRef.current.splice(0, 30);
+      }
+      if (Object.keys(body).length === 0) return;
+      try {
+        await fetch(`${apiBase}/proctor-cam/${encodeURIComponent(token)}/heartbeat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch {
+        /* next periodic heartbeat retries */
+      }
+    }, 100);
+  }, [apiBase]);
 
   const resolvePairing = useCallback(
     async (opts: { token?: string; code?: string }) => {
@@ -274,6 +308,7 @@ function ProctorCamContent() {
           pc.onicecandidate = (ev) => {
             if (ev.candidate) {
               pendingPhoneIceRef.current.push(ev.candidate.toJSON());
+              flushRtcSignalsSoon();
             }
           };
 
@@ -289,6 +324,7 @@ function ProctorCamContent() {
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           pendingAnswerRef.current = { type: answer.type, sdp: answer.sdp };
+          flushRtcSignalsSoon();
         } catch {
           setRtcState("relay");
         }
@@ -338,6 +374,15 @@ function ProctorCamContent() {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => undefined);
+        }
+
+        // Smoothly hot-swap track on active WebRTC connection when flipping camera without tearing down P2P.
+        const newVideoTrack = stream.getVideoTracks()[0];
+        if (newVideoTrack && pcRef.current) {
+          const sender = pcRef.current.getSenders().find((s) => s.track?.kind === "video");
+          if (sender) {
+            void sender.replaceTrack(newVideoTrack).catch(() => undefined);
+          }
         }
 
         try {
@@ -458,7 +503,8 @@ function ProctorCamContent() {
     };
 
     void sendBeat();
-    const interval = window.setInterval(() => void sendBeat(), 3000);
+    // Faster 1.2s signaling beat while positioning on Lobby; relaxes to 3.5s once interview starts.
+    const interval = window.setInterval(() => void sendBeat(), interviewActive ? 3500 : 1200);
 
     const onUnload = () => {
       try {
@@ -474,7 +520,51 @@ function ProctorCamContent() {
       window.clearInterval(interval);
       window.removeEventListener("pagehide", onUnload);
     };
-  }, [apiBase, phase, pair, rtcState, handleOfferFromDesktop, stopMediaAndRtc, uploadPhoto]);
+  }, [apiBase, phase, pair, interviewActive, rtcState, handleOfferFromDesktop, stopMediaAndRtc, uploadPhoto]);
+
+  // Real-time Lobby placement stream (~5-6 FPS) when direct P2P WebRTC isn't active yet.
+  // Automatically stops the moment P2P connects or when the student enters the live interview.
+  useEffect(() => {
+    if (phase !== "connected" || !pair || interviewActive || rtcState === "p2p") return;
+    let cancelled = false;
+    let timer: number | null = null;
+
+    const pushFrame = async () => {
+      if (cancelled || interviewActiveRef.current) return;
+      const video = videoRef.current;
+      try {
+        const still = await captureCompressedJpeg(video, 360, 0.46);
+        if (still && !cancelled) {
+          const form = new FormData();
+          form.append("frame", still.blob, "live.jpg");
+          const res = await fetch(`${apiBase}/proctor-cam/${encodeURIComponent(pair.pair_token)}/live-frame`, {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body: form,
+          });
+          if (res.ok) {
+            const json = (await res.json().catch(() => null)) as { preview_stop?: boolean } | null;
+            if (json?.preview_stop) {
+              setInterviewActive(true);
+              return;
+            }
+          }
+        }
+      } catch {
+        /* self-paced next frame */
+      } finally {
+        if (!cancelled && !interviewActiveRef.current) {
+          timer = window.setTimeout(() => void pushFrame(), 180);
+        }
+      }
+    };
+
+    void pushFrame();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [apiBase, phase, pair, interviewActive, rtcState]);
 
   const handleFlipCamera = () => {
     const next = facingMode === "environment" ? "user" : "environment";
@@ -484,32 +574,60 @@ function ProctorCamContent() {
     }
   };
 
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [completing, setCompleting] = useState(false);
+
+  const handleCompleteCamera = async () => {
+    if (!pair || completing) return;
+    if (interviewActive && !confirmDisconnect) {
+      setConfirmDisconnect(true);
+      return;
+    }
+    setCompleting(true);
+    try {
+      await fetch(`${apiBase}/proctor-cam/${encodeURIComponent(pair.pair_token)}/disconnect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+      }).catch(() => undefined);
+    } finally {
+      stopMediaAndRtc();
+      setConfirmDisconnect(false);
+      setCompleting(false);
+      setPhase("ended");
+    }
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
+    <div className="flex min-h-screen flex-col bg-slate-950 bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.18),_transparent_60%)] text-slate-100">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3 backdrop-blur-md">
         <Wordmark className="text-lg text-white" />
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-300">
-          <ShieldCheck className="h-3.5 w-3.5" /> Vault Back Camera
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-bold text-indigo-200 shadow-sm">
+          <ShieldCheck className="h-3.5 w-3.5 text-indigo-300" /> Vault Back Camera
         </span>
       </header>
 
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-5 px-4 py-6">
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-4 px-4 py-5">
         {phase === "resolving" && (
-          <div className="flex flex-col items-center gap-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-8 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
-            <p className="text-sm font-semibold text-slate-200">Verifying pairing link…</p>
+          <div className="flex flex-col items-center gap-3.5 rounded-3xl border border-white/10 bg-slate-900/75 p-9 text-center shadow-2xl backdrop-blur-md">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-white">Verifying secure pairing link…</p>
+              <p className="text-xs text-slate-400">Connecting your device to your AptRun session</p>
+            </div>
           </div>
         )}
 
         {phase === "code_entry" && (
-          <div className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900/80 p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400">
+          <div className="space-y-5 rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/25 to-violet-500/25 border border-indigo-400/30 text-indigo-300">
                 <Smartphone className="h-6 w-6" />
               </div>
               <div>
                 <h1 className="text-base font-extrabold text-white">Connect Back Camera</h1>
-                <p className="text-xs text-slate-400">Enter the 6-digit code shown on your laptop screen.</p>
+                <p className="text-xs text-slate-400">Enter the 6-digit pairing code shown on your laptop.</p>
               </div>
             </div>
             <input
@@ -518,29 +636,31 @@ function ProctorCamContent() {
               maxLength={6}
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value.replace(/\D+/g, "").slice(0, 6))}
-              placeholder="6-digit pairing code"
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white outline-none focus:border-indigo-500"
+              placeholder="000000"
+              className="w-full rounded-2xl border border-white/15 bg-slate-950/90 px-4 py-3.5 text-center font-mono text-2xl font-bold tracking-[0.4em] text-white outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/25"
             />
             <button
               type="button"
               disabled={manualCode.length !== 6}
               onClick={() => void resolvePairing({ code: manualCode })}
-              className="w-full rounded-2xl bg-indigo-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-600/30 disabled:opacity-40"
+              className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30 transition active:scale-[0.99] disabled:opacity-40"
             >
-              Verify Code
+              Verify &amp; Pair Phone
             </button>
           </div>
         )}
 
         {phase === "error" && (
-          <div className="space-y-4 rounded-3xl border border-rose-500/30 bg-rose-950/20 p-6 text-center">
-            <AlertTriangle className="mx-auto h-10 w-10 text-rose-400" />
+          <div className="space-y-4 rounded-3xl border border-rose-500/30 bg-rose-950/25 p-7 text-center shadow-2xl backdrop-blur-md">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
+              <AlertTriangle className="h-7 w-7" />
+            </div>
             <h1 className="text-base font-extrabold text-white">Pairing Unavailable</h1>
             <p className="text-xs leading-relaxed text-slate-300">{errorMsg}</p>
             <button
               type="button"
               onClick={() => setPhase("code_entry")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-900 px-5 py-3 text-xs font-bold text-slate-100 transition hover:bg-slate-800"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Enter Code Manually
             </button>
@@ -549,75 +669,100 @@ function ProctorCamContent() {
 
         {(phase === "ready" || phase === "connecting" || phase === "connected") && pair && (
           <>
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
+            <div className="space-y-3 rounded-3xl border border-white/10 bg-slate-900/80 p-4.5 shadow-xl backdrop-blur-md">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">
-                    {pair.candidate_first_name} · Vault AI Proctoring
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                    <Sparkles className="h-3 w-3" /> {pair.candidate_first_name} · Vault AI Proctoring
                   </p>
-                  <h1 className="mt-0.5 text-sm font-extrabold text-white line-clamp-2">{pair.interview_title}</h1>
+                  <h1 className="mt-1 text-sm font-extrabold text-white line-clamp-2">{pair.interview_title}</h1>
                 </div>
-                {phase === "connected" && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                {phase === "connected" ? (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300 shadow-sm">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
                     Connected
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+                    Ready to Link
                   </span>
                 )}
               </div>
 
-              <div className="rounded-2xl border border-indigo-500/20 bg-indigo-950/30 p-3.5 text-xs leading-relaxed text-slate-300">
-                <strong className="text-white">Placement guide:</strong> Place your phone behind &amp; slightly to the side of your desk so your{" "}
-                <strong className="text-indigo-300">entire laptop screen, keyboard, and surroundings</strong> are clearly visible in the frame.
+              <div className="rounded-2xl border border-indigo-400/20 bg-gradient-to-br from-indigo-950/60 to-slate-900/60 p-3.5 text-xs leading-relaxed text-slate-200">
+                <strong className="text-white">Angle setup:</strong> Prop your phone slightly behind &amp; to your side so your{" "}
+                <strong className="text-indigo-300">full laptop screen, keyboard, and hands</strong> remain clearly framed.
               </div>
 
               <button
                 type="button"
                 onClick={() => setShowExamples((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-300 hover:text-indigo-200"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/5 px-3 py-1.5 text-xs font-bold text-indigo-200 transition hover:bg-white/10"
               >
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showExamples ? "rotate-180" : ""}`} />
-                {showExamples ? "Hide 3 example placement photos" : "See 3 example placement photos"}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${showExamples ? "rotate-180" : ""}`} />
+                {showExamples ? "Hide placement photos" : "See 3 placement guide photos"}
               </button>
 
               {showExamples && <VaultPlacementGuide compact className="pt-1" />}
             </div>
 
             {errorMsg && (
-              <div className="rounded-2xl border border-rose-500/30 bg-rose-950/30 p-3.5 text-xs text-rose-200">
+              <div className="rounded-2xl border border-rose-500/35 bg-rose-950/35 p-3.5 text-xs font-medium text-rose-200">
                 {errorMsg}
               </div>
             )}
 
             {occludedWarning && phase === "connected" && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-950/40 p-3.5 text-xs font-semibold text-amber-200">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-amber-400/45 bg-amber-950/45 p-3.5 text-xs font-semibold text-amber-100 shadow-lg">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-                Camera appears dark or covered! Keep the lens unobstructed facing your laptop screen.
+                Camera lens looks covered or dark — point it clearly toward your laptop desk.
               </div>
             )}
 
-            <div className={phase === "connected" ? "relative overflow-hidden rounded-3xl border-2 border-emerald-500/40 bg-black shadow-2xl" : "hidden"}>
+            <div className={phase === "connected" ? "relative overflow-hidden rounded-3xl border border-emerald-400/40 bg-black shadow-[0_20px_50px_-12px_rgba(16,185,129,0.28)]" : "hidden"}>
               <video ref={videoRef} muted playsInline autoPlay className="aspect-[4/3] w-full object-cover" />
-              <div className="pointer-events-none absolute inset-4 rounded-xl border border-dashed border-white/30" />
-              <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-                {interviewActive ? "LIVE PROCTORING" : "ALIGN SCREEN IN FRAME"}
+
+              {/* Precision alignment reticle corners */}
+              <div className="pointer-events-none absolute inset-4">
+                <span className="absolute left-0 top-0 h-5 w-5 rounded-tl-xl border-l-2 border-t-2 border-emerald-300/80" />
+                <span className="absolute right-0 top-0 h-5 w-5 rounded-tr-xl border-r-2 border-t-2 border-emerald-300/80" />
+                <span className="absolute bottom-8 left-0 h-5 w-5 rounded-bl-xl border-b-2 border-l-2 border-emerald-300/80" />
+                <span className="absolute bottom-8 right-0 h-5 w-5 rounded-br-xl border-b-2 border-r-2 border-emerald-300/80" />
+              </div>
+
+              <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/75 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md">
+                <span className={`h-2 w-2 animate-pulse rounded-full ${interviewActive ? "bg-rose-500" : "bg-emerald-400"}`} />
+                {interviewActive ? "LIVE PROCTORING" : "ALIGN LAPTOP IN FRAME"}
               </div>
               <button
                 type="button"
                 onClick={handleFlipCamera}
-                className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm"
+                className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/75 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md transition active:scale-95"
               >
                 <SwitchCamera className="h-3.5 w-3.5" /> Flip
               </button>
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 py-3 text-[11px] font-semibold text-slate-200">
-                <span className="inline-flex items-center gap-1">
+
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent px-4 py-3 text-[11px] font-semibold text-slate-200">
+                <span className="inline-flex items-center gap-1.5">
                   <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-                  {rtcState === "p2p" ? "Direct P2P + Sync" : "Cloud Sync Active"}
+                  {rtcState === "p2p" ? "Direct P2P + Cloud Sync" : "Encrypted Sync Active"}
                 </span>
-                <span>
-                  Snapshots: {scheduledUploaded}/{pair.scheduled_photos_target}
-                  {suspiciousUploaded > 0 ? ` (+${suspiciousUploaded} alert)` : ""}
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: Math.max(1, pair.scheduled_photos_target) }).map((_, i) => (
+                      <span
+                        key={i}
+                        className={`h-1.5 w-3 rounded-full transition-colors ${
+                          i < scheduledUploaded ? "bg-emerald-400" : "bg-white/20"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="tabular-nums text-white">
+                    {scheduledUploaded}/{pair.scheduled_photos_target}
+                    {suspiciousUploaded > 0 ? ` (+${suspiciousUploaded})` : ""}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -626,7 +771,7 @@ function ProctorCamContent() {
                 type="button"
                 disabled={phase === "connecting"}
                 onClick={() => void startCameraAndConnect("environment")}
-                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-indigo-600 py-4 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30 active:scale-[0.99] disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 py-4 text-sm font-extrabold text-white shadow-xl shadow-indigo-600/35 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
               >
                 {phase === "connecting" ? (
                   <>
@@ -634,28 +779,101 @@ function ProctorCamContent() {
                   </>
                 ) : (
                   <>
-                    <Camera className="h-5 w-5" /> Allow Camera &amp; Connect
+                    <Camera className="h-5 w-5" /> Allow Camera &amp; Start Proctoring
                   </>
                 )}
               </button>
             ) : (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-center text-xs text-slate-400 space-y-1">
-                <p className="font-bold text-slate-200">
-                  {interviewActive ? "Interview in progress — keep this phone plugged in & screen open" : "Connected! You can now click Start on your laptop."}
-                </p>
-                <p>Compressed snapshots are retained securely for {pair.retention_days} days and deleted automatically.</p>
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-white/10 bg-slate-900/75 p-4 text-center text-xs text-slate-300 backdrop-blur-md space-y-1">
+                  <p className="font-bold text-white">
+                    {interviewActive
+                      ? "Recording actively — keep your phone steady & plugged in"
+                      : "Camera linked! Click Start on your laptop now."}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Snapshots are encrypted &amp; auto-deleted after {pair.retention_days} days.
+                  </p>
+                </div>
+
+                {confirmDisconnect && (
+                  <div className="rounded-2xl border border-amber-400/40 bg-amber-950/40 p-3.5 text-center text-xs text-amber-100 space-y-2.5">
+                    <p className="font-semibold">
+                      Your laptop interview still appears active. Disconnecting early will flag your proctoring timeline. Finish disconnecting?
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDisconnect(false)}
+                        className="rounded-xl border border-white/15 bg-slate-900 px-3.5 py-2 text-xs font-bold text-slate-200"
+                      >
+                        Keep Camera Running
+                      </button>
+                      <button
+                        type="button"
+                        disabled={completing}
+                        onClick={() => void handleCompleteCamera()}
+                        className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-md"
+                      >
+                        {completing ? "Stopping…" : "Yes, Complete & Stop"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!confirmDisconnect && (
+                  <button
+                    type="button"
+                    disabled={completing}
+                    onClick={() => void handleCompleteCamera()}
+                    className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold transition active:scale-[0.98] ${
+                      interviewActive
+                        ? "border border-white/15 bg-slate-900/90 text-slate-100 hover:bg-slate-800"
+                        : "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/25 hover:brightness-105"
+                    }`}
+                  >
+                    {completing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Completing…
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" /> Complete &amp; Disconnect Camera
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </>
         )}
 
         {phase === "ended" && (
-          <div className="space-y-4 rounded-3xl border border-emerald-500/30 bg-emerald-950/20 p-7 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
-            <h1 className="text-lg font-extrabold text-white">Proctoring Completed</h1>
-            <p className="text-xs leading-relaxed text-slate-300">
-              Your Vault AI Interview session has ended and your back-side phone camera has been disconnected safely. You may close this browser tab now.
-            </p>
+          <div className="space-y-5 rounded-3xl border border-emerald-400/30 bg-gradient-to-b from-emerald-950/35 to-slate-900/90 p-7 text-center shadow-2xl backdrop-blur-md">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-400/30 bg-emerald-500/15 text-emerald-400 shadow-inner">
+              <CheckCircle2 className="h-9 w-9" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-lg font-extrabold text-white">Proctoring Completed</h1>
+              <p className="text-xs leading-relaxed text-slate-300">
+                Your back-side camera session finished cleanly ({scheduledUploaded} scheduled{suspiciousUploaded > 0 ? ` + ${suspiciousUploaded} alert` : ""} snapshot{scheduledUploaded + suspiciousUploaded === 1 ? "" : "s"} synced). You can safely close this tab now.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.close();
+                  } catch {
+                    /* mobile browsers may block window.close() */
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 transition active:scale-[0.98]"
+              >
+                <Power className="h-4 w-4" /> Complete &amp; Close
+              </button>
+            </div>
           </div>
         )}
       </main>

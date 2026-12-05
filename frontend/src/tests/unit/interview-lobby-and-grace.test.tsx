@@ -183,7 +183,9 @@ describe("IntegrityEngine face_away 5-second grace timer", () => {
     eng.emit = vi.fn();
     eng.still = vi.fn(() => Promise.resolve());
 
-    // First away frame starts 5-second countdown
+    // Two consecutive away frames (~650ms apart) confirm look-away and start the 5-second countdown
+    eng.evaluateGraceGuard({ faces: 1, yaw: 0.35, pitch: 0 }, 1.0);
+    vi.advanceTimersByTime(650);
     eng.evaluateGraceGuard({ faces: 1, yaw: 0.35, pitch: 0 }, 1.0);
     expect(eng.lockNow).not.toHaveBeenCalled();
 

@@ -327,6 +327,14 @@ class SuperAdminVaultProctoringController extends Controller
             });
 
         return response()->json([
+            'student' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'vault_ai_score' => $user->vault_ai_score !== null ? (float) $user->vault_ai_score : null,
+                'vault_ai_disqualified_at' => $user->vault_ai_disqualified_at?->toIso8601String(),
+                'vault_ai_disqualified_reason' => $user->vault_ai_disqualified_reason,
+            ],
             'photos' => $photos,
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
         ]);

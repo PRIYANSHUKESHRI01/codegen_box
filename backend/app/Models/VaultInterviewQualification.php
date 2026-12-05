@@ -24,6 +24,7 @@ class VaultInterviewQualification extends Model
     public const STATUS_IN_PROGRESS = 'in_progress';
     public const STATUS_QUALIFIED = 'qualified';
     public const STATUS_COOLING_DOWN = 'cooling_down';
+    public const STATUS_DISQUALIFIED = 'disqualified';
 
     public const PASSING_THRESHOLD = 60.0;
     public const MAX_ATTEMPTS = 3;

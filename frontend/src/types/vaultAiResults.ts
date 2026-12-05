@@ -18,7 +18,10 @@ export interface VaultAiResult {
   stack_key: string;
   stack_name: string | null;
   role_key: string | null;
-  status: "in_progress" | "qualified" | "cooling_down";
+  status: "in_progress" | "qualified" | "cooling_down" | "disqualified";
+  disqualified?: boolean;
+  disqualified_at?: string | null;
+  disqualification_reason?: string | null;
   qualified: boolean;
   ever_qualified: boolean;
   pass_mark: number;

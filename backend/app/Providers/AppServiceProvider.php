@@ -261,7 +261,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('vault-proctor-cam', function (Request $request) {
             $key = (string) ($request->route('pairToken') ?: $request->query('t') ?: $request->query('code') ?: $request->ip());
 
-            return Limit::perMinute(90)->by('vault-proctor-cam:'.$key);
+            return Limit::perMinute(140)->by('vault-proctor-cam:'.$key);
+        });
+        RateLimiter::for('vault-proctor-live', function (Request $request) {
+            $key = (string) ($request->route('pairToken') ?: ($request->user()?->id ? 'u:'.$request->user()->id : $request->ip()));
+
+            return Limit::perMinute(600)->by('vault-proctor-live:'.$key);
         });
         RateLimiter::for('vault-proctor-photo', function (Request $request) {
             $key = $request->user()?->id

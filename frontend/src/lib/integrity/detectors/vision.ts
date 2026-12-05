@@ -94,6 +94,14 @@ type FaceLandmarkerInstance = Awaited<ReturnType<VisionModule["FaceLandmarker"][
 let visionModPromise: Promise<VisionModule> | null = null;
 const filesetCache = new Map<string, Promise<FilesetResolverInstance>>();
 const faceModelCache = new Map<string, Promise<FaceLandmarkerInstance>>();
+const instanceLastTs = new WeakMap<object, number>();
+
+function nextMonotonicTs(instance: object): number {
+  const prev = instanceLastTs.get(instance) ?? 0;
+  const next = Math.max(prev + 1, Math.round(performance.now()));
+  instanceLastTs.set(instance, next);
+  return next;
+}
 
 function getFileset(base: string): Promise<FilesetResolverInstance> {
   let cached = filesetCache.get(base);
@@ -122,9 +130,9 @@ function getSharedFaceLandmarker(base: string, delegate: Delegate): Promise<Face
         baseOptions: { modelAssetPath: `${base}/models/face_landmarker.task`, delegate },
         runningMode: "VIDEO",
         numFaces: 4,
-        minFaceDetectionConfidence: 0.55,
-        minFacePresenceConfidence: 0.55,
-        minTrackingConfidence: 0.5,
+        minFaceDetectionConfidence: 0.4,
+        minFacePresenceConfidence: 0.4,
+        minTrackingConfidence: 0.4,
       });
     })().catch((err) => {
       faceModelCache.delete(key);
@@ -148,27 +156,19 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
       objects = await vision.ObjectDetector.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: `${base}/models/efficientdet_lite0.tflite`, delegate },
         runningMode: "VIDEO",
-        scoreThreshold: 0.26,
-        maxResults: 8,
+        scoreThreshold: 0.18,
+        maxResults: 10,
       });
     } catch {
       objects = null; // faces still work without the phone detector
     }
   }
 
-  let lastTs = 0;
-  const stamp = () => {
-    lastTs = Math.max(lastTs + 1, Math.round(performance.now()));
-
-    return lastTs;
-  };
-
   return {
     analyse(video, withObjects) {
       if (video.readyState < 2 || video.videoWidth === 0) return null;
-      const ts = stamp();
 
-      const result = faces.detectForVideo(video, ts);
+      const result = faces.detectForVideo(video, nextMonotonicTs(faces));
       const list = result.faceLandmarks ?? [];
       let yaw: number | null = null;
       let pitch: number | null = null;
@@ -194,7 +194,7 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
         let bestObject: ProhibitedObjectCandidate | null = null;
         const fw = video.videoWidth;
         const fh = video.videoHeight;
-        for (const d of objects.detectForVideo(video, stamp()).detections) {
+        for (const d of objects.detectForVideo(video, nextMonotonicTs(objects)).detections) {
           for (const c of d.categories) {
             const candidate = scorePhoneCandidate(c.score, c.categoryName, d.boundingBox, fw, fh);
             if (candidate > best) best = candidate;

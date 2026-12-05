@@ -7,10 +7,13 @@ import {
   ChevronDown,
   Copy,
   Loader2,
+  Maximize2,
+  Minimize2,
   QrCode,
   RefreshCw,
   Smartphone,
   Sparkles,
+  Video,
   WifiOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,6 +29,7 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const el = remoteVideoRef.current;
@@ -123,29 +127,76 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
       )}
 
       {connected ? (
-        <div className="grid gap-3.5 sm:grid-cols-[200px_minmax(0,1fr)] items-center">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border-2 border-status-success/40 bg-slate-950 shadow-md">
+        <div className={cn("grid gap-4 items-center", expanded ? "grid-cols-1" : "sm:grid-cols-[290px_minmax(0,1fr)]")}>
+          <div
+            className={cn(
+              "relative overflow-hidden rounded-2xl border-2 border-emerald-500/45 bg-slate-950 shadow-[0_12px_30px_-8px_rgba(16,185,129,0.28)]",
+              expanded ? "aspect-video w-full" : "aspect-[4/3] w-full"
+            )}
+          >
             {dualCam.remoteStream ? (
               <video ref={remoteVideoRef} muted playsInline autoPlay className="h-full w-full object-cover" />
             ) : dualCam.previewDataUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={dualCam.previewDataUrl} alt="Back-side phone camera alignment preview" className="h-full w-full object-cover" />
+              <img
+                src={dualCam.previewDataUrl}
+                decoding="async"
+                alt="Back-side phone camera alignment preview"
+                className="h-full w-full object-cover"
+              />
             ) : (
-              <div className="flex h-full items-center justify-center text-3xs text-text-muted">
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Syncing preview…
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-3xs text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+                <span>Establishing live camera stream…</span>
               </div>
             )}
-            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Rear Cam
+
+            {/* Alignment guide corner brackets */}
+            <div className="pointer-events-none absolute inset-3">
+              <span className="absolute left-0 top-0 h-3.5 w-3.5 rounded-tl border-l-2 border-t-2 border-emerald-300/75" />
+              <span className="absolute right-0 top-0 h-3.5 w-3.5 rounded-tr border-r-2 border-t-2 border-emerald-300/75" />
+              <span className="absolute bottom-5 left-0 h-3.5 w-3.5 rounded-bl border-b-2 border-l-2 border-emerald-300/75" />
+              <span className="absolute bottom-5 right-0 h-3.5 w-3.5 rounded-br border-b-2 border-r-2 border-emerald-300/75" />
+            </div>
+
+            <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+              REC · LIVE
             </span>
+
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-label={expanded ? "Shrink phone camera preview" : "Expand phone camera preview"}
+              title={expanded ? "Compact view" : "Expand view"}
+              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm hover:bg-black/85"
+            >
+              {expanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+              {expanded ? "Compact" : "Expand"}
+            </button>
+
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 py-2 text-[10px] font-semibold text-slate-200">
+              <span className="inline-flex items-center gap-1">
+                <Video className="h-3 w-3 text-emerald-400" />
+                {dualCam.remoteStream
+                  ? "HD Live Video (P2P)"
+                  : dualCam.streamMode === "realtime"
+                    ? "Real-Time Live Feed"
+                    : "Syncing Feed"}
+              </span>
+              <span className="text-emerald-300">Keep screen inside frame</span>
+            </div>
           </div>
 
-          <div className="space-y-2 text-2xs text-text-secondary leading-relaxed">
+          <div className="space-y-2.5 text-2xs text-text-secondary leading-relaxed">
             <p className="font-bold text-primary flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-status-success" /> Confirm your screen is completely visible
+              <Sparkles className="h-3.5 w-3.5 text-status-success" /> Live Phone Camera Feed Active — Confirm your screen is completely visible
             </p>
             <p>
-              Keep your phone propped behind your shoulder angled toward your laptop display, keyboard, and desk. Compressed front &amp; rear snapshots auto-delete after 30 days.
+              Adjust your phone behind &amp; beside your shoulder until your <strong className="text-primary">entire laptop screen, keyboard, and hands</strong> appear clearly inside the green alignment brackets.
+            </p>
+            <p className="text-[11px] text-text-muted">
+              Dual-camera monitoring stays active during your interview. Keep your phone plugged in and unobstructed.
             </p>
           </div>
         </div>

@@ -226,6 +226,8 @@ export interface StartInterviewResponse {
   answered_count: number;
   complete: boolean;
   question: TakeQuestionPayload | null;
+  /** All interview questions preloaded upfront on the proctoring lobby screen for zero-lag transitions. */
+  questions?: TakeQuestionPayload[];
   speech?: InterviewSpeechInfo;
   /** A study interview: not scored by AI; after each answer the model answer and the match are shown. */
   study?: boolean;

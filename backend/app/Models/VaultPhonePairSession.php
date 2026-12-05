@@ -161,7 +161,15 @@ class VaultPhonePairSession extends Model
     public static function forgetCachedSignaling(string $pairToken): void
     {
         Cache::forget("vault_cam_preview:{$pairToken}");
+        Cache::forget("vault_cam_live_bin:{$pairToken}");
+        Cache::forget("vault_cam_live_seq:{$pairToken}");
+        Cache::forget("vault_cam_meta:{$pairToken}");
+        Cache::forget("vault_cam_owner:{$pairToken}");
+        Cache::forget("vault_cam_live_phase:{$pairToken}");
+        Cache::forget("vault_cam_preview_req:{$pairToken}");
         Cache::forget("vault_cam_cmd:{$pairToken}");
+        Cache::forget("vault_cam_rtc:{$pairToken}:desktop");
+        Cache::forget("vault_cam_rtc:{$pairToken}:phone");
         Cache::forget("vault_cam_rtc:{$pairToken}:offer");
         Cache::forget("vault_cam_rtc:{$pairToken}:answer");
         Cache::forget("vault_cam_rtc:{$pairToken}:ice_desktop");

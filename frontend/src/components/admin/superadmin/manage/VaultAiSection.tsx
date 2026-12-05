@@ -459,7 +459,14 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
 
           <VaultAiResultsBlock studentId={userId} refreshKey={data} triggerToast={triggerToast} />
 
-          <StudentVaultProctoringPhotos studentId={userId} />
+          <StudentVaultProctoringPhotos
+            studentId={userId}
+            onDisqualified={() => {
+              triggerToast("Student disqualified from Vault AI Interview, score set to 0, and email sent.");
+              void load();
+              void reload();
+            }}
+          />
 
           {rows.length === 0 && !extra && <p className="rounded-control border border-dashed border-border-subtle p-4 text-center text-xs text-text-muted">This student has not started any Vault AI Interview yet.</p>}
 

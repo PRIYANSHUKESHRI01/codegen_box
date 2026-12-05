@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\InterviewProctoringSession;
 use App\Models\InterviewSession;
 use App\Models\User;
+use App\Models\VaultAiResult;
 use App\Models\VaultInterviewQualification;
 use App\Models\VaultPhonePairSession;
 use App\Models\VaultProfile;
@@ -337,15 +338,16 @@ class VaultQualificationAdminService
                 'vault_ai_disqualified_at' => now(),
                 'vault_ai_disqualified_reason' => $reason,
                 'vault_ai_disqualified_by' => $admin->id,
-                'vault_ai_score' => null,
+                'vault_ai_score' => 0,
+                'vault_ai_scored_at' => now(),
             ])->save();
 
-            // Lock associated / latest Vault interview session & proctoring session, and expire QR links
+            // Zero composite scores across the student's Vault AI interview sessions (and lock/expire requested session + QR links)
+            $vaultSessionsQuery = InterviewSession::with(['proctoringSession', 'interview'])
+                ->where('user_id', $lockedStudent->id)
+                ->whereHas('interview', fn ($q) => $q->where('interview_type', 'vault_qualification'));
             if ($interviewSessionId !== null) {
-                $targetSession = InterviewSession::with(['proctoringSession', 'interview'])
-                    ->where('id', $interviewSessionId)
-                    ->where('user_id', $lockedStudent->id)
-                    ->first();
+                $targetSession = (clone $vaultSessionsQuery)->where('id', $interviewSessionId)->first();
                 if ($targetSession) {
                     $resolvedInterviewTitle = $targetSession->interview?->title;
                     $resolvedStackName ??= isset($targetSession->interview?->practice_config['stack_key'])
@@ -364,26 +366,54 @@ class VaultQualificationAdminService
                     );
                 }
             }
+            $vaultSessionsQuery->update(['composite_score_percent' => 0]);
 
-            // Revoke Vault AI qualifications (either specific stack or all) and refresh ledger
-            $qualsQuery = VaultInterviewQualification::where('user_id', $lockedStudent->id)->lockForUpdate();
-            if ($stackKey) {
-                $qualsQuery->where('stack_key', $stackKey);
-            }
-            $quals = $qualsQuery->get();
+            // Zero scores across Vault AI qualifications & results ledger (disqualified => score 0 everywhere)
+            $zeroScores = ['1' => 0, '2' => 0, '3' => 0];
+            $quals = VaultInterviewQualification::where('user_id', $lockedStudent->id)->lockForUpdate()->get();
 
             foreach ($quals as $qual) {
                 $was = $qual->status;
-                $resolvedStackName ??= $this->stackName($qual->stack_key);
-                $this->freshStart($qual);
-                $this->log($qual, $admin, 'disqualified', $reason, ['from' => $was]);
+                if ($stackKey === null || $qual->stack_key === $stackKey) {
+                    $resolvedStackName ??= $this->stackName($qual->stack_key);
+                }
+                $zeroHistory = array_map(function (array $entry) use ($zeroScores) {
+                    $entry['scores'] = $zeroScores;
+                    $entry['average'] = 0.0;
+                    $entry['passed'] = false;
+
+                    return $entry;
+                }, $qual->attempt_history ?? []);
+
+                $qual->status = VaultInterviewQualification::STATUS_DISQUALIFIED;
+                $qual->series_scores = $zeroScores;
+                $qual->series_average = 0.0;
+                $qual->qualified_at = null;
+                $qual->attempt_history = $zeroHistory;
+                $this->log($qual, $admin, 'disqualified', $reason, ['from' => $was, 'score_reset_to' => 0]);
                 $qual->save();
             }
 
-            // Withdraw Vault AI Interview qualification from Mellow Vault profile immediately
-            $this->vault->revokeAiInterviewQualification($lockedStudent->fresh(), null);
-            $this->vault->accountStateChanged($lockedStudent->fresh());
-            $this->resyncLedger($lockedStudent->fresh());
+            // Force any existing VaultAiResult ledger rows to 0 and clear cached PDF reports
+            VaultAiResult::where('user_id', $lockedStudent->id)->update([
+                'best_average' => 0,
+                'last_average' => 0,
+                'best_scores' => json_encode($zeroScores),
+                'last_scores' => json_encode($zeroScores),
+                'status' => VaultInterviewQualification::STATUS_DISQUALIFIED,
+                'ever_qualified' => false,
+                'disqualified_at' => now(),
+                'disqualification_reason' => $reason,
+                'disqualified_by' => $admin->id,
+                'report_id' => null,
+                'report_generated_at' => null,
+            ]);
+
+            // Withdraw Vault AI Interview qualification from Mellow Vault profile immediately & lock score ledger at 0
+            $freshStudent = $lockedStudent->fresh();
+            $this->vault->revokeAiInterviewQualification($freshStudent, null);
+            $this->vault->accountStateChanged($freshStudent);
+            app(ScoreLedger::class)->vaultAiExact($freshStudent->id, 0.0);
 
             Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
 
@@ -438,6 +468,7 @@ class VaultQualificationAdminService
 
         return [
             'email_sent' => $emailSent,
+            'score' => 0,
             'disqualified_at' => now()->toIso8601String(),
         ];
     }
@@ -619,9 +650,15 @@ class VaultQualificationAdminService
         ];
     }
 
-    /** The kept "best Vault AI score" follows the marks that now stand - it may go down after a correction or a reset. */
+    /** The kept "best Vault AI score" follows the marks that now stand - it may go down after a correction or a reset (locked to 0 when disqualified). */
     private function resyncLedger(User $user): void
     {
+        if ($user->vault_ai_disqualified_at !== null) {
+            app(ScoreLedger::class)->vaultAiExact($user->id, 0.0);
+
+            return;
+        }
+
         $best = null;
 
         foreach (VaultInterviewQualification::where('user_id', $user->id)->get() as $q) {

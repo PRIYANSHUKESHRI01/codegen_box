@@ -250,9 +250,13 @@ class InterviewController extends Controller
             $session->update(['status' => InterviewSession::STATUS_IN_PROGRESS, 'started_at' => now()]);
         }
 
-        // Synthesize greeting + current + upcoming question clips right after start response flushes
-        $this->warmSpeech($interview, $session->current_question_order, includeLine: $session->current_question_order > 0 ? 'welcome_back' : 'greeting');
-        $this->warmSpeech($interview, $session->current_question_order + 1);
+        // Synthesize greeting + ALL remaining question clips in terminating() while candidate completes proctoring checks.
+        $this->warmSpeech(
+            $interview,
+            $session->current_question_order,
+            includeLine: $session->current_question_order > 0 ? 'welcome_back' : 'greeting',
+            warmAllRemaining: true
+        );
 
         return response()->json($this->sessionPayload($interview, $session));
     }
@@ -939,7 +943,7 @@ class InterviewController extends Controller
 
     private function sessionPayload(Interview $interview, InterviewSession $session): array
     {
-        $questions = $interview->interviewQuestions()->orderBy('display_order')->get();
+        $questions = $interview->interviewQuestions()->with('questionBank')->orderBy('display_order')->get();
         $totalQuestions = $questions->count();
         $currentQuestion = $questions->get($session->current_question_order);
 
@@ -955,6 +959,8 @@ class InterviewController extends Controller
             // Study mode: after each answer the model answer and the match are returned (see answer()).
             'study' => $interview->isStudyMode(),
             'question' => $currentQuestion ? $this->questionPayload($currentQuestion, $session->current_question_order, $totalQuestions) : null,
+            // Preload the entire ordered question list upfront while the candidate is on the proctoring screen.
+            'questions' => $questions->values()->map(fn (InterviewQuestion $iq, int $idx) => $this->questionPayload($iq, $idx, $totalQuestions))->all(),
             // Whether the interviewer has a real voice (the page then asks for the audio of each question), and what it says besides questions.
             'speech' => $this->speechInfo(),
         ];
@@ -967,8 +973,8 @@ class InterviewController extends Controller
         return $speech->available() ? ['enabled' => true, 'lines' => $speech->lines()] : ['enabled' => false, 'lines' => (object) []];
     }
 
-    /** Synthesises the question at `$index` (and optional greeting line) after the response has been sent. */
-    private function warmSpeech(Interview $interview, int $index, ?string $includeLine = null): void
+    /** Synthesises the question at `$index` (or all remaining questions upfront) + optional greeting line after response flushes. */
+    private function warmSpeech(Interview $interview, int $index, ?string $includeLine = null, bool $warmAllRemaining = false): void
     {
         $speech = app(InterviewSpeech::class);
 
@@ -976,7 +982,7 @@ class InterviewController extends Controller
             return;
         }
 
-        app()->terminating(function () use ($interview, $index, $includeLine, $speech) {
+        app()->terminating(function () use ($interview, $index, $includeLine, $warmAllRemaining, $speech) {
             if ($includeLine !== null) {
                 try {
                     $speech->forLine($includeLine);
@@ -984,7 +990,18 @@ class InterviewController extends Controller
                     // Best-effort line warm-up
                 }
             }
-            $speech->warm($interview->interviewQuestions()->orderBy('display_order')->get()->get($index));
+            $questions = $interview->interviewQuestions()->with('questionBank')->orderBy('display_order')->get();
+            if ($warmAllRemaining) {
+                foreach ($questions->slice(max(0, $index)) as $iq) {
+                    try {
+                        $speech->warm($iq);
+                    } catch (\Throwable) {
+                        // Best-effort per-question speech warm-up
+                    }
+                }
+                return;
+            }
+            $speech->warm($questions->get($index));
         });
     }
 

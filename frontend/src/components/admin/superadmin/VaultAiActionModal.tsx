@@ -385,7 +385,7 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
           <div className="rounded-2xl border border-status-danger/35 bg-status-danger/10 p-4 text-xs space-y-2">
             <p className="font-bold text-status-danger">Permanent Proctoring Disqualification</p>
             <p className="text-text-secondary leading-relaxed">
-              This will immediately revoke <strong className="text-primary">{studentName}</strong>&apos;s Vault AI Interview scores &amp; qualification, withdraw them from Mellow Vault hiring partner visibility, lock Vault AI access, and dispatch an official disqualification email explaining what was caught.
+              This will immediately set <strong className="text-primary">{studentName}</strong>&apos;s Vault AI Interview scores to <strong className="text-status-danger">0%</strong>, revoke qualification, withdraw them from Mellow Vault hiring partner visibility, lock Vault AI access, and dispatch an official disqualification email explaining what was caught.
             </p>
           </div>
         )}

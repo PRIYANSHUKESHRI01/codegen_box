@@ -94,7 +94,8 @@ export function attachHiddenVideo(stream: MediaStream): HTMLVideoElement {
   v.playsInline = true;
   v.autoplay = true;
   v.setAttribute("aria-hidden", "true");
-  v.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0;pointer-events:none";
+  // Keep inside viewport with near-zero opacity so Chromium never throttles background off-screen video decoding.
+  v.style.cssText = "position:fixed;right:0;bottom:0;width:160px;height:120px;opacity:0.001;pointer-events:none;z-index:-1";
   v.srcObject = stream;
   document.body.appendChild(v);
   void v.play().catch(() => undefined);

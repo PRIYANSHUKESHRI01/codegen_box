@@ -11,6 +11,7 @@ use App\Services\Vault\VaultProctoringPhotoService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -88,6 +89,9 @@ class VaultPhoneProctorController extends Controller
         $frontendBase = rtrim((string) (config('app.frontend_url') ?: config('brand.site_url', 'https://aptrun.com')), '/');
         $qrPath = '/proctor-cam?t='.$pair->pair_token;
 
+        Cache::put("vault_cam_owner:{$pair->pair_token}", (int) $user->id, $ttlMinutes * 60);
+        Cache::put("vault_cam_live_phase:{$pair->pair_token}", false, 7200);
+
         return response()->json([
             'pair_token' => $pair->pair_token,
             'pair_code' => $pair->pair_code,
@@ -95,7 +99,10 @@ class VaultPhoneProctorController extends Controller
             'is_live' => $pair->isLive($staleSeconds),
             'qr_path' => $qrPath,
             'qr_url' => $frontendBase !== '' ? $frontendBase.$qrPath : $qrPath,
-            'stun_servers' => array_values((array) config('integrity.network.stun_servers', ['stun:stun.l.google.com:19302'])),
+            'stun_servers' => array_values((array) config('integrity.network.stun_servers', [
+                'stun:stun.l.google.com:19302',
+                'stun:stun1.l.google.com:19302',
+            ])),
             'expires_at' => $pair->expires_at->toIso8601String(),
             'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
@@ -151,6 +158,7 @@ class VaultPhoneProctorController extends Controller
             'capture_trigger' => ['nullable', 'string', 'in:scheduled,suspicious'],
             'slot_index' => ['nullable', 'integer', 'min:1', 'max:10'],
             'preview_needed' => ['nullable', 'boolean'],
+            'interview_live' => ['nullable', 'boolean'],
         ]);
 
         if (! empty($validated['offer']) || ! empty($validated['ice_candidates'])) {
@@ -174,6 +182,20 @@ class VaultPhoneProctorController extends Controller
                 'slot_index' => $validated['slot_index'] ?? null,
                 'requested_at' => now()->getTimestampMs(),
             ], 60);
+        }
+
+        if (array_key_exists('interview_live', $validated)) {
+            $live = (bool) $validated['interview_live'];
+            Cache::put("vault_cam_live_phase:{$pairToken}", $live, 7200);
+            $meta = Cache::get("vault_cam_meta:{$pairToken}");
+            if (is_array($meta)) {
+                $meta['interview_active'] = $live;
+                Cache::put("vault_cam_meta:{$pairToken}", $meta, 60);
+            }
+            if ($live) {
+                Cache::forget("vault_cam_live_bin:{$pairToken}");
+                Cache::forget("vault_cam_live_seq:{$pairToken}");
+            }
         }
 
         if (array_key_exists('preview_needed', $validated)) {
@@ -343,6 +365,13 @@ class VaultPhoneProctorController extends Controller
             'last_heartbeat_at' => $now,
         ]);
 
+        $interviewActive = (bool) Cache::get("vault_cam_live_phase:{$pairToken}", false);
+        Cache::put("vault_cam_owner:{$pairToken}", (int) $pair->user_id, 5400);
+        Cache::put("vault_cam_meta:{$pairToken}", [
+            'valid' => true,
+            'interview_active' => $interviewActive,
+        ], 60);
+
         return response()->json([
             'ok' => true,
             'status' => $pair->status,
@@ -396,16 +425,21 @@ class VaultPhoneProctorController extends Controller
             Cache::put("vault_cam_rtc:{$pairToken}:phone", $existing, 120);
         }
 
-        $interviewActive = false;
+        $interviewActive = (bool) Cache::get("vault_cam_live_phase:{$pairToken}", false);
         $interviewEnded = $pair->status === VaultPhonePairSession::STATUS_COMPLETED;
         if ($pair->interview_session_id !== null) {
             $sessionStatus = InterviewSession::whereKey($pair->interview_session_id)->value('status');
-            $interviewActive = $sessionStatus === InterviewSession::STATUS_IN_PROGRESS;
             if ($sessionStatus === InterviewSession::STATUS_COMPLETED) {
                 $interviewEnded = true;
                 $pair->update(['status' => VaultPhonePairSession::STATUS_COMPLETED]);
             }
         }
+
+        Cache::put("vault_cam_owner:{$pairToken}", (int) $pair->user_id, 5400);
+        Cache::put("vault_cam_meta:{$pairToken}", [
+            'valid' => ! $interviewEnded,
+            'interview_active' => $interviewActive,
+        ], 60);
 
         $pendingCapture = Cache::pull("vault_cam_cmd:{$pairToken}");
         $rtcDesktop = Cache::get("vault_cam_rtc:{$pairToken}:desktop");
@@ -420,6 +454,78 @@ class VaultPhoneProctorController extends Controller
             'webrtc_desktop' => is_array($rtcDesktop) ? $rtcDesktop : null,
             'scheduled_count' => $pair->scheduled_count,
             'suspicious_count' => $pair->suspicious_count,
+        ]);
+    }
+
+    /**
+     * Cache-only ultra-fast live preview upload from the phone (~5 FPS) used ONLY while positioning on the Lobby screen.
+     * Auto-stops the moment the candidate enters the live interview room (`interview_active = true`). Zero DB queries on steady frames.
+     */
+    public function uploadLivePreviewFrame(Request $request, string $pairToken): JsonResponse
+    {
+        $request->validate([
+            'frame' => ['required', 'file', 'max:140'],
+        ]);
+
+        $meta = Cache::get("vault_cam_meta:{$pairToken}");
+        if (! is_array($meta)) {
+            $pair = $this->validPhonePair($pairToken);
+            $meta = [
+                'valid' => true,
+                'interview_active' => (bool) Cache::get("vault_cam_live_phase:{$pairToken}", false),
+            ];
+            Cache::put("vault_cam_owner:{$pairToken}", (int) $pair->user_id, 5400);
+            Cache::put("vault_cam_meta:{$pairToken}", $meta, 60);
+        }
+
+        if (empty($meta['valid'])) {
+            return response()->json(['ok' => false, 'preview_stop' => true], 410);
+        }
+
+        if (! empty($meta['interview_active'])) {
+            return response()->json(['ok' => true, 'preview_stop' => true]);
+        }
+
+        $bytes = (string) file_get_contents($request->file('frame')->getRealPath());
+        if ($bytes !== '') {
+            $seq = (string) now()->getTimestampMs();
+            Cache::put("vault_cam_live_bin:{$pairToken}", $bytes, 10);
+            Cache::put("vault_cam_live_seq:{$pairToken}", $seq, 10);
+        }
+
+        return response()->json(['ok' => true, 'preview_stop' => false]);
+    }
+
+    /**
+     * Cache-only binary JPEG stream endpoint polled by the Desktop Lobby so the student sees smooth real-time phone video
+     * even behind strict carrier NATs where direct WebRTC UDP fails.
+     */
+    public function streamLivePreviewFrame(Request $request, string $pairToken): Response
+    {
+        $ownerId = Cache::get("vault_cam_owner:{$pairToken}");
+        if ($ownerId === null) {
+            $pair = $this->ownPair($request, $pairToken);
+            $ownerId = (int) $pair->user_id;
+            Cache::put("vault_cam_owner:{$pairToken}", $ownerId, 5400);
+        }
+        abort_unless((int) $ownerId === (int) $request->user()->id, 404);
+
+        $seq = (string) Cache::get("vault_cam_live_seq:{$pairToken}", '');
+        $since = (string) $request->query('since', '');
+        if ($seq === '' || ($since !== '' && $seq === $since)) {
+            return response('', 204, ['Cache-Control' => 'no-store, no-cache']);
+        }
+
+        $bytes = Cache::get("vault_cam_live_bin:{$pairToken}");
+        if (! is_string($bytes) || $bytes === '') {
+            return response('', 204, ['Cache-Control' => 'no-store, no-cache']);
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => 'image/jpeg',
+            'X-Frame-Seq' => $seq,
+            'Cache-Control' => 'no-store, no-cache',
+            'Access-Control-Expose-Headers' => 'X-Frame-Seq',
         ]);
     }
 

@@ -221,6 +221,7 @@ Route::prefix('proctor-cam')->group(function () {
     Route::get('/resolve', [VaultPhoneProctorController::class, 'resolvePhone'])->middleware('throttle:vault-proctor-cam');
     Route::post('/{pairToken}/connect', [VaultPhoneProctorController::class, 'connectPhone'])->middleware('throttle:vault-proctor-cam');
     Route::post('/{pairToken}/heartbeat', [VaultPhoneProctorController::class, 'heartbeatPhone'])->middleware('throttle:vault-proctor-cam');
+    Route::post('/{pairToken}/live-frame', [VaultPhoneProctorController::class, 'uploadLivePreviewFrame'])->middleware('throttle:vault-proctor-live');
     Route::post('/{pairToken}/photo', [VaultPhoneProctorController::class, 'uploadPhonePhoto'])->middleware('throttle:vault-proctor-photo');
     Route::post('/{pairToken}/disconnect', [VaultPhoneProctorController::class, 'disconnectPhone'])->middleware('throttle:vault-proctor-cam');
 });
@@ -1844,6 +1845,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // Vault AI Interview dual-camera QR pairing & front-webcam compressed photo evidence (Vault AI only, never Mock AI).
             Route::post('/vault-proctoring/pair-session', [VaultPhoneProctorController::class, 'createPairSession'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
             Route::get('/vault-proctoring/pair-session/{pairToken}/status', [VaultPhoneProctorController::class, 'pairStatus'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
+            Route::get('/vault-proctoring/pair-session/{pairToken}/live-frame', [VaultPhoneProctorController::class, 'streamLivePreviewFrame'])->middleware(['capability:ai_interviews', 'throttle:vault-proctor-live']);
             Route::post('/vault-proctoring/pair-session/{pairToken}/signal', [VaultPhoneProctorController::class, 'signalDesktop'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
             Route::post('/vault-proctoring/photos', [VaultPhoneProctorController::class, 'uploadFrontPhoto'])->middleware(['capability:ai_interviews', 'throttle:vault-proctor-photo']);
 

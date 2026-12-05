@@ -51,22 +51,42 @@ class VaultAiResultService
         $best = $this->best($merged);
         $last = $merged === [] ? null : $merged[array_key_last($merged)];
 
-        $user = User::query()->select('id', 'college_id')->find($qual->user_id);
+        $user = User::query()
+            ->select('id', 'college_id', 'vault_ai_disqualified_at', 'vault_ai_disqualified_reason', 'vault_ai_disqualified_by')
+            ->find($qual->user_id);
+
+        $isDisqualified = ($user?->vault_ai_disqualified_at !== null)
+            || ($row->disqualified_at !== null)
+            || ($qual->status === VaultInterviewQualification::STATUS_DISQUALIFIED);
+
+        $zeroScores = ['1' => 0, '2' => 0, '3' => 0];
+        if ($isDisqualified) {
+            $merged = array_map(function (array $entry) use ($zeroScores) {
+                $entry['scores'] = $zeroScores;
+                $entry['average'] = 0.0;
+                $entry['passed'] = false;
+
+                return $entry;
+            }, $merged);
+        }
 
         $row->fill([
             'college_id' => $user?->college_id,
             'role_key' => $qual->role_key,
             'stack_name' => $this->catalog->stack($qual->stack_key)['stack']['name'] ?? ucwords(str_replace('_', ' ', $qual->stack_key)),
-            'best_average' => $best['average'] ?? null,
-            'best_scores' => $best['scores'] ?? null,
+            'best_average' => $isDisqualified ? 0.0 : ($best['average'] ?? null),
+            'best_scores' => $isDisqualified ? $zeroScores : ($best['scores'] ?? null),
             'best_series' => $best['series'] ?? null,
             'best_at' => isset($best['at']) ? Carbon::parse($best['at']) : null,
-            'last_average' => $last['average'] ?? null,
-            'last_scores' => $last['scores'] ?? null,
+            'last_average' => $isDisqualified ? 0.0 : ($last['average'] ?? null),
+            'last_scores' => $isDisqualified ? $zeroScores : ($last['scores'] ?? null),
             'last_at' => isset($last['at']) ? Carbon::parse($last['at']) : null,
             'attempts' => count($merged),
-            'status' => $qual->status,
-            'ever_qualified' => collect($merged)->contains(fn (array $e) => (float) $e['average'] >= self::PASS) || $qual->isQualified(),
+            'status' => $isDisqualified ? VaultInterviewQualification::STATUS_DISQUALIFIED : $qual->status,
+            'ever_qualified' => $isDisqualified ? false : (collect($merged)->contains(fn (array $e) => (float) $e['average'] >= self::PASS) || $qual->isQualified()),
+            'disqualified_at' => $isDisqualified ? ($row->disqualified_at ?? $user?->vault_ai_disqualified_at ?? now()) : null,
+            'disqualification_reason' => $isDisqualified ? ($row->disqualification_reason ?? $user?->vault_ai_disqualified_reason) : null,
+            'disqualified_by' => $isDisqualified ? ($row->disqualified_by ?? $user?->vault_ai_disqualified_by) : null,
             'first_completed_at' => $merged === [] ? null : Carbon::parse($merged[0]['at']),
             'history' => $merged,
         ]);
@@ -235,7 +255,10 @@ class VaultAiResultService
             'stack_name' => $r->stack_name,
             'role_key' => $r->role_key,
             'status' => $r->status,
-            'qualified' => $r->status === VaultInterviewQualification::STATUS_QUALIFIED,
+            'disqualified' => $r->status === VaultInterviewQualification::STATUS_DISQUALIFIED || $r->disqualified_at !== null,
+            'disqualified_at' => $r->disqualified_at?->toIso8601String(),
+            'disqualification_reason' => $r->disqualification_reason,
+            'qualified' => $r->status === VaultInterviewQualification::STATUS_QUALIFIED && $r->disqualified_at === null,
             'ever_qualified' => $r->ever_qualified,
             'pass_mark' => self::PASS,
             'best_average' => $r->best_average,

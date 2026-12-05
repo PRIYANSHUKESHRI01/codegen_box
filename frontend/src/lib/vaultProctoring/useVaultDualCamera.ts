@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, API_URL } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import {
   buildStratifiedRandomSchedule,
   captureCompressedJpeg,
@@ -34,6 +35,7 @@ export interface UseVaultDualCameraResult {
   cameraLabel: string | null;
   remoteStream: MediaStream | null;
   previewDataUrl: string | null;
+  streamMode?: "p2p" | "realtime" | "connecting";
   scheduledFrontCount: number;
   scheduledBackCount: number;
   suspiciousCount: number;
@@ -92,18 +94,22 @@ export function useVaultDualCamera({
   const [cameraLabel, setCameraLabel] = useState<string | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [livePreviewUrl, setLivePreviewUrl] = useState<string | null>(null);
   const [scheduledFrontCount, setScheduledFrontCount] = useState(0);
   const [scheduledBackCount, setScheduledBackCount] = useState(0);
   const [suspiciousCount, setSuspiciousCount] = useState(0);
 
-  const stunServersRef = useRef<string[]>(["stun:stun.l.google.com:19302"]);
+  const stunServersRef = useRef<string[]>(["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]);
   const targetPhotosRef = useRef<number>(5);
   const frontVideoRef = useRef<HTMLVideoElement | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const rtcStartedForTokenRef = useRef<string | null>(null);
+  const rtcRetriesRef = useRef<number>(0);
   const appliedAnswerSdpRef = useRef<string | null>(null);
   const appliedPhoneIceCountRef = useRef(0);
+  const liveObjectUrlRef = useRef<string | null>(null);
+  const liveSeqRef = useRef<string>("");
   const scheduleStartedRef = useRef(false);
   const slotTimersRef = useRef<number[]>([]);
   const scheduledFrontRef = useRef(0);
@@ -267,7 +273,17 @@ export function useVaultDualCamera({
         };
 
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+          if (pc.connectionState === "failed") {
+            setRemoteStream(null);
+            if (rtcRetriesRef.current < 3 && rtcStartedForTokenRef.current === token) {
+              rtcRetriesRef.current += 1;
+              window.setTimeout(() => {
+                if (rtcStartedForTokenRef.current === token) {
+                  rtcStartedForTokenRef.current = null;
+                }
+              }, 2200);
+            }
+          } else if (pc.connectionState === "disconnected") {
             setRemoteStream(null);
           }
         };
@@ -277,16 +293,33 @@ export function useVaultDualCamera({
         await api.post(`/vault-proctoring/pair-session/${encodeURIComponent(token)}/signal`, {
           offer: { type: offer.type, sdp: offer.sdp },
           preview_needed: true,
+          interview_live: false,
         });
       } catch {
-        /* Fallback preview_data_url handles it transparently */
+        /* Fallback live-frame relay handles it transparently */
       }
     },
     []
   );
 
-  // Poll phone pairing status (2.5s in Lobby for snappy alignment, 7s during live interview).
+  // Explicitly notify backend & paired phone when candidate enters the actual live interview room (stops lobby relay & begins random 5-photo timer).
+  useEffect(() => {
+    if (!enabled || !pairToken) return;
+    if (interviewLive) {
+      if (liveObjectUrlRef.current) {
+        const old = liveObjectUrlRef.current;
+        liveObjectUrlRef.current = null;
+        setLivePreviewUrl(null);
+        URL.revokeObjectURL(old);
+      }
+      void api.post(`/vault-proctoring/pair-session/${encodeURIComponent(pairToken)}/signal`, {
+        interview_live: true,
+        preview_needed: false,
+      }).catch(() => undefined);
+    }
+  }, [enabled, pairToken, interviewLive]);
 
+  // Poll phone pairing & WebRTC signaling status (1s in Lobby for quick handshake, 7s in live exam).
   useEffect(() => {
     if (!enabled || !pairToken || interviewEnded) return;
     let cancelled = false;
@@ -294,7 +327,7 @@ export function useVaultDualCamera({
     const poll = async () => {
       if (cancelled) return;
       try {
-        const previewQuery = !interviewLive ? "1" : "0";
+        const previewQuery = !interviewLive && !remoteStream ? "1" : "0";
         const res = await api.get<PairStatusResponse>(
           `/vault-proctoring/pair-session/${encodeURIComponent(pairToken)}/status?preview=${previewQuery}`
         );
@@ -344,13 +377,66 @@ export function useVaultDualCamera({
     };
 
     void poll();
-    const ms = interviewLive ? 7000 : 2500;
+    const ms = interviewLive ? 7000 : 1000;
     const interval = window.setInterval(() => void poll(), ms);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [enabled, pairToken, interviewLive, interviewEnded, startRtcOffer]);
+  }, [enabled, pairToken, interviewLive, interviewEnded, remoteStream, startRtcOffer]);
+
+  // Smooth real-time binary live-frame feed (~5-6 FPS) for placement preview ONLY while in Lobby when direct WebRTC P2P is connecting or NAT-blocked.
+  useEffect(() => {
+    if (!enabled || !pairToken || interviewLive || interviewEnded || phoneStatus !== "connected" || remoteStream !== null) {
+      return;
+    }
+    let cancelled = false;
+    let timer: number | null = null;
+
+    const pullFrame = async () => {
+      if (cancelled) return;
+      try {
+        const jwt = getToken?.() ?? null;
+        const since = liveSeqRef.current ? `?since=${encodeURIComponent(liveSeqRef.current)}` : "";
+        const res = await fetch(
+          `${API_URL ?? ""}/vault-proctoring/pair-session/${encodeURIComponent(pairToken)}/live-frame${since}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "image/jpeg",
+              ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+            },
+          }
+        );
+        if (res.status === 200 && !cancelled) {
+          const seq = res.headers.get("X-Frame-Seq") || String(Date.now());
+          const blob = await res.blob();
+          if (blob.size > 0 && !cancelled && typeof URL?.createObjectURL === "function") {
+            const nextUrl = URL.createObjectURL(blob);
+            const prevUrl = liveObjectUrlRef.current;
+            liveSeqRef.current = seq;
+            liveObjectUrlRef.current = nextUrl;
+            setLivePreviewUrl(nextUrl);
+            if (prevUrl) {
+              window.setTimeout(() => URL.revokeObjectURL(prevUrl), 450);
+            }
+          }
+        }
+      } catch {
+        /* ignore transient fetch hiccup */
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(() => void pullFrame(), 180);
+        }
+      }
+    };
+
+    void pullFrame();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [enabled, pairToken, interviewLive, interviewEnded, phoneStatus, remoteStream]);
 
   const uploadFrontPhoto = useCallback(
     async (
@@ -464,7 +550,8 @@ export function useVaultDualCamera({
     isPhoneLive,
     cameraLabel,
     remoteStream,
-    previewDataUrl,
+    previewDataUrl: livePreviewUrl ?? previewDataUrl,
+    streamMode: remoteStream ? "p2p" : livePreviewUrl || previewDataUrl ? "realtime" : "connecting",
     scheduledFrontCount,
     scheduledBackCount,
     suspiciousCount,

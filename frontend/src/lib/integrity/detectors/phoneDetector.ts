@@ -15,15 +15,15 @@ export interface DetectionBox {
   height: number;
 }
 
-const MIN_CELL_PHONE_RAW = 0.26;
-const MIN_REMOTE_FALLBACK_RAW = 0.44;
+const MIN_CELL_PHONE_RAW = 0.18;
+const MIN_REMOTE_FALLBACK_RAW = 0.34;
 const REMOTE_SCORE_FACTOR = 0.85;
 
-const HIGH_CONFIDENCE_SCORE = 0.54;
-const CONFIRM_SCORE = 0.30;
-const SUSPECT_SCORE = 0.26;
-const CONFIRM_WINDOW_MS = 4_500;
-const CONFIRM_MIN_GAP_MS = 350;
+const HIGH_CONFIDENCE_SCORE = 0.38;
+const CONFIRM_SCORE = 0.22;
+const SUSPECT_SCORE = 0.18;
+const CONFIRM_WINDOW_MS = 5_000;
+const CONFIRM_MIN_GAP_MS = 200;
 const HOLD_MS = 2_500;
 
 export function isPlausiblePhoneBox(

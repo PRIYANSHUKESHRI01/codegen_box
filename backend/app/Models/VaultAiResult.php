@@ -15,7 +15,8 @@ class VaultAiResult extends Model
         'user_id', 'college_id', 'stack_key', 'role_key', 'stack_name',
         'best_average', 'best_scores', 'best_series', 'best_at',
         'last_average', 'last_scores', 'last_at',
-        'attempts', 'status', 'ever_qualified', 'first_completed_at', 'history',
+        'attempts', 'status', 'ever_qualified', 'disqualified_at', 'disqualification_reason', 'disqualified_by',
+        'first_completed_at', 'history',
         'report_id', 'report_generated_at',
     ];
 
@@ -31,6 +32,8 @@ class VaultAiResult extends Model
             'last_at' => 'datetime',
             'attempts' => 'integer',
             'ever_qualified' => 'boolean',
+            'disqualified_at' => 'datetime',
+            'disqualified_by' => 'integer',
             'first_completed_at' => 'datetime',
             'history' => 'array',
             'report_generated_at' => 'datetime',

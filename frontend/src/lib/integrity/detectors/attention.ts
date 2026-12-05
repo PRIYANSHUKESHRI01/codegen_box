@@ -41,23 +41,23 @@ export type Finding =
 
 export const NO_FACE_MS = 8_000;
 export const MULTI_MS = 4_000;
-export const AWAY_MS = 8_000;
+export const AWAY_MS = 6_000;
 export const MISMATCH_MS = 3_000;
-const REARM_MS = { no_face: 45_000, multiple_faces: 60_000, face_away: 45_000, phone_detected: 60_000, prohibited_object: 60_000, face_mismatch: 45_000 } as const;
+const REARM_MS = { no_face: 35_000, multiple_faces: 45_000, face_away: 35_000, phone_detected: 45_000, prohibited_object: 45_000, face_mismatch: 40_000 } as const;
 
 /**
  * L^4 Superellipse (rounded-rectangle) screen-gaze boundary constants.
  * A monitor is rectangular, so looking at Top-Left, Top-Right, Bottom-Left, or Bottom-Right corners
  * stays inside D_4 <= SCREEN_BOUNDARY_LIMIT, while looking off any edge or diagonally past a corner exceeds it.
  */
-export const SCREEN_U_MAX = 0.375;
+export const SCREEN_U_MAX = 0.325;
 export const SCREEN_V_DOWN_MAX = 0.39;
-export const SCREEN_V_UP_MAX = 0.295;
+export const SCREEN_V_UP_MAX = 0.285;
 export const SCREEN_BOUNDARY_LIMIT = 1.065;
-export const SCREEN_RECOVER_LIMIT = 0.96;
+export const SCREEN_RECOVER_LIMIT = 0.94;
 export const SCREEN_SEVERE_LIMIT = 1.24;
-const EYE_YAW_WEIGHT = 0.35;
-const EYE_PITCH_WEIGHT = 0.25;
+const EYE_YAW_WEIGHT = 0.50;
+const EYE_PITCH_WEIGHT = 0.35;
 
 const PHONE_SCORE = 0.5;
 const OBJECT_SCORE = 0.48;

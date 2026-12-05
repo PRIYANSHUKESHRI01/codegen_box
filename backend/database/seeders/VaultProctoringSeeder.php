@@ -28,6 +28,13 @@ class VaultProctoringSeeder extends Seeder
                 'category' => 'Anti-Cheat',
                 'enabled' => true,
             ],
+            [
+                'key' => 'vault-proctoring-strict-disqualification',
+                'name' => 'Vault AI Strict Photo Disqualification & Score Zeroing',
+                'description' => 'Allows Superadmin to disqualify cheating candidates straight from dual-camera photo reviews, resetting their Vault AI scores to 0 and emailing them immediately.',
+                'category' => 'Anti-Cheat',
+                'enabled' => true,
+            ],
         ];
 
         foreach ($flags as $flag) {

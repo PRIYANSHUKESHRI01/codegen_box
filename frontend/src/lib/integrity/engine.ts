@@ -152,6 +152,7 @@ export class IntegrityEngine {
   private objectTracker = new ObjectPresenceTracker();
   private consecutiveFaceMismatches = 0;
   private consecutiveLookAway = 0;
+  private cleanGraceFrames = 0;
   private lastAiIncidentAt: Partial<Record<WebEventType, number>> = {};
   private claimedKept = false;
   private poseBaseline: { samples: { yaw: number; pitch: number; eyeYaw: number; eyePitch: number }[]; yaw: number; pitch: number; eyeYaw: number; eyePitch: number } = { samples: [], yaw: 0, pitch: 0, eyeYaw: 0, eyePitch: 0 };
@@ -1166,16 +1167,20 @@ export class IntegrityEngine {
     const rules = new AttentionRules();
     let frame = 0;
     let avg = 0;
+    let objectStride = 1;
 
     const tick = () => {
       if (this.ended || !this.attached || !this.vision) return;
-      let delay = 800;
+      let delay = 650;
 
       const video = this.cameraVideo;
       if (video && !document.hidden && !this.lost.camera) {
+        if (video.paused && video.srcObject) {
+          void video.play().catch(() => undefined);
+        }
         const nowMs = Date.now();
         const detectObjects =
-          frame++ % 2 === 0 ||
+          frame++ % objectStride === 0 ||
           this.phoneTracker.isSuspect(nowMs) ||
           this.objectTracker.isSuspect(nowMs) ||
           this.activeGraceViolation?.type === "phone_detected" ||
@@ -1210,22 +1215,23 @@ export class IntegrityEngine {
             prohibitedObject: analysis.prohibitedObject,
             faceSimilarity,
           })) {
-            this.emitAiStrikeOnce(f.type, f.data, 45_000);
+            this.emitAiStrikeOnce(f.type, f.data, 35_000);
           }
 
           this.evaluateGraceGuard(analysis, faceSimilarity);
         }
 
-        // Adapt to the machine: a slow laptop gets fewer looks, and a hopeless one gets none (the stills still go).
-        if (avg > 1200) {
-          setIntegrityUi({ ai: "unavailable" });
-          this.emit("ai_unavailable", { reason: "slow", avg_ms: Math.round(avg) });
-          this.vision.close();
-          this.vision = null;
-
-          return;
+        // Adapt cadence on slower laptops instead of shutting down AI proctoring altogether.
+        if (avg > 950) {
+          objectStride = 4;
+          delay = 1100;
+        } else if (avg > 450) {
+          objectStride = 2;
+          delay = 850;
+        } else {
+          objectStride = 1;
+          delay = 650;
         }
-        if (avg > 300) delay = 2000;
       }
 
       const h = window.setTimeout(tick, delay);
@@ -1235,7 +1241,7 @@ export class IntegrityEngine {
     tick();
   }
 
-  /** Median of three timed analyses against the live camera picture; "too slow" is anything over 0.6 s per look. */
+  /** Median of three timed analyses against the live camera picture; falls back gracefully up to 1.2s before rejecting delegate. */
   private async fastEnough(engine: VisionEngine, video: HTMLVideoElement): Promise<boolean> {
     const until = Date.now() + 3000;
     while (video.readyState < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
@@ -1253,7 +1259,7 @@ export class IntegrityEngine {
     }
     times.sort((a, b) => a - b);
 
-    return times[1] <= 600;
+    return times[1] <= 1200;
   }
 
   private emitAiStrikeOnce(type: WebEventType, data?: Record<string, unknown>, minGapMs = 20_000): boolean {
@@ -1281,38 +1287,39 @@ export class IntegrityEngine {
       const activePhoneDetected = phoneReading.active;
       const activeProhibitedObject = objectReading.active ? objectReading.candidate : null;
 
-      // Track personal resting head pose + iris baseline across the first 6 neutral single-face frames
+      // Track personal resting head pose across 3 neutral centered frames, falling back to neutral center immediately.
       let gazeEval: ReturnType<typeof evaluateScreenGaze> | null = null;
       if (analysis.faces === 1 && analysis.yaw !== null && analysis.pitch !== null) {
-        if (this.poseBaseline.samples.length < 6) {
+        const isCentered = Math.abs(analysis.yaw) <= 0.22 && Math.abs(analysis.pitch) <= 0.24;
+        if (this.poseBaseline.samples.length < 3 && isCentered) {
           this.poseBaseline.samples.push({
             yaw: analysis.yaw,
             pitch: analysis.pitch,
             eyeYaw: analysis.eyeYaw ?? 0,
             eyePitch: analysis.eyePitch ?? 0,
           });
-          if (this.poseBaseline.samples.length === 6) {
+          if (this.poseBaseline.samples.length === 3) {
             const ys = [...this.poseBaseline.samples].map((s) => s.yaw).sort((a, b) => a - b);
             const ps = [...this.poseBaseline.samples].map((s) => s.pitch).sort((a, b) => a - b);
             const eys = [...this.poseBaseline.samples].map((s) => s.eyeYaw).sort((a, b) => a - b);
             const eps = [...this.poseBaseline.samples].map((s) => s.eyePitch).sort((a, b) => a - b);
-            this.poseBaseline.yaw = ys[3];
-            this.poseBaseline.pitch = ps[3];
-            this.poseBaseline.eyeYaw = eys[3];
-            this.poseBaseline.eyePitch = eps[3];
+            this.poseBaseline.yaw = ys[1];
+            this.poseBaseline.pitch = ps[1];
+            this.poseBaseline.eyeYaw = eys[1];
+            this.poseBaseline.eyePitch = eps[1];
           }
-        } else {
-          gazeEval = evaluateScreenGaze({
-            yaw: analysis.yaw,
-            pitch: analysis.pitch,
-            baseYaw: this.poseBaseline.yaw,
-            basePitch: this.poseBaseline.pitch,
-            eyeYaw: analysis.eyeYaw,
-            eyePitch: analysis.eyePitch,
-            baseEyeYaw: this.poseBaseline.eyeYaw,
-            baseEyePitch: this.poseBaseline.eyePitch,
-          });
         }
+        const readyBase = this.poseBaseline.samples.length >= 3;
+        gazeEval = evaluateScreenGaze({
+          yaw: analysis.yaw,
+          pitch: analysis.pitch,
+          baseYaw: readyBase ? this.poseBaseline.yaw : 0,
+          basePitch: readyBase ? this.poseBaseline.pitch : 0.05,
+          eyeYaw: analysis.eyeYaw,
+          eyePitch: analysis.eyePitch,
+          baseEyeYaw: readyBase ? this.poseBaseline.eyeYaw : 0,
+          baseEyePitch: readyBase ? this.poseBaseline.eyePitch : 0,
+        });
       }
 
       const poseDistorted = analysis.faces === 1 && gazeEval !== null && gazeEval.screenDistance > 0.72;
@@ -1334,7 +1341,7 @@ export class IntegrityEngine {
         (faceSimilarity < 0.72 || this.consecutiveFaceMismatches >= 2);
 
       // L^4 rounded-rectangle monitor model allows all 4 corners (top-left, top-right, bottom-left, bottom-right)
-      // with zero warning/strike, while catching sustained off-screen gaze accurately.
+      // while catching sustained off-screen gaze accurately across 2 frames (~1.3s).
       const lookingOutsideScreen = analysis.faces === 1 && gazeEval !== null && !gazeEval.onScreen;
       if (lookingOutsideScreen) {
         this.consecutiveLookAway += 1;
@@ -1372,6 +1379,7 @@ export class IntegrityEngine {
     const graceSeconds = 5;
 
     if (violationType) {
+      this.cleanGraceFrames = 0;
       if (!this.activeGraceViolation || this.activeGraceViolation.type !== violationType) {
         const objInfo = violationType === "prohibited_object" ? objectReading.candidate : null;
         this.activeGraceViolation = {
@@ -1443,8 +1451,16 @@ export class IntegrityEngine {
       }
     } else {
       if (this.activeGraceViolation) {
-        this.activeGraceViolation = null;
-        setIntegrityUi({ graceWarning: null });
+        // Require 2 clean frames only for noisy object detections; face-count and gaze clear immediately on recovery.
+        const isObjectViolation =
+          this.activeGraceViolation.type === "phone_detected" ||
+          this.activeGraceViolation.type === "prohibited_object";
+        this.cleanGraceFrames += 1;
+        if (!isObjectViolation || this.cleanGraceFrames >= 2) {
+          this.activeGraceViolation = null;
+          this.cleanGraceFrames = 0;
+          setIntegrityUi({ graceWarning: null });
+        }
       }
     }
   }

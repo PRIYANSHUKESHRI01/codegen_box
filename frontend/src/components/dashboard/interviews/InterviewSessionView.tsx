@@ -290,6 +290,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   };
 
   const startResponseRef = useRef<StartInterviewResponse | null>(null);
+  const preloadedQuestionsRef = useRef<TakeQuestionPayload[]>([]);
   const revealedRef = useRef(false);
   /** Set when the page goes away mid-countdown, so a pending "begin" does not start an interview nobody is looking at. */
   const leftRef = useRef(false);
@@ -633,6 +634,13 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     try {
       const res = await api.post<StartInterviewResponse>(`${basePath}/start`);
       startResponseRef.current = res;
+      const allPreloaded =
+        Array.isArray(res.questions) && res.questions.length > 0
+          ? res.questions
+          : res.question
+          ? [res.question]
+          : [];
+      preloadedQuestionsRef.current = allPreloaded;
       setSpeechInfo(res.speech ?? null);
       setStudyMode(res.study === true);
       setTotalQuestions(res.total_questions);
@@ -643,6 +651,14 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       } else {
         setInterviewSessionReady(true);
         setPhase("loading");
+        // Pre-warm all 5 question TTS audio clips immediately while candidate completes proctoring checks on the lobby screen.
+        if (res.speech?.enabled) {
+          const line = res.answered_count > 0 ? "welcome_back" : "greeting";
+          voiceCache.prefetch(`line:${line}`, `/interviews-speech/lines/${line}`);
+          for (const pq of allPreloaded.slice(Math.max(0, res.answered_count))) {
+            voiceCache.prefetch(`q:${pq.interview_question_id}`, `${basePath}/questions/${pq.interview_question_id}/speech`);
+          }
+        }
       }
     } catch (err) {
       setInterviewSessionReady(false);
@@ -826,11 +842,17 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         toast.error(res.voice_warning);
       }
 
+      const preloadedNext =
+        preloadedQuestionsRef.current.find((pq) => pq.order === question.order + 1) ??
+        preloadedQuestionsRef.current[answeredCount + 1] ??
+        null;
+      const nextQuestion = res.complete ? null : (res.next_question ?? preloadedNext);
+
       // Study mode: nothing moves on yet. The answer is kept on screen with the model answer and the match; the candidate goes on when they
       // have read it (handleNext), which is also when this question moves up into the transcript and the count goes up.
       if (res.feedback) {
         setFeedback(res.feedback);
-        setPendingNext(res.complete ? null : (res.next_question ?? null));
+        setPendingNext(nextQuestion);
         setPhase("feedback");
         return;
       }
@@ -841,7 +863,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         ...list,
         { id: question.interview_question_id, text: question.question_text, category: question.category, difficulty: question.difficulty, answer: transcriptDraft.trim() },
       ]);
-      if (res.complete || !res.next_question) {
+      if (res.complete || !nextQuestion) {
         if (interviewStartedAtRef.current > 0) {
           setCompletionElapsedSeconds(Math.round((Date.now() - interviewStartedAtRef.current) / 1000));
         }
@@ -849,7 +871,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         proctoring.endSession();
         setPhase("complete");
       } else {
-        presentQuestion(res.next_question);
+        presentQuestion(nextQuestion);
       }
     } catch (err) {
       if (err instanceof ApiError && (err.code === "voice_mismatch_blocked" || err.code === "voice_verification_blocked")) {

@@ -134,6 +134,33 @@ class SuperAdminCollegeController extends Controller
         ]);
     }
 
+    /**
+     * Activate or deactivate automatic 24-hour (7-day window) TPO login push mails
+     * for one partner college without affecting other colleges.
+     */
+    public function togglePushMail(Request $request, College $college): JsonResponse
+    {
+        $current = $college->tpo_push_mail_enabled ?? true;
+        $college->tpo_push_mail_enabled = ! $current;
+        $college->save();
+
+        ActivityLog::record(
+            $request->user(),
+            $college->tpo_push_mail_enabled ? 'Activated TPO login push mail for college' : 'Deactivated TPO login push mail for college',
+            'College',
+            $college->name,
+            [
+                'college_id' => $college->id,
+                'tpo_push_mail_enabled' => (bool) $college->tpo_push_mail_enabled,
+            ]
+        );
+
+        return response()->json([
+            'college_id' => $college->id,
+            'push_mail_enabled' => (bool) $college->tpo_push_mail_enabled,
+        ]);
+    }
+
     /** The bell is the first place a TPO looks; the open screen has already refreshed itself by the time they do. */
     private function tellTheCollege(Request $request, College $college, ?User $editedTpo, array $collegeChanges, array $tpoChanges): void
     {

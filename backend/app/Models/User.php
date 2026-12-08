@@ -334,6 +334,8 @@ class User extends Authenticatable
             'academics_locked_at' => 'datetime',
             'backlogs' => 'integer',
             'credentials_email_sent_at' => 'datetime',
+            'tpo_password_reminder_count' => 'integer',
+            'tpo_password_reminded_at' => 'datetime',
             // Cast but deliberately NOT in $fillable, same as is_blocked —
             // only PhoneVerificationController may set this, via
             // forceFill(), after a real Firebase OTP round-trip.
@@ -378,6 +380,8 @@ class User extends Authenticatable
             'mv_profile_percentage' => 'integer',
             'mellow_vault_profile_synced_at' => 'datetime',
             'vault_ai_invite_sent_at' => 'datetime',
+            'vault_ai_reminder_count' => 'integer',
+            'vault_ai_reminded_at' => 'datetime',
             // Admin-granted extra Vault AI tech-stack slots beyond the strict 2-stack student limit — VaultQualificationAdminService only.
             'vault_ai_extra_stacks' => 'integer',
             'vault_ai_disqualified_at' => 'datetime',
@@ -753,6 +757,21 @@ class User extends Authenticatable
     public function vaultProfile(): HasOne
     {
         return $this->hasOne(VaultProfile::class);
+    }
+
+    public function vaultAiResults(): HasMany
+    {
+        return $this->hasMany(VaultAiResult::class);
+    }
+
+    public function vaultInterviewQualifications(): HasMany
+    {
+        return $this->hasMany(VaultInterviewQualification::class);
+    }
+
+    public function interviewSessions(): HasMany
+    {
+        return $this->hasMany(InterviewSession::class);
     }
 
     /** Every lifecycle e-mail sent to this user — see App\Models\LifecycleEmailLog. */

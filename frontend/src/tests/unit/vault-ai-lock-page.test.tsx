@@ -15,6 +15,12 @@ vi.mock("@/components/dashboard/DashboardShell", () => ({
   ),
 }));
 vi.mock("@/components/dashboard/interviews/CuratedSetsExplorer", () => ({ CuratedSetsExplorer: () => <div>QUALIFICATION CIRCUIT</div> }));
+vi.mock("@/components/dashboard/voice/VoiceVerificationGate", () => ({ VoiceVerificationGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("@/components/dashboard/vaultAi/VaultAiResultsCard", () => ({ VaultAiResultsCard: () => null }));
+vi.mock("@/lib/api", () => ({
+  api: { get: vi.fn().mockRejectedValue(new Error("offline")), post: vi.fn(), delete: vi.fn() },
+  ApiError: class extends Error {},
+}));
 vi.mock("@/components/ui/SessionLoader", () => ({ SessionLoader: () => <div>LOADING SESSION</div> }));
 
 import VaultInterviewsPage from "@/app/dashboard/vault-interviews/page";

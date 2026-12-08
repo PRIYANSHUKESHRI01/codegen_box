@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import type { DriveStatus, MyDriveApplication, PlacementDriveDetail, PrepQuestionCategory } from "@/types/placement";
 import { BranchChips } from "@/components/branches/BranchChips";
+import { CampusDriveDetailContent } from "@/components/dashboard/drives/CampusDriveDetailContent";
 import { UpcomingDrivesPage } from "@/components/dashboard/drives/UpcomingDrivesPage";
 
 /** The way back from a single drive is the list it was opened from, not the Overview. */
@@ -143,7 +144,10 @@ export default function DrivesRoute() {
 }
 
 function DrivesRouter() {
-  const driveId = useSearchParams().get("driveId");
+  const searchParams = useSearchParams();
+  const driveId = searchParams.get("driveId");
+  const campusDrive = searchParams.get("campusDrive");
+  if (campusDrive) return <CampusDriveDetailContent driveSlug={campusDrive} />;
   return driveId ? <PlacementDrivePreparePageContent driveId={driveId} /> : <UpcomingDrivesPage />;
 }
 

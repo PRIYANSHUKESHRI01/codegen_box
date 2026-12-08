@@ -78,7 +78,119 @@ export interface SectionStat {
   users: number;
   avg_seconds: number;
   avg_scroll: number;
+  exits?: number;
+  exit_rate?: number;
+  quick_backs?: number;
+  rage_clicks?: number;
   last_at: string;
+}
+
+export interface BounceExitPage {
+  path: string;
+  section: string;
+  views: number;
+  users: number;
+  exits: number;
+  exit_rate: number;
+  bounces: number;
+  bounce_rate: number;
+  quick_exits: number;
+  quick_backs: number;
+  quick_back_rate: number;
+  rage_clicks: number;
+  avg_seconds: number;
+  avg_scroll: number;
+  last_at: string;
+}
+
+export interface BounceExitSection {
+  section: string;
+  views: number;
+  users: number;
+  exits: number;
+  exit_rate: number;
+  bounces: number;
+  quick_exits: number;
+  quick_backs: number;
+  rage_clicks: number;
+  avg_seconds: number;
+  avg_scroll: number;
+}
+
+export interface EntryBounceStat {
+  entry_path: string;
+  entry_section: string;
+  entries: number;
+  bounces: number;
+  bounce_rate: number;
+  short_bounces: number;
+  avg_seconds: number;
+  avg_pages: number;
+}
+
+export interface FrictionHotspot extends BounceExitPage {
+  friction_score: number;
+  severity: "high" | "medium";
+  diagnosis: string;
+}
+
+export interface DropoffFlow {
+  from_path: string;
+  from_section: string;
+  exit_path: string;
+  exit_section: string;
+  drops: number;
+  avg_seconds: number;
+}
+
+export interface DeviceDropoffStat {
+  device: string;
+  visits: number;
+  bounces: number;
+  bounce_rate: number;
+  quick_exit_rate: number;
+  avg_pages: number;
+  avg_seconds: number;
+}
+
+export interface FunnelStat {
+  id: string;
+  name: string;
+  visitors: number;
+  started: number | null;
+  converted: number;
+  step_label: string;
+  conversion_rate: number;
+  dropoff_rate: number;
+}
+
+export interface BounceInsightsResponse {
+  period_days: number;
+  summary: {
+    total_visits: number;
+    completed_visits: number;
+    bounced_visits: number;
+    overall_bounce_rate: number;
+    quick_exit_visits: number;
+    quick_exit_rate: number;
+    avg_pages_per_visit: number;
+    avg_visit_seconds: number;
+    top_exit_path: string | null;
+    top_exit_section: string | null;
+    top_exit_count: number;
+    top_bounce_section: string | null;
+    top_bounce_rate: number;
+    total_rage_clicks: number;
+    total_quick_backs: number;
+    quick_back_rate: number;
+  };
+  exit_pages: BounceExitPage[];
+  exit_sections: BounceExitSection[];
+  entry_bounces: EntryBounceStat[];
+  friction_hotspots: FrictionHotspot[];
+  top_dropoff_flows: DropoffFlow[];
+  by_device: DeviceDropoffStat[];
+  funnels: FunnelStat[];
 }
 
 export interface PatternsResponse {
@@ -166,8 +278,42 @@ export interface TpoSummary {
   email: string;
   state: AccountState;
   state_label: string;
+  has_set_password?: boolean;
+  has_logged_in?: boolean;
+  must_change_password?: boolean;
+  password_set_at?: string | null;
+  first_signin_at?: string | null;
+  last_signin_at?: string | null;
+  sign_ins?: number;
+  reminder_count?: number;
+  reminded_at?: string | null;
+  reminder_window_expired?: boolean;
   issued_at: string;
   last_seen_at: string | null;
+}
+
+export interface CollegeImportSummary {
+  batches: number;
+  successful_rows: number;
+  failed_rows: number;
+  latest_at: string | null;
+  latest_status: string | null;
+  latest_filename?: string | null;
+}
+
+export interface StudentImportBatch {
+  id: number;
+  original_filename: string;
+  department_code: string | null;
+  study_year: number | null;
+  branch_code?: string | null;
+  status: string;
+  total_rows: number;
+  successful_rows: number;
+  failed_rows: number;
+  uploaded_by_name: string | null;
+  created_at: string;
+  completed_at: string | null;
 }
 
 export interface StudentFunnel {
@@ -183,11 +329,13 @@ export interface CollegeRow {
   code: string | null;
   city: string | null;
   is_active: boolean;
+  push_mail_enabled?: boolean;
   status: CollegeStatus;
   status_label: string;
   plan: PlanInfo | null;
   tpos: TpoSummary[];
   students: StudentFunnel;
+  imports?: CollegeImportSummary;
   online_now: number;
   last_activity_at: string | null;
 }
@@ -197,6 +345,7 @@ export interface CollegeDirectory {
   page: number;
   per_page: number;
   counts: Partial<Record<CollegeStatus, number>>;
+  push_mail_global_enabled?: boolean;
   rows: CollegeRow[];
 }
 
@@ -206,11 +355,29 @@ export interface PersonRef {
   email: string;
   role: ActivityRole;
   roll_number: string | null;
+  phone?: string | null;
+  branch?: string | null;
+  department?: string | null;
+  section?: string | null;
+  study_year?: number | null;
+  graduation_year?: number | null;
+  cgpa?: number | null;
+  tenth_percentage?: number | null;
+  twelfth_percentage?: number | null;
+  backlogs?: number | null;
+  placement_status?: string | null;
+  readiness_score?: number | null;
+  vault_ai_score?: number | null;
+  must_change_password?: boolean;
+  created_at?: string;
 }
 
 export interface AccountFacts {
   state: AccountState;
   state_label: string;
+  must_change_password?: boolean;
+  has_set_password?: boolean;
+  has_logged_in?: boolean;
   created_at: string;
   first_tried_at: string | null;
   password_set_at: string | null;
@@ -229,6 +396,9 @@ export interface CollegeAccount extends AccountFacts {
   device: string | null;
   browser: string | null;
   os: string | null;
+  reminder_count?: number;
+  reminded_at?: string | null;
+  reminder_window_expired?: boolean;
 }
 
 export interface RecentItem {
@@ -244,11 +414,13 @@ export interface RecentItem {
 }
 
 export interface CollegeDetail {
-  college: { id: number; name: string; code: string | null; city: string | null; state: string | null; is_active: boolean; plan: PlanInfo | null };
+  college: { id: number; name: string; code: string | null; city: string | null; state: string | null; is_active: boolean; push_mail_enabled?: boolean; plan: PlanInfo | null };
+  push_mail_global_enabled?: boolean;
   status: CollegeStatus;
   status_label: string;
   accounts: CollegeAccount[];
   students: StudentFunnel;
+  imports?: StudentImportBatch[];
   online_now: number;
   daily: DayPoint[];
   sections: SectionStat[];
@@ -258,6 +430,8 @@ export interface CollegeDetail {
 
 export interface PeopleRow extends AccountFacts {
   user: PersonRef;
+  interviews_count?: number;
+  submissions_count?: number;
 }
 
 export interface PeopleList {

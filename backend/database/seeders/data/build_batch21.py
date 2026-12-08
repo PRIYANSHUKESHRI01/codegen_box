@@ -72,7 +72,7 @@ def main():
             param_names.add(param['name'])
 
         # Validate test cases
-        assert len(p['test_cases']) >= 3, f"Problem {slug} has fewer than 3 test cases"
+        assert len(p['test_cases']) == 10, f"Problem {slug} has {len(p['test_cases'])} test cases, expected 10"
         sample_count = 0
         for tc_idx, tc in enumerate(p['test_cases']):
             assert 'inputs' in tc, f"Missing inputs in {slug} testcase {tc_idx}"
@@ -87,7 +87,7 @@ def main():
     # Save to dsa_100_problems_batch21.json
     out_path = os.path.join(os.path.dirname(__file__), 'dsa_100_problems_batch21.json')
     with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(all_problems, f, indent=2)
+        json.dump(all_problems, f, separators=(',', ':'))
 
     print(f"Successfully generated {out_path} with {len(all_problems)} verified problems!")
 

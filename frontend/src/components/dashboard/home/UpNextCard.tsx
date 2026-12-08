@@ -6,30 +6,52 @@ import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { HpIconTile, HpPill, hpBtn } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
 import type { DriveCard } from "@/lib/studentDrives";
+import type { StudentCampusDrive } from "@/types/campusDrive";
 import type { ContestSummary } from "@/types/liveContest";
 
 /**
- * The one urgent thing on the Overview: the soonest real contest, or the student's own college's next drive, whichever is
+ * The one urgent thing on the Overview: the soonest real contest, or the student's own next placement drive, whichever is
  * sooner (a contest that is live right now always wins). Only ever real data - the page does not render this at all when
  * neither exists, rather than falling back to made-up content.
- *
- * It is the page's one hero, so it is the one surface with the portal's gradient hairline, drifting orbs and dotted texture
- * (the same recipe as the TPO and Hiring Partner heroes); it turns rose while a contest is live.
  */
-export function UpNextCard({ contest, drive }: { contest?: ContestSummary | null; drive?: DriveCard | null }) {
-  if (!contest && !drive) return null;
+export function UpNextCard({
+  contest,
+  drive,
+  campusDrive,
+}: {
+  contest?: ContestSummary | null;
+  drive?: DriveCard | null;
+  campusDrive?: StudentCampusDrive | null;
+}) {
+  if (!contest && !drive && !campusDrive) return null;
 
   const isContest = !!contest;
-  const live = isContest && contest.has_started;
+  const isCampusDrive = !contest && !!campusDrive;
+  const live = isContest
+    ? contest.has_started
+    : isCampusDrive
+      ? campusDrive.drive_active !== false
+      : false;
 
-  const minutes = contest ? Math.round((new Date(live ? contest.end_at : contest.start_at).getTime() - Date.now()) / 60000) : drive!.minutesFromNow;
-  const href = contest ? `/dashboard/contests/view?slug=${contest.slug}` : `/dashboard/drives?driveId=${drive!.id}`;
-  const cta = contest ? (contest.is_registered ? (live ? "Start contest" : "View contest") : "Register") : "Prepare";
+  const nextCampusRound = campusDrive?.rounds.find((r) => r.marks_obtained === null || r.proctoring_locked) ?? campusDrive?.rounds[0];
+  const minutes = contest
+    ? Math.round((new Date(live ? contest.end_at : contest.start_at).getTime() - Date.now()) / 60000)
+    : isCampusDrive
+      ? Math.max(0, nextCampusRound?.scheduled_at ? Math.round((new Date(nextCampusRound.scheduled_at).getTime() - Date.now()) / 60000) : 0)
+      : drive!.minutesFromNow;
+  const href = contest ? `/dashboard/contests/view?slug=${contest.slug}` : isCampusDrive ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDrive.slug)}` : `/dashboard/drives?driveId=${drive!.id}`;
+  const cta = contest
+    ? (contest.is_registered ? (live ? "Start contest" : "View contest") : "Register")
+    : isCampusDrive
+      ? (campusDrive.is_registered ? "Open Drive" : "Register")
+      : "Prepare";
   const kind = contest ? (live ? "Live now" : contest.is_rated ? "Rated contest" : "Contest") : "Placement drive";
-  const title = contest ? contest.title : drive!.company.name;
+  const title = contest ? contest.title : isCampusDrive ? campusDrive.title : (drive!.title || drive!.company.name);
   const detail = contest
     ? `${contest.problem_count} problems · ${contest.total_points} points${contest.is_rated ? " · Rated" : ""}`
-    : `${drive!.roleTitle} · ${drive!.ctcRange ?? "CTC not disclosed"}`;
+    : isCampusDrive
+      ? (nextCampusRound ? `Round ${nextCampusRound.round_number} · ${nextCampusRound.title}` : "Placement drive open")
+      : `${drive!.roleTitle} · ${drive!.ctcRange ?? "CTC not disclosed"}`;
 
   return (
     <section
@@ -62,8 +84,15 @@ export function UpNextCard({ contest, drive }: { contest?: ContestSummary | null
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <HpPill tone={live ? "rose" : "indigo"} dot pulse={live}>{kind}</HpPill>
-              {!isContest && drive!.myApplication && <HpPill tone="emerald" icon={CheckCircle2}>{drive!.myApplication.stage_label}</HpPill>}
-              {!isContest && !drive!.myApplication && drive!.studentEligibility.status === "eligible" && <HpPill tone="emerald" icon={CheckCircle2}>You’re eligible</HpPill>}
+              {isCampusDrive && (
+                campusDrive.is_registered ? (
+                  <HpPill tone="emerald" icon={CheckCircle2}>Registered</HpPill>
+                ) : (
+                  <HpPill tone="sky">Open for registration</HpPill>
+                )
+              )}
+              {!isContest && !isCampusDrive && drive!.myApplication && <HpPill tone="emerald" icon={CheckCircle2}>{drive!.myApplication.stage_label}</HpPill>}
+              {!isContest && !isCampusDrive && !drive!.myApplication && drive!.studentEligibility.status === "eligible" && <HpPill tone="emerald" icon={CheckCircle2}>You’re eligible</HpPill>}
             </div>
             <h2 className="mt-2.5 truncate text-2xl font-extrabold leading-tight tracking-tight text-primary sm:text-[28px]">{title}</h2>
             <p className="mt-1 text-13 text-text-secondary">{detail}</p>

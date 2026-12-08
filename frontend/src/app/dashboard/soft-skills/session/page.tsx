@@ -89,12 +89,20 @@ function SoftSkillSessionContent() {
   const searchParams = useSearchParams();
   const slug = searchParams.get("slug") ?? "";
   const assessmentSlug = searchParams.get("assessment") ?? "";
+  const campusDriveSlug = searchParams.get("campus_drive") ?? "";
 
   const isCampusFlow = Boolean(assessmentSlug);
+  const isCampusDriveFlow = Boolean(campusDriveSlug);
   const backHref = isCampusFlow
     ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
-    : "/dashboard/soft-skills";
-  const backLabel = isCampusFlow ? "Back to Campus Assessment" : "Back to Soft Skills Library";
+    : isCampusDriveFlow
+      ? "/dashboard/drives"
+      : "/dashboard/soft-skills";
+  const backLabel = isCampusFlow
+    ? "Back to Campus Assessment"
+    : isCampusDriveFlow
+      ? "Back to Upcoming Drives"
+      : "Back to Soft Skills Library";
 
   const [stage, setStage] = useState<Stage>("loading");
   const [overview, setOverview] = useState<ShowResponse | null>(null);
@@ -136,6 +144,13 @@ function SoftSkillSessionContent() {
       setOverview(res);
       if (res.in_progress_session_id) {
         setProctoredSessionId(res.in_progress_session_id);
+        // Preload existing in-progress questions & saved answers immediately in the background
+        void api
+          .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
+          .then((started) => {
+            preConsentStartRef.current = started;
+          })
+          .catch(() => undefined);
       }
       setStage("intro");
     } catch {
@@ -308,14 +323,14 @@ function SoftSkillSessionContent() {
       }
 
       if (proctoredSessionId !== null) proctoring.endSession();
-      router.push(`/dashboard/soft-skills/view?sessionId=${active.session.id}`);
+      router.push(isCampusDriveFlow ? "/dashboard/drives" : `/dashboard/soft-skills/view?sessionId=${active.session.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't submit your assessment. Please try again.");
       setStage("taking");
       submittingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, isCampusFlow, assessmentSlug, backHref]);
+  }, [active, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, isCampusFlow, isCampusDriveFlow, assessmentSlug, backHref]);
 
   const enterTaking = (res: SoftSkillActiveSession) => {
     setActive(res);
@@ -324,16 +339,34 @@ function SoftSkillSessionContent() {
       if (q.selected_index !== null) initialAnswers[q.response_id] = q.selected_index;
     });
     setAnswers(initialAnswers);
+    // Resume directly at the first unanswered question when resuming an interrupted or reinstated attempt
+    const firstUnanswered = res.questions.findIndex((q) => q.selected_index === null);
+    setCurrentIndex(firstUnanswered >= 0 ? firstUnanswered : 0);
     setStage("taking");
 
-    const deadline = new Date(res.session.deadline_at).getTime();
-    const tick = () => {
-      const secs = Math.max(0, Math.round((deadline - Date.now()) / 1000));
-      setRemainingSeconds(secs);
-      if (secs <= 0) handleSubmit();
+    const startTicking = (deadlineIso: string) => {
+      stopTimer();
+      const deadline = new Date(deadlineIso).getTime();
+      const tick = () => {
+        const secs = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+        setRemainingSeconds(secs);
+        if (secs <= 0) handleSubmit();
+      };
+      tick();
+      timerRef.current = setInterval(tick, 1000);
     };
-    tick();
-    timerRef.current = setInterval(tick, 1000);
+
+    startTicking(res.session.deadline_at);
+
+    // Non-blocking background sync of deadline_at in case proctoring consent restarted the first-attempt clock
+    void api
+      .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
+      .then((fresh) => {
+        if (fresh?.session?.deadline_at && fresh.session.deadline_at !== res.session.deadline_at) {
+          startTicking(fresh.session.deadline_at);
+        }
+      })
+      .catch(() => undefined);
   };
 
   const beginOrResume = async () => {
@@ -341,10 +374,13 @@ function SoftSkillSessionContent() {
     setStartingSession(true);
     setError(null);
     try {
-      const res = await api.post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`);
+      // Preload all Soft Skills questions & responses before entering the proctoring gate so transition to exam is instant
+      const res =
+        preConsentStartRef.current ??
+        (await api.post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`));
+      preConsentStartRef.current = res;
 
       if (overview.proctoring_required) {
-        preConsentStartRef.current = res;
         enteredTakingRef.current = false;
         setProctoredSessionId(res.session.id);
         setStage("proctoring");
@@ -360,19 +396,35 @@ function SoftSkillSessionContent() {
     }
   };
 
-  // Consent cleared and the proctored session is live -> reveal the test.
+  // Preload questions if somehow on proctoring stage without cached payload
+  useEffect(() => {
+    if (stage !== "proctoring" || preConsentStartRef.current || !slug) return;
+    void api
+      .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
+      .then((res) => {
+        preConsentStartRef.current = res;
+      })
+      .catch(() => undefined);
+  }, [stage, slug]);
+
+  // Consent cleared and the proctored session is live -> reveal preloaded questions immediately in 0ms.
   useEffect(() => {
     if (stage !== "proctoring" || proctoring.phase !== "active" || enteredTakingRef.current) return;
     enteredTakingRef.current = true;
-    (async () => {
-      let res = preConsentStartRef.current;
-      try {
-        res = await api.post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`);
-      } catch {
-        // Fall back to the click-time payload: same questions and answers
-      }
-      if (res) enterTaking(res);
-    })();
+    const preloaded = preConsentStartRef.current;
+    if (preloaded) {
+      enterTaking(preloaded);
+      return;
+    }
+    void api
+      .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
+      .then((res) => {
+        preConsentStartRef.current = res;
+        enterTaking(res);
+      })
+      .catch(() => {
+        enteredTakingRef.current = false;
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, proctoring.phase, slug]);
 
@@ -499,11 +551,15 @@ function SoftSkillSessionContent() {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap mb-1.5">
                       <span className="text-3xs font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
-                        {isCampusFlow ? "Stage 1 · Soft Skills & Aptitude" : ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
+                        {isCampusFlow
+                          ? "Stage 1 · Soft Skills & Aptitude"
+                          : isCampusDriveFlow
+                            ? "Placement Drive · Soft Skills"
+                            : ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
                       </span>
                       {overview.proctoring_required ? (
                         <span className="text-3xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1">
-                          <ShieldCheck className="w-3 h-3" /> AI Face &amp; Camera Proctored
+                          <ShieldCheck className="w-3 h-3" /> Camera &amp; Fullscreen Proctored
                         </span>
                       ) : (
                         <span className="text-3xs font-bold px-2.5 py-0.5 rounded-full bg-elevated text-text-muted border border-border-subtle">
@@ -512,9 +568,9 @@ function SoftSkillSessionContent() {
                       )}
                     </div>
                     <h1 className="text-xl sm:text-2xl font-black text-primary tracking-tight">{assessment.title}</h1>
-                    <p className="text-xs sm:text-sm text-text-secondary mt-1 leading-relaxed max-w-2xl">
+                    <p className="text-xs sm:text-sm text-text-secondary mt-1.5 leading-relaxed max-w-2xl">
                       {assessment.description ||
-                        "Proctored placement assessment evaluating quantitative aptitude, analytical reasoning, verbal comprehension, and situational workplace judgement."}
+                        "Timed placement assessment evaluating Quantitative Aptitude, Logical Reasoning, Verbal Comprehension, and Workplace Situational Judgment. Every response is auto-saved as you progress."}
                     </p>
                   </div>
                 </div>
@@ -577,9 +633,9 @@ function SoftSkillSessionContent() {
                     <ScanFace className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-xs font-bold text-primary">No Negative Marking</h3>
+                    <h3 className="text-xs font-bold text-primary">Zero Negative Marking &amp; Calm Proctoring</h3>
                     <p className="text-2xs text-text-secondary leading-relaxed">
-                      Every question has 4 options with a single correct choice and zero negative marking. Your webcam stays visible with 2s face matching &amp; look-away guard.
+                      Every MCQ has 4 choices with no negative marks. Camera face verification stays active — normal ambient sound or speaking does not trigger strikes in Soft Skills.
                     </p>
                   </div>
                 </div>
@@ -589,11 +645,11 @@ function SoftSkillSessionContent() {
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-xs font-bold text-primary">Real-time Autosave</h3>
+                    <h3 className="text-xs font-bold text-primary">Instant Preload &amp; Live Autosave</h3>
                     <p className="text-2xs text-text-secondary leading-relaxed">
                       {isCampusFlow
-                        ? "Answers autosave instantly. Submitting Soft Skills launches the next stage of your Campus Assessment straightaway."
-                        : "Your answers are instantly saved to the server as you select them. You can navigate back and forth freely before submission."}
+                        ? "All questions preload while you complete camera checks, and every selection autosaves before moving to the next Campus Assessment round."
+                        : "All questions preload on the proctoring check screen for zero lag, and every choice is autosaved immediately so you can resume without losing progress."}
                     </p>
                   </div>
                 </div>
@@ -605,7 +661,7 @@ function SoftSkillSessionContent() {
                   <div className="space-y-1">
                     <h3 className="text-xs font-bold text-primary">Continuous Fullscreen Required</h3>
                     <p className="text-2xs text-text-secondary leading-relaxed">
-                      The test runs in continuous fullscreen with AI face &amp; gaze monitoring. Leaving fullscreen, switching tabs, looking away, or face mismatch triggers warnings and blocks.
+                      The test runs in fullscreen mode with face &amp; gaze monitoring. Switching tabs, exiting fullscreen, or multiple people in frame adds violations.
                     </p>
                   </div>
                 </div>
@@ -615,9 +671,9 @@ function SoftSkillSessionContent() {
                     <ShieldAlert className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-xs font-bold text-primary">Strict Anti-Copy Protection</h3>
+                    <h3 className="text-xs font-bold text-primary">Fair Exam Rules</h3>
                     <p className="text-2xs text-text-secondary leading-relaxed">
-                      Text selection, copying question content, right-clicking, phone usage, and developer tools are strictly disabled and verified throughout.
+                      Copying text, right-clicking, using phones in frame, or opening developer tools is prohibited and verified throughout the session.
                     </p>
                   </div>
                 </div>
@@ -672,8 +728,12 @@ function SoftSkillSessionContent() {
         {showGate && (
           <ProctoringConsentGate
             activity="soft_skill"
-            badge={isCampusFlow ? "Campus Assessment · Soft Skills" : undefined}
-            sessionNote={assessment.title}
+            badge={isCampusFlow ? "Campus Assessment · Soft Skills" : isCampusDriveFlow ? "Campus Drive · Soft Skills" : undefined}
+            sessionNote={
+              preConsentStartRef.current
+                ? `${assessment.title} · ${preConsentStartRef.current.questions.length} questions preloaded & ready`
+                : assessment.title
+            }
             phase={proctoring.phase}
             consentError={proctoring.consentError}
             devicePreviewReady={proctoring.devicePreviewReady}

@@ -42,7 +42,20 @@ class SendAccountCredentialsEmail implements ShouldQueue, ShouldBeEncrypted
 {
     use Batchable, Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 3;
+    /**
+     * Unlimited queue releases (e.g. from RateLimited('transactional-emails')
+     * during large college imports) until retryUntil(), while capping real
+     * thrown mail/transport exceptions at 3. Without this, job #61+ in a
+     * >60-student batch burns all $tries on rate-limit releases and fails.
+     */
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
+
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addHours(12);
+    }
 
     public function __construct(
         public int $userId,

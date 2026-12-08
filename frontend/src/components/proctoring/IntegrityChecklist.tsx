@@ -31,6 +31,7 @@ import type { CheckStatus, PreflightCheck } from "@/lib/integrity/types";
 const KIND_ICON: Record<PreflightCheck["id"], LucideIcon> = {
   browser: Globe,
   tamper: Lock,
+  extensions: AlertTriangle,
   automation: Bot,
   camera: Camera,
   mic: Camera,

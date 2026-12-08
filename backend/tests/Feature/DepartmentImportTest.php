@@ -202,4 +202,45 @@ class DepartmentImportTest extends TestCase
         $this->assertContains('Mechanical Engineering', $engineering);
         $this->assertNotContains('B.Com (General)', $engineering);
     }
+
+    public function test_a_branch_scoped_import_files_students_without_a_branch_column_and_rejects_mismatches(): void
+    {
+        $college = $this->college(['engineering']);
+        Sanctum::actingAs($this->tpo($college));
+
+        $csv = "name,email,roll_number,branch,year\n"
+            ."Asha Rao,asha@branch.test,24CSE01,,\n"
+            ."Ravi Kumar,ravi@branch.test,24MEC01,Mechanical Engineering,\n";
+
+        $id = $this->post('/api/tpo/students/import', [
+            'department' => 'engineering',
+            'year' => 3,
+            'branch' => 'cse',
+            'file' => UploadedFile::fake()->createWithContent('cse-3rd.csv', $csv),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('import.id');
+
+        (new ProcessStudentImportJob($id))->handle();
+        $import = StudentImport::findOrFail($id);
+
+        $this->assertSame('cse', $import->branch_code);
+        $this->assertSame(3, $import->study_year);
+        $this->assertSame(1, $import->successful_rows);
+        $this->assertSame(1, $import->failed_rows);
+        $this->assertSame('cse', User::where('email', 'asha@branch.test')->value('branch_code'));
+        $this->assertSame(3, User::where('email', 'asha@branch.test')->first()->study_year);
+        $this->assertDatabaseMissing('users', ['email' => 'ravi@branch.test']);
+    }
+
+    public function test_the_template_tailors_sample_row_to_department_year_and_branch(): void
+    {
+        $college = $this->college(['engineering', 'management']);
+        Sanctum::actingAs($this->tpo($college));
+
+        $csv = $this->get('/api/tpo/students/import-template?department=management&year=2&branch=mba_finance')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('MBA (Finance)', $csv);
+        $this->assertStringContainsString('2nd year', $csv);
+    }
 }

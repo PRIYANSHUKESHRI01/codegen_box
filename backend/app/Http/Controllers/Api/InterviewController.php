@@ -512,6 +512,9 @@ class InterviewController extends Controller
         });
 
         if ($result['complete'] ?? false) {
+            if ($this->isQualificationInterview($interview)) {
+                \App\Models\VaultPhonePairSession::expireAllForInterview($session->id, $request->user()->id, $interview->id);
+            }
             if ($result['dispatch_scoring'] ?? false) {
                 ScoreInterviewSessionJob::dispatch($session->id)->afterResponse();
             }

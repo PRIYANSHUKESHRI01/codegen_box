@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Problem;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -28,17 +29,21 @@ class DsaHundredProblemSeederV21 extends Seeder
 
         $problems = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
 
-        foreach ($problems as $spec) {
-            $testCases = $spec['test_cases'];
-            unset($spec['test_cases']);
+        DB::transaction(function () use ($problems): void {
+            foreach ($problems as $spec) {
+                $testCases = $spec['test_cases'];
+                unset($spec['test_cases']);
 
-            $problem = Problem::updateOrCreate(['slug' => $spec['slug']], $spec);
+                $problem = Problem::updateOrCreate(['slug' => $spec['slug']], $spec);
 
-            $problem->testCases()->delete();
-            foreach ($testCases as $index => $testCase) {
-                $problem->testCases()->create([...$testCase, 'display_order' => $index]);
+                $problem->testCases()->delete();
+                $rows = [];
+                foreach ($testCases as $index => $testCase) {
+                    $rows[] = [...$testCase, 'display_order' => $index];
+                }
+                $problem->testCases()->createMany($rows);
             }
-        }
+        });
     }
 }
 

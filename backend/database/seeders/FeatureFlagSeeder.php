@@ -20,6 +20,7 @@ class FeatureFlagSeeder extends Seeder
             ['key' => 'tpo-proctoring-telemetry', 'name' => 'Campus TPO Proctoring Telemetry (Webcam & Tab switch)', 'description' => 'Captures focus loss and proctor events during scheduled college recruitment drives.', 'category' => 'Campus Recruitment', 'enabled' => true],
             ['key' => 'ai-editorial-assistant-beta', 'name' => 'AI Editorial Assistant in Beta', 'description' => 'Generates step-by-step algorithmic hints when a student fails 3 consecutive testcases.', 'category' => 'UI & Beta', 'enabled' => false],
             ['key' => 'judge-maintenance-mode', 'name' => 'Maintenance Mode (Read-Only Judge)', 'description' => 'Locks the code submission queue for planned database migrations.', 'category' => 'Judge System', 'enabled' => false],
+            ['key' => 'tpo-login-push-mail', 'name' => 'TPO Auto Push Mail (24h–7d)', 'description' => 'Automatically emails onboarded college TPOs every 24 hours if they have not logged in and set their permanent password, stopping automatically after 7 days.', 'category' => 'Campus Onboarding', 'enabled' => true],
         ];
 
         foreach ($flags as $flag) {

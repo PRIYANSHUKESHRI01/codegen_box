@@ -16,7 +16,7 @@ import type { BatchAck, IntegrityEvent, WebEventType } from "./types";
 
 /** Events that flush at once. Everything else rides the next beat. */
 export const URGENT_EVENTS: ReadonlySet<WebEventType> = new Set<WebEventType>([
-  "fullscreen_exit", "tab_switch", "devtools_detected", "focus_lost", "tamper_detected", "automation_detected", "multi_monitor",
+  "fullscreen_exit", "screen_minimize_timeout", "tab_switch", "devtools_detected", "focus_lost", "tamper_detected", "automation_detected", "multi_monitor",
   "screen_share_stopped", "screen_share_changed", "camera_lost", "camera_blocked", "virtual_camera", "mic_lost", "synthetic_input",
   "multiple_faces", "face_mismatch", "phone_detected", "prohibited_object", "no_face", "face_away", "speech_detected",
 ]);
@@ -177,8 +177,30 @@ export class IntegrityTransport {
   }
 
   /**
-   * Used right before local session lock (e.g. multiple people / grace period exceeded) so the lock-triggering
-   * event reaches the server immediately even if a routine heartbeat batch is currently in flight.
+   * Used right before local session lock (e.g. 15s screen-minimize timeout) so the lock-triggering event
+   * reaches the server reliably through the sequential nonce-locked flush queue even if a heartbeat is inflight,
+   * then stops the transport once delivered.
+   */
+  async flushFinalAndStop(type: WebEventType, data?: Record<string, unknown>): Promise<void> {
+    this.queue.push({ type, t: this.now(), ...(data && Object.keys(data).length ? { data } : {}) });
+    if (this.stopped) return;
+    try {
+      for (let i = 0; i < 6 && (this.inflight || this.queue.length > 0 || this.pending !== null); i++) {
+        if (this.inflight) {
+          await new Promise((r) => window.setTimeout(r, 120));
+          continue;
+        }
+        await this.flush();
+      }
+    } catch {
+      /* best-effort final flush */
+    } finally {
+      this.stop();
+    }
+  }
+
+  /**
+   * Legacy keepalive send helper for immediate fire-and-forget lock notifications.
    */
   flushLockEvent(type: WebEventType, data?: Record<string, unknown>): void {
     if (this.stopped) return;

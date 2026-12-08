@@ -25,9 +25,13 @@ interface Page {
   seq: number;
   path: string;
   tab: string | null;
+  prevPath: string | null;
   enteredAt: number;
   seconds: number;
   scroll: number;
+  rageClicks: number;
+  quickBack: boolean;
+  leaving: boolean;
 }
 
 interface ReportResponse {
@@ -79,6 +83,7 @@ export class ActivityTracker {
   private current: Page | null = null;
   private lastInteraction = 0;
   private lastReportAt = 0;
+  private clickBurst: { count: number; lastAt: number; x: number; y: number } = { count: 0, lastAt: 0, x: 0, y: 0 };
   private everyMs = 60_000;
   private timer: ReturnType<typeof setInterval> | null = null;
   private firstReport: ReturnType<typeof setTimeout> | null = null;
@@ -93,7 +98,7 @@ export class ActivityTracker {
     this.visit = currentVisit(now);
     this.lastInteraction = now;
 
-    window.addEventListener("pointerdown", this.touch, { passive: true });
+    window.addEventListener("pointerdown", this.onPointerDown, { passive: true });
     window.addEventListener("keydown", this.touch, { passive: true });
     window.addEventListener("touchstart", this.touch, { passive: true });
     window.addEventListener("wheel", this.touch, { passive: true });
@@ -107,7 +112,7 @@ export class ActivityTracker {
   stop(): void {
     if (!this.running) return;
     this.running = false;
-    window.removeEventListener("pointerdown", this.touch);
+    window.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("keydown", this.touch);
     window.removeEventListener("touchstart", this.touch);
     window.removeEventListener("wheel", this.touch);
@@ -129,8 +134,26 @@ export class ActivityTracker {
     if (this.current && this.current.path === path && this.current.tab === tab) return;
 
     const now = Date.now();
+    const prevPath = this.current ? this.current.path : null;
+    if (this.current && prevPath !== path && now - this.current.enteredAt < 8000) {
+      this.current.quickBack = true;
+      this.dirty.add(this.current.seq);
+    }
+
     this.visit.seq += 1;
-    this.current = { seq: this.visit.seq, path, tab, enteredAt: now, seconds: 0, scroll: 0 };
+    this.current = {
+      seq: this.visit.seq,
+      path,
+      tab,
+      prevPath,
+      enteredAt: now,
+      seconds: 0,
+      scroll: 0,
+      rageClicks: 0,
+      quickBack: false,
+      leaving: false,
+    };
+    this.clickBurst = { count: 0, lastAt: 0, x: 0, y: 0 };
     this.pages.push(this.current);
     this.dirty.add(this.current.seq);
     saveVisit(this.visit.token, this.visit.seq, now);
@@ -144,6 +167,27 @@ export class ActivityTracker {
 
   private touch = (): void => {
     this.lastInteraction = Date.now();
+  };
+
+  private onPointerDown = (event: PointerEvent): void => {
+    this.touch();
+    if (!this.current) return;
+    const now = Date.now();
+    const x = event.clientX ?? 0;
+    const y = event.clientY ?? 0;
+    const closeInTime = now - this.clickBurst.lastAt <= 600;
+    const closeInSpace = Math.hypot(x - this.clickBurst.x, y - this.clickBurst.y) <= 28;
+    if (closeInTime && closeInSpace) {
+      this.clickBurst.count += 1;
+      this.clickBurst.lastAt = now;
+      if (this.clickBurst.count === 3) {
+        this.current.rageClicks += 1;
+        this.dirty.add(this.current.seq);
+        this.clickBurst.count = 0;
+      }
+    } else {
+      this.clickBurst = { count: 1, lastAt: now, x, y };
+    }
   };
 
   private onScroll = (event: Event): void => {
@@ -187,6 +231,10 @@ export class ActivityTracker {
     const now = Date.now();
     if (!leaving && now - this.lastReportAt < MIN_REPORT_GAP_MS) return;
 
+    if (leaving && this.current) {
+      this.current.leaving = true;
+    }
+
     // The pages that changed since the last report, always including the one the person is on (so a quiet minute still says "here").
     const send = this.pages.filter((p) => this.dirty.has(p.seq) || p === this.current).slice(-MAX_PAGES_PER_REPORT);
     if (send.length === 0) return;
@@ -201,9 +249,13 @@ export class ActivityTracker {
         seq: p.seq,
         path: p.path,
         ...(p.tab ? { tab: p.tab } : {}),
+        ...(p.prevPath ? { prev_path: p.prevPath } : {}),
         age: Math.min(86_400, Math.round((now - p.enteredAt) / 1000)),
         seconds: Math.min(86_400, Math.round(p.seconds)),
         scroll: p.scroll,
+        ...(p.rageClicks > 0 ? { rage_clicks: p.rageClicks } : {}),
+        ...(p.quickBack ? { quick_back: true } : {}),
+        ...(p.leaving ? { leaving: true } : {}),
       })),
     };
 

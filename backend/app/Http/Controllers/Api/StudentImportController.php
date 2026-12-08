@@ -14,6 +14,7 @@ use App\Support\StudentImportSheets;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Bulk student-roster CSV import — one implementation, two audiences:
@@ -74,37 +75,70 @@ class StudentImportController extends Controller
      */
     public function template(Request $request, BranchCatalog $catalog): Response
     {
-        // ?department=commerce: the department's own branch list and example row. Without it, the engineering template this
-        // endpoint has always served (a college that runs only one department never needs to ask).
+        // ?department=commerce&year=3&branch=bcom_hons: tailors the template, sample row and branch list to the selected cohort.
         $requested = $request->query('department');
         $department = is_string($requested) && $catalog->department($requested) !== null ? $requested : null;
+        $effectiveDepartment = $department ?? Department::ENGINEERING;
         $departmentName = $department === null ? null : $catalog->department($department)['name'];
 
-        $disciplines = collect($catalog->disciplines($department ?? Department::ENGINEERING))->keyBy('code');
-        $inDepartment = array_values(array_filter($catalog->branches(), fn (array $b) => isset($disciplines[$b['discipline_code']])));
-        $first = $inDepartment[0] ?? null;
+        $requestedYear = $request->query('year');
+        $year = is_numeric($requestedYear) && AcademicYear::isSelectable((int) $requestedYear) ? (int) $requestedYear : null;
 
-        // Engineering keeps the examples it always had; every other department shows a programme of its own.
-        $ownSample = $department !== null && $department !== Department::ENGINEERING && $first !== null;
-        $suffix = $department ? "-{$department}" : '';
+        $requestedBranch = $request->query('branch');
+        $branch = is_string($requestedBranch) && $requestedBranch !== '' ? $catalog->branch($requestedBranch) : null;
+        if ($branch !== null && (! ($branch['is_active'] ?? true) || $catalog->departmentOf($branch['code']) !== $effectiveDepartment)) {
+            $branch = null;
+        }
+
+        $disciplines = collect($catalog->disciplines($effectiveDepartment))->keyBy('code');
+        $inDepartment = array_values(array_filter($catalog->branches(), fn (array $b) => isset($disciplines[$b['discipline_code']])));
+        $first = $branch ?? ($inDepartment[0] ?? null);
+
+        // Engineering keeps the default examples when nothing specific is chosen; otherwise tailor the sample to the selection.
+        $ownSample = $branch !== null || ($department !== null && $department !== Department::ENGINEERING && $first !== null);
+        $yearLabel = $year !== null ? AcademicYear::label($year) : '3rd year';
+        $batchPrefix = $year !== null
+            ? substr((string) (AcademicYear::graduationYearFor($year) - AcademicYear::programmeYears()), -2)
+            : ($ownSample ? '24' : '21');
+        $branchTag = $first !== null
+            ? strtoupper(substr((string) preg_replace('/[^A-Za-z0-9]/', '', $first['short'] ?: $first['code']), 0, 5))
+            : 'CS';
+        $sampleBranch = $ownSample && $first !== null ? $first['name'] : 'CSE';
+        $sampleRoll = $ownSample ? ($batchPrefix.$branchTag.'1042') : ($year !== null ? $batchPrefix.'CS1042' : '21CS1042');
+
+        $suffixParts = array_filter([
+            $department,
+            $year !== null ? "year-{$year}" : null,
+            $branch !== null ? $branch['code'] : null,
+        ]);
+        $suffix = $suffixParts !== [] ? '-'.implode('-', $suffixParts) : '';
 
         // ?format=xlsx: an Excel workbook with a Branches sheet and a drop-down on the branch column.
         if ($request->query('format') === 'xlsx') {
+            $orderedBranches = $inDepartment;
+            if ($branch !== null) {
+                $orderedBranches = array_values(array_merge(
+                    array_filter($inDepartment, fn (array $b) => $b['code'] === $branch['code']),
+                    array_filter($inDepartment, fn (array $b) => $b['code'] !== $branch['code']),
+                ));
+            }
             $branches = array_map(fn (array $b) => [
                 'name' => $b['name'],
                 'discipline' => $disciplines[$b['discipline_code']]['name'] ?? '',
-            ], $inDepartment);
+            ], $orderedBranches);
 
-            return response(StudentImportSheets::template($branches, $departmentName, $ownSample ? [$first['name'], '24'.strtoupper(substr($first['code'], 0, 3)).'1042'] : null), 200, [
+            return response(StudentImportSheets::template($branches, $departmentName, $ownSample ? [$sampleBranch, $sampleRoll] : null, $yearLabel), 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 'Content-Disposition' => "attachment; filename=\"student-import-template{$suffix}.xlsx\"",
             ]);
         }
 
+        $csvBranch = str_contains($sampleBranch, ',') || str_contains($sampleBranch, '"') || str_contains($sampleBranch, ' ')
+            ? '"'.str_replace('"', '""', $sampleBranch).'"'
+            : $sampleBranch;
+
         $csv = "name,email,roll_number,branch,section,cgpa,backlogs,phone,parent_phone,year,tenth_percentage,twelfth_percentage\n"
-            .($ownSample
-                ? 'Alex Chen,alex.chen@student.example.edu,24'.strtoupper(substr($first['code'], 0, 3)).'1042,"'.$first['name'].'",A,8.4,0,+91-9876543210,+91-9876500000,3rd year,91.2,88.5'."\n"
-                : "Alex Chen,alex.chen@student.example.edu,21CS1042,CSE,A,8.4,0,+91-9876543210,+91-9876500000,3rd year,91.2,88.5\n");
+            ."Alex Chen,alex.chen@student.example.edu,{$sampleRoll},{$csvBranch},A,8.4,0,+91-9876543210,+91-9876500000,{$yearLabel},91.2,88.5\n";
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -127,16 +161,38 @@ class StudentImportController extends Controller
     private function storeFor(Request $request, College $college)
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
             'department' => ['nullable', 'string', 'max:30'],
             // The year of study the whole roster is for (1st-4th). Optional: a file may carry a `year` column instead.
             'year' => ['nullable', 'integer', Rule::in(AcademicYear::selectableYears())],
+            // The canonical branch code the whole roster is for. Optional: a file may carry a `branch` column instead.
+            'branch' => ['nullable', 'string', 'max:40'],
         ]);
 
         // Which department this roster is for. A college running one department needs no answer; one running several must give it.
         $department = $this->departments->requested($college, $request->input('department'));
 
-        $studentImport = $this->service->import($college, $request->file('file'), $request->user(), $department, $request->filled('year') ? (int) $request->input('year') : null);
+        $branchCode = $request->filled('branch') ? trim((string) $request->input('branch')) : null;
+        if ($branchCode !== null) {
+            $catalog = BranchCatalog::instance();
+            $branch = $catalog->branch($branchCode);
+            if ($branch === null || ! ($branch['is_active'] ?? true)) {
+                throw ValidationException::withMessages(['branch' => ['Choose a valid active branch.']]);
+            }
+            if ($catalog->departmentOf($branchCode) !== $department) {
+                $deptName = $catalog->department($department)['name'] ?? $department;
+                throw ValidationException::withMessages(['branch' => ["{$branch['name']} does not belong to {$deptName}."]]);
+            }
+        }
+
+        $studentImport = $this->service->import(
+            $college,
+            $request->file('file'),
+            $request->user(),
+            $department,
+            $request->filled('year') ? (int) $request->input('year') : null,
+            $branchCode,
+        );
 
         return response()->json(['import' => $studentImport], 201);
     }

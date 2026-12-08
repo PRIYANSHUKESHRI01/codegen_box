@@ -392,6 +392,13 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
                     <Ban className="h-3 w-3" /> Disqualify from Vault AI &amp; Email
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setAction({ kind: "reset_all" })}
+                  className={cn(btn, "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300")}
+                >
+                  <RotateCcw className="h-3 w-3" /> Reset Entire Vault AI (2 Fresh Stacks)
+                </button>
               </div>
 
               {data.stack_quota && (
@@ -461,10 +468,15 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
 
           <StudentVaultProctoringPhotos
             studentId={userId}
+            refreshKey={data}
             onDisqualified={() => {
               triggerToast("Student disqualified from Vault AI Interview, score set to 0, and email sent.");
               void load();
               void reload();
+            }}
+            onPhotosChanged={() => {
+              triggerToast("Proctoring snapshots updated.", "success");
+              void load();
             }}
           />
 

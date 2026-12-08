@@ -5,13 +5,20 @@ namespace App\Services\Vault;
 use App\Enums\NotificationType;
 use App\Mail\VaultProctoringDisqualificationMail;
 use App\Models\ActivityLog;
+use App\Models\GeneratedReport;
+use App\Models\IntegritySession;
+use App\Models\Interview;
 use App\Models\InterviewProctoringSession;
+use App\Models\InterviewProctoringViolation;
+use App\Models\InterviewResponse;
 use App\Models\InterviewSession;
 use App\Models\User;
 use App\Models\VaultAiResult;
 use App\Models\VaultInterviewQualification;
 use App\Models\VaultPhonePairSession;
+use App\Models\VaultProctoringPhoto;
 use App\Models\VaultProfile;
+use App\Models\VaultScoreTransfer;
 use App\Services\NotificationService;
 use App\Services\ScoreLedger;
 use Carbon\Carbon;
@@ -319,6 +326,7 @@ class VaultQualificationAdminService
         string $reason,
         ?int $interviewSessionId = null,
         ?string $stackKey = null,
+        ?string $customMessage = null,
     ): array {
         $resolvedStackName = $stackKey ? $this->stackName($stackKey) : null;
         $resolvedInterviewTitle = null;
@@ -329,6 +337,7 @@ class VaultQualificationAdminService
             $reason,
             $interviewSessionId,
             $stackKey,
+            $customMessage,
             &$resolvedStackName,
             &$resolvedInterviewTitle,
         ) {
@@ -390,7 +399,11 @@ class VaultQualificationAdminService
                 $qual->series_average = 0.0;
                 $qual->qualified_at = null;
                 $qual->attempt_history = $zeroHistory;
-                $this->log($qual, $admin, 'disqualified', $reason, ['from' => $was, 'score_reset_to' => 0]);
+                $this->log($qual, $admin, 'disqualified', $reason, array_filter([
+                    'from' => $was,
+                    'score_reset_to' => 0,
+                    'custom_message' => $customMessage,
+                ], fn ($v) => $v !== null));
                 $qual->save();
             }
 
@@ -417,12 +430,13 @@ class VaultQualificationAdminService
 
             Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
 
-            ActivityLog::record($admin, 'Disqualified student from Vault AI Interview after proctoring audit', 'Vault AI Interview', $lockedStudent->name, [
+            ActivityLog::record($admin, 'Disqualified student from Vault AI Interview after proctoring audit', 'Vault AI Interview', $lockedStudent->name, array_filter([
                 'user_id' => $lockedStudent->id,
                 'interview_session_id' => $interviewSessionId,
                 'stack_key' => $stackKey,
                 'reason' => $reason,
-            ]);
+                'custom_message' => $customMessage,
+            ], fn ($v) => $v !== null));
 
             return $quals;
         });
@@ -457,6 +471,7 @@ class VaultQualificationAdminService
                     stackName: $resolvedStackName,
                     interviewTitle: $resolvedInterviewTitle,
                     reviewedAtLabel: now()->format('d M Y, h:i A T'),
+                    customMessage: $customMessage,
                 ));
                 $emailSent = true;
             } catch (\Throwable $e) {
@@ -471,6 +486,127 @@ class VaultQualificationAdminService
             'score' => 0,
             'disqualified_at' => now()->toIso8601String(),
         ];
+    }
+
+    /**
+     * Full clean-slate Vault AI Interview reset for a student:
+     * deletes all prior qualifications, scores, results, PDFs, sessions, proctoring records/photos,
+     * transfers, and stack usage so the student can attempt 2 brand-new tech stacks with zero previous history.
+     *
+     * @return array<string, mixed>
+     */
+    public function resetAllForStudent(User $user, User $admin, string $reason): array
+    {
+        $summary = DB::transaction(function () use ($user, $admin, $reason): array {
+            $lockedStudent = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            // 1. Delete proctoring snapshots & QR phone pairing sessions cleanly
+            $deletedPhotos = VaultProctoringPhoto::where('user_id', $lockedStudent->id)->delete();
+            $pairTokens = VaultPhonePairSession::where('user_id', $lockedStudent->id)->pluck('pair_token');
+            foreach ($pairTokens as $token) {
+                VaultPhonePairSession::forgetCachedSignaling($token);
+            }
+            VaultPhonePairSession::where('user_id', $lockedStudent->id)->delete();
+
+            // 2. Delete Vault score transfers, results ledger & generated reports
+            VaultScoreTransfer::where('user_id', $lockedStudent->id)->delete();
+            $reportIds = VaultAiResult::where('user_id', $lockedStudent->id)
+                ->pluck('report_id')
+                ->filter()
+                ->values()
+                ->all();
+            $deletedResults = VaultAiResult::where('user_id', $lockedStudent->id)->delete();
+            if ($reportIds !== []) {
+                GeneratedReport::whereIn('public_id', $reportIds)->delete();
+            }
+
+            // 3. Delete all Vault AI qualification InterviewSessions & linked integrity/proctoring/responses
+            $vaultSessionIds = InterviewSession::where('user_id', $lockedStudent->id)
+                ->whereHas('interview', fn ($q) => $q->where('interview_type', 'vault_qualification'))
+                ->pluck('id');
+
+            $vaultInterviewIds = collect();
+            if ($vaultSessionIds->isNotEmpty()) {
+                $vaultInterviewIds = InterviewSession::whereIn('id', $vaultSessionIds)
+                    ->pluck('interview_id')
+                    ->unique();
+
+                $proctoringIds = InterviewProctoringSession::whereIn('interview_session_id', $vaultSessionIds)
+                    ->pluck('id');
+                if ($proctoringIds->isNotEmpty()) {
+                    IntegritySession::where('surface', IntegritySession::SURFACE_INTERVIEW)
+                        ->whereIn('surface_id', $proctoringIds)
+                        ->delete();
+                    InterviewProctoringViolation::whereIn('interview_proctoring_session_id', $proctoringIds)->delete();
+                    InterviewProctoringSession::whereIn('id', $proctoringIds)->delete();
+                }
+
+                InterviewResponse::whereIn('interview_session_id', $vaultSessionIds)->delete();
+                InterviewSession::whereIn('id', $vaultSessionIds)->delete();
+
+                // Clean up candidate-specific empty Vault qualification Interview shells created for these sessions
+                foreach ($vaultInterviewIds as $ivId) {
+                    $iv = Interview::find($ivId);
+                    if ($iv && $iv->interview_type === 'vault_qualification' && ! $iv->sessions()->exists()) {
+                        $iv->interviewQuestions()->delete();
+                        $iv->delete();
+                    }
+                }
+            }
+
+            // 4. Delete all VaultInterviewQualification rows so stackQuotaSummary starts cleanly at 0 / 2
+            $deletedQuals = VaultInterviewQualification::where('user_id', $lockedStudent->id)->delete();
+
+            // 5. Clear user Vault AI score, extra slots, disqualification, and proctoring block flags
+            $lockedStudent->forceFill([
+                'vault_ai_score' => null,
+                'vault_ai_scored_at' => null,
+                'vault_ai_extra_stacks' => 0,
+                'vault_ai_disqualified_at' => null,
+                'vault_ai_disqualified_reason' => null,
+                'vault_ai_disqualified_by' => null,
+                'is_blocked' => false,
+                'blocked_at' => null,
+                'blocked_by' => null,
+                'blocked_reason' => null,
+            ])->save();
+
+            $fresh = $lockedStudent->fresh();
+            $this->vault->revokeAiInterviewQualification($fresh, null);
+            $this->vault->accountStateChanged($fresh);
+            Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
+
+            ActivityLog::record(
+                $admin,
+                'Performed full clean-slate Vault AI Interview reset (2 fresh stacks available)',
+                'Vault AI Interview',
+                $lockedStudent->name,
+                [
+                    'user_id' => $lockedStudent->id,
+                    'deleted_qualifications' => $deletedQuals,
+                    'deleted_results' => $deletedResults,
+                    'deleted_sessions' => $vaultSessionIds->count(),
+                    'deleted_photos' => $deletedPhotos,
+                    'reason' => $reason,
+                ]
+            );
+
+            return [
+                'deleted_qualifications' => $deletedQuals,
+                'deleted_results' => $deletedResults,
+                'deleted_sessions' => $vaultSessionIds->count(),
+                'deleted_photos' => $deletedPhotos,
+            ];
+        });
+
+        $this->tell(
+            $user->fresh(),
+            'Vault AI Interview Reset — Fresh Start Ready',
+            'An administrator has completely reset your Vault AI Interview history. You can now attempt 2 fresh tech stacks with a clean slate.',
+            '/dashboard/vault-interviews'
+        );
+
+        return $summary + ['stack_quota' => $this->qualifications->stackQuotaSummary($user->fresh())];
     }
 
     // ─────────────────────────────────── internals ───────────────────────────────────

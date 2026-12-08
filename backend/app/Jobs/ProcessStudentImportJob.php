@@ -10,7 +10,6 @@ use App\Support\BranchCatalog;
 use App\Models\College;
 use App\Models\StudentImport;
 use App\Models\User;
-use Illuminate\Bus\Batch;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -62,16 +61,39 @@ class ProcessStudentImportJob implements ShouldQueue
     private function process(StudentImport $import): void
     {
         $path = Storage::disk('local')->path("student-imports/{$import->id}.csv");
-        $handle = fopen($path, 'r');
+        $rawContents = file_get_contents($path);
+        if ($rawContents === false || trim($rawContents) === '') {
+            $import->update([
+                'status' => StudentImport::STATUS_FAILED,
+                'errors' => [['row' => 1, 'email' => null, 'error' => 'Uploaded file is empty.']],
+                'completed_at' => now(),
+            ]);
+
+            return;
+        }
+
+        // Normalize Mac/Windows line endings and UTF-8 NBSP before CSV parsing.
+        $normalized = str_replace(["\r\n", "\r"], "\n", $rawContents);
+        $normalized = preg_replace('/^\xEF\xBB\xBF/', '', $normalized) ?? $normalized;
+        $delimiter = $this->detectDelimiter($normalized);
+
+        $handle = fopen('php://temp', 'r+');
+        fwrite($handle, $normalized);
+        rewind($handle);
 
         $header = array_map(function ($h) {
-            $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $h) ?? (string) $h;
-            $clean = preg_replace('/[\s-]+/', '_', strtolower(trim($clean))) ?? strtolower(trim($clean));
+            $clean = str_replace("\xC2\xA0", ' ', (string) $h);
+            $clean = preg_replace('/[\s.\-\/()%]+/', '_', strtolower(trim($clean))) ?? strtolower(trim($clean));
 
             return trim($clean, '_');
-        }, fgetcsv($handle) ?: []);
+        }, fgetcsv($handle, 0, $delimiter) ?: []);
 
-        if (! in_array('name', $header, true) || ! in_array('email', $header, true)) {
+        $nameKeys = ['name', 'full_name', 'student_name'];
+        $emailKeys = ['email', 'email_id', 'email_address', 'mail'];
+        $hasNameCol = count(array_intersect($nameKeys, $header)) > 0;
+        $hasEmailCol = count(array_intersect($emailKeys, $header)) > 0;
+
+        if (! $hasNameCol || ! $hasEmailCol) {
             fclose($handle);
             $import->update([
                 'status' => StudentImport::STATUS_FAILED,
@@ -109,14 +131,19 @@ class ProcessStudentImportJob implements ShouldQueue
         // The department this whole roster belongs to (null on an import queued before departments existed: then nothing is enforced
         // and each student's department follows their branch, falling back to engineering).
         $departments = app(CollegeDepartmentService::class);
+        $catalog = BranchCatalog::instance();
         $department = $import->department_code;
-        $departmentName = $department !== null ? (BranchCatalog::instance()->department($department)['name'] ?? $department) : null;
+        $departmentName = $department !== null ? ($catalog->department($department)['name'] ?? $department) : null;
+
+        // Optional branch selected for the whole file (Step 3 of bulk import).
+        $fileBranchCode = $import->branch_code ?: null;
+        $fileBranchLabel = $fileBranchCode !== null ? ($catalog->labelOf($fileBranchCode) ?? $fileBranchCode) : null;
 
         // The year of study. The whole file may be for one year (chosen at upload), each row may name its own (a `year` column), or both:
         // a row that names a different year from the file's is a mistake worth stopping at the door, not a quiet override.
         $fileYear = $import->study_year !== null ? (int) $import->study_year : null;
         $yearColumn = null;
-        foreach (['year', 'study_year', 'year_of_study', 'graduation_year', 'passout_year', 'passing_out_year'] as $candidate) {
+        foreach (['year', 'study_year', 'year_of_study', 'graduation_year', 'passout_year', 'passing_out_year', 'batch_year'] as $candidate) {
             if (in_array($candidate, $header, true)) {
                 $yearColumn = $candidate;
                 break;
@@ -124,16 +151,29 @@ class ProcessStudentImportJob implements ShouldQueue
         }
         $yearsSupported = User::hasYearColumn();
 
-        while (($row = fgetcsv($handle)) !== false) {
+        while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
             $rowNumber++;
 
-            if (count(array_filter($row, fn ($v) => trim((string) $v) !== '')) === 0) {
+            if (count(array_filter($row, fn ($v) => trim(str_replace("\xC2\xA0", ' ', (string) $v)) !== '')) === 0) {
                 continue; // skip blank rows
             }
 
             $data = array_combine($header, array_pad($row, count($header), null));
-            $name = trim((string) ($data['name'] ?? ''));
-            $email = Str::lower(trim((string) ($data['email'] ?? '')));
+            $col = static function (string ...$keys) use ($data): string {
+                foreach ($keys as $k) {
+                    if (array_key_exists($k, $data) && $data[$k] !== null) {
+                        $val = trim(str_replace("\xC2\xA0", ' ', (string) $data[$k]));
+                        if ($val !== '') {
+                            return $val;
+                        }
+                    }
+                }
+
+                return '';
+            };
+
+            $name = $col(...$nameKeys);
+            $email = Str::lower($col(...$emailKeys));
 
             if ($name === '' || $email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $errors[] = ['row' => $rowNumber, 'email' => $email ?: null, 'error' => 'Missing or invalid name/email.'];
@@ -141,7 +181,7 @@ class ProcessStudentImportJob implements ShouldQueue
                 continue;
             }
 
-            $cgpaRaw = trim((string) ($data['cgpa'] ?? ''));
+            $cgpaRaw = $col('cgpa', 'gpa', 'aggregate_cgpa');
             $cgpa = ($cgpaRaw !== '' && is_numeric($cgpaRaw)) ? round((float) $cgpaRaw, 2) : null;
 
             if ($cgpa !== null && ($cgpa < 0 || $cgpa > 10)) {
@@ -150,25 +190,24 @@ class ProcessStudentImportJob implements ShouldQueue
                 continue;
             }
 
-            $backlogsRaw = trim((string) ($data['backlogs'] ?? ''));
+            $backlogsRaw = $col('backlogs', 'active_backlogs', 'arrears', 'kt');
             $backlogs = ($backlogsRaw !== '' && is_numeric($backlogsRaw)) ? (int) $backlogsRaw : null;
 
-            $parsePct = function (string ...$keys) use ($data): ?float {
-                foreach ($keys as $k) {
-                    $raw = trim((string) ($data[$k] ?? ''));
-                    if ($raw !== '' && is_numeric($raw)) {
-                        $val = round((float) $raw, 2);
-                        if ($val >= 0 && $val <= 100) {
-                            return $val;
-                        }
+            $parsePct = function (string ...$keys) use ($col): ?float {
+                $raw = $col(...$keys);
+                if ($raw !== '' && is_numeric($raw)) {
+                    $val = round((float) $raw, 2);
+                    if ($val >= 0 && $val <= 100) {
+                        return $val;
                     }
                 }
+
                 return null;
             };
-            $tenthPct = $parsePct('tenth_percentage', '10th_percentage', '10th', 'tenth');
-            $twelfthPct = $parsePct('twelfth_percentage', '12th_percentage', '12th', 'twelfth');
+            $tenthPct = $parsePct('tenth_percentage', '10th_percentage', '10th_percent', '10th', 'tenth', 'ssc_percentage', 'ssc');
+            $twelfthPct = $parsePct('twelfth_percentage', '12th_percentage', '12th_percent', '12th', 'twelfth', 'hsc_percentage', 'hsc', 'inter_percentage');
 
-            $rowYearRaw = $yearColumn !== null ? trim((string) ($data[$yearColumn] ?? '')) : '';
+            $rowYearRaw = $yearColumn !== null ? $col($yearColumn) : '';
             $rowYear = $rowYearRaw !== '' ? AcademicYear::parse($rowYearRaw) : null;
 
             if ($rowYearRaw !== '' && $rowYear === null) {
@@ -194,16 +233,33 @@ class ProcessStudentImportJob implements ShouldQueue
                 continue;
             }
 
+            $rowBranchRaw = $col('branch', 'programme', 'program', 'course', 'specialization', 'specialisation');
+
+            if ($fileBranchCode !== null) {
+                if ($rowBranchRaw !== '') {
+                    $resolvedRowBranch = $catalog->resolve($rowBranchRaw, $import->college_id, $department);
+                    if ($resolvedRowBranch !== null && $resolvedRowBranch !== $fileBranchCode) {
+                        $rowBranchName = $catalog->labelOf($resolvedRowBranch) ?? $resolvedRowBranch;
+                        $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "This row says \"{$rowBranchRaw}\" ({$rowBranchName}) but this file is being imported for {$fileBranchLabel}."];
+
+                        continue;
+                    }
+                }
+                $resolvedBranchInput = $fileBranchLabel;
+            } else {
+                $resolvedBranchInput = $rowBranchRaw ?: null;
+            }
+
             $academicFields = [
-                'roll_number' => trim((string) ($data['roll_number'] ?? '')) ?: null,
-                'branch' => trim((string) ($data['branch'] ?? '')) ?: null,
-                'section' => trim((string) ($data['section'] ?? '')) ?: null,
+                'roll_number' => $col('roll_number', 'roll_no', 'rollno', 'usn', 'reg_no', 'registration_no', 'registration_number', 'prn', 'enroll_no', 'enrollment_number') ?: null,
+                'branch' => $resolvedBranchInput,
+                'section' => $col('section', 'sec', 'div', 'division', 'batch') ?: null,
                 'cgpa' => $cgpa,
                 'tenth_percentage' => $tenthPct,
                 'twelfth_percentage' => $twelfthPct,
                 'backlogs' => $backlogs,
-                'phone' => trim((string) ($data['phone'] ?? '')) ?: null,
-                'parent_phone' => trim((string) ($data['parent_phone'] ?? '')) ?: null,
+                'phone' => $col('phone', 'phone_number', 'mobile', 'mobile_no', 'mobile_number', 'contact', 'contact_no') ?: null,
+                'parent_phone' => $col('parent_phone', 'parent_mobile', 'parent_contact', 'guardian_phone', 'father_phone') ?: null,
             ];
 
             if ($department !== null && $college !== null) {
@@ -215,7 +271,7 @@ class ProcessStudentImportJob implements ShouldQueue
                 }
 
                 if ($existing && $existing->department !== null && $existing->department !== $department) {
-                    $theirs = BranchCatalog::instance()->department($existing->department)['name'] ?? $existing->department;
+                    $theirs = $catalog->department($existing->department)['name'] ?? $existing->department;
                     $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "This student is already registered in the {$theirs} department; it cannot be re-imported under {$departmentName}."];
 
                     continue;
@@ -293,6 +349,9 @@ class ProcessStudentImportJob implements ShouldQueue
 
         fclose($handle);
 
+        $hadRowErrors = count($errors) > 0;
+        $finalStatus = $hadRowErrors ? StudentImport::STATUS_COMPLETED_WITH_ERRORS : StudentImport::STATUS_COMPLETED;
+
         $import->update([
             'total_rows' => $rowNumber - 1,
             'processed_rows' => $rowNumber - 1,
@@ -303,27 +362,39 @@ class ProcessStudentImportJob implements ShouldQueue
 
         if (empty($emailJobs)) {
             $import->update([
-                'status' => count($errors) > 0 ? StudentImport::STATUS_COMPLETED_WITH_ERRORS : StudentImport::STATUS_COMPLETED,
+                'status' => $finalStatus,
                 'completed_at' => now(),
             ]);
 
             return;
         }
 
-        $hadRowErrors = count($errors) > 0;
-
+        // Dispatch welcome emails in a fault-tolerant batch (allowFailures ensures one bounced address
+        // never cancels the rest of the cohort), and mark the roster import finished once all student
+        // rows are committed so the dashboard refreshes immediately rather than waiting 10+ minutes.
         $batch = Bus::batch($emailJobs)
             ->name("student-import-{$import->id}-welcome-emails")
-            ->finally(function (Batch $batch) use ($import, $hadRowErrors) {
-                $import->update([
-                    'status' => ($hadRowErrors || $batch->failedJobs > 0)
-                        ? StudentImport::STATUS_COMPLETED_WITH_ERRORS
-                        : StudentImport::STATUS_COMPLETED,
-                    'completed_at' => now(),
-                ]);
-            })
+            ->allowFailures()
             ->dispatch();
 
-        $import->update(['email_batch_id' => $batch->id]);
+        $import->update([
+            'email_batch_id' => $batch->id,
+            'status' => $finalStatus,
+            'completed_at' => now(),
+        ]);
+    }
+
+    private function detectDelimiter(string $contents): string
+    {
+        $firstLine = strtok($contents, "\n") ?: '';
+        $counts = [
+            ',' => substr_count($firstLine, ','),
+            ';' => substr_count($firstLine, ';'),
+            "\t" => substr_count($firstLine, "\t"),
+        ];
+        arsort($counts);
+        $top = array_key_first($counts);
+
+        return ($top !== null && $counts[$top] > 0) ? $top : ',';
     }
 }

@@ -15,7 +15,24 @@ vi.mock("@/lib/api", async () => {
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: 1, role: "admin_tpo" } }) }));
 vi.mock("@/lib/branches", async () => {
   const actual = await vi.importActual<typeof import("@/lib/branches")>("@/lib/branches");
-  return { ...actual, useBranchCatalog: () => null };
+  return {
+    ...actual,
+    useBranchCatalog: () => ({
+      departments: [
+        { code: "engineering", name: "Engineering & Technology", short: "Engineering", icon: "cpu", accent: "indigo" },
+        { code: "management", name: "Management & Business Administration", short: "Management", icon: "briefcase", accent: "violet" },
+      ],
+      disciplines: [
+        { code: "cse", name: "Computer Science & IT", short: "CSE / IT", department: "engineering" },
+        { code: "mba", name: "MBA · PGDM", short: "MBA", department: "management" },
+      ],
+      branches: [
+        { code: "cse", discipline: "cse", name: "Computer Science & Engineering", short: "CSE" },
+        { code: "ece", discipline: "cse", name: "Electronics & Communication Engineering", short: "ECE" },
+        { code: "mba_finance", discipline: "mba", name: "MBA (Finance)", short: "MBA-Fin" },
+      ],
+    }),
+  };
 });
 vi.mock("@/lib/departments", async () => {
   const actual = await vi.importActual<typeof import("@/lib/departments")>("@/lib/departments");
@@ -138,11 +155,45 @@ describe("Bulk import files a whole roster under a year", () => {
 
   it("names the year on each past import", async () => {
     calls.get.mockResolvedValue({
-      imports: [{ id: 1, original_filename: "third-years.xlsx", study_year: 3, status: "completed", total_rows: 10, processed_rows: 10, successful_rows: 10, failed_rows: 0, errors: null, created_at: "2026-10-20T10:00:00Z" }],
+      imports: [{ id: 1, original_filename: "third-years.xlsx", study_year: 3, branch_code: "cse", status: "completed", total_rows: 10, processed_rows: 10, successful_rows: 10, failed_rows: 0, errors: null, created_at: "2026-10-20T10:00:00Z" }],
     });
     render(<BulkImportStudentsPanel collegeName="Test College" variant="premium" />);
 
     await waitFor(() => expect(screen.getByText("third-years.xlsx")).toBeTruthy());
     expect(screen.getByText(/3rd year/, { selector: "p" })).toBeTruthy();
+    expect(screen.getByText(/Computer Science & Engineering/, { selector: "p" })).toBeTruthy();
+  });
+
+  it("sends selected branch and passes department, year, and branch to template download", async () => {
+    calls.getFile.mockResolvedValue(new Blob(["name,email\n"]));
+    calls.postFormData.mockResolvedValue({ import: { id: 6, original_filename: "cse-3rd.csv", status: "pending", total_rows: 0, processed_rows: 0, successful_rows: 0, failed_rows: 0, errors: null, created_at: new Date().toISOString() } });
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+
+    render(<BulkImportStudentsPanel collegeId={4} collegeName="Test College" />);
+    await waitFor(() => expect(calls.get).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("radio", { name: "3rd year" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Computer Science & Engineering/ }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV Template" }));
+
+    await waitFor(() => expect(calls.getFile).toHaveBeenCalledTimes(1));
+    expect(calls.getFile.mock.calls[0][0]).toContain("year=3");
+    expect(calls.getFile.mock.calls[0][0]).toContain("branch=cse");
+
+    const file = new File(["name,email\nAsha,asha@c.test\n"], "cse-3rd.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText("Choose a student Excel or CSV file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: /Upload & Import/ }));
+
+    await waitFor(() => expect(calls.postFormData).toHaveBeenCalledTimes(1));
+    const form = calls.postFormData.mock.calls[0][1] as FormData;
+    expect(calls.postFormData.mock.calls[0][0]).toBe("/admin/colleges/4/students/import");
+    expect(form.get("year")).toBe("3");
+    expect(form.get("branch")).toBe("cse");
+
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
   });
 });

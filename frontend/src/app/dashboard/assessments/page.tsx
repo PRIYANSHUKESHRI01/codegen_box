@@ -4,37 +4,25 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Calendar, CheckCircle2, ClipboardCheck, Code2, Lock, Mic, Sparkles } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
-import { LaunchpadProgramBanner } from "@/components/dashboard/home/LaunchpadProgramBanner";
-import { VoiceVerificationGate } from "@/components/dashboard/voice/VoiceVerificationGate";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { StudentCollegeAssessment, StudentLaunchpadCampaign } from "@/types/collegeAssessment";
+import type { StudentCollegeAssessment } from "@/types/collegeAssessment";
 
 export default function StudentAssessmentsPage() {
   const { status } = useAuthGuard(["user"]);
   const [assessments, setAssessments] = useState<StudentCollegeAssessment[]>([]);
-  const [campaignSlugs, setCampaignSlugs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (status !== "ready") return;
     let cancelled = false;
-    Promise.all([
-      api.get<{ assessments: StudentCollegeAssessment[] }>("/assessments"),
-      api.get<{ campaigns: StudentLaunchpadCampaign[] }>("/assessments/campaigns").catch(() => ({ campaigns: [] })),
-    ])
-      .then(([res, campRes]) => {
+    api
+      .get<{ assessments: StudentCollegeAssessment[] }>("/assessments")
+      .then((res) => {
         if (!cancelled) {
-          const slugs = new Set<string>();
-          for (const c of campRes.campaigns ?? []) {
-            for (const item of c.assessments ?? []) {
-              slugs.add(item.slug);
-            }
-          }
-          setCampaignSlugs(slugs);
           setAssessments(res.assessments ?? []);
         }
       })
@@ -51,13 +39,13 @@ export default function StudentAssessmentsPage() {
 
   if (status !== "ready" || loading) return <SessionLoader />;
 
-  const standaloneAssessments = assessments.filter((a) => !campaignSlugs.has(a.slug));
+  const standaloneAssessments = assessments;
 
   return (
     <DashboardShell
       role="user"
       title="Campus Assessments"
-      subtitle="Multi-round placement assessments assigned to your college, branch, or cohort."
+      subtitle="Skill assessments assigned to your branch or cohort. Placement drives are available under Upcoming Drives."
     >
       {error && (
         <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-semibold text-rose-700">
@@ -65,16 +53,12 @@ export default function StudentAssessmentsPage() {
         </div>
       )}
 
-      <VoiceVerificationGate surfaceLabel="Launchpad Program" returnTo="/dashboard/assessments">
-        <LaunchpadProgramBanner variant="full" className="mb-6" />
-      </VoiceVerificationGate>
-
-      {assessments.length === 0 && campaignSlugs.size === 0 ? (
+      {standaloneAssessments.length === 0 ? (
         <div className="rounded-panel border border-dashed border-border-subtle bg-surface p-12 text-center">
           <ClipboardCheck className="mx-auto h-10 w-10 text-text-muted/60" />
           <h2 className="mt-3 text-base font-extrabold text-primary">No assessments assigned right now</h2>
           <p className="mt-1 text-xs text-text-muted">
-            When your placement cell or SuperAdmin schedules a campus assessment for your branch, it will appear here.
+            When an internal skill assessment is assigned to your branch, it will appear here. Check Upcoming Drives for placement drives.
           </p>
         </div>
       ) : standaloneAssessments.length > 0 ? (

@@ -132,7 +132,7 @@ interface MellowVaultProfileSyncStatus {
 
 function VaultExplorerWithParams() {
   const searchParams = useSearchParams();
-  const stackParam = searchParams.get("stack") ?? undefined;
+  const stackParam = searchParams?.get("stack") ?? undefined;
   const returnTo = stackParam
     ? `/dashboard/vault-interviews?stack=${encodeURIComponent(stackParam)}`
     : "/dashboard/vault-interviews";

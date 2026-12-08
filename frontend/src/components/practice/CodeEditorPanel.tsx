@@ -107,6 +107,8 @@ interface CodeEditorPanelProps {
    * leaves it off, where pasting is fine.
    */
   restrictClipboard?: boolean;
+  /** Disables copying, cutting, and pasting completely across the editor (used in proctored coding tests). */
+  disableCopyPaste?: boolean;
 }
 
 export function CodeEditorPanel({
@@ -122,6 +124,7 @@ export function CodeEditorPanel({
   onRun,
   onSubmit,
   restrictClipboard = false,
+  disableCopyPaste = false,
 }: CodeEditorPanelProps) {
   // The editor registers its commands once, when it mounts; these always point at the latest handlers.
   const runRef = useRef(onRun);
@@ -133,6 +136,14 @@ export function CodeEditorPanel({
     attachDragAutoScroll(editorInstance);
     editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.());
     editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => submitRef.current?.());
+    if (disableCopyPaste) {
+      editorInstance.onKeyDown((e) => {
+        if ((e.ctrlKey || e.metaKey) && [monaco.KeyCode.KeyC, monaco.KeyCode.KeyV, monaco.KeyCode.KeyX].includes(e.keyCode)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+    }
   };
 
   return (
@@ -176,7 +187,13 @@ export function CodeEditorPanel({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0" {...(restrictClipboard ? EDITOR_CLIPBOARD_SOURCE_PROPS : {})}>
+      <div
+        className="flex-1 min-h-0"
+        {...(restrictClipboard || disableCopyPaste ? EDITOR_CLIPBOARD_SOURCE_PROPS : {})}
+        onCopy={disableCopyPaste ? (e) => e.preventDefault() : undefined}
+        onCut={disableCopyPaste ? (e) => e.preventDefault() : undefined}
+        onPaste={disableCopyPaste ? (e) => e.preventDefault() : undefined}
+      >
         <MonacoEditor
           language={monacoLanguageFor(language)}
           value={code}
@@ -210,7 +227,7 @@ export function CodeEditorPanel({
             // fixes elsewhere via the shared type scale.
             fontFamily: "var(--font-mono), 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace",
             cursorBlinking: "smooth",
-            ...(restrictClipboard ? { contextmenu: false, dropIntoEditor: { enabled: false } } : {}),
+            ...(restrictClipboard || disableCopyPaste ? { contextmenu: false, dropIntoEditor: { enabled: false } } : {}),
           }}
         />
       </div>

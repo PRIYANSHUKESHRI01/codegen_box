@@ -54,6 +54,10 @@ class ActivityRecorder
         foreach ($events as $event) {
             $seconds = max(0, min((int) ($event['seconds'] ?? 0), $limits['seconds']));
             $scroll = max(0, min((int) ($event['scroll'] ?? 0), 100));
+            $rageClicks = max(0, min((int) ($event['rage_clicks'] ?? 0), 500));
+            $quickBack = (bool) ($event['quick_back'] ?? false);
+            $leaving = (bool) ($event['leaving'] ?? false);
+            $prevPath = isset($event['prev_path']) ? ActivitySections::normalize((string) $event['prev_path']) : null;
             $row = $existing->get((int) $event['seq']);
 
             if ($row === null) {
@@ -68,9 +72,13 @@ class ActivityRecorder
                         'seq' => (int) $event['seq'],
                         'path' => $path,
                         'section' => ActivitySections::label(strtok($path, '?') ?: '/', $event['tab'] ?? null),
+                        'prev_path' => $prevPath,
                         'entered_at' => $now->copy()->subSeconds($age),
                         'active_seconds' => $seconds,
                         'max_scroll' => $scroll,
+                        'rage_clicks' => $rageClicks,
+                        'quick_back' => $quickBack,
+                        'leaving_reported' => $leaving,
                     ]);
                     $newPages++;
                     $gainedSeconds += $seconds;
@@ -81,24 +89,47 @@ class ActivityRecorder
                 continue;
             }
 
-            if ($seconds > $row->active_seconds || $scroll > $row->max_scroll) {
+            if (
+                $seconds > $row->active_seconds
+                || $scroll > $row->max_scroll
+                || $rageClicks > (int) $row->rage_clicks
+                || ($quickBack && ! $row->quick_back)
+                || ($leaving && ! $row->leaving_reported)
+            ) {
                 $gainedSeconds += max(0, $seconds - $row->active_seconds);
                 $row->forceFill([
                     'active_seconds' => max($seconds, $row->active_seconds),
                     'max_scroll' => max($scroll, $row->max_scroll),
+                    'rage_clicks' => max($rageClicks, (int) $row->rage_clicks),
+                    'quick_back' => $row->quick_back || $quickBack,
+                    'leaving_reported' => $row->leaving_reported || $leaving,
                 ])->save();
             }
         }
 
         $last = $events->last();
         $currentPath = $last ? $this->path($last) : $visit->current_path;
+        $currentSection = $last ? ActivitySections::label(strtok($currentPath, '?') ?: '/', $last['tab'] ?? null) : $visit->current_section;
+
+        $latestSeq = (int) ActivityPageView::where('visit_id', $visit->id)->max('seq');
+        if ($latestSeq > 0) {
+            ActivityPageView::where('visit_id', $visit->id)->where('seq', '<', $latestSeq)->where('is_exit', true)->update(['is_exit' => false]);
+            ActivityPageView::where('visit_id', $visit->id)->where('seq', $latestSeq)->update(['is_exit' => true]);
+        }
+
+        $totalPagesNow = max(1, (int) $visit->pages + $newPages);
+        $durationNow = max((int) $visit->active_seconds + $gainedSeconds, $now->diffInSeconds($visit->started_at));
 
         ActivityVisit::where('id', $visit->id)->update([
             'last_seen_at' => $now,
             'active_seconds' => DB::raw('active_seconds + '.(int) $gainedSeconds),
+            'duration_seconds' => $durationNow,
             'pages' => DB::raw('pages + '.(int) $newPages),
+            'is_bounce' => $totalPagesNow <= 1,
             'current_path' => $currentPath,
-            'current_section' => $last ? ActivitySections::label(strtok($currentPath, '?') ?: '/', $last['tab'] ?? null) : $visit->current_section,
+            'current_section' => $currentSection,
+            'exit_path' => $currentPath,
+            'exit_section' => $currentSection,
         ]);
 
         $this->rollUpDay($user, $now, $createdVisit ? 1 : 0, $newPages, $gainedSeconds);
@@ -122,7 +153,9 @@ class ActivityRecorder
 
         $client = ClientInfo::parse($userAgent);
         $entry = $first ? $this->path($first) : null;
+        $entrySection = $entry !== null ? ActivitySections::label(strtok($entry, '?') ?: '/', $first['tab'] ?? null) : null;
         $path = $current ? $this->path($current) : null;
+        $section = $path !== null ? ActivitySections::label(strtok($path, '?') ?: '/', $current['tab'] ?? null) : null;
 
         try {
             return [ActivityVisit::create([
@@ -133,8 +166,12 @@ class ActivityRecorder
                 'started_at' => $startedAt,
                 'last_seen_at' => Carbon::now(),
                 'entry_path' => $entry,
+                'entry_section' => $entrySection,
                 'current_path' => $path,
-                'current_section' => $path !== null ? ActivitySections::label(strtok($path, '?') ?: '/', $current['tab'] ?? null) : null,
+                'current_section' => $section,
+                'exit_path' => $path,
+                'exit_section' => $section,
+                'is_bounce' => true,
                 'device' => $client['device'],
                 'browser' => $client['browser'],
                 'os' => $client['os'],

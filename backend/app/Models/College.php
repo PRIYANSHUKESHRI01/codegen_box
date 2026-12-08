@@ -20,6 +20,7 @@ class College extends Model
         'tier',
         'placement_rate',
         'is_active',
+        'tpo_push_mail_enabled',
         'placement_target_percent',
         'placement_target_deadline',
         'exam_networks',
@@ -40,6 +41,7 @@ class College extends Model
         return [
             'placement_rate' => 'decimal:2',
             'is_active' => 'boolean',
+            'tpo_push_mail_enabled' => 'boolean',
             'placement_target_percent' => 'decimal:2',
             'placement_target_deadline' => 'date',
             'exam_networks' => 'array',

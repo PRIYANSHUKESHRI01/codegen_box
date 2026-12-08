@@ -11,6 +11,7 @@ export interface ApiCollege {
   tier: CollegeTier;
   placement_rate: string;
   is_active: boolean;
+  tpo_push_mail_enabled?: boolean;
   active_students_count?: number;
   created_at: string;
   users?: { id: number; name: string; email: string; is_blocked: boolean }[];
@@ -44,6 +45,7 @@ export interface College {
   createdAt: number;
   tpoUserId?: number;
   tpoBlocked?: boolean;
+  tpoPushMailEnabled?: boolean;
   subscriptionId?: number | null;
   subscriptionDaysRemaining: number | null;
   subscriptionStatus: string | null;
@@ -71,6 +73,7 @@ export function mapCollegeFromApi(college: ApiCollege): College {
     createdAt: new Date(college.created_at).getTime() || 0,
     tpoUserId: tpo?.id,
     tpoBlocked: tpo?.is_blocked ?? false,
+    tpoPushMailEnabled: college.tpo_push_mail_enabled ?? true,
     subscriptionId: college.subscription_id ?? null,
     subscriptionDaysRemaining: college.subscription_days_remaining ?? null,
     subscriptionStatus: college.subscription_status ?? null,

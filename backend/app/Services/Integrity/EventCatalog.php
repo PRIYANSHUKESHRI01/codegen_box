@@ -34,6 +34,7 @@ final class EventCatalog
     private const EVENTS = [
         // ── Browser: the original detectors ─────────────────────────────────────────────────────────────────────
         'fullscreen_exit' => ['Exited fullscreen', 'medium', 8, 1, ['web'], self::CLASS_AWAY],
+        'screen_minimize_timeout' => ['Did not return to test within 15 seconds after minimizing or exiting fullscreen', 'critical', 40, self::STRIKE_LOCK, ['web'], null],
         'tab_switch' => ['Switched tab or window', 'medium', 8, 1, ['web'], self::CLASS_AWAY],
         'devtools_detected' => ['Developer tools opened', 'high', 14, 1, ['web'], null],
         'paste_attempt' => ['Attempted to paste', 'low', 3, 0, ['web'], null],
@@ -201,19 +202,56 @@ final class EventCatalog
                 break;
 
             case 'face_mismatch':
-                $strike = ! empty($data['grace_period_exceeded']) ? self::STRIKE_LOCK : 1;
+                if (in_array('face_mismatch', (array) ($profile['ai_strikes'] ?? []), true)) {
+                    $strike = ! empty($data['grace_period_exceeded']) ? self::STRIKE_LOCK : 1;
+                } else {
+                    // Warning-only AI profiles (coding tests, soft skills) record the finding without awarding a strike.
+                    $strike = 0;
+                    $severity = 'medium';
+                    $weight = 10;
+                }
+                break;
+
+            case 'face_away':
+                if (! in_array('face_away', (array) ($profile['ai_strikes'] ?? []), true)) {
+                    $strike = 0;
+                    $severity = 'low';
+                    $weight = 6;
+                    break;
+                }
+                if (($profile['name'] ?? '') === 'strict' || ! empty($data['grace_warning_only'])) {
+                    // Strict AI interview warning grace or explicit grace_warning_only fallback.
+                    $strike = ! empty($data['grace_period_exceeded']) ? 1 : 0;
+                    if ($strike > 0) {
+                        $weight = 10;
+                    }
+                    break;
+                }
+                if (! empty($data['grace_period_exceeded'])) {
+                    $strike = self::STRIKE_LOCK;
+                } else {
+                    $strike = 1;
+                }
                 break;
 
             case 'multiple_faces':
             case 'no_face':
-            case 'face_away':
             case 'phone_detected':
             case 'prohibited_object':
             case 'speech_detected':
-                if (! empty($data['grace_period_exceeded'])) {
-                    $strike = self::STRIKE_LOCK;
-                } else {
-                    $strike = in_array($type, (array) ($profile['ai_strikes'] ?? []), true) ? 1 : 0;
+                $inAiStrikes = in_array($type, (array) ($profile['ai_strikes'] ?? []), true);
+                if (! $inAiStrikes) {
+                    $strike = 0;
+                    break;
+                }
+                $strike = ! empty($data['grace_period_exceeded']) ? self::STRIKE_LOCK : 1;
+                break;
+
+            case 'extension_suspected':
+                if ((! empty($profile['block_extensions']) || in_array($profile['name'] ?? '', ['strict', 'soft_skill'], true)) && (! empty($data['blocked']) || (int) ($data['count'] ?? 1) >= 2)) {
+                    $severity = 'high';
+                    $weight = 18;
+                    $strike = 1;
                 }
                 break;
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\IntegritySession;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewSession;
@@ -11,6 +12,7 @@ use App\Models\VaultPhonePairSession;
 use App\Models\VaultProctoringPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -355,6 +357,129 @@ class SuperAdminVaultProctoringController extends Controller
             'Cache-Control' => 'private, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'inline; filename="vault-proctor-'.$photo->id.'.jpg"',
+        ]);
+    }
+
+    /**
+     * Manually delete one compressed Vault proctoring snapshot from DB.
+     */
+    public function destroyPhoto(Request $request, VaultProctoringPhoto $photo): JsonResponse
+    {
+        $photoId = $photo->id;
+        $userId = $photo->user_id;
+        $sessionId = $photo->interview_session_id;
+        $pairId = $photo->phone_pair_session_id;
+        $source = $photo->camera_source;
+        $trigger = $photo->capture_trigger;
+
+        DB::transaction(function () use ($photo, $pairId, $source, $trigger): void {
+            if ($pairId !== null && $source === VaultProctoringPhoto::SOURCE_BACK_PHONE) {
+                $col = $trigger === VaultProctoringPhoto::TRIGGER_SUSPICIOUS ? 'suspicious_count' : 'scheduled_count';
+                VaultPhonePairSession::whereKey($pairId)->update([
+                    $col => DB::raw("CASE WHEN {$col} > 0 THEN {$col} - 1 ELSE 0 END"),
+                ]);
+            }
+            $photo->delete();
+        });
+
+        ActivityLog::record(
+            $request->user(),
+            "Deleted Vault proctoring photo #{$photoId}",
+            'Vault Proctoring',
+            $userId ? "User #{$userId}" : null,
+            ['photo_id' => $photoId, 'user_id' => $userId, 'interview_session_id' => $sessionId]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'deleted_id' => $photoId,
+        ]);
+    }
+
+    /**
+     * Delete all stored Vault proctoring snapshots for a single interview session.
+     */
+    public function destroySessionPhotos(Request $request, InterviewSession $interviewSession): JsonResponse
+    {
+        $deleted = DB::transaction(function () use ($interviewSession): int {
+            $count = VaultProctoringPhoto::where('interview_session_id', $interviewSession->id)->delete();
+            VaultPhonePairSession::where('interview_session_id', $interviewSession->id)->update([
+                'scheduled_count' => 0,
+                'suspicious_count' => 0,
+            ]);
+
+            return $count;
+        });
+
+        ActivityLog::record(
+            $request->user(),
+            "Deleted all {$deleted} Vault proctoring photo(s) for session #{$interviewSession->id}",
+            'Vault Proctoring',
+            $interviewSession->user?->name,
+            ['interview_session_id' => $interviewSession->id, 'deleted_count' => $deleted]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'deleted_count' => $deleted,
+        ]);
+    }
+
+    /**
+     * Delete all stored Vault proctoring snapshots for one student.
+     */
+    public function destroyStudentPhotos(Request $request, User $user): JsonResponse
+    {
+        $deleted = DB::transaction(function () use ($user): int {
+            $count = VaultProctoringPhoto::where('user_id', $user->id)->delete();
+            VaultPhonePairSession::where('user_id', $user->id)->update([
+                'scheduled_count' => 0,
+                'suspicious_count' => 0,
+            ]);
+
+            return $count;
+        });
+
+        ActivityLog::record(
+            $request->user(),
+            "Deleted all {$deleted} Vault proctoring photo(s) for student",
+            'Vault Proctoring',
+            $user->name,
+            ['user_id' => $user->id, 'deleted_count' => $deleted]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'deleted_count' => $deleted,
+        ]);
+    }
+
+    /**
+     * Delete all stored Vault proctoring snapshots across every student.
+     */
+    public function destroyAllPhotos(Request $request): JsonResponse
+    {
+        $deleted = DB::transaction(function (): int {
+            $count = VaultProctoringPhoto::query()->delete();
+            VaultPhonePairSession::query()->update([
+                'scheduled_count' => 0,
+                'suspicious_count' => 0,
+            ]);
+
+            return $count;
+        });
+
+        ActivityLog::record(
+            $request->user(),
+            "Bulk-deleted all {$deleted} stored Vault proctoring photos across all users",
+            'Vault Proctoring',
+            'All Users',
+            ['deleted_count' => $deleted]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'deleted_count' => $deleted,
         ]);
     }
 

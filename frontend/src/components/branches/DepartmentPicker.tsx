@@ -41,25 +41,32 @@ export function useCollegeDepartments(collegeId?: number): { departments: Depart
   return { departments, loading };
 }
 
-/** "Which department are these students in?" — chips with the department's own colour and icon. Renders nothing for a college that runs one. */
+/** "Which department are these students in?" — chips with the department's own colour and icon. Renders nothing for a college that runs one unless `showSingle` is set. */
 export function DepartmentPicker({
   options,
   value,
   onChange,
   label = "Department",
+  showSingle = false,
   className,
 }: {
   options: DepartmentOption[];
   value: string;
   onChange: (code: string) => void;
   label?: string;
+  showSingle?: boolean;
   className?: string;
 }) {
-  if (options.length < 2) return null;
+  if (options.length === 0 || (options.length < 2 && !showSingle)) return null;
 
   return (
     <div className={cn("space-y-1.5", className)}>
-      <span className="text-2xs font-bold uppercase tracking-wide text-text-muted">{label}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-2xs font-bold uppercase tracking-wide text-text-muted">{label}</span>
+        {options.length === 1 && (
+          <span className="text-3xs font-medium text-text-muted">Only department enabled for this college</span>
+        )}
+      </div>
       <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
         {options.map((d) => {
           const on = value === d.code;

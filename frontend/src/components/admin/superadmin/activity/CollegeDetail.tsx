@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock, KeyRound, LogIn, Search } from "lucide-react";
+import { ArrowLeft, BellOff, BellRing, Check, ChevronLeft, ChevronRight, Clock, FileSpreadsheet, KeyRound, Loader2, LogIn, Mail, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { CollegeDetail as Detail, PeopleList, RecentItem } from "@/types/activity";
-import { EVENT_NAME, REASON_NAME, STATE_META, ago, date, span, stamp } from "./format";
+import type { AccountState, CollegeDetail as Detail, PeopleList, RecentItem } from "@/types/activity";
+import { EVENT_NAME, REASON_NAME, STATE_META, STATE_ORDER, ago, date, isAccountState, span, stamp } from "./format";
 import { Bars, Card, DeviceIcon, Empty, ErrorBox, LiveDot, RoleChip, ScrollMeter, Segmented, Spinner, StateBadge, Th } from "./ui";
 import { usePoll } from "./usePoll";
 
@@ -47,13 +47,31 @@ export function CollegeDetail({ collegeId, onBack, onOpenPerson }: { collegeId: 
 
       {error && !data && <ErrorBox message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading college…" />}
-      {data && <Content data={data} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} />}
+      {data && <Content data={data} setData={setData} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} />}
     </div>
   );
 }
 
-function Content({ data, who, setWho, days, setDays, collegeId, onOpenPerson }: { data: Detail; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void }) {
+function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenPerson }: { data: Detail; setData: React.Dispatch<React.SetStateAction<Detail | null>>; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void }) {
   const { college, students } = data;
+  const [togglingPush, setTogglingPush] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const collegePushEnabled = college.push_mail_enabled ?? true;
+  const globalPushEnabled = data.push_mail_global_enabled ?? true;
+
+  const toggleCollegePushMail = async () => {
+    if (togglingPush) return;
+    setTogglingPush(true);
+    setPushError(null);
+    try {
+      const res = await api.post<{ college_id: number; push_mail_enabled: boolean }>(`/superadmin/colleges/${collegeId}/push-mail/toggle`);
+      setData((prev) => (prev ? { ...prev, college: { ...prev.college, push_mail_enabled: res.push_mail_enabled } } : prev));
+    } catch (err) {
+      setPushError(err instanceof ApiError ? err.message : "Couldn't update push mail setting.");
+    } finally {
+      setTogglingPush(false);
+    }
+  };
   const funnel = [
     { label: "Students on file", value: students.total },
     { label: "Chose their password", value: students.activated },
@@ -87,6 +105,27 @@ function Content({ data, who, setWho, days, setDays, collegeId, onOpenPerson }: 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleCollegePushMail}
+            disabled={togglingPush}
+            title={globalPushEnabled ? "Toggle automatic 24-hour (up to 7 days) login push mail for this college" : "Auto Push Mail is currently deactivated globally in Colleges & logins"}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-2xs font-bold transition-colors disabled:opacity-50",
+              collegePushEnabled
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+            )}
+          >
+            {togglingPush ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : collegePushEnabled ? (
+              <BellOff className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <BellRing className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {collegePushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
+          </button>
           <Segmented
             value={String(days) as "7" | "30" | "90"}
             onChange={(v) => setDays(Number(v))}
@@ -95,6 +134,7 @@ function Content({ data, who, setWho, days, setDays, collegeId, onOpenPerson }: 
           />
         </div>
       </header>
+      {pushError && <p className="text-2xs font-semibold text-rose-600 dark:text-rose-300">{pushError}</p>}
 
       <Card title="Logins we gave this college" subtitle="Where each account stands, step by step. A step with a date has happened; “not yet” has not.">
         {data.accounts.length === 0 ? (
@@ -130,6 +170,23 @@ function Content({ data, who, setWho, days, setDays, collegeId, onOpenPerson }: 
                   {a.sign_ins} sign-in{a.sign_ins === 1 ? "" : "s"} · {a.visits} visit{a.visits === 1 ? "" : "s"} · {a.page_views} screen{a.page_views === 1 ? "" : "s"} · {span(a.active_seconds)} on AptRun
                   {a.failed_attempts > 0 && <span className="text-rose-600 dark:text-rose-300"> · {a.failed_attempts} failed sign-in attempt{a.failed_attempts === 1 ? "" : "s"}</span>}
                   {a.state === "not_opened" && <span> · {STATE_META.not_opened.hint}</span>}
+                  {(a.reminder_count ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-300">
+                      {" · "}
+                      <Mail className="h-3 w-3" />
+                      {a.reminder_count} 24h reminder mail{a.reminder_count === 1 ? "" : "s"} sent
+                      {a.reminded_at ? ` (last ${ago(a.reminded_at)})` : ""}
+                    </span>
+                  )}
+                  {a.user.role === "admin_tpo" && (a.must_change_password ?? !a.password_set_at) && (
+                    a.reminder_window_expired ? (
+                      <span className="text-text-muted"> · 7-day reminder window ended (auto-stopped)</span>
+                    ) : !globalPushEnabled || !collegePushEnabled ? (
+                      <span className="text-amber-600 dark:text-amber-300"> · 24h auto-reminder paused</span>
+                    ) : (a.reminder_count ?? 0) === 0 ? (
+                      <span className="text-amber-600 dark:text-amber-300"> · awaiting password setup (24h auto-reminder armed)</span>
+                    ) : null
+                  )}
                 </p>
               </li>
             ))}
@@ -208,11 +265,65 @@ function Content({ data, who, setWho, days, setDays, collegeId, onOpenPerson }: 
       </Card>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <Card title="CSV Student Imports" subtitle="Bulk student upload batches by this college">
+          {!data.imports || data.imports.length === 0 ? (
+            <Empty>No CSV student imports recorded for this college yet.</Empty>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border-subtle">
+                    <Th>File &amp; Cohort</Th>
+                    <Th>Imported</Th>
+                    <Th>Uploaded by</Th>
+                    <Th>Status</Th>
+                    <Th>When</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.imports.map((imp) => (
+                    <tr key={imp.id} className="border-b border-border-subtle last:border-0">
+                      <td className="py-2.5 pr-3">
+                        <span className="flex items-center gap-1.5 font-semibold text-primary">
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                          <span className="max-w-[180px] truncate">{imp.original_filename}</span>
+                        </span>
+                        <span className="block text-3xs text-text-muted">
+                          {[imp.department_code, imp.study_year ? `Year ${imp.study_year}` : null, imp.branch_code].filter(Boolean).join(" · ") || "General cohort"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono tabular-nums">
+                        <span className="font-bold text-primary">{imp.successful_rows}</span>
+                        <span className="text-text-muted">/{imp.total_rows}</span>
+                        {imp.failed_rows > 0 && <span className="ml-1 text-rose-600 dark:text-rose-300">({imp.failed_rows} err)</span>}
+                      </td>
+                      <td className="py-2.5 pr-3 text-2xs text-text-secondary">{imp.uploaded_by_name ?? "—"}</td>
+                      <td className="py-2.5 pr-3">
+                        <span className={cn(
+                          "inline-block rounded-full px-2 py-0.5 text-3xs font-bold capitalize",
+                          imp.status === "completed"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : imp.status === "failed"
+                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        )}>
+                          {imp.status.replace(/_/g, " ")}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-2xs text-text-muted">{ago(imp.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
         <Card title="What just happened" subtitle="Screens opened and sign-ins, newest first">
           {data.recent.length === 0 ? <Empty>Nothing yet.</Empty> : <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">{data.recent.map((r, i) => <RecentRow key={`${r.at}-${i}`} item={r} onOpenPerson={onOpenPerson} />)}</ul>}
         </Card>
-        <People collegeId={collegeId} onOpenPerson={onOpenPerson} />
       </div>
+
+      <People collegeId={collegeId} onOpenPerson={onOpenPerson} />
     </>
   );
 }
@@ -259,6 +370,7 @@ function RecentRow({ item, onOpenPerson }: { item: RecentItem; onOpenPerson: (id
 
 function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: (id: number) => void }) {
   const [role, setRole] = useState<Who>("all");
+  const [stateFilter, setStateFilter] = useState<AccountState | "all">("all");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
@@ -273,53 +385,149 @@ function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: 
   }, [search]);
 
   useEffect(() => {
-    const p = new URLSearchParams({ page: String(page), per_page: "10" });
+    const p = new URLSearchParams({ page: String(page), per_page: "15" });
     if (role !== "all") p.set("role", role);
+    if (stateFilter !== "all") p.set("state", stateFilter);
     if (debounced) p.set("q", debounced);
     api
       .get<PeopleList>(`/superadmin/activity/colleges/${collegeId}/people?${p.toString()}`)
       .then(setData)
       .catch(() => setData(null));
-  }, [collegeId, role, debounced, page]);
+  }, [collegeId, role, stateFilter, debounced, page]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.per_page)) : 1;
 
   return (
     <Card
-      title="People"
-      subtitle="Click a person to see every visit"
+      title="People & Individual Student Data"
+      subtitle="Every student, TPO, and coordinator — click any person for full session timelines"
       action={
         <label className="relative block">
           <span className="sr-only">Search people</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, e-mail, roll no." className="h-8 w-44 rounded-control border border-border-subtle bg-elevated pl-8 pr-2 text-xs text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, e-mail, roll no." className="h-8 w-52 rounded-control border border-border-subtle bg-elevated pl-8 pr-2 text-xs text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none" />
         </label>
       }
     >
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Segmented value={role} onChange={(v) => { setRole(v); setPage(1); }} label="Role" options={[{ id: "all", label: "All" }, { id: "user", label: "Students" }, { id: "admin_tpo", label: "TPOs" }, { id: "section_coordinator", label: "Coordinators" }]} />
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Account status">
+          <button
+            type="button"
+            onClick={() => { setStateFilter("all"); setPage(1); }}
+            className={cn("rounded-full border px-2.5 py-1 text-2xs font-bold", stateFilter === "all" ? "border-accent-primary bg-accent-primary/10 text-accent-primary" : "border-border-subtle text-text-secondary")}
+          >
+            All states
+          </button>
+          {STATE_ORDER.filter(isAccountState).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => { setStateFilter(s); setPage(1); }}
+              className={cn("rounded-full border px-2.5 py-1 text-2xs font-bold", stateFilter === s ? "border-accent-primary bg-accent-primary/10 text-accent-primary" : "border-border-subtle text-text-secondary")}
+            >
+              {STATE_META[s].label}
+            </button>
+          ))}
+        </div>
       </div>
       {!data ? (
         <Spinner />
       ) : data.rows.length === 0 ? (
         <Empty>Nobody matches.</Empty>
       ) : (
-        <ul className="divide-y divide-border-subtle">
-          {data.rows.map((r) => (
-            <li key={r.user.id}>
-              <button type="button" onClick={() => onOpenPerson(r.user.id)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:bg-elevated/50">
-                <span className="min-w-0">
-                  <span className="block truncate text-xs font-bold text-primary">{r.user.name}</span>
-                  <span className="block truncate text-2xs text-text-muted">{r.user.email}</span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                  <StateBadge state={r.state} label={r.state_label} />
-                  <span className="text-3xs text-text-muted">seen {ago(r.last_seen_at)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-border-subtle bg-elevated/40">
+                <Th className="pl-2">Person</Th>
+                <Th>Cohort &amp; Academics</Th>
+                <Th>Status</Th>
+                <Th>Password Set</Th>
+                <Th>Sign-ins</Th>
+                <Th>Readiness / Vault</Th>
+                <Th className="pr-2">Activity</Th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {data.rows.map((r) => {
+                const pwdSet = r.has_set_password ?? Boolean(r.password_set_at);
+                const cohort = [
+                  r.user.roll_number,
+                  r.user.branch ?? r.user.department,
+                  r.user.section ? `Sec ${r.user.section}` : null,
+                  r.user.study_year ? `Yr ${r.user.study_year}` : null,
+                  r.user.graduation_year ? `'${String(r.user.graduation_year).slice(-2)}` : null,
+                ].filter(Boolean).join(" · ");
+                const academics = [
+                  r.user.cgpa != null ? `CGPA ${r.user.cgpa}` : null,
+                  r.user.tenth_percentage != null ? `10th ${r.user.tenth_percentage}%` : null,
+                  r.user.twelfth_percentage != null ? `12th ${r.user.twelfth_percentage}%` : null,
+                  r.user.backlogs != null && r.user.backlogs > 0 ? `${r.user.backlogs} backlog` : null,
+                ].filter(Boolean).join(" · ");
+
+                return (
+                  <tr key={r.user.id} className="hover:bg-elevated/50">
+                    <td className="py-2.5 pl-2 pr-3">
+                      <button type="button" onClick={() => onOpenPerson(r.user.id)} className="text-left">
+                        <span className="flex items-center gap-1.5 font-bold text-primary hover:underline">
+                          {r.user.name}
+                          <RoleChip role={r.user.role} />
+                        </span>
+                        <span className="block text-2xs text-text-muted">{r.user.email}</span>
+                        {r.user.phone && <span className="block text-3xs text-text-muted">{r.user.phone}</span>}
+                      </button>
+                    </td>
+                    <td className="py-2.5 pr-3 text-2xs">
+                      <span className="block text-text-secondary">{cohort || "—"}</span>
+                      {academics && <span className="block text-3xs text-text-muted">{academics}</span>}
+                      {r.user.placement_status && (
+                        <span className="mt-0.5 inline-block rounded bg-elevated px-1.5 py-px text-3xs font-medium capitalize text-text-secondary">
+                          {r.user.placement_status.replace(/_/g, " ")}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <StateBadge state={r.state} label={r.state_label} />
+                    </td>
+                    <td className="py-2.5 pr-3 text-2xs">
+                      {pwdSet ? (
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-300">
+                          {r.password_set_at ? date(r.password_set_at) : "Set"}
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-amber-600 dark:text-amber-300">Not set</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 text-2xs tabular-nums">
+                      <span className="block font-semibold text-primary">{r.sign_ins}</span>
+                      <span className="block text-3xs text-text-muted">seen {ago(r.last_seen_at)}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-2xs tabular-nums">
+                      {r.user.role === "user" ? (
+                        <>
+                          <span className="block text-primary">
+                            Readiness: <strong>{r.user.readiness_score ?? "—"}</strong>
+                            {r.user.vault_ai_score != null && <> · Vault: <strong>{r.user.vault_ai_score}%</strong></>}
+                          </span>
+                          <span className="block text-3xs text-text-muted">
+                            {r.interviews_count ?? 0} interviews · {r.submissions_count ?? 0} code runs
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-text-muted">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-2 text-2xs tabular-nums text-text-secondary">
+                      <span className="block">{span(r.active_seconds)}</span>
+                      <span className="block text-3xs text-text-muted">{r.visits} visits · {r.page_views} views</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {data && pages > 1 && (
         <div className="mt-3 flex items-center justify-between text-2xs text-text-muted">

@@ -107,6 +107,7 @@ use App\Http\Controllers\Api\RazorpayWebhookController;
 use App\Http\Controllers\Api\SoftSkillController;
 use App\Http\Controllers\Api\SoftSkillProctoringController;
 use App\Http\Controllers\Api\SpeakingPracticeController;
+use App\Http\Controllers\Api\StudentCampusDriveController;
 use App\Http\Controllers\Api\StudentCollegeAssessmentController;
 use App\Http\Controllers\Api\StudentDriveController;
 use App\Http\Controllers\Api\StudentLaunchpadProgramController;
@@ -118,6 +119,7 @@ use App\Http\Controllers\Api\StudentVaultController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\SuperAdminAccountController;
+use App\Http\Controllers\Api\SuperAdminCampusDriveController;
 use App\Http\Controllers\Api\SuperAdminCollegeAssessmentController;
 use App\Http\Controllers\Api\SuperAdminCollegeController;
 use App\Http\Controllers\Api\SuperAdminLaunchpadProgramController;
@@ -809,6 +811,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/students/readiness-export', [SuperAdminController::class, 'exportReadinessReport']);
             Route::middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
                 Route::get('/patterns', [SuperAdminActivityController::class, 'patterns']);
+                Route::get('/bounce-insights', [SuperAdminActivityController::class, 'bounceInsights']);
                 Route::get('/feature-usage', [SuperAdminActivityController::class, 'featureUsage']);
                 Route::get('/usage-timeline', [SuperAdminActivityController::class, 'usageTimeline']);
                 Route::get('/glance', [SuperAdminActivityController::class, 'glance']);
@@ -836,8 +839,16 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/readiness/{user}', [SuperAdminReadinessController::class, 'show']);
             Route::get('/vault-proctoring/sessions', [SuperAdminVaultProctoringController::class, 'sessions']);
             Route::get('/vault-proctoring/sessions/{interviewSession}', [SuperAdminVaultProctoringController::class, 'showSession']);
+            Route::delete('/vault-proctoring/sessions/{interviewSession}/photos', [SuperAdminVaultProctoringController::class, 'destroySessionPhotos'])
+                ->middleware('throttle:superadmin-sensitive');
             Route::get('/vault-proctoring/students/{user}', [SuperAdminVaultProctoringController::class, 'studentPhotos']);
+            Route::delete('/vault-proctoring/students/{user}/photos', [SuperAdminVaultProctoringController::class, 'destroyStudentPhotos'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::delete('/vault-proctoring/photos', [SuperAdminVaultProctoringController::class, 'destroyAllPhotos'])
+                ->middleware('throttle:superadmin-sensitive');
             Route::get('/vault-proctoring/photos/{photo}', [SuperAdminVaultProctoringController::class, 'showPhoto']);
+            Route::delete('/vault-proctoring/photos/{photo}', [SuperAdminVaultProctoringController::class, 'destroyPhoto'])
+                ->middleware('throttle:superadmin-sensitive');
         });
 
         Route::middleware('staff.view:'.User::PERM_SA_MARKETING_VIEW)->group(function () {
@@ -865,6 +876,14 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
         Route::middleware('role:'.User::ROLE_SUPERADMIN)->group(function () {
             Route::get('/college-assessments/builder-options', [SuperAdminCollegeAssessmentController::class, 'builderOptions']);
             Route::get('/college-assessments/students', [SuperAdminCollegeAssessmentController::class, 'students']);
+
+            // Campus Drive Studio read endpoints
+            Route::get('/campus-drives/builder-options', [SuperAdminCampusDriveController::class, 'builderOptions']);
+            Route::get('/campus-drives/cohort-preview', [SuperAdminCampusDriveController::class, 'cohortPreview']);
+            Route::get('/campus-drives/analytics', [SuperAdminCampusDriveController::class, 'analytics']);
+            Route::get('/campus-drives', [SuperAdminCampusDriveController::class, 'index']);
+            Route::get('/campus-drives/results', [SuperAdminCampusDriveController::class, 'results']);
+            Route::get('/campus-drives/results/export', [SuperAdminCampusDriveController::class, 'exportCsv']);
         });
 
         Route::middleware('staff.view:'.User::PERM_SA_ACADEMICS_VIEW)->group(function () {
@@ -914,6 +933,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // student screens pick it up on their next plan-signal check (profile_signature). A new TPO email re-asks for the caller's password.
             Route::put('/colleges/{college}', [SuperAdminCollegeController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
+            Route::post('/colleges/{college}/push-mail/toggle', [SuperAdminCollegeController::class, 'togglePushMail']);
+            Route::post('/tpo-push-mail/toggle', [SuperAdminController::class, 'toggleTpoPushMail']);
             Route::get('/colleges/{college}/deletion-preview', [SuperAdminController::class, 'collegeDeletionPreview']);
             Route::delete('/colleges/{college}', [SuperAdminController::class, 'destroyCollege'])
                 ->middleware('throttle:superadmin-sensitive');
@@ -1038,6 +1059,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-sensitive');
 
             // Vault AI Interview admin actions
+            Route::post('/vault-ai/students/{user}/reset-all', [SuperAdminVaultAiController::class, 'resetAll'])
+                ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/stacks/{stackKey}/reset', [SuperAdminVaultAiController::class, 'reset'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/stacks/{stackKey}/grant-attempt', [SuperAdminVaultAiController::class, 'grantAttempt'])
@@ -1102,6 +1125,14 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/launchpad-programs/{launchpadProgram}/remind', [SuperAdminLaunchpadProgramController::class, 'remind']);
             Route::post('/launchpad-programs/{launchpadProgram}/assignments', [SuperAdminLaunchpadProgramController::class, 'syncAssignments']);
             Route::delete('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'destroy']);
+
+            // Campus Drive Studio mutations (round-wise scheduling & roll-number rotating question sets)
+            Route::post('/campus-drives', [SuperAdminCampusDriveController::class, 'store']);
+            Route::post('/campus-drives/{campusDrive}/rounds', [SuperAdminCampusDriveController::class, 'addRound']);
+            Route::post('/campus-drives/{campusDrive}/publish', [SuperAdminCampusDriveController::class, 'publish']);
+            Route::post('/campus-drives/{campusDrive}/sync-assignments', [SuperAdminCampusDriveController::class, 'syncAssignments']);
+            Route::post('/campus-drives/assignments/{assignment}/resume-test', [SuperAdminCampusDriveController::class, 'resumeTest']);
+            Route::delete('/campus-drives/{campusDrive}', [SuperAdminCampusDriveController::class, 'destroy']);
         });
 
     // Compatibility aliases for gemini-keys without the /superadmin prefix
@@ -1715,6 +1746,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/assessments/{collegeAssessment}/start-coding', [StudentCollegeAssessmentController::class, 'startCoding']);
             Route::post('/assessments/{collegeAssessment}/start-interview', [StudentCollegeAssessmentController::class, 'startInterview']);
             Route::post('/assessments/{collegeAssessment}/advance', [StudentCollegeAssessmentController::class, 'advance']);
+
+            // Campus Drive Studio student assignments (roll-rotated rounds + registration)
+            Route::get('/campus-drives', [StudentCampusDriveController::class, 'index']);
+            Route::post('/campus-drives/{campusDrive}/register', [StudentCampusDriveController::class, 'register']);
+            Route::post('/campus-drives/{campusDrive}/rounds/{roundNumber}/start', [StudentCampusDriveController::class, 'startRound']);
+            Route::post('/campus-drives/{campusDrive}/rounds/{roundNumber}/finish', [StudentCampusDriveController::class, 'finishRound']);
 
             Route::get('/problems/{problem}', [ProblemController::class, 'show'])->middleware('capability:coding_practice');
             // Run/Submit only enqueue (202 + token) — the verdict is collected

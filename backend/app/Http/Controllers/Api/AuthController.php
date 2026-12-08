@@ -235,21 +235,19 @@ class AuthController extends Controller
         $token = $tokenModel->plainTextToken;
 
         $this->touchLastSeen($user, force: true);
-        if ($user->isPlatformEmployee()) {
-            $user->forceFill([
-                'last_login_ip' => $request->ip(),
-                'last_login_at' => now(),
-            ])->save();
+        $user->forceFill([
+            'last_login_ip' => $request->ip(),
+            'last_login_at' => now(),
+        ])->save();
 
-            if ($networkEval !== null) {
-                app(EmployeeNetworkPolicyService::class)->logEvent(
-                    $user,
-                    $networkEval['event'],
-                    $request,
-                    $networkEval['matched_network'],
-                    'login_success'
-                );
-            }
+        if ($user->isPlatformEmployee() && $networkEval !== null) {
+            app(EmployeeNetworkPolicyService::class)->logEvent(
+                $user,
+                $networkEval['event'],
+                $request,
+                $networkEval['matched_network'],
+                'login_success'
+            );
         }
         $log->record(AuthEvent::LOGIN, $user, $request, null, null, $portal);
 
@@ -500,6 +498,8 @@ class AuthController extends Controller
             ]);
         }
 
+        $firstActivation = $user->must_change_password && $user->role !== User::ROLE_SUPERADMIN;
+
         $user->forceFill([
             'password' => Hash::make($validated['password']),
             'must_change_password' => false,
@@ -512,7 +512,13 @@ class AuthController extends Controller
         app(PasswordResetService::class)->expirePendingResets($user);
 
         app(LifecycleMailService::class)->passwordChanged($user, 'settings');
-        app(AuthEventRecorder::class)->record(AuthEvent::PASSWORD_CHANGED, $user, $request, null, 'settings');
+        app(AuthEventRecorder::class)->record(
+            $firstActivation ? AuthEvent::PASSWORD_SET : AuthEvent::PASSWORD_CHANGED,
+            $user,
+            $request,
+            null,
+            $firstActivation ? 'activation' : 'settings'
+        );
 
         if ($user->role === User::ROLE_SUPERADMIN) {
             app(SuperadminLoginTelemetryService::class)->record(

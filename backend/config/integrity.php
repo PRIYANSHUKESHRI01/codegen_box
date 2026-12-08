@@ -31,7 +31,7 @@ return [
     'surfaces' => [
         'contest' => env('INTEGRITY_PROFILE_CONTEST', 'strict'),
         'core_test' => env('INTEGRITY_PROFILE_CORE_TEST', 'strict'),
-        'soft_skill' => env('INTEGRITY_PROFILE_SOFT_SKILL', 'standard'),
+        'soft_skill' => env('INTEGRITY_PROFILE_SOFT_SKILL', 'soft_skill'),
         'interview' => env('INTEGRITY_PROFILE_INTERVIEW', 'standard'),
         'voice_verification' => env('INTEGRITY_PROFILE_VOICE_VERIFICATION', 'voice'),
         'study' => env('INTEGRITY_PROFILE_STUDY', 'practice'),
@@ -67,10 +67,12 @@ return [
             'guardian' => env('INTEGRITY_STRICT_GUARDIAN', 'optional'),
             'chromium_only' => (bool) env('INTEGRITY_STRICT_CHROMIUM_ONLY', true),
             'block_multi_monitor' => (bool) env('INTEGRITY_STRICT_BLOCK_MULTI_MONITOR', true),
+            'block_extensions' => (bool) env('INTEGRITY_STRICT_BLOCK_EXTENSIONS', true),
             'focus_loss_strike' => (int) env('INTEGRITY_STRICT_FOCUS_LOSS', 3),
             'ai' => (bool) env('INTEGRITY_STRICT_AI', true),
-            'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'prohibited_object', 'no_face', 'speech_detected'],
-            'clipboard' => 'editor_only',
+            // Coding & core tests show camera/gaze warnings without issuing AI strikes or auto-locking (speech stays disabled; browser/minimize violations still strike).
+            'ai_strikes' => [],
+            'clipboard' => env('INTEGRITY_STRICT_CLIPBOARD', 'disable_copy_paste'),
         ],
         'standard' => [
             'beat_interval' => (int) env('INTEGRITY_STANDARD_BEAT', 12),
@@ -85,6 +87,23 @@ return [
             'focus_loss_strike' => (int) env('INTEGRITY_STANDARD_FOCUS_LOSS', 4),
             'ai' => (bool) env('INTEGRITY_STANDARD_AI', true),
             'ai_strikes' => ['multiple_faces', 'face_mismatch', 'face_away', 'phone_detected', 'prohibited_object', 'no_face', 'speech_detected'],
+            'clipboard' => 'block_all',
+        ],
+        'soft_skill' => [
+            'beat_interval' => (int) env('INTEGRITY_SOFT_SKILL_BEAT', 10),
+            'stale_after' => (int) env('INTEGRITY_SOFT_SKILL_STALE', 40),
+            'webcam_snapshot' => (int) env('INTEGRITY_SOFT_SKILL_WEBCAM_SNAPSHOT', 30),
+            'screen_snapshot' => (int) env('INTEGRITY_SOFT_SKILL_SCREEN_SNAPSHOT', 60),
+            'screen_share' => env('INTEGRITY_SOFT_SKILL_SCREEN_SHARE', 'required'),
+            'camera' => env('INTEGRITY_SOFT_SKILL_CAMERA', 'required'),
+            'guardian' => env('INTEGRITY_SOFT_SKILL_GUARDIAN', 'optional'),
+            'chromium_only' => (bool) env('INTEGRITY_SOFT_SKILL_CHROMIUM_ONLY', true),
+            'block_multi_monitor' => (bool) env('INTEGRITY_SOFT_SKILL_BLOCK_MULTI_MONITOR', true),
+            'block_extensions' => (bool) env('INTEGRITY_SOFT_SKILL_BLOCK_EXTENSIONS', true),
+            'focus_loss_strike' => (int) env('INTEGRITY_SOFT_SKILL_FOCUS_LOSS', 3),
+            'ai' => (bool) env('INTEGRITY_SOFT_SKILL_AI', true),
+            // Soft skills matches coding test: warnings only for camera/AI alerts (no strikes), no speech detection; screen minimize/tab switch/fullscreen exit still strike.
+            'ai_strikes' => [],
             'clipboard' => 'block_all',
         ],
         'voice' => [

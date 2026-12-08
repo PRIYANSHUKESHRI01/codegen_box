@@ -65,7 +65,7 @@ export function ProctoringOverlay({
 }) {
   const [toast, setToast] = useState<{ type: ViolationType; count: number; max: number } | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const { graceWarning } = useIntegrityUi();
+  const { graceWarning, awayCountdownSeconds } = useIntegrityUi();
 
   useEffect(() => {
     if (!lastViolation) return;
@@ -137,7 +137,13 @@ export function ProctoringOverlay({
                 {graceWarning.message}
               </p>
               <div className="mt-2.5 flex items-center justify-between gap-2 text-2xs text-white/80">
-                <span>Session will terminate automatically if not resolved.</span>
+                <span>
+                  {graceWarning.warningOnly
+                    ? "Warning logged — please resolve now (no strike issued)."
+                    : graceWarning.type === "face_away"
+                      ? "1 strike will be recorded if you do not look back in time."
+                      : "Session will terminate automatically if not resolved."}
+                </span>
                 <span className="font-semibold underline">Auto-recovers when resolved</span>
               </div>
             </div>
@@ -145,23 +151,22 @@ export function ProctoringOverlay({
         </div>
       )}
 
-      {/* Blocked paste — logged, but not a strike, so it must not read like one ("Warning 1/3 … 2 more strikes"). */}
+      {/* Blocked copy/paste — disabled across coding assessments, logged cleanly. */}
       {toast?.type === "paste_attempt" && (
         <div className="fixed top-16 right-4 z-50 max-w-xs p-3.5 rounded-panel bg-status-warning/10 border border-status-warning/30 shadow-card">
           <p className="text-xs font-bold text-status-warning flex items-center gap-1.5">
             <ClipboardX className="w-3.5 h-3.5" />
-            Paste blocked
+            Copy / Paste disabled
           </p>
           <p className="text-2xs text-text-secondary mt-1">
-            You can only paste code you copied from this editor. Nothing was pasted. This isn&apos;t a strike, but it is
-            recorded in your proctoring report.
+            Copying, cutting, and pasting are disabled during coding assessments. This action was blocked and logged.
           </p>
         </div>
       )}
 
       {/* Violation toast */}
       {toast && toast.type !== "paste_attempt" && (
-        <div className="fixed top-16 right-4 z-50 max-w-xs p-3.5 rounded-panel bg-status-danger/10 border border-status-danger/30 shadow-card">
+        <div className="fixed top-16 right-4 z-[75] max-w-xs p-3.5 rounded-panel bg-status-danger/10 border border-status-danger/30 shadow-card backdrop-blur-md">
           <p className="text-xs font-bold text-status-danger flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5" />
             Warning {toast.count}/{toast.max}
@@ -172,7 +177,7 @@ export function ProctoringOverlay({
         </div>
       )}
 
-      {/* Fullscreen-lost — hard blocking prompt, can't be dismissed except by resuming */}
+      {/* Fullscreen-lost / Screen-minimized — hard blocking prompt, max 15s allowed */}
       {phase === "fullscreen_lost" && (
         // The same card the AI interview shows (InterviewSessionHud), so leaving fullscreen reads the same on every proctored surface.
         <div role="alertdialog" aria-modal="true" aria-label="You left fullscreen" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-6 backdrop-blur-md">
@@ -181,10 +186,25 @@ export function ProctoringOverlay({
               <Maximize className="h-7 w-7" aria-hidden />
             </div>
             <div className="space-y-2">
-              <h3 className="text-base font-extrabold text-primary">You left fullscreen</h3>
+              <h3 className="text-base font-extrabold text-primary">
+                {awayCountdownSeconds !== null ? "Screen Minimized / Fullscreen Exited" : "You left fullscreen"}
+              </h3>
+              {awayCountdownSeconds !== null && (
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <span className="inline-flex items-center rounded-full bg-status-danger/15 border border-status-danger/30 px-3 py-1 font-mono text-xs font-extrabold text-status-danger">
+                    Return within {awayCountdownSeconds}s or session blocks
+                  </span>
+                </div>
+              )}
+              {session && session.violation_count > 0 && (
+                <p className="text-2xs font-bold text-status-warning">
+                  Strike {session.violation_count}/{session.max_violations} recorded
+                </p>
+              )}
               <p className="text-xs leading-relaxed text-text-secondary">
-                This was logged as a strike. Resume fullscreen to continue your attempt — leaving it again will count
-                toward your 3-strike limit.
+                {awayCountdownSeconds !== null
+                  ? "Exiting fullscreen or minimizing the screen issues 1 strike. You can remain away for at most 15 seconds — staying away longer will automatically block your attempt."
+                  : "This was logged as a strike. Resume fullscreen to continue your attempt — leaving it again will count toward your 3-strike limit."}
               </p>
             </div>
             <Button onClick={onResumeFullscreen} fullWidth>

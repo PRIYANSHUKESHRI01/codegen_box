@@ -16,6 +16,7 @@ import {
   Search,
   ShieldAlert,
   Smartphone,
+  Trash2,
   X,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -161,6 +162,8 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
   const [onlySuspicious, setOnlySuspicious] = useState(false);
   const [page, setPage] = useState(1);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [confirmDeleteAllGlobal, setConfirmDeleteAllGlobal] = useState(false);
+  const [deletingAllGlobal, setDeletingAllGlobal] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -206,9 +209,53 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
               Compressed snapshots from the candidate&apos;s laptop webcam (5 random) &amp; QR-paired back phone camera (5 random) plus instant captures on every suspicious event. Auto-purged from DB after {summary?.retention_days ?? 30} days.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-elevated px-3 py-1 text-3xs font-bold text-text-secondary">
-            <Clock className="h-3 w-3 text-accent-primary" /> 30-Day Auto-Delete Active
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {summary && summary.total_photos > 0 && (
+              confirmDeleteAllGlobal ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-status-danger/40 bg-status-danger/10 px-2.5 py-1 text-3xs font-bold text-status-danger">
+                  <span>Delete all {summary.total_photos} photos across all users?</span>
+                  <button
+                    type="button"
+                    disabled={deletingAllGlobal}
+                    onClick={async () => {
+                      setDeletingAllGlobal(true);
+                      try {
+                        const res = await api.delete<{ deleted_count: number }>("/superadmin/vault-proctoring/photos");
+                        triggerToast?.(`Deleted ${res.deleted_count} Vault proctoring photo(s).`, "success");
+                        setConfirmDeleteAllGlobal(false);
+                        void load();
+                      } catch (err) {
+                        triggerToast?.(err instanceof ApiError ? err.message : "Could not delete photos.", "error");
+                      } finally {
+                        setDeletingAllGlobal(false);
+                      }
+                    }}
+                    className="rounded-full bg-status-danger px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    {deletingAllGlobal ? "Deleting…" : "Yes, Delete All"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAllGlobal(false)}
+                    className="rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-text-muted hover:text-primary"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteAllGlobal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-status-danger/35 bg-status-danger/10 px-3 py-1 text-3xs font-bold text-status-danger hover:bg-status-danger/20"
+                >
+                  <Trash2 className="h-3 w-3" /> Delete All Photos
+                </button>
+              )
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-elevated px-3 py-1 text-3xs font-bold text-text-secondary">
+              <Clock className="h-3 w-3 text-accent-primary" /> 30-Day Auto-Delete Active
+            </span>
+          </div>
         </div>
       </div>
 
@@ -436,6 +483,10 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
             triggerToast?.(msg, "success");
             void load();
           }}
+          onPhotosChanged={(msg) => {
+            if (msg) triggerToast?.(msg, "success");
+            void load();
+          }}
         />
       )}
     </div>
@@ -448,10 +499,14 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
  */
 export function StudentVaultProctoringPhotos({
   studentId,
+  refreshKey,
   onDisqualified,
+  onPhotosChanged,
 }: {
   studentId: number;
+  refreshKey?: unknown;
   onDisqualified?: () => void;
+  onPhotosChanged?: () => void;
 }) {
   const [photos, setPhotos] = useState<VaultProctoringPhotoMeta[] | null>(null);
   const [studentMeta, setStudentMeta] = useState<{
@@ -466,8 +521,12 @@ export function StudentVaultProctoringPhotos({
   const [filter, setFilter] = useState<"all" | "suspicious" | "front_webcam" | "back_phone">("all");
   const [showDisqualify, setShowDisqualify] = useState(false);
   const [reason, setReason] = useState("");
+  const [customMessage, setCustomMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<number | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
 
   const loadStudentPhotos = useCallback(() => {
     api
@@ -495,7 +554,37 @@ export function StudentVaultProctoringPhotos({
 
   useEffect(() => {
     loadStudentPhotos();
-  }, [loadStudentPhotos]);
+  }, [loadStudentPhotos, refreshKey]);
+
+  const handleDeletePhoto = async (photoId: number) => {
+    setDeletingPhotoId(photoId);
+    setErrMsg(null);
+    try {
+      await api.delete(`/superadmin/vault-proctoring/photos/${photoId}`);
+      setPhotos((prev) => (prev ? prev.filter((p) => p.id !== photoId) : prev));
+      onPhotosChanged?.();
+    } catch (err) {
+      setErrMsg(err instanceof ApiError ? err.message : "Could not delete photo.");
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  };
+
+  const handleDeleteAllStudentPhotos = async () => {
+    if (deletingAll) return;
+    setDeletingAll(true);
+    setErrMsg(null);
+    try {
+      await api.delete(`/superadmin/vault-proctoring/students/${studentId}/photos`);
+      setPhotos([]);
+      setConfirmDeleteAll(false);
+      onPhotosChanged?.();
+    } catch (err) {
+      setErrMsg(err instanceof ApiError ? err.message : "Could not delete student photos.");
+    } finally {
+      setDeletingAll(false);
+    }
+  };
 
   const handleDisqualifyFromPhotos = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -505,9 +594,11 @@ export function StudentVaultProctoringPhotos({
     try {
       await api.post(`/superadmin/vault-ai/students/${studentId}/disqualify`, {
         reason: reason.trim(),
+        ...(customMessage.trim() ? { custom_message: customMessage.trim() } : {}),
       });
       setShowDisqualify(false);
       setReason("");
+      setCustomMessage("");
       loadStudentPhotos();
       onDisqualified?.();
     } catch (err) {
@@ -557,31 +648,64 @@ export function StudentVaultProctoringPhotos({
           )}
 
           {photos.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  ["all", `All (${photos.length})`],
-                  ["suspicious", `Alerts (${photos.filter((p) => p.capture_trigger === "suspicious").length})`],
-                  ["front_webcam", "Front Cam"],
-                  ["back_phone", "Back Phone"],
-                ] as const
-              ).map(([key, label]) => (
+            <>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    ["all", `All (${photos.length})`],
+                    ["suspicious", `Alerts (${photos.filter((p) => p.capture_trigger === "suspicious").length})`],
+                    ["front_webcam", "Front Cam"],
+                    ["back_phone", "Back Phone"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilter(key)}
+                    className={cn(
+                      "rounded-control px-2.5 py-1 text-3xs font-bold transition-colors",
+                      filter === key ? "bg-accent-primary text-white" : "bg-elevated text-text-secondary hover:text-primary"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {confirmDeleteAll ? (
+                <div className="inline-flex items-center gap-1 rounded-control border border-status-danger/40 bg-status-danger/10 px-2 py-1 text-3xs font-bold text-status-danger">
+                  <button
+                    type="button"
+                    disabled={deletingAll}
+                    onClick={() => void handleDeleteAllStudentPhotos()}
+                    className="rounded bg-status-danger px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    {deletingAll ? "Deleting…" : `Confirm Delete (${photos.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAll(false)}
+                    className="px-1.5 text-text-muted hover:text-primary"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
                 <button
-                  key={key}
                   type="button"
-                  onClick={() => setFilter(key)}
-                  className={cn(
-                    "rounded-control px-2.5 py-1 text-3xs font-bold transition-colors",
-                    filter === key ? "bg-accent-primary text-white" : "bg-elevated text-text-secondary hover:text-primary"
-                  )}
+                  onClick={() => setConfirmDeleteAll(true)}
+                  className="inline-flex items-center gap-1 rounded-control border border-status-danger/35 bg-surface px-2.5 py-1 text-3xs font-bold text-status-danger hover:bg-status-danger/10"
                 >
-                  {label}
+                  <Trash2 className="h-3 w-3" /> Delete All
                 </button>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
       </div>
+
+      {errMsg && !showDisqualify && (
+        <p role="alert" className="text-2xs font-semibold text-status-danger">{errMsg}</p>
+      )}
 
       {showDisqualify && !studentMeta?.vault_ai_disqualified_at && (
         <form onSubmit={handleDisqualifyFromPhotos} className="rounded-control border border-status-danger/30 bg-status-danger/[0.04] p-3 space-y-2">
@@ -608,9 +732,26 @@ export function StudentVaultProctoringPhotos({
             maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for disqualification (sets Vault AI score to 0 and emails student immediately)…"
+            placeholder="Reason for disqualification (sets Vault AI score to 0 and kept in audit log)…"
             className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-status-danger"
           />
+          <div className="rounded-control border border-amber-500/35 bg-amber-500/[0.06] p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={`gallery-disqualify-msg-${studentId}`} className="text-[11px] font-bold text-primary">
+                Exact Disqualification Message <span className="text-amber-600 dark:text-amber-300">(Highlighted in Email)</span>
+              </label>
+              <span className="text-[10px] font-mono text-text-muted">{customMessage.length}/2000</span>
+            </div>
+            <textarea
+              id={`gallery-disqualify-msg-${studentId}`}
+              rows={2}
+              maxLength={2000}
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder="Write the exact message you want highlighted in the student's disqualification email (optional)…"
+              className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-amber-500"
+            />
+          </div>
           {errMsg && <p role="alert" className="text-2xs font-semibold text-status-danger">{errMsg}</p>}
           <div className="flex items-center justify-end gap-2">
             <button
@@ -637,7 +778,11 @@ export function StudentVaultProctoringPhotos({
           No dual-camera proctoring photos recorded for this student in the last {retentionDays} days.
         </p>
       ) : (
-        <PhotoGalleryGrid photos={filtered} />
+        <PhotoGalleryGrid
+          photos={filtered}
+          onDeletePhoto={handleDeletePhoto}
+          deletingPhotoId={deletingPhotoId}
+        />
       )}
     </section>
   );
@@ -647,19 +792,53 @@ function SessionInspectionDrawer({
   sessionId,
   onClose,
   onDisqualified,
+  onPhotosChanged,
 }: {
   sessionId: number;
   onClose: () => void;
   onDisqualified?: (message: string) => void;
+  onPhotosChanged?: (message?: string) => void;
 }) {
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "suspicious" | "front_webcam" | "back_phone">("all");
   const [showDisqualifyForm, setShowDisqualifyForm] = useState(false);
   const [disqualifyReason, setDisqualifyReason] = useState("");
+  const [disqualifyCustomMessage, setDisqualifyCustomMessage] = useState("");
   const [disqualifying, setDisqualifying] = useState(false);
   const [disqualifyError, setDisqualifyError] = useState<string | null>(null);
   const [disqualifiedDone, setDisqualifiedDone] = useState<string | null>(null);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<number | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+
+  const handleDeleteSessionPhoto = async (photoId: number) => {
+    setDeletingPhotoId(photoId);
+    try {
+      await api.delete(`/superadmin/vault-proctoring/photos/${photoId}`);
+      setDetail((prev) => (prev ? { ...prev, photos: prev.photos.filter((p) => p.id !== photoId) } : prev));
+      onPhotosChanged?.("Photo deleted from Vault proctoring database.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete photo.");
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  };
+
+  const handleDeleteAllSessionPhotos = async () => {
+    if (deletingAll) return;
+    setDeletingAll(true);
+    try {
+      const res = await api.delete<{ deleted_count: number }>(`/superadmin/vault-proctoring/sessions/${sessionId}/photos`);
+      setDetail((prev) => (prev ? { ...prev, photos: [] } : prev));
+      setConfirmDeleteAll(false);
+      onPhotosChanged?.(`Deleted all ${res.deleted_count} photo(s) from this session.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete session photos.");
+    } finally {
+      setDeletingAll(false);
+    }
+  };
 
   const handleDisqualify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -670,6 +849,7 @@ function SessionInspectionDrawer({
     try {
       await api.post(`/superadmin/vault-ai/students/${student.id}/disqualify`, {
         reason: disqualifyReason.trim(),
+        ...(disqualifyCustomMessage.trim() ? { custom_message: disqualifyCustomMessage.trim() } : {}),
         interview_session_id: detail.session.interview_session_id,
         stack_key: detail.session.interview.stack_key ?? undefined,
       });
@@ -859,9 +1039,29 @@ function SessionInspectionDrawer({
                       maxLength={500}
                       value={disqualifyReason}
                       onChange={(e) => setDisqualifyReason(e.target.value)}
-                      placeholder="Describe what suspicious activity was caught in the front/back photos (included in the immediate email to the student)…"
+                      placeholder="Describe what suspicious activity was caught in the front/back photos (audit reason)…"
                       className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-status-danger"
                     />
+                    <div className="rounded-control border border-amber-500/35 bg-amber-500/[0.06] p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor={`session-disqualify-msg-${sessionId}`} className="text-2xs font-bold text-primary">
+                          Exact Disqualification Message <span className="text-amber-600 dark:text-amber-300">(Highlighted in Email)</span>
+                        </label>
+                        <span className="text-[10px] font-mono text-text-muted">{disqualifyCustomMessage.length}/2000</span>
+                      </div>
+                      <textarea
+                        id={`session-disqualify-msg-${sessionId}`}
+                        rows={3}
+                        maxLength={2000}
+                        value={disqualifyCustomMessage}
+                        onChange={(e) => setDisqualifyCustomMessage(e.target.value)}
+                        placeholder={`Write the exact message you want highlighted in the email to ${detail.session.student.name} (optional — e.g. specific timestamp, device visible, or violation note)…`}
+                        className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-amber-500"
+                      />
+                      <p className="text-[11px] text-text-muted">
+                        This exact text is placed inside a highlighted callout box at the top of the disqualification email.
+                      </p>
+                    </div>
                     {disqualifyError && (
                       <p role="alert" className="text-2xs font-semibold text-status-danger">{disqualifyError}</p>
                     )}
@@ -939,12 +1139,46 @@ function SessionInspectionDrawer({
                   </button>
                 ))}
               </div>
+              {detail.photos.length > 0 && (
+                confirmDeleteAll ? (
+                  <div className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-status-danger/10 px-2.5 py-1 text-2xs font-bold text-status-danger">
+                    <span>Delete all {detail.photos.length}?</span>
+                    <button
+                      type="button"
+                      disabled={deletingAll}
+                      onClick={() => void handleDeleteAllSessionPhotos()}
+                      className="rounded bg-status-danger px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      {deletingAll ? "Deleting…" : "Yes, Delete All"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAll(false)}
+                      className="px-1.5 text-text-muted hover:text-primary"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAll(true)}
+                    className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-status-danger/10 px-3 py-1.5 text-2xs font-bold text-status-danger hover:bg-status-danger/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete All Photos
+                  </button>
+                )
+              )}
             </div>
 
             {filteredPhotos.length === 0 ? (
               <p className="py-10 text-center text-xs text-text-muted">No photos match this filter.</p>
             ) : (
-              <PhotoGalleryGrid photos={filteredPhotos} />
+              <PhotoGalleryGrid
+                photos={filteredPhotos}
+                onDeletePhoto={handleDeleteSessionPhoto}
+                deletingPhotoId={deletingPhotoId}
+              />
             )}
           </div>
         )}
@@ -953,7 +1187,15 @@ function SessionInspectionDrawer({
   );
 }
 
-function PhotoGalleryGrid({ photos }: { photos: VaultProctoringPhotoMeta[] }) {
+function PhotoGalleryGrid({
+  photos,
+  onDeletePhoto,
+  deletingPhotoId,
+}: {
+  photos: VaultProctoringPhotoMeta[];
+  onDeletePhoto?: (photoId: number) => Promise<void> | void;
+  deletingPhotoId?: number | null;
+}) {
   const [urls, setUrls] = useState<Record<number, string | "gone">>({});
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const madeRef = useRef<string[]>([]);
@@ -997,13 +1239,21 @@ function PhotoGalleryGrid({ photos }: { photos: VaultProctoringPhotoMeta[] }) {
           const url = urls[p.id];
           const isBack = p.camera_source === "back_phone";
           const isSuspicious = p.capture_trigger === "suspicious";
+          const deletingThis = deletingPhotoId === p.id;
           return (
-            <button
+            <div
               key={p.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => url && url !== "gone" && setLightboxIdx(idx)}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && url && url !== "gone") {
+                  e.preventDefault();
+                  setLightboxIdx(idx);
+                }
+              }}
               className={cn(
-                "group overflow-hidden rounded-panel border bg-surface text-left transition-all hover:shadow-card",
+                "group relative cursor-pointer overflow-hidden rounded-panel border bg-surface text-left transition-all hover:shadow-card focus:outline-none focus:ring-2 focus:ring-accent-primary",
                 isSuspicious ? "border-status-danger/60 ring-1 ring-status-danger/20" : "border-border-subtle"
               )}
             >
@@ -1027,6 +1277,22 @@ function PhotoGalleryGrid({ photos }: { photos: VaultProctoringPhotoMeta[] }) {
                   {isBack ? "Back Phone" : "Front Cam"}
                 </span>
 
+                {onDeletePhoto && (
+                  <button
+                    type="button"
+                    aria-label="Delete photo"
+                    title="Delete photo permanently"
+                    disabled={deletingThis}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onDeletePhoto(p.id);
+                    }}
+                    className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-rose-300 backdrop-blur-sm transition hover:bg-status-danger hover:text-white disabled:opacity-50"
+                  >
+                    {deletingThis ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  </button>
+                )}
+
                 <span className="absolute right-2 bottom-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
                   {fmtKb(p.size_bytes)}
                 </span>
@@ -1041,7 +1307,7 @@ function PhotoGalleryGrid({ photos }: { photos: VaultProctoringPhotoMeta[] }) {
                 </div>
                 <p className="text-3xs text-text-muted font-mono truncate">{fmtDateTime(p.captured_at)}</p>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -1091,13 +1357,29 @@ function PhotoGalleryGrid({ photos }: { photos: VaultProctoringPhotoMeta[] }) {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLightboxIdx(null)}
-            className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold text-white hover:bg-white/25"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            {onDeletePhoto && (
+              <button
+                type="button"
+                disabled={deletingPhotoId === currentBig.id}
+                onClick={async () => {
+                  const id = currentBig.id;
+                  setLightboxIdx(null);
+                  await onDeletePhoto(id);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-status-danger px-4 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete Photo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLightboxIdx(null)}
+              className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold text-white hover:bg-white/25"
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
     </>

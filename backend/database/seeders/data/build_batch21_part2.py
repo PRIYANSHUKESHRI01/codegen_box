@@ -7,6 +7,8 @@ import heapq
 from collections import deque
 
 def get_part2_problems():
+    import random
+    rng = random.Random(2102)
     problems = []
 
     # 26. Dijkstra's Shortest Path Algorithm
@@ -71,6 +73,51 @@ def get_part2_problems():
                 "n": 4,
                 "edges": [[0, 1, 10], [1, 2, 10], [2, 3, 10], [3, 0, 10]],
                 "src": 2
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, 0], [1, 2, 0], [2, 3, 5], [0, 3, 2]],
+                "src": 0
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[0, 1, 100000], [1, 2, 100000], [0, 3, 50000], [3, 2, 40000], [4, 5, 1]],
+                "src": 0
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, 10], [0, 1, 3], [1, 2, 4], [2, 4, 2]],
+                "src": 0
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 200,
+                "edges": [[i, (i + 1) % 200, rng.randint(1, 100)] for i in range(200)] + [[rng.randint(0, 199), rng.randint(0, 199), rng.randint(1, 500)] for _ in range(600)],
+                "src": 0
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, i + 1, rng.randint(1, 100)] for i in range(4999)] + [[rng.randint(0, 4999), rng.randint(0, 4999), rng.randint(1, 100000)] for _ in range(10000)],
+                "src": 0
             },
             "is_sample": False,
             "explanation": None
@@ -161,8 +208,58 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": [[0, 0, -1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, -4], [1, 2, 5], [2, 3, -1], [3, 0, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[0, 1, 2], [3, 4, -3], [4, 5, -2], [5, 3, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, i + 1, -1] for i in range(499)] + [[i, (i + 7) % 500, rng.randint(10, 100)] for i in range(500)],
+                "edges_placeholder": 0
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
+    p27_cases.pop()
+    p27_cases.append({
+        "inputs": {
+            "n": 500,
+            "edges": [[i, i + 1, -1] for i in range(499)] + [[i, (i + 7) % 500, 1000] for i in range(500)]
+        },
+        "is_sample": False,
+        "explanation": None
+    })
     for c in p27_cases:
         c["expected_output"] = solve_bellman_ford(c["inputs"]["n"], c["inputs"]["edges"])
 
@@ -244,6 +341,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 4,
                 "edges": [[0, 1, 3], [1, 2, 1], [2, 3, 2], [0, 3, 10]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 3,
+                "edges": [[0, 1, 10], [0, 1, 2], [1, 2, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, 0], [1, 2, 4], [3, 4, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 0, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[i, (i + 1) % 10, i + 1] for i in range(10)] + [[0, 5, 2], [5, 9, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 30,
+                "edges": [[rng.randint(0, 29), rng.randint(0, 29), rng.randint(1, 1000)] for _ in range(150)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 100,
+                "edges": [[i, (i + 1) % 100, rng.randint(1, 1000)] for i in range(100)] + [[rng.randint(0, 99), rng.randint(0, 99), rng.randint(1, 100000)] for _ in range(800)]
             },
             "is_sample": False,
             "explanation": None
@@ -337,6 +482,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1, 0], [1, 2, 0], [2, 3, 5], [0, 3, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, 5], [0, 2, 5], [0, 3, 5], [0, 4, 5], [1, 2, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[i, i + 1, 100] for i in range(9)] + [[i, (i + 2) % 10, 1] for i in range(9)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 200,
+                "edges": [[i, i + 1, rng.randint(1, 1000)] for i in range(199)] + [[rng.randint(0, 199), rng.randint(0, 199), rng.randint(1, 1000)] for _ in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, i + 1, rng.randint(1, 100000)] for i in range(4999)] + [[rng.randint(0, 4999), rng.randint(0, 4999), rng.randint(1, 100000)] for _ in range(10000)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p29_cases:
@@ -421,6 +614,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 4,
                 "edges": [[0, 1, 2], [0, 2, 3], [0, 3, 4], [1, 2, 5], [2, 3, 7]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1, 0], [1, 2, 0], [2, 3, 10], [0, 3, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1, 10], [0, 2, 10], [0, 3, 10], [0, 4, 10], [3, 4, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[i, i + 1, i + 1] for i in range(9)] + [[0, 9, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 200,
+                "edges": [[i, i + 1, rng.randint(1, 1000)] for i in range(199)] + [[rng.randint(0, 199), rng.randint(0, 199), rng.randint(1, 1000)] for _ in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, i + 1, rng.randint(1, 100000)] for i in range(4999)] + [[rng.randint(0, 4999), rng.randint(0, 4999), rng.randint(1, 100000)] for _ in range(10000)]
             },
             "is_sample": False,
             "explanation": None
@@ -527,6 +768,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1], [1, 0], [2, 3], [3, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 4], [0, 4], [6, 7], [7, 8], [8, 9]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 300,
+                "edges": [[b + i, b + (i + 1) % 5] for b in range(0, 300, 5) for i in range(5)] + [[b, b + 5] for b in range(0, 250, 5)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 3000,
+                "edges": [[b + i, b + (i + 1) % 10] for b in range(0, 3000, 10) for i in range(10)] + [[b, b + 10] for b in range(0, 2900, 10) if b % 50 != 40]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p31_cases:
@@ -627,6 +916,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1], [1, 2], [2, 0], [3, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[0, 1], [1, 0], [2, 3], [3, 2], [4, 5], [5, 4], [1, 2], [3, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 8,
+                "edges": [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [4, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 300,
+                "edges": [[b + i, b + (i + 1) % 5] for b in range(0, 300, 5) for i in range(5)] + [[b, b + 5] for b in range(0, 250, 5)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 3000,
+                "edges": [[b + i, b + (i + 1) % 10] for b in range(0, 3000, 10) for i in range(10)] + [[b, b + 10] for b in range(0, 2900, 10) if b % 50 != 40]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4000,
+                "edges": [[b + i, b + (i + 1) % 8] for b in range(0, 4000, 8) for i in range(8)] + [[b, b + 8] for b in range(0, 3900, 8) if b % 64 != 56]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p32_cases:
@@ -710,6 +1047,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 4,
                 "edges": [[3, 0], [3, 1], [2, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[5, 3], [3, 1], [4, 2], [2, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, j] for i in range(499) for j in (i + 1, min(499, i + 3)) if j > i]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, i + 1] for i in range(4999)] + [[i, i + 10] for i in range(0, 4990, 2)]
             },
             "is_sample": False,
             "explanation": None
@@ -812,6 +1197,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": ["."]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": ["#"]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    ".#.#.",
+                    "#.#.#",
+                    ".#.#.",
+                    "#.#.#",
+                    ".#.#."
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [("." * 10 if i % 2 == 0 else "#" * 10) for i in range(10)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": ["".join("." if (i + j) % 2 == 0 else "#" for j in range(50)) for i in range(50)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [("." * 200 if i % 3 != 1 else "#" * 199 + ".") for i in range(200)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p34_cases:
@@ -895,6 +1328,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 5,
                 "roads": [[1, 2], [2, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "roads": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "roads": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "roads": [[1, 2], [2, 1], [3, 4], [4, 5], [5, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "roads": [[1, 10], [2, 9], [3, 8], [4, 7], [5, 6]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "roads": [[i, i + 1] for i in range(1, 500) if i % 10 != 0]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 20000,
+                "roads": [[i, i + 1] for i in range(1, 20000) if i % 5 != 0]
             },
             "is_sample": False,
             "explanation": None
@@ -992,6 +1473,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 3,
+                "connections": [[1, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "connections": [[1, 2], [2, 3], [3, 4], [4, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "connections": [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "connections": [[i, i + 1] for i in range(1, 10)] + [[1, 5], [5, 10]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "connections": [[i, i + 1] for i in range(1, 500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10000,
+                "connections": [[i, i + 1] for i in range(1, 500)] + [[500, 10000]] + [[i, i + 1] for i in range(501, 9999)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p36_cases:
@@ -1073,6 +1602,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 2,
                 "friendships": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "friendships": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "friendships": [[1, 2], [2, 3], [3, 4], [4, 5], [5, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "friendships": [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 7,
+                "friendships": [[1, 2], [3, 4], [4, 5], [5, 3], [6, 7]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "friendships": [[i, i + 1] for i in range(1, 500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10000,
+                "friendships": [[i, i + 1] for i in range(1, 10000)] + [[1, 10000]]
             },
             "is_sample": False,
             "explanation": None
@@ -1175,6 +1752,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "roads": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "roads": [[1, 2], [1, 3], [1, 4], [1, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "roads": [[1, 2], [3, 4], [4, 5], [5, 6], [6, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "roads": [[1, 2], [2, 3], [3, 4], [4, 5], [6, 7], [7, 8], [8, 9], [9, 10], [10, 6]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "roads": [[1, i] for i in range(2, 501)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "roads": [[i, j] for i in range(1, 4990, 20) for j in range(i + 1, min(i + 20, 4990))] + [[4998, 4999], [4999, 5000], [5000, 4998]]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p38_cases:
@@ -1264,6 +1889,54 @@ def get_part2_problems():
             "inputs": {
                 "n": 4,
                 "flights": [[1, 2, 4], [2, 3, 6], [3, 4, 8], [1, 4, 20]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2,
+                "flights": [[1, 2, 1000000000]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 3,
+                "flights": [[1, 2, 1000000000], [2, 3, 1000000000]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "flights": [[1, 2, 100], [2, 4, 100], [1, 3, 1], [3, 4, 150], [1, 4, 140]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "flights": [[1, 2, 5], [2, 3, 5], [3, 6, 5], [1, 4, 10], [4, 5, 10], [5, 6, 100]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 200,
+                "flights": [[i, i + 1, rng.randint(1, 10000)] for i in range(1, 200)] + [[rng.randint(1, 199), 200, rng.randint(1000, 100000)] for _ in range(300)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "flights": [[i, i + 1, rng.randint(100, 1000000000)] for i in range(1, 5000)] + [[rng.randint(1, 4999), rng.randint(2, 5000), rng.randint(100, 1000000000)] for _ in range(10000)]
             },
             "is_sample": False,
             "explanation": None
@@ -1371,6 +2044,54 @@ def get_part2_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1], [1, 0], [2, 3], [3, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1], [1, 2], [2, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[0, 1], [1, 2], [2, 3], [3, 1], [1, 0], [0, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, (i + 1) % 500] for i in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, (i + 1) % 5000] for i in range(5000)] + [[i, (i + 100) % 5000] for i in range(0, 5000, 100)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p40_cases:
@@ -1441,6 +2162,11 @@ def get_part2_problems():
         {"inputs": {"text": "AAAAAB", "pattern": "AAA"}, "is_sample": False, "explanation": None},
         {"inputs": {"text": "HELLO", "pattern": "WORLD"}, "is_sample": False, "explanation": None},
         {"inputs": {"text": "ABC", "pattern": "A"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "PATTERN", "pattern": "PATTERN"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "ABABABABA", "pattern": "ABA"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "MISSISSIPPI", "pattern": "ISSI"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "AB" * 500, "pattern": "ABAB"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "A" * 29999 + "B", "pattern": "A" * 100 + "B"}, "is_sample": False, "explanation": None},
     ]
     for c in p41_cases:
         c["expected_output"] = solve_kmp(c["inputs"]["text"], c["inputs"]["pattern"])
@@ -1500,6 +2226,12 @@ def get_part2_problems():
         {"inputs": {"text": "ABABDABACDABABCABAB", "pattern": "ABABCABAB"}, "is_sample": True, "explanation": "Occurs at index 10."},
         {"inputs": {"text": "AAAA", "pattern": "AA"}, "is_sample": False, "explanation": None},
         {"inputs": {"text": "XYZ", "pattern": "ABC"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "A", "pattern": "A"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "BANANA", "pattern": "ANA"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "ABCABCABCABC", "pattern": "ABCABC"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "XY" * 400 + "Z", "pattern": "XYXY"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "ZYXWV" * 200, "pattern": "WVZYX"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "A" * 29999 + "B", "pattern": "A" * 100 + "B"}, "is_sample": False, "explanation": None},
     ]
     for c in p42_cases:
         c["expected_output"] = solve_rabin_karp(c["inputs"]["text"], c["inputs"]["pattern"])
@@ -1566,6 +2298,10 @@ def get_part2_problems():
         {"inputs": {"s": "racecar"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "abacdfgdcaba"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "forgeeksskeegfor"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "aaaa"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "abcdefg"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "ab" * 250 + "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "a" * 20000}, "is_sample": False, "explanation": None},
     ]
     for c in p43_cases:
         c["expected_output"] = solve_manacher(c["inputs"]["s"])
@@ -1619,6 +2355,12 @@ def get_part2_problems():
         {"inputs": {"text": "aaaaa", "pattern": "aa"}, "is_sample": True, "explanation": "Starts at indices [0, 1, 2, 3]."},
         {"inputs": {"text": "abcdef", "pattern": "gh"}, "is_sample": False, "explanation": None},
         {"inputs": {"text": "abracadabra", "pattern": "abra"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "x", "pattern": "x"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "abababab", "pattern": "abab"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "thequickbrownfox", "pattern": "brown"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "cd" * 500, "pattern": "cdcd"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "aba" * 1000, "pattern": "abaaba"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "a" * 29999 + "b", "pattern": "a" * 150 + "b"}, "is_sample": False, "explanation": None},
     ]
     for c in p44_cases:
         c["expected_output"] = solve_z_algorithm(c["inputs"]["text"], c["inputs"]["pattern"])
@@ -1654,6 +2396,12 @@ def get_part2_problems():
         {"inputs": {"text": "aaaaa", "pattern": "aa"}, "is_sample": True, "explanation": "Appears 4 times (overlapping)."},
         {"inputs": {"text": "abcdef", "pattern": "z"}, "is_sample": False, "explanation": None},
         {"inputs": {"text": "hello", "pattern": "hello"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "a", "pattern": "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "ababab", "pattern": "aba"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "mississippi", "pattern": "ss"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "abc" * 500, "pattern": "abcabc"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "aaab" * 1000, "pattern": "aaabaaab"}, "is_sample": False, "explanation": None},
+        {"inputs": {"text": "a" * 29999 + "b", "pattern": "a" * 120 + "b"}, "is_sample": False, "explanation": None},
     ]
     for c in p45_cases:
         c["expected_output"] = solve_count_pattern_occ(c["inputs"]["text"], c["inputs"]["pattern"])
@@ -1704,6 +2452,11 @@ def get_part2_problems():
         {"inputs": {"s": "abc"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "aabaa"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "ababab"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "abcabcabc"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "abacabadabacaba"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "ab" * 500 + "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "a" * 25000}, "is_sample": False, "explanation": None},
     ]
     for c in p46_cases:
         c["expected_output"] = solve_finding_borders(c["inputs"]["s"])
@@ -1756,6 +2509,11 @@ def get_part2_problems():
         {"inputs": {"s": "a"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "cba"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "dbca"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "dcba"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "zzzzz"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "abacabadabacaba"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "".join(rng.choice("abcd") for _ in range(500))}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "z" + "a" * 24998 + "b"}, "is_sample": False, "explanation": None},
     ]
     for c in p47_cases:
         c["expected_output"] = solve_minimal_rotation(c["inputs"]["s"])
@@ -1800,6 +2558,11 @@ def get_part2_problems():
         {"inputs": {"s": "axxzxy"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "banana"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "aab"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "aaaa"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "aabbccdd"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "".join(rng.choice("abcde") for _ in range(150))}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "".join(rng.choice("abcdefghij") for _ in range(800))}, "is_sample": False, "explanation": None},
     ]
     for c in p48_cases:
         c["expected_output"] = solve_lrs(c["inputs"]["s"])
@@ -1856,6 +2619,11 @@ def get_part2_problems():
         {"inputs": {"s": "aabcaabdaab"}, "is_sample": True, "explanation": "'aab' occurs three times, max length 3."},
         {"inputs": {"s": "banana"}, "is_sample": False, "explanation": None},
         {"inputs": {"s": "aaaaa"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "a"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "abcdefabcdef"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "mississippi"}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "".join(rng.choice("abc") for _ in range(300))}, "is_sample": False, "explanation": None},
+        {"inputs": {"s": "".join(rng.choice("abcd") for _ in range(1500))}, "is_sample": False, "explanation": None},
     ]
     for c in p49_cases:
         c["expected_output"] = solve_repeating_substring_len(c["inputs"]["s"])
@@ -1907,6 +2675,12 @@ def get_part2_problems():
         {"inputs": {"k": 2, "n": 3}, "is_sample": True, "explanation": "Valid de Bruijn sequence of length 8."},
         {"inputs": {"k": 3, "n": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"k": 2, "n": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 1, "n": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 1, "n": 4}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 4, "n": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 2, "n": 4}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 3, "n": 3}, "is_sample": False, "explanation": None},
+        {"inputs": {"k": 4, "n": 3}, "is_sample": False, "explanation": None},
     ]
     for c in p50_cases:
         c["expected_output"] = solve_de_bruijn(c["inputs"]["k"], c["inputs"]["n"])

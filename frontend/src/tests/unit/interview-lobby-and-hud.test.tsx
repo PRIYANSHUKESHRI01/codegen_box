@@ -66,14 +66,14 @@ describe("the interview lobby (the proctored guide screen)", () => {
     expect(buttons).toHaveLength(2);
     fireEvent.click(buttons[0]);
     fireEvent.click(buttons[1]);
-    expect(onEnableDevices).toHaveBeenCalledTimes(2);
+    expect(onEnableDevices).toHaveBeenCalledTimes(3);
     expect(screen.getByText(/First, allow your camera and microphone/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start Proctored Interview" })).toBeNull();
   });
 
   it("offers Start once the devices are on, and starts when pressed", () => {
     const onConsent = vi.fn();
-    render(<InterviewLobby {...lobby({ devicePreviewReady: true, onConsent })} />);
+    render(<InterviewLobby {...lobby({ devicePreviewReady: true, requireVerificationPhoto: false, onConsent })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Start Proctored Interview" }));
     expect(onConsent).toHaveBeenCalledTimes(1);
@@ -87,7 +87,7 @@ describe("the interview lobby (the proctored guide screen)", () => {
       checks: [check({ id: "browser", label: "Browser" }), check({ id: "screen", label: "Screen share", status: "pending" })],
     });
     const onConsent = vi.fn();
-    render(<InterviewLobby {...lobby({ devicePreviewReady: true, onConsent })} />);
+    render(<InterviewLobby {...lobby({ devicePreviewReady: true, requireVerificationPhoto: false, onConsent })} />);
 
     const start = screen.getByRole("button", { name: "Finish the system check to start" }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
@@ -122,7 +122,7 @@ describe("the interview lobby (the proctored guide screen)", () => {
 
     expect(screen.getByTestId("interview-lobby")).toBeTruthy();
     expect(screen.getByText("Series 1 · Set 2 of 3")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Start Proctored Interview" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Take Verification Photo$/i })).toBeTruthy();
     expect(screen.getByText(/3rd strike ends your attempt/)).toBeTruthy();
   });
 });
@@ -179,6 +179,29 @@ describe("the proctoring watermark", () => {
     expect(screen.getByRole("alertdialog", { name: "You left fullscreen" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resume Fullscreen" }));
     expect(onResume).toHaveBeenCalled();
+  });
+
+  it("shows the 15-second screen-minimize countdown and warning-only footer on embedded exams", () => {
+    setIntegrityUi({
+      awayCountdownSeconds: 12,
+      graceWarning: { type: "face_away", message: "Looking outside screen detected!", secondsRemaining: 4, warningOnly: true },
+    });
+    render(
+      <InterviewSessionHud
+        embedded
+        phase="fullscreen_lost"
+        session={{ status: "active", violation_count: 1, max_violations: 3, locked_at: null }}
+        lastViolation={null}
+        candidateName="Asha Rao"
+        cameraStream={null}
+        onResumeFullscreen={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Screen Minimized / Fullscreen Exited")).toBeTruthy();
+    expect(screen.getByText("Return within 12s or session blocks")).toBeTruthy();
+    expect(screen.getByText("Strike 1/3 recorded")).toBeTruthy();
+    expect(screen.getByText("Warning logged — please resolve now (no strike issued).")).toBeTruthy();
   });
 });
 

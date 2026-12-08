@@ -7,6 +7,8 @@ import math
 from collections import deque
 
 def get_part4_problems():
+    import random
+    rng = random.Random(2104)
     problems = []
 
     # 76. Counting Divisors
@@ -26,6 +28,10 @@ def get_part4_problems():
         {"inputs": {"n": 24}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 2}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 36}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 999999937}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 735134400}, "is_sample": False, "explanation": None},
     ]
     for c in p76_cases:
         c["expected_output"] = solve_counting_divisors(c["inputs"]["n"])
@@ -73,6 +79,12 @@ def get_part4_problems():
         {"inputs": {"nums": [10, 20, 30]}, "is_sample": True, "explanation": "gcd(20, 30) = 10."},
         {"inputs": {"nums": [2, 3]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [100, 25, 50]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [7, 7]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 1, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [12, 18, 24, 36, 48]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 5000) for _ in range(200)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 50000) for _ in range(2000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 200000) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p77_cases:
         c["expected_output"] = solve_common_divisors(c["inputs"]["nums"])
@@ -128,6 +140,12 @@ def get_part4_problems():
         {"inputs": {"n": 10, "primes": [3]}, "is_sample": True, "explanation": "Multiples of 3 <= 10 are 3, 6, 9 (3 numbers)."},
         {"inputs": {"n": 100, "primes": [2, 3, 5]}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000, "primes": [7, 11, 13]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1, "primes": [2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100, "primes": [101]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000000, "primes": [2, 3, 5, 7, 11]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000000000, "primes": [2, 3, 5, 7, 11, 13, 17, 19]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000000000000, "primes": [999999937, 999999929, 999999893]}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000000000000, "primes": [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53]}, "is_sample": False, "explanation": None},
     ]
     for c in p78_cases:
         c["expected_output"] = solve_prime_multiples(c["inputs"]["n"], c["inputs"]["primes"])
@@ -201,6 +219,12 @@ def get_part4_problems():
         {"inputs": {"nums": [2, 4, 6]}, "is_sample": True, "explanation": "All numbers are even, no coprime pairs (0)."},
         {"inputs": {"nums": [5, 7, 11]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [1, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [6, 10, 15]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [4, 8, 12, 16, 20]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 1000) for _ in range(300)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 20000) for _ in range(3000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 100000) for _ in range(15000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p79_cases:
         c["expected_output"] = solve_coprime_pairs(c["inputs"]["nums"])
@@ -238,6 +262,11 @@ def get_part4_problems():
         {"inputs": {"n": 1, "m": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 5, "m": 0}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10, "m": 10}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1, "m": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100, "m": 50}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000, "m": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50000, "m": 50000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000, "m": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p80_cases:
         c["expected_output"] = solve_distributing_apples(c["inputs"]["n"], c["inputs"]["m"])
@@ -283,6 +312,9 @@ def get_part4_problems():
         {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p81_cases:
         c["expected_output"] = solve_derangements(c["inputs"]["n"])
@@ -325,6 +357,11 @@ def get_part4_problems():
         {"inputs": {"n": 1, "m": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 5, "m": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 6, "m": 3}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 2, "m": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 10, "m": 10}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000, "m": 500}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50000, "m": 100000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000, "m": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p82_cases:
         c["expected_output"] = solve_counting_necklaces(c["inputs"]["n"], c["inputs"]["m"])
@@ -364,6 +401,11 @@ def get_part4_problems():
         {"inputs": {"heaps": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"heaps": [4, 4]}, "is_sample": False, "explanation": None},
         {"inputs": {"heaps": [3, 4, 5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"heaps": [1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"heaps": [1, 1, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"heaps": [1000000000, 999999999, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"heaps": [rng.randint(1, 1000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"heaps": [42] * 20000}, "is_sample": False, "explanation": None},
     ]
     for c in p83_cases:
         c["expected_output"] = solve_nim(c["inputs"]["heaps"])
@@ -410,6 +452,12 @@ def get_part4_problems():
         {"inputs": {"stairs": [1, 1, 1]}, "is_sample": True, "explanation": "Step 2 has 1 ball. 1 != 0, first player wins."},
         {"inputs": {"stairs": [0, 0]}, "is_sample": False, "explanation": None},
         {"inputs": {"stairs": [5, 4, 3, 2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [0]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [10, 0, 20, 0]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [1000000000, 500000000, 500000000, 500000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [rng.randint(0, 1000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"stairs": [rng.randint(0, 1000000000) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p84_cases:
         c["expected_output"] = solve_stair_game(c["inputs"]["stairs"])
@@ -438,24 +486,18 @@ def get_part4_problems():
 
     # 85. Grundy's Game
     def solve_grundy(n):
-        # Grundy game: split heap of size x into two unequal heaps a + b = x, a != b
-        # Periodic/repeats or precompute Sprague-Grundy up to n
-        memo = {1: 0, 2: 0}
-        def get_g(x):
-            if x in memo:
-                return memo[x]
+        g = [0] * (max(3, n + 1))
+        for x in range(3, n + 1):
             seen = set()
             for a in range(1, (x + 1) // 2):
                 b = x - a
                 if a != b:
-                    seen.add(get_g(a) ^ get_g(b))
+                    seen.add(g[a] ^ g[b])
             mex = 0
             while mex in seen:
                 mex += 1
-            memo[x] = mex
-            return mex
-
-        return get_g(n) != 0
+            g[x] = mex
+        return g[n] != 0
 
     p85_cases = [
         {"inputs": {"n": 7}, "is_sample": True, "explanation": "For n=7, first player has a winning split (returns true)."},
@@ -466,6 +508,8 @@ def get_part4_problems():
         {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 15}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 500}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
     ]
     for c in p85_cases:
         c["expected_output"] = solve_grundy(c["inputs"]["n"])
@@ -510,6 +554,10 @@ def get_part4_problems():
         {"inputs": {"n": 4}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p86_cases:
         c["expected_output"] = solve_friends_pairing(c["inputs"]["n"])
@@ -555,6 +603,11 @@ def get_part4_problems():
         {"inputs": {"n": 1, "k": 3}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 4, "k": 3}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10, "k": 2}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1, "k": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 5, "k": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100, "k": 50}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50000, "k": 10000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000, "k": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p87_cases:
         c["expected_output"] = solve_painting_fence(c["inputs"]["n"], c["inputs"]["k"])
@@ -632,6 +685,48 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[42]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[0, 0, 0, 0, 0] for _ in range(5)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[rng.randint(0, 100) for _ in range(10)] for _ in range(10)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[rng.randint(0, 500) for _ in range(30)] for _ in range(30)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[rng.randint(0, 1000) for _ in range(100)] for _ in range(100)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "mine": [[rng.randint(0, 1000) for _ in range(200)] for _ in range(200)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p88_cases:
@@ -701,6 +796,76 @@ def get_part4_problems():
                 "t": [[0], [0]],
                 "e": [2, 2],
                 "x": [3, 3]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[10], [3]],
+                "t": [[0], [0]],
+                "e": [1, 5],
+                "x": [1, 5]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[1, 10], [10, 1]],
+                "t": [[1], [10]],
+                "e": [1, 5],
+                "x": [5, 1]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5]],
+                "t": [[0, 0, 0, 0], [0, 0, 0, 0]],
+                "e": [1, 2],
+                "x": [2, 1]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[rng.randint(1, 50) for _ in range(10)], [rng.randint(1, 50) for _ in range(10)]],
+                "t": [[rng.randint(0, 20) for _ in range(9)], [rng.randint(0, 20) for _ in range(9)]],
+                "e": [3, 7],
+                "x": [4, 2]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[rng.randint(1, 100) for _ in range(100)], [rng.randint(1, 100) for _ in range(100)]],
+                "t": [[rng.randint(1, 30) for _ in range(99)], [rng.randint(1, 30) for _ in range(99)]],
+                "e": [10, 12],
+                "x": [8, 6]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[rng.randint(1, 1000) for _ in range(1000)], [rng.randint(1, 1000) for _ in range(1000)]],
+                "t": [[rng.randint(1, 100) for _ in range(999)], [rng.randint(1, 100) for _ in range(999)]],
+                "e": [50, 40],
+                "x": [30, 60]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "a": [[rng.randint(1, 1000) for _ in range(10000)], [rng.randint(1, 1000) for _ in range(10000)]],
+                "t": [[rng.randint(1, 200) for _ in range(9999)], [rng.randint(1, 200) for _ in range(9999)]],
+                "e": [15, 25],
+                "x": [20, 10]
             },
             "is_sample": False,
             "explanation": None
@@ -800,6 +965,48 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else (i * 3 + j + 1) % 20 for j in range(4)] for i in range(4)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else ((i + 1) % 5 == j and 1 or 50) for j in range(5)] for i in range(5)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else rng.randint(1, 100) for j in range(8)] for i in range(8)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else rng.randint(1, 500) for j in range(10)] for i in range(10)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else rng.randint(1, 1000) for j in range(12)] for i in range(12)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "dist": [[0 if i == j else rng.randint(1, 10000) for j in range(14)] for i in range(14)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p90_cases:
@@ -880,6 +1087,54 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2,
+                "edges": [[0, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[i, i + 1] for i in range(9)] + [[0, 5], [2, 8]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 14,
+                "edges": [[i, i + 1] for i in range(13)] + [[0, 7], [3, 11], [6, 13]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 14,
+                "edges": [[i, j] for i in range(7) for j in range(i + 1, 7)] + [[i, j] for i in range(7, 14) for j in range(i + 1, 14)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p91_cases:
@@ -948,6 +1203,55 @@ def get_part4_problems():
         {
             "inputs": {
                 "board": [-1, -1, 1, -1]  # snake from 2 to 1
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1, -1]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1, -1, 1, 1, 1, 1, 1, 1, -1]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1, -1, 5, -1, -1, 10, -1, -1, -1, -1, 15, -1, -1, -1, -1, -1]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1] * 101
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1] + [-1 if i % 7 != 0 or i >= 490 else i + 5 for i in range(1, 501)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1] + [-1 if i % 13 != 0 else max(1, i - 10) for i in range(1, 1001)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "board": [-1] + [-1 if i % 50 != 0 or i >= 19950 else i + 40 for i in range(1, 20001)]
             },
             "is_sample": False,
             "explanation": None
@@ -1051,8 +1355,87 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    "#####",
+                    "#A###",
+                    "#####"
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    "#A.M#"
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    "#####",
+                    "#...#",
+                    "#A.M#",
+                    "###.#"
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    "#######",
+                    "#A....#",
+                    "#####.#",
+                    "#M....#",
+                    "#.#####",
+                    "#.....#",
+                    "######."
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": [
+                    "##########",
+                    "#M......M#",
+                    "#.######.#",
+                    "#.#.A..#.#",
+                    "#.#....#.#",
+                    "#.#....#.#",
+                    "#........#",
+                    "##########"
+                ]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": ["#" * 50] + ["#" + "A" + "." * 47 + "#"] + ["#" + "." * 48 + "#" for _ in range(47)] + ["#" * 48 + ".#"]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "grid": ["#" * 120] + ["#" + "A" + "." * 118 + "#" if r == 1 else ("#" + "." * 117 + "M#" if r == 2 else ("#" + "." * 118 + "#" if r < 119 else "#" * 118 + ".#")) for r in range(1, 120)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
+    _m50 = p93_cases[8]["inputs"]["grid"]
+    _m50[25] = "#" + "." * 24 + "M" + "." * 23 + "#"
     for c in p93_cases:
         c["expected_output"] = solve_monsters(c["inputs"]["grid"])
 
@@ -1121,6 +1504,62 @@ def get_part4_problems():
             "inputs": {
                 "n": 2,
                 "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "edges": [[2, 3], [3, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": [[1, 2], [1, 3], [1, 4], [2, 5], [3, 5], [4, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 62,
+                "edges": [[2 * i + 1, 2 * i + 2] for i in range(30)] + [[2 * i + 1, 2 * i + 3] for i in range(30)] + [[2 * i + 2, 2 * i + 3] for i in range(30)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, i + 1] for i in range(1, 500)] + [[i, min(500, i + 2)] for i in range(1, 499)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2000,
+                "edges": [[i, i + 1] for i in range(1, 2000)] + [[i, min(2000, i + 3)] for i in range(1, 1998, 2)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 20000,
+                "edges": [[i, i + 1] for i in range(1, 20000)] + [[i, min(20000, i + 2)] for i in range(1, 19999)]
             },
             "is_sample": False,
             "explanation": None
@@ -1210,6 +1649,62 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "flights": [[1, 2], [2, 3], [4, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 4,
+                "flights": [[1, 2], [2, 3], [3, 4], [1, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "flights": [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [1, 3], [3, 6]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "flights": [[i, i + 1] for i in range(1, 10)] + [[1, 10], [2, 8]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "flights": [[i, i + 1] for i in range(1, 500)] + [[1, 250], [250, 500]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2000,
+                "flights": [[i, i + 1] for i in range(1, 2000)] + [[i, i + 5] for i in range(1, 1995, 10)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10000,
+                "flights": [[i, i + 1] for i in range(1, 10000)] + [[i, i + 10] for i in range(1, 9990, 20)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p95_cases:
@@ -1292,6 +1787,54 @@ def get_part4_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": [[0, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 6,
+                "edges": [[0, 1], [1, 2], [3, 4], [4, 5], [5, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, i + 1] for i in range(499)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 5000,
+                "edges": [[i, i + 1] for i in range(4999)] + [[i, i + 3] for i in range(0, 4996, 5)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 20000,
+                "edges": [[i, i + 1] for i in range(19999)] + [[19999, 10000]]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p96_cases:
@@ -1324,22 +1867,44 @@ def get_part4_problems():
 
     # 97. Hotel Queries
     def solve_hotel_queries(hotels, group_sizes):
-        h = hotels[:]
+        n = len(hotels)
+        size = 1
+        while size < n:
+            size <<= 1
+        tree = [0] * (2 * size)
+        for i, val in enumerate(hotels):
+            tree[size + i] = val
+        for i in range(size - 1, 0, -1):
+            tree[i] = max(tree[2 * i], tree[2 * i + 1])
         res = []
         for g in group_sizes:
-            assigned = 0
-            for i in range(len(h)):
-                if h[i] >= g:
-                    assigned = i + 1
-                    h[i] -= g
-                    break
-            res.append(assigned)
+            if tree[1] < g:
+                res.append(0)
+                continue
+            idx = 1
+            while idx < size:
+                if tree[2 * idx] >= g:
+                    idx = 2 * idx
+                else:
+                    idx = 2 * idx + 1
+            res.append((idx - size) + 1)
+            tree[idx] -= g
+            while idx > 1:
+                idx >>= 1
+                tree[idx] = max(tree[2 * idx], tree[2 * idx + 1])
         return res
 
     p97_cases = [
         {"inputs": {"hotels": [3, 2, 4, 1, 5, 5, 2, 6], "groupSizes": [4, 4, 7, 1, 1]}, "is_sample": True, "explanation": "Hotels assigned: [3, 5, 0, 1, 1]."},
         {"inputs": {"hotels": [1, 2, 3], "groupSizes": [4]}, "is_sample": True, "explanation": "No hotel has 4 rooms, returns [0]."},
         {"inputs": {"hotels": [10], "groupSizes": [5, 5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [10], "groupSizes": [5, 6]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [5, 5, 5, 5], "groupSizes": [5, 5, 5, 5, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [1000000000, 1000000000], "groupSizes": [999999999, 999999999, 2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [1, 2, 4, 8, 16, 32], "groupSizes": [16, 16, 8, 4, 2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [rng.randint(1, 1000) for _ in range(200)], "groupSizes": [rng.randint(1, 500) for _ in range(200)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [rng.randint(1, 10000) for _ in range(2000)], "groupSizes": [rng.randint(1, 3000) for _ in range(2000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"hotels": [rng.randint(1, 1000000000) for _ in range(20000)], "groupSizes": [rng.randint(1, 500000000) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p97_cases:
         c["expected_output"] = solve_hotel_queries(c["inputs"]["hotels"], c["inputs"]["groupSizes"])
@@ -1371,16 +1936,43 @@ def get_part4_problems():
 
     # 98. List Removals
     def solve_list_removals(nums, positions):
-        lst = nums[:]
+        n = len(nums)
+        bit = [0] * (n + 1)
+        for i in range(1, n + 1):
+            bit[i] += 1
+            j = i + (i & -i)
+            if j <= n:
+                bit[j] += bit[i]
+        max_pow = 1 << (n.bit_length() - 1) if n > 0 else 1
         res = []
-        for p in positions:
-            res.append(lst.pop(p - 1))
+        for k in positions:
+            idx = 0
+            cur = 0
+            step = max_pow
+            while step > 0:
+                if idx + step <= n and cur + bit[idx + step] < k:
+                    idx += step
+                    cur += bit[idx]
+                step >>= 1
+            pos = idx + 1
+            res.append(nums[pos - 1])
+            p = pos
+            while p <= n:
+                bit[p] -= 1
+                p += p & -p
         return res
 
     p98_cases = [
         {"inputs": {"nums": [2, 6, 1, 4, 2], "positions": [3, 1, 3, 1, 1]}, "is_sample": True, "explanation": "Remove 3rd (1), 1st (2), 3rd (2), 1st (6), 1st (4) -> [1, 2, 2, 6, 4]."},
         {"inputs": {"nums": [10, 20], "positions": [2, 1]}, "is_sample": True, "explanation": "[20, 10]."},
         {"inputs": {"nums": [5], "positions": [1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 2, 3, 4], "positions": [1, 1, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 2, 3, 4], "positions": [4, 3, 2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [10, 20, 30, 40, 50], "positions": [3, 2, 2, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [100, 200, 300, 400, 500, 600], "positions": [6, 1, 4, 2, 2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": list(range(1, 201)), "positions": [rng.randint(1, 200 - i) for i in range(200)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": list(range(1, 2001)), "positions": [rng.randint(1, 2000 - i) for i in range(2000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 1000000) for _ in range(20000)], "positions": [1 if i % 2 == 0 else (20000 - i) // 2 + 1 for i in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p98_cases:
         c["expected_output"] = solve_list_removals(c["inputs"]["nums"], c["inputs"]["positions"])
@@ -1429,6 +2021,10 @@ def get_part4_problems():
         {"inputs": {"n": 1}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 255}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 536870911}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000}, "is_sample": False, "explanation": None},
     ]
     for c in p99_cases:
         c["expected_output"] = solve_count_set_bits(c["inputs"]["n"])
@@ -1468,6 +2064,12 @@ def get_part4_problems():
         {"inputs": {"capacity": 100, "values": [1, 30], "weights": [1, 50]}, "is_sample": True, "explanation": "Take 100 items of weight 1 for value 100."},
         {"inputs": {"capacity": 0, "values": [10], "weights": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"capacity": 50, "values": [10, 20, 30], "weights": [5, 10, 15]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 3, "values": [10], "weights": [5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 10, "values": [5, 11], "weights": [5, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 15, "values": [100, 150, 210], "weights": [5, 7, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 200, "values": [rng.randint(1, 500) for _ in range(30)], "weights": [rng.randint(1, 100) for _ in range(30)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 1000, "values": [rng.randint(1, 2000) for _ in range(100)], "weights": [rng.randint(1, 500) for _ in range(100)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"capacity": 5000, "values": [rng.randint(1, 10000) for _ in range(500)], "weights": [rng.randint(1, 1000) for _ in range(500)]}, "is_sample": False, "explanation": None},
     ]
     for c in p100_cases:
         c["expected_output"] = solve_unbounded_knapsack(c["inputs"]["capacity"], c["inputs"]["values"], c["inputs"]["weights"])

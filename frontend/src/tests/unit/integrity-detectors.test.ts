@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sizeGapSuggestsDevtools } from "@/lib/integrity/detectors/devtools";
 import { installFocusDetector } from "@/lib/integrity/detectors/focus";
-import { classifyShortcut } from "@/lib/integrity/detectors/input";
+import { classifyShortcut, installInputDetector } from "@/lib/integrity/detectors/input";
 import { parseCandidate } from "@/lib/integrity/detectors/network";
-import { findAutomation, findExtensionInjection, findTamper, isGenuineNative, resetPristineWindow } from "@/lib/integrity/pristine";
+import { findAutomation, findExtensionInjection, findExtensionSignals, findTamper, isGenuineNative, resetPristineWindow } from "@/lib/integrity/pristine";
 
 const key = (over: Partial<Parameters<typeof classifyShortcut>[0]>) => ({ key: "a", code: "KeyA", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
 
@@ -119,6 +119,46 @@ describe("extension injection", () => {
     s.remove();
     expect(findExtensionInjection()).toEqual([]);
   });
+
+  it("blocks multiple extensions or AI/helper extension artifacts", () => {
+    const s1 = document.createElement("script");
+    s1.setAttribute("src", "chrome-extension://extoneaaaaaaaaaa/c.js");
+    document.head.appendChild(s1);
+    expect(findExtensionSignals().shouldBlock).toBe(false);
+
+    const s2 = document.createElement("link");
+    s2.setAttribute("rel", "stylesheet");
+    s2.setAttribute("href", "moz-extension://exttwobbbbbbbbbb/style.css");
+    document.head.appendChild(s2);
+    const multi = findExtensionSignals();
+    expect(multi.hosts).toEqual(["extoneaaaaaaaaaa", "exttwobbbbbbbbbb"]);
+    expect(multi.shouldBlock).toBe(true);
+    s1.remove();
+    s2.remove();
+
+    const aiOverlay = document.createElement("div");
+    aiOverlay.id = "chatgpt-assistant-root";
+    document.body.appendChild(aiOverlay);
+    expect(findExtensionSignals().shouldBlock).toBe(true);
+    aiOverlay.remove();
+  });
+});
+
+describe("coding disable_copy_paste input detector", () => {
+  it("cancels and reports copy, cut, paste, and Ctrl+C/V/X shortcuts", () => {
+    const emit = vi.fn();
+    const stop = installInputDetector(emit, { clipboard: "disable_copy_paste" });
+
+    const copyEv = new Event("copy", { bubbles: true, cancelable: true });
+    document.dispatchEvent(copyEv);
+    expect(copyEv.defaultPrevented).toBe(true);
+    expect(emit).toHaveBeenCalledWith("paste_attempt", expect.objectContaining({ via: "copy" }));
+
+    const keyEv = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, bubbles: true, cancelable: true });
+    document.dispatchEvent(keyEv);
+    expect(emit).toHaveBeenCalledWith("paste_attempt", expect.any(Object));
+    stop();
+  });
 });
 
 describe("focus detector", () => {
@@ -190,6 +230,18 @@ describe("focus detector", () => {
     document.dispatchEvent(new Event("fullscreenchange"));
     expect(emit).toHaveBeenCalledWith("fullscreen_exit", undefined);
     expect(onFullscreenExit).toHaveBeenCalled();
+    stop();
+  });
+
+  it("detects screen minimize on resize and emits tab_switch", () => {
+    const emit = vi.fn();
+    const stop = installFocusDetector(emit, { focusLossStrikeSeconds: 0, onFullscreenExit: vi.fn() });
+    const origH = Object.getOwnPropertyDescriptor(window, "outerHeight");
+    Object.defineProperty(window, "outerHeight", { configurable: true, get: () => 120 });
+    window.dispatchEvent(new Event("resize"));
+    expect(emit).toHaveBeenCalledWith("tab_switch", expect.objectContaining({ via: "screen_minimized" }));
+    if (origH) Object.defineProperty(window, "outerHeight", origH);
+    else delete (window as unknown as Record<string, unknown>).outerHeight;
     stop();
   });
 });

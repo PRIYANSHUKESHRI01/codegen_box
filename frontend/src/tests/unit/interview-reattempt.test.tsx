@@ -188,7 +188,7 @@ describe("Interview Re-attempt Flow when Score < 60%", () => {
     render(<InterviewDetailPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Scoring didn't complete for this set/i)).toBeTruthy();
+      expect(screen.getByText(/All Answers Saved/i)).toBeTruthy();
     });
     expect(screen.getByRole("button", { name: /Re-attempt Interview/i })).toBeTruthy();
   });

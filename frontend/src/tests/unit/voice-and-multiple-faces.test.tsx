@@ -131,25 +131,66 @@ describe("Multiple-person camera detection (5-second reminder + block)", () => {
     // Recovery + phone detection -> 5s timer + 1 strike
     vi.setSystemTime(new Date("2026-11-26T10:00:04.000Z"));
     guard({ faces: 1, yaw: 0, pitch: 0, phone: 0.7 }, 0.95);
-    expect(getIntegrityUi().graceWarning).toMatchObject({ type: "phone_detected", secondsRemaining: 5 });
+    expect(getIntegrityUi().graceWarning).toMatchObject({ type: "phone_detected", secondsRemaining: 5, warningOnly: true });
 
     expect(emitted).toEqual(["no_face", "face_mismatch", "phone_detected"]);
   });
+
+  it("keeps giving warnings without locking or awarding AI strikes on soft_skill and contest", () => {
+    for (const surface of ["soft_skill", "contest"] as const) {
+      resetIntegrityUi();
+      const phases: string[] = [];
+      const engine = new IntegrityEngine({
+        surface,
+        basePath: surface === "soft_skill" ? "/soft-skills/sessions/1" : "/contests/c1/problems/1",
+        keepKey: `test-warn-only-${surface}`,
+        userKey: "user-1",
+        activityLabel: surface === "soft_skill" ? "assessment" : "contest",
+        handlers: {
+          phase: (p) => phases.push(p),
+          session: () => undefined,
+          violation: () => undefined,
+          consentError: () => undefined,
+          camera: () => undefined,
+          previewReady: () => undefined,
+        },
+      });
+      (engine as unknown as { phase: string }).phase = "active";
+      const guard = (engine as unknown as {
+        evaluateGraceGuard: (a: { faces: number; yaw: number | null; pitch: number | null; phone?: number }, sim: number | null) => void;
+      }).evaluateGraceGuard.bind(engine);
+
+      vi.setSystemTime(new Date("2026-11-26T10:00:00.000Z"));
+      guard({ faces: 0, yaw: null, pitch: null }, null);
+      expect(getIntegrityUi().graceWarning).toMatchObject({ type: "no_face", secondsRemaining: 5, warningOnly: true });
+
+      vi.setSystemTime(new Date("2026-11-26T10:00:05.500Z"));
+      guard({ faces: 0, yaw: null, pitch: null }, null);
+      expect(phases).not.toContain("locked");
+    }
+  });
 });
 
-describe("Accurate mobile phone detection (geometry filter + multi-frame tracker)", () => {
-  it("filters out huge background boxes and confirms tilted phones across consecutive frames", () => {
+describe("Accurate mobile phone detection (geometry filter + multi-frame tracker + false-positive suppression)", () => {
+  it("filters out huge background boxes, wide remotes, weak noise, and face-overlapping false alarms while confirming real multi-frame phones", () => {
     // Reject background wall / huge region (> 45% area)
     expect(scorePhoneCandidate(0.65, "cell phone", { originX: 0, originY: 0, width: 500, height: 400 }, 640, 480)).toBe(0);
+    // Reject low-confidence shadow/hand flickers (< 0.40) and wide flat objects misclassified as "remote"
+    expect(scorePhoneCandidate(0.32, "cell phone", { originX: 100, originY: 120, width: 80, height: 140 }, 640, 480)).toBe(0);
+    expect(scorePhoneCandidate(0.55, "remote", { originX: 100, originY: 120, width: 160, height: 90 }, 640, 480)).toBe(0);
+    // Suppress medium-confidence false detections inside the candidate's own face oval (glasses / mic / shadow)
+    const faceBox = { originX: 200, originY: 80, width: 180, height: 220 };
+    expect(scorePhoneCandidate(0.52, "cell phone", { originX: 220, originY: 110, width: 70, height: 110 }, 640, 480, faceBox)).toBe(0);
     // Accept compact portrait "remote" often misclassified from dark smartphone screen
-    expect(scorePhoneCandidate(0.55, "remote", { originX: 100, originY: 120, width: 70, height: 140 }, 640, 480)).toBeCloseTo(0.4675, 3);
+    expect(scorePhoneCandidate(0.55, "remote", { originX: 100, originY: 120, width: 70, height: 140 }, 640, 480, faceBox)).toBeCloseTo(0.4675, 3);
 
     const tracker = new PhonePresenceTracker();
     // Single moderate reading marks suspect without immediately alarming
-    expect(tracker.feed(1000, 0.34).active).toBe(false);
-    expect(tracker.isSuspect(1500)).toBe(true);
-    // Second moderate reading confirms phone quickly
-    expect(tracker.feed(1800, 0.36).active).toBe(true);
+    expect(tracker.feed(1000, 0.45).active).toBe(false);
+    expect(tracker.isSuspect(1400)).toBe(true);
+    // Two moderate sightings below strong threshold wait for 3rd corroborating frame (>700ms span)
+    expect(tracker.feed(1450, 0.48).active).toBe(false);
+    expect(tracker.feed(1900, 0.5).active).toBe(true);
   });
 });
 

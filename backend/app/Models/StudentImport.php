@@ -23,6 +23,7 @@ class StudentImport extends Model
         'college_id',
         'department_code',
         'study_year',
+        'branch_code',
         'uploaded_by',
         'original_filename',
         'status',

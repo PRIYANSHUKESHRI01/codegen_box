@@ -464,7 +464,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ reason: "cut_exam" }),
-        });
+        }).catch(() => undefined);
       }
     } catch {
       /* ignore network errors during page unload */

@@ -6,17 +6,40 @@ Classic Data Structures, Greedy Algorithms, and Number Theory.
 import math
 
 def get_part3_problems():
+    import random
+    rng = random.Random(2103)
     problems = []
 
     # 51. Segment Tree Range Sum Query
     def solve_segment_tree_sum(nums, queries):
-        arr = nums[:]
+        n = len(nums)
+        tree = [0] * (2 * n)
+        for i in range(n):
+            tree[n + i] = nums[i]
+        for i in range(n - 1, 0, -1):
+            tree[i] = tree[2 * i] + tree[2 * i + 1]
         res = []
         for q in queries:
             if q[0] == 1:
-                arr[q[1]] = q[2]
+                pos = q[1] + n
+                tree[pos] = q[2]
+                while pos > 1:
+                    pos >>= 1
+                    tree[pos] = tree[2 * pos] + tree[2 * pos + 1]
             elif q[0] == 2:
-                res.append(sum(arr[q[1]:q[2] + 1]))
+                l = q[1] + n
+                r = q[2] + n
+                s = 0
+                while l <= r:
+                    if l & 1:
+                        s += tree[l]
+                        l += 1
+                    if not (r & 1):
+                        s += tree[r]
+                        r -= 1
+                    l >>= 1
+                    r >>= 1
+                res.append(s)
         return res
 
     p51_cases = [
@@ -48,6 +71,54 @@ def get_part3_problems():
             "inputs": {
                 "nums": [5, -2, 3, -1, 4],
                 "queries": [[2, 0, 4], [2, 1, 3], [1, 0, 0], [2, 0, 4]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [1000000000, 1000000000, 1000000000, -1000000000],
+                "queries": [[2, 0, 2], [2, 0, 3], [1, 3, 1000000000], [2, 0, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [0, 0, 0, 0, 0],
+                "queries": [[1, 0, -5], [1, 4, 5], [2, 0, 4], [2, 2, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [i - 10 for i in range(20)],
+                "queries": [[2, 0, 19], [1, 10, 100], [2, 5, 15], [1, 0, -100], [2, 0, 19]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000, 10000) for _ in range(200)],
+                "queries": [[2, 0, 199]] + [[1, rng.randint(0, 199), rng.randint(-10000, 10000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 199), rng.randint(0, 199)) for i in range(200)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000, 100000) for _ in range(2000)],
+                "queries": [[1, rng.randint(0, 1999), rng.randint(-100000, 100000)] if i % 3 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for i in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-1000000000, 1000000000) for _ in range(15000)],
+                "queries": [[1, rng.randint(0, 14999), rng.randint(-1000000000, 1000000000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 14999), rng.randint(0, 14999)) for i in range(15000)]
             },
             "is_sample": False,
             "explanation": None
@@ -83,13 +154,37 @@ def get_part3_problems():
 
     # 52. Segment Tree Range Minimum Query
     def solve_segment_tree_rmq(nums, queries):
-        arr = nums[:]
+        n = len(nums)
+        INF = 10**18
+        tree = [INF] * (2 * n)
+        for i in range(n):
+            tree[n + i] = nums[i]
+        for i in range(n - 1, 0, -1):
+            tree[i] = min(tree[2 * i], tree[2 * i + 1])
         res = []
         for q in queries:
             if q[0] == 1:
-                arr[q[1]] = q[2]
+                pos = q[1] + n
+                tree[pos] = q[2]
+                while pos > 1:
+                    pos >>= 1
+                    tree[pos] = min(tree[2 * pos], tree[2 * pos + 1])
             elif q[0] == 2:
-                res.append(min(arr[q[1]:q[2] + 1]))
+                l = q[1] + n
+                r = q[2] + n
+                ans = INF
+                while l <= r:
+                    if l & 1:
+                        if tree[l] < ans:
+                            ans = tree[l]
+                        l += 1
+                    if not (r & 1):
+                        if tree[r] < ans:
+                            ans = tree[r]
+                        r -= 1
+                    l >>= 1
+                    r >>= 1
+                res.append(ans)
         return res
 
     p52_cases = [
@@ -121,6 +216,54 @@ def get_part3_problems():
             "inputs": {
                 "nums": [1, 5, 2, 6, 3, 7, 4],
                 "queries": [[2, 1, 5], [1, 2, 10], [2, 1, 5]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [-10, -5, -20, -1],
+                "queries": [[2, 0, 3], [1, 2, 0], [2, 0, 3], [2, 1, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [7, 7, 7, 7, 7],
+                "queries": [[2, 0, 4], [1, 3, 2], [2, 2, 4], [2, 0, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+                "queries": [[2, 0, 9], [1, 9, 50], [2, 5, 9], [1, 5, -100], [2, 0, 9]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000, 10000) for _ in range(200)],
+                "queries": [[1, rng.randint(0, 199), rng.randint(-10000, 10000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 199), rng.randint(0, 199)) for i in range(200)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000, 100000) for _ in range(2000)],
+                "queries": [[1, rng.randint(0, 1999), rng.randint(-100000, 100000)] if i % 3 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for i in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000000, 100000000) for _ in range(15000)],
+                "queries": [[1, rng.randint(0, 14999), rng.randint(-100000000, 100000000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 14999), rng.randint(0, 14999)) for i in range(15000)]
             },
             "is_sample": False,
             "explanation": None
@@ -156,13 +299,29 @@ def get_part3_problems():
 
     # 53. Fenwick Tree Range Sum Queries
     def solve_fenwick(nums, queries):
-        arr = nums[:]
+        n = len(nums)
+        bit = [0] * (n + 1)
+        def add(idx, val):
+            idx += 1
+            while idx <= n:
+                bit[idx] += val
+                idx += idx & -idx
+        def prefix(idx):
+            idx += 1
+            s = 0
+            while idx > 0:
+                s += bit[idx]
+                idx -= idx & -idx
+            return s
+        for i, v in enumerate(nums):
+            add(i, v)
         res = []
         for q in queries:
             if q[0] == 1:
-                arr[q[1]] += q[2]
+                add(q[1], q[2])
             elif q[0] == 2:
-                res.append(sum(arr[q[1]:q[2] + 1]))
+                ans = prefix(q[2]) - (prefix(q[1] - 1) if q[1] > 0 else 0)
+                res.append(ans)
         return res
 
     p53_cases = [
@@ -186,6 +345,62 @@ def get_part3_problems():
             "inputs": {
                 "nums": [0, 0, 0],
                 "queries": [[1, 1, 10], [2, 0, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [42],
+                "queries": [[2, 0, 0], [1, 0, -42], [2, 0, 0], [1, 0, 1000000000], [2, 0, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [1000000000, 1000000000, 1000000000],
+                "queries": [[2, 0, 2], [1, 1, 1000000000], [2, 0, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [1, -1, 2, -2, 3, -3, 4, -4],
+                "queries": [[2, 0, 7], [1, 3, 10], [2, 2, 5], [1, 7, -10], [2, 0, 7]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-1000, 1000) for _ in range(100)],
+                "queries": [[1, rng.randint(0, 99), rng.randint(-1000, 1000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 99), rng.randint(0, 99)) for i in range(150)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000, 10000) for _ in range(500)],
+                "queries": [[1, rng.randint(0, 499), rng.randint(-10000, 10000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 499), rng.randint(0, 499)) for i in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000, 100000) for _ in range(2000)],
+                "queries": [[1, rng.randint(0, 1999), rng.randint(-100000, 100000)] if i % 3 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for i in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000000, 10000000) for _ in range(15000)],
+                "queries": [[1, rng.randint(0, 14999), rng.randint(-10000000, 10000000)] if i % 2 == 0 else (lambda a, b: [2, min(a, b), max(a, b)])(rng.randint(0, 14999), rng.randint(0, 14999)) for i in range(15000)]
             },
             "is_sample": False,
             "explanation": None
@@ -278,6 +493,54 @@ def get_part3_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 1,
+                "edges": []
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 10,
+                "edges": [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 8,
+                "edges": [[0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 500,
+                "edges": [[i, i + 1] for i in range(499) if i % 7 != 0]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 2000,
+                "edges": [[rng.randint(0, 1999), rng.randint(0, 1999)] for _ in range(1500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "n": 20000,
+                "edges": [[rng.randint(0, 19999), rng.randint(0, 19999)] for _ in range(18000)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p54_cases:
@@ -336,6 +599,62 @@ def get_part3_problems():
             "inputs": {
                 "nums": [1000000000, 1000000000],
                 "queries": [[0, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [-5, -10, -15, -20],
+                "queries": [[0, 3], [1, 2], [3, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [0, 0, 0, 0],
+                "queries": [[0, 3], [1, 1]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [1000000000] * 10,
+                "queries": [[0, 9], [0, 4], [5, 9]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-1000, 1000) for _ in range(100)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 99), rng.randint(0, 99)) for _ in range(100)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000, 10000) for _ in range(500)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 499), rng.randint(0, 499)) for _ in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000, 100000) for _ in range(2000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for _ in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-1000000000, 1000000000) for _ in range(20000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 19999), rng.randint(0, 19999)) for _ in range(20000)]
             },
             "is_sample": False,
             "explanation": None
@@ -418,6 +737,62 @@ def get_part3_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [-100, -50, -200, -10],
+                "queries": [[0, 3], [0, 1], [3, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [9, 8, 7, 6, 5, 4, 3, 2, 1],
+                "queries": [[0, 8], [0, 4], [2, 6]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [4, 4, 4, 4, 4],
+                "queries": [[0, 4], [1, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-1000, 1000) for _ in range(100)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 99), rng.randint(0, 99)) for _ in range(100)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-10000, 10000) for _ in range(500)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 499), rng.randint(0, 499)) for _ in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000, 100000) for _ in range(2000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for _ in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(-100000000, 100000000) for _ in range(15000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 14999), rng.randint(0, 14999)) for _ in range(15000)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p56_cases:
@@ -479,6 +854,62 @@ def get_part3_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [0, 0, 0, 0],
+                "queries": [[0, 3], [1, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [15, 15, 30, 30],
+                "queries": [[0, 1], [0, 3], [1, 2]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [1, 2, 4, 8, 16, 32, 64, 128],
+                "queries": [[0, 7], [2, 5], [0, 3]]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(0, 1000) for _ in range(100)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 99), rng.randint(0, 99)) for _ in range(100)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(0, 10000) for _ in range(500)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 499), rng.randint(0, 499)) for _ in range(500)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(0, 1000000) for _ in range(2000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 1999), rng.randint(0, 1999)) for _ in range(2000)]
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "nums": [rng.randint(0, 1000000000) for _ in range(20000)],
+                "queries": [(lambda a, b: [min(a, b), max(a, b)])(rng.randint(0, 19999), rng.randint(0, 19999)) for _ in range(20000)]
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p57_cases:
@@ -526,6 +957,11 @@ def get_part3_problems():
         {"inputs": {"nums": [4, 3, 2, 1]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [2, 2, 2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [10, 20, 15, 30, 5, 25]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1000000000, 999999999, 1, 1000000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 1000) for _ in range(200)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": list(range(1, 2001))}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [25000 - i for i in range(25000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p58_cases:
         c["expected_output"] = solve_nearest_smaller(c["inputs"]["nums"])
@@ -570,6 +1006,12 @@ def get_part3_problems():
         {"inputs": {"nums": [5]}, "is_sample": True, "explanation": "[5] sum is 5 divisible by 1 (1 subarray)."},
         {"inputs": {"nums": [4, 5, 0, -2, -3, 1]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [-1, 2, 9]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [0, 0, 0, 0]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 1, 1, 1, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [-1000000000, 1000000000, -1000000000, 1000000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(-100, 100) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(-1000000, 1000000) for _ in range(5000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [0] * 65536}, "is_sample": False, "explanation": None},
     ]
     for c in p59_cases:
         c["expected_output"] = solve_subarray_divisibility(c["inputs"]["nums"])
@@ -638,6 +1080,12 @@ def get_part3_problems():
         {"inputs": {"nums": [8, 1, 2, 12, 7, 6]}, "is_sample": True, "explanation": "Subarray [1, 2, 12] has XOR sum 1 ^ 2 ^ 12 = 15."},
         {"inputs": {"nums": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [4, 6]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [0]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [0, 0, 0, 0]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1000000000, 999999999, 536870912, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [3, 10, 5, 25, 2, 8]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(0, 10000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(0, 1000000000) for _ in range(15000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p60_cases:
         c["expected_output"] = solve_max_xor_subarray(c["inputs"]["nums"])
@@ -680,7 +1128,17 @@ def get_part3_problems():
         {"inputs": {"start": [1, 2, 3], "finish": [4, 5, 6]}, "is_sample": True, "explanation": "Pick [1, 4] for 1 activity."},
         {"inputs": {"start": [1], "finish": [10]}, "is_sample": False, "explanation": None},
         {"inputs": {"start": [10, 12, 20], "finish": [20, 25, 30]}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": [1, 1, 1, 1], "finish": [2, 3, 4, 5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": [1, 2, 3, 4, 5], "finish": [2, 3, 4, 5, 6]}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": [5, 1, 3, 0, 5, 8], "finish": [9, 2, 4, 6, 7, 9]}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": [0, 500000000], "finish": [1000000000, 999999999]}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": (lambda s: s)([rng.randint(0, 10000) for _ in range(500)]), "finish": []}, "is_sample": False, "explanation": None},
+        {"inputs": {"start": [], "finish": []}, "is_sample": False, "explanation": None},
     ]
+    _act_500 = [rng.randint(0, 10000) for _ in range(500)]
+    p61_cases[8] = {"inputs": {"start": _act_500, "finish": [s + rng.randint(1, 500) for s in _act_500]}, "is_sample": False, "explanation": None}
+    _act_20k = [rng.randint(0, 10000000) for _ in range(20000)]
+    p61_cases[9] = {"inputs": {"start": _act_20k, "finish": [s + rng.randint(1, 100000) for s in _act_20k]}, "is_sample": False, "explanation": None}
     for c in p61_cases:
         c["expected_output"] = solve_activity_selection(c["inputs"]["start"], c["inputs"]["finish"])
 
@@ -731,6 +1189,11 @@ def get_part3_problems():
         {"inputs": {"frequencies": [100]}, "is_sample": False, "explanation": None},
         {"inputs": {"frequencies": [10, 20]}, "is_sample": False, "explanation": None},
         {"inputs": {"frequencies": [3, 4, 5, 6, 7]}, "is_sample": False, "explanation": None},
+        {"inputs": {"frequencies": [5, 5, 5, 5, 5, 5, 5, 5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"frequencies": [1, 2, 4, 8, 16, 32, 64, 128]}, "is_sample": False, "explanation": None},
+        {"inputs": {"frequencies": [1000000000, 1000000000, 1000000000, 1000000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"frequencies": [rng.randint(1, 1000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"frequencies": [rng.randint(1, 1000000000) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p62_cases:
         c["expected_output"] = solve_huffman_cost(c["inputs"]["frequencies"])
@@ -780,7 +1243,17 @@ def get_part3_problems():
         {"inputs": {"arr": [900, 1100, 1235], "dep": [1000, 1200, 1240]}, "is_sample": True, "explanation": "Only 1 platform needed."},
         {"inputs": {"arr": [100], "dep": [200]}, "is_sample": False, "explanation": None},
         {"inputs": {"arr": [100, 100], "dep": [200, 200]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": [0, 100, 200, 300], "dep": [50, 150, 250, 350]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": [100, 100, 100, 100, 100], "dep": [100, 100, 100, 100, 100]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": [900, 940, 950, 1100, 1500, 1800, 910, 1120], "dep": [910, 1200, 1120, 1130, 1900, 2000, 950, 1150]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": [0] * 100, "dep": [2359] * 100}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": (lambda a: a)([rng.randint(0, 2000) for _ in range(500)]), "dep": []}, "is_sample": False, "explanation": None},
+        {"inputs": {"arr": [], "dep": []}, "is_sample": False, "explanation": None},
     ]
+    _plt_500 = [rng.randint(0, 2000) for _ in range(500)]
+    p63_cases[8] = {"inputs": {"arr": _plt_500, "dep": [min(2359, a + rng.randint(0, 359)) for a in _plt_500]}, "is_sample": False, "explanation": None}
+    _plt_20k = [rng.randint(0, 2000) for _ in range(20000)]
+    p63_cases[9] = {"inputs": {"arr": _plt_20k, "dep": [min(2359, a + rng.randint(0, 359)) for a in _plt_20k]}, "is_sample": False, "explanation": None}
     for c in p63_cases:
         c["expected_output"] = solve_platforms(c["inputs"]["arr"], c["inputs"]["dep"])
 
@@ -830,6 +1303,12 @@ def get_part3_problems():
         {"inputs": {"deadlines": [2, 1, 2, 1, 1], "profits": [100, 19, 27, 25, 15]}, "is_sample": True, "explanation": "2 jobs, max profit 127."},
         {"inputs": {"deadlines": [1], "profits": [50]}, "is_sample": False, "explanation": None},
         {"inputs": {"deadlines": [3, 3, 3], "profits": [10, 20, 30]}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [1, 1, 1, 1], "profits": [5, 10, 15, 20]}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [1, 2, 3, 4, 5], "profits": [10, 20, 30, 40, 50]}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [5, 4, 3, 2, 1], "profits": [100, 50, 200, 150, 300]}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [1000] * 20, "profits": [100000] * 20}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [rng.randint(1, 200) for _ in range(500)], "profits": [rng.randint(1, 10000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"deadlines": [rng.randint(1, 1000) for _ in range(5000)], "profits": [rng.randint(1, 100000) for _ in range(5000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p64_cases:
         c["expected_output"] = solve_job_sequencing(c["inputs"]["deadlines"], c["inputs"]["profits"])
@@ -876,6 +1355,12 @@ def get_part3_problems():
         {"inputs": {"weights": [1, 2, 3], "x": 5}, "is_sample": True, "explanation": "2 gondolas: (1, 3), (2)."},
         {"inputs": {"weights": [5], "x": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"weights": [5, 5, 5, 5], "x": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [6, 6, 6, 6, 6], "x": 10}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [1, 1, 1, 1, 1, 1], "x": 2}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [1000000000, 500000000, 500000000, 1], "x": 1000000000}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], "x": 11}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [rng.randint(1, 1000) for _ in range(1000)], "x": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [rng.randint(1, 1000000000) for _ in range(20000)], "x": 1000000000}, "is_sample": False, "explanation": None},
     ]
     for c in p65_cases:
         c["expected_output"] = solve_ferris_wheel(c["inputs"]["weights"], c["inputs"]["x"])
@@ -920,6 +1405,12 @@ def get_part3_problems():
         {"inputs": {"arrivalDeparture": [[1, 2], [2, 3], [3, 4]]}, "is_sample": True, "explanation": "Departures coincide with arrivals: max 2 concurrent customers."},
         {"inputs": {"arrivalDeparture": [[1, 10]]}, "is_sample": False, "explanation": None},
         {"inputs": {"arrivalDeparture": [[1, 5], [2, 6], [3, 7], [4, 8]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [[1, 2], [3, 4], [5, 6], [7, 8]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [[1, 100], [10, 90], [20, 80], [30, 70], [40, 60]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [[1, 1000000000], [500000000, 999999999], [2, 500000001]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [[10, 20], [10, 20], [10, 20], [10, 20], [10, 20]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [(lambda a: [a, a + rng.randint(1, 500)])(rng.randint(1, 5000)) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"arrivalDeparture": [(lambda a: [a, min(1000000000, a + rng.randint(1, 50000000))])(rng.randint(1, 900000000)) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p66_cases:
         c["expected_output"] = solve_restaurant_customers(c["inputs"]["arrivalDeparture"])
@@ -962,6 +1453,12 @@ def get_part3_problems():
         {"inputs": {"movies": [[1, 3], [2, 5], [3, 6]]}, "is_sample": True, "explanation": "Watch [1, 3] and [3, 6] (2 movies)."},
         {"inputs": {"movies": [[1, 10]]}, "is_sample": False, "explanation": None},
         {"inputs": {"movies": [[1, 2], [2, 3], [3, 4], [4, 5]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [[1, 100], [2, 5], [6, 10], [11, 15], [16, 20]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [[10, 20], [1, 5], [5, 10], [15, 25]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [[1, 1000000000], [1, 500000000], [500000000, 1000000000]]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [[i, i + 10] for i in range(1, 20)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [(lambda a: [a, a + rng.randint(1, 500)])(rng.randint(1, 5000)) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"movies": [(lambda a: [a, min(1000000000, a + rng.randint(1, 100000))])(rng.randint(1, 900000000)) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p67_cases:
         c["expected_output"] = solve_movie_festival(c["inputs"]["movies"])
@@ -1001,6 +1498,11 @@ def get_part3_problems():
         {"inputs": {"lengths": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"lengths": [10, 10, 10]}, "is_sample": False, "explanation": None},
         {"inputs": {"lengths": [1, 2, 3, 4, 5, 6]}, "is_sample": False, "explanation": None},
+        {"inputs": {"lengths": [1, 1000000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"lengths": [1, 1, 1000000000, 1000000000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"lengths": [rng.randint(1, 1000) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"lengths": [rng.randint(1, 1000000) for _ in range(2000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"lengths": [rng.randint(1, 1000000000) for _ in range(20000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p68_cases:
         c["expected_output"] = solve_stick_lengths(c["inputs"]["lengths"])
@@ -1041,6 +1543,12 @@ def get_part3_problems():
         {"inputs": {"coins": [1, 1, 1, 1]}, "is_sample": True, "explanation": "Can form 1..4, smallest missing is 5."},
         {"inputs": {"coins": [2]}, "is_sample": False, "explanation": None},
         {"inputs": {"coins": [1, 2, 4, 8, 16]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1, 2, 3, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1 << i for i in range(30)] + [1 << 29]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [rng.randint(1, 100) for _ in range(500)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [rng.randint(1, 50000) for _ in range(2000)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1] + [rng.randint(1, 1000000) for _ in range(19999)]}, "is_sample": False, "explanation": None},
     ]
     for c in p69_cases:
         c["expected_output"] = solve_missing_coin_sum(c["inputs"]["coins"])
@@ -1081,6 +1589,12 @@ def get_part3_problems():
         {"inputs": {"nums": [1, 2, 3, 4, 5]}, "is_sample": True, "explanation": "Already in order, 1 round."},
         {"inputs": {"nums": [5, 4, 3, 2, 1]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [2, 1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [1, 2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [3, 1, 2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [2, 4, 6, 8, 1, 3, 5, 7]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": (lambda arr: (rng.shuffle(arr), arr)[1])(list(range(1, 501)))}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": (lambda arr: (rng.shuffle(arr), arr)[1])(list(range(1, 25001)))}, "is_sample": False, "explanation": None},
     ]
     for c in p70_cases:
         c["expected_output"] = solve_collecting_numbers(c["inputs"]["nums"])
@@ -1128,6 +1642,10 @@ def get_part3_problems():
         {"inputs": {"n": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 0}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 10000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 5000000}, "is_sample": False, "explanation": None},
     ]
     for c in p71_cases:
         c["expected_output"] = solve_sieve(c["inputs"]["n"])
@@ -1166,6 +1684,9 @@ def get_part3_problems():
         {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 20}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 2}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 15}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 30}, "is_sample": False, "explanation": None},
     ]
     for c in p72_cases:
         c["expected_output"] = solve_catalan(c["inputs"]["n"])
@@ -1207,6 +1728,12 @@ def get_part3_problems():
         {"inputs": {"a": 35, "b": 15}, "is_sample": True, "explanation": "gcd=5, 35*(1) + 15*(-2) = 5 -> [5, 1, -2]."},
         {"inputs": {"a": 10, "b": 7}, "is_sample": False, "explanation": None},
         {"inputs": {"a": 100, "b": 25}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 1, "b": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 144, "b": 89}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 1000000000, "b": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 999999937, "b": 999999929}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 832040, "b": 514229}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 701408733, "b": 433494437}, "is_sample": False, "explanation": None},
     ]
     for c in p73_cases:
         c["expected_output"] = solve_extended_gcd(c["inputs"]["a"], c["inputs"]["b"])
@@ -1251,6 +1778,10 @@ def get_part3_problems():
         {"inputs": {"n": 6}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 27}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 837799}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 999999999}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000000}, "is_sample": False, "explanation": None},
     ]
     for c in p74_cases:
         c["expected_output"] = solve_weird_algo(c["inputs"]["n"])
@@ -1297,6 +1828,11 @@ def get_part3_problems():
         {"inputs": {"y": 4, "x": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"y": 3, "x": 1}, "is_sample": False, "explanation": None},
         {"inputs": {"y": 1000000, "x": 1000000}, "is_sample": False, "explanation": None},
+        {"inputs": {"y": 1, "x": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"y": 5, "x": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"y": 1000000000, "x": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"y": 1, "x": 1000000000}, "is_sample": False, "explanation": None},
+        {"inputs": {"y": 999999999, "x": 1000000000}, "is_sample": False, "explanation": None},
     ]
     for c in p75_cases:
         c["expected_output"] = solve_number_spiral(c["inputs"]["y"], c["inputs"]["x"])

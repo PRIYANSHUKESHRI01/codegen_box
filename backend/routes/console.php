@@ -38,6 +38,12 @@ Schedule::command('vault:pull-outcomes')->everyFiveMinutes()->withoutOverlapping
 // Every five minutes: sync developer profile completion % & pro_id stack from mellow_vault.developer_details_tb and invite >=90% users to Vault AI Interview.
 Schedule::command('mellow-vault:sync-profile-completion')->everyFiveMinutes()->withoutOverlapping(10);
 
+// Every 30 minutes: push-remind 90%+ Mellow Vault developers every 12 hours (stopping automatically after 7 days) until they start/complete their Vault AI Interview.
+Schedule::command('mellow-vault:remind-pending-interviews')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping(15)
+    ->onOneServer();
+
 // Daily: drop delivered Vault outbox events past their retention.
 Schedule::command('vault:prune')->daily();
 
@@ -141,6 +147,13 @@ Schedule::command('lifecycle:send')
     ->timezone(config('lifecycle_mail.timezone'))
     ->dailyAt(config('lifecycle_mail.run_at', '11:00'))
     ->withoutOverlapping(120)
+    ->onOneServer();
+
+// Every hour: nudge any active college TPO whose temporary password is still unset after 24 hours,
+// repeating every 24 hours for up to 7 days unless paused per college or deactivated in Superadmin.
+Schedule::command('tpo:remind-password-setup')
+    ->hourly()
+    ->withoutOverlapping(15)
     ->onOneServer();
 
 // Every minute: work off the DEFAULT queue, then exit. On a server whose only background process is the `schedule:run`

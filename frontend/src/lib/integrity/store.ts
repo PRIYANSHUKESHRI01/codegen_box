@@ -22,6 +22,8 @@ export interface GraceWarning {
   type: "face_mismatch" | "phone_detected" | "prohibited_object" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited";
   message: string;
   secondsRemaining: number;
+  /** True on coding/soft-skills exams where AI/camera alerts warn the student without issuing a strike or locking. */
+  warningOnly?: boolean;
 }
 
 export interface IntegrityUiState {
@@ -37,6 +39,8 @@ export interface IntegrityUiState {
   ai: "off" | "loading" | "ready" | "unavailable";
   /** Active grace-period countdown for face mismatch, missing face, or phone detection */
   graceWarning: GraceWarning | null;
+  /** Seconds remaining before an unresumed screen minimize / fullscreen exit blocks the coding test (max 15s). */
+  awayCountdownSeconds: number | null;
   /** Stills sent as evidence so far this attempt (shown to the student: nothing is sent silently). */
   stillsSent: number;
   screenShared: boolean;
@@ -54,6 +58,7 @@ const INITIAL: IntegrityUiState = {
   marker: null,
   ai: "off",
   graceWarning: null,
+  awayCountdownSeconds: null,
   stillsSent: 0,
   screenShared: false,
   actions: null,

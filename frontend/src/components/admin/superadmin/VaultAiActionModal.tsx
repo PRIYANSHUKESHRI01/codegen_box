@@ -12,6 +12,7 @@ const PASS_MARK = 60;
 
 export type VaultAiAction =
   | { kind: "reset"; stackKey: string; stackName: string; row: VaultAiQualificationRow }
+  | { kind: "reset_all" }
   | { kind: "scores"; stackKey: string; stackName: string; row: VaultAiQualificationRow; attempt: VaultAiAttempt | null }
   | { kind: "qualify"; stackKey: string; stackName: string; row: VaultAiQualificationRow | null }
   | { kind: "unlock" }
@@ -39,6 +40,7 @@ const average = (marks: (number | null)[]) => (marks.every((m) => m !== null) ? 
  */
 export function VaultAiActionModal({ studentId, studentName, action, onClose, onDone }: Props) {
   const [reason, setReason] = useState("");
+  const [customMessage, setCustomMessage] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetMode, setResetMode] = useState<"full_reset" | "retry_attempt">("full_reset");
@@ -62,7 +64,7 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
   const qualifyNumber = /^\d{1,3}(\.\d{1,2})?$/.test(qualifyAt.trim()) ? Number(qualifyAt.trim()) : null;
   const qualifyValid = qualifyNumber !== null && qualifyNumber >= PASS_MARK && qualifyNumber <= 100;
 
-  const reasonOk = reason.trim().length >= 3;
+  const reasonOk = action.kind === "disqualify" ? reason.trim().length >= 5 : reason.trim().length >= 3;
   const valid = reasonOk && (action.kind === "scores" ? marksValid : action.kind === "qualify" ? qualifyValid : true) && !(action.kind === "scores" && action.row.status === "qualified" && resultingAverage !== null && resultingAverage < PASS_MARK);
 
   const submit = async (e: React.FormEvent) => {
@@ -111,9 +113,15 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
           reason: reason.trim(),
         });
         onDone(res, `Granted +${grantSlots} Vault AI tech-stack interview access to ${studentName}.`);
+      } else if (action.kind === "reset_all") {
+        const res = await api.post<VaultAiStudentResponse>(`${base}/reset-all`, {
+          reason: reason.trim(),
+        });
+        onDone(res, `${studentName}'s Vault AI Interview has been completely reset (0/2 stacks used — 2 fresh stacks ready).`);
       } else if (action.kind === "disqualify") {
         const res = await api.post<VaultAiStudentResponse>(`${base}/disqualify`, {
           reason: reason.trim(),
+          ...(customMessage.trim() ? { custom_message: customMessage.trim() } : {}),
         });
         onDone(res, `${studentName} has been disqualified from Vault AI Interview and notified by email.`);
       } else {
@@ -156,11 +164,12 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
     unlock: { title: "Open the interview now", icon: LockOpen, cta: "Open it" },
     reinstate_proctoring: { title: "Reinstate Proctoring & Re-grant Access", icon: ShieldCheck, cta: "Reinstate Access" },
     grant_stacks: { title: "Re-give Vault AI Stack Access", icon: Layers, cta: `Grant +${grantSlots} Stack${grantSlots === 1 ? "" : "s"}` },
+    reset_all: { title: "Reset Entire Vault AI Interview (2 Fresh Stacks)", icon: RotateCcw, cta: "Reset Everything Cleanly" },
     disqualify: { title: "Disqualify from Vault AI & Send Email", icon: Ban, cta: "Disqualify & Send Email" },
   }[action.kind];
 
-  const subtitle = action.kind === "unlock" || action.kind === "reinstate_proctoring" || action.kind === "grant_stacks" || action.kind === "disqualify" ? studentName : `${studentName} · ${action.stackName}`;
-  const destructive = action.kind === "disqualify" || (action.kind === "reset" && action.row.status === "qualified");
+  const subtitle = action.kind === "unlock" || action.kind === "reinstate_proctoring" || action.kind === "grant_stacks" || action.kind === "disqualify" || action.kind === "reset_all" ? studentName : `${studentName} · ${action.stackName}`;
+  const destructive = action.kind === "disqualify" || action.kind === "reset_all" || (action.kind === "reset" && action.row.status === "qualified");
 
   return (
     <Modal
@@ -381,6 +390,15 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
           </div>
         )}
 
+        {action.kind === "reset_all" && (
+          <div className="rounded-2xl border border-status-danger/35 bg-status-danger/10 p-4 text-xs space-y-2">
+            <p className="font-bold text-status-danger">Full Clean-Slate Vault AI Interview Reset</p>
+            <p className="text-text-secondary leading-relaxed">
+              This wipes all prior Vault AI Interview records for <strong className="text-primary">{studentName}</strong> — including scores, stack attempts, qualification status, results ledger, PDF reports, proctoring snapshots, and disqualifications — giving them a clean slate to attempt <strong className="text-primary">2 brand-new tech stacks</strong>.
+            </p>
+          </div>
+        )}
+
         {action.kind === "disqualify" && (
           <div className="rounded-2xl border border-status-danger/35 bg-status-danger/10 p-4 text-xs space-y-2">
             <p className="font-bold text-status-danger">Permanent Proctoring Disqualification</p>
@@ -392,10 +410,43 @@ export function VaultAiActionModal({ studentId, studentName, action, onClose, on
 
         <div>
           <label htmlFor="vault-ai-reason" className="mb-1 block text-xs font-semibold text-text-secondary">
-            Reason <span className="font-normal text-text-muted">(kept in the audit log)</span>
+            {action.kind === "disqualify" ? "Violation / Audit Reason" : "Reason"}{" "}
+            <span className="font-normal text-text-muted">(kept in the audit log)</span>
           </label>
-          <textarea id="vault-ai-reason" rows={2} maxLength={300} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. AI scoring was down during their attempt" className={cn(field, "resize-none")} />
+          <textarea
+            id="vault-ai-reason"
+            rows={2}
+            maxLength={action.kind === "disqualify" ? 500 : 300}
+            autoFocus
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={action.kind === "disqualify" ? "e.g. Mobile phone detected behind laptop screen in back camera captures" : "e.g. AI scoring was down during their attempt"}
+            className={cn(field, "resize-none")}
+          />
         </div>
+
+        {action.kind === "disqualify" && (
+          <div className="rounded-xl border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="vault-ai-disqualify-message" className="block text-xs font-bold text-primary">
+                Exact Disqualification Message <span className="font-semibold text-amber-600 dark:text-amber-300">(Highlighted in Email)</span>
+              </label>
+              <span className="text-[11px] font-mono text-text-muted">{customMessage.length}/2000</span>
+            </div>
+            <textarea
+              id="vault-ai-disqualify-message"
+              rows={3}
+              maxLength={2000}
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder={`Write the exact message you want highlighted in the disqualification email sent to ${studentName} (optional — e.g. specific timestamp, device caught, or instructions)…`}
+              className={cn(field, "resize-y bg-surface")}
+            />
+            <p className="text-[11px] text-text-muted">
+              Shown in a high-visibility highlighted callout box at the top of the student&apos;s disqualification email.
+            </p>
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="rounded-control border border-status-danger/30 bg-status-danger/10 p-3 text-xs font-semibold text-status-danger">

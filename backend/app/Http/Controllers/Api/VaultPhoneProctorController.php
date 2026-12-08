@@ -9,6 +9,7 @@ use App\Models\VaultPhonePairSession;
 use App\Models\VaultProctoringPhoto;
 use App\Services\Vault\VaultProctoringPhotoService;
 use Carbon\Carbon;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -99,10 +100,7 @@ class VaultPhoneProctorController extends Controller
             'is_live' => $pair->isLive($staleSeconds),
             'qr_path' => $qrPath,
             'qr_url' => $frontendBase !== '' ? $frontendBase.$qrPath : $qrPath,
-            'stun_servers' => array_values((array) config('integrity.network.stun_servers', [
-                'stun:stun.l.google.com:19302',
-                'stun:stun1.l.google.com:19302',
-            ])),
+            'stun_servers' => $this->iceServersList(),
             'expires_at' => $pair->expires_at->toIso8601String(),
             'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
@@ -193,6 +191,9 @@ class VaultPhoneProctorController extends Controller
                 Cache::put("vault_cam_meta:{$pairToken}", $meta, 60);
             }
             if ($live) {
+                $liveStore = $this->liveFrameStore();
+                $liveStore->forget("vault_cam_live_bin:{$pairToken}");
+                $liveStore->forget("vault_cam_live_seq:{$pairToken}");
                 Cache::forget("vault_cam_live_bin:{$pairToken}");
                 Cache::forget("vault_cam_live_seq:{$pairToken}");
             }
@@ -339,7 +340,7 @@ class VaultPhoneProctorController extends Controller
             'duration_seconds' => max(300, min(1800, $durationMinutes * 60)),
             'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
-            'stun_servers' => array_values((array) config('integrity.network.stun_servers', ['stun:stun.l.google.com:19302'])),
+            'stun_servers' => $this->iceServersList(),
             'expires_at' => $pair->expires_at->toIso8601String(),
         ]);
     }
@@ -489,8 +490,9 @@ class VaultPhoneProctorController extends Controller
         $bytes = (string) file_get_contents($request->file('frame')->getRealPath());
         if ($bytes !== '') {
             $seq = (string) now()->getTimestampMs();
-            Cache::put("vault_cam_live_bin:{$pairToken}", $bytes, 10);
-            Cache::put("vault_cam_live_seq:{$pairToken}", $seq, 10);
+            $liveStore = $this->liveFrameStore();
+            $liveStore->put("vault_cam_live_bin:{$pairToken}", base64_encode($bytes), 10);
+            $liveStore->put("vault_cam_live_seq:{$pairToken}", $seq, 10);
         }
 
         return response()->json(['ok' => true, 'preview_stop' => false]);
@@ -510,13 +512,15 @@ class VaultPhoneProctorController extends Controller
         }
         abort_unless((int) $ownerId === (int) $request->user()->id, 404);
 
-        $seq = (string) Cache::get("vault_cam_live_seq:{$pairToken}", '');
+        $liveStore = $this->liveFrameStore();
+        $seq = (string) $liveStore->get("vault_cam_live_seq:{$pairToken}", '');
         $since = (string) $request->query('since', '');
         if ($seq === '' || ($since !== '' && $seq === $since)) {
             return response('', 204, ['Cache-Control' => 'no-store, no-cache']);
         }
 
-        $bytes = Cache::get("vault_cam_live_bin:{$pairToken}");
+        $encoded = $liveStore->get("vault_cam_live_bin:{$pairToken}");
+        $bytes = is_string($encoded) ? base64_decode($encoded, true) : false;
         if (! is_string($bytes) || $bytes === '') {
             return response('', 204, ['Cache-Control' => 'no-store, no-cache']);
         }
@@ -613,6 +617,35 @@ class VaultPhoneProctorController extends Controller
     // ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
     // Helpers
     // ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Use an ultra-fast ephemeral cache store for 15-20 FPS binary live-preview frames
+     * (never hitting the MySQL `cache` table when `CACHE_STORE=database`).
+     */
+    private function liveFrameStore(): CacheRepository
+    {
+        $default = (string) config('cache.default', 'file');
+
+        return Cache::store($default === 'database' ? 'file' : $default);
+    }
+
+    /**
+     * Multi-provider STUN (+ optional TURN) list for fast WebRTC P2P NAT traversal across Wi-Fi & 4G/5G.
+     *
+     * @return array<int, string>
+     */
+    private function iceServersList(): array
+    {
+        $configured = array_values((array) config('integrity.network.stun_servers', []));
+        $defaults = [
+            'stun:stun.l.google.com:19302',
+            'stun:stun1.l.google.com:19302',
+            'stun:stun2.l.google.com:19302',
+            'stun:stun.cloudflare.com:3478',
+        ];
+
+        return array_values(array_unique(array_merge($configured, $defaults)));
+    }
 
     private function ownPair(Request $request, string $pairToken): VaultPhonePairSession
     {

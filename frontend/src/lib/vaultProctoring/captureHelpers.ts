@@ -36,9 +36,20 @@ export function buildStratifiedRandomSchedule(
   return slots;
 }
 
+let sharedJpegCanvas: HTMLCanvasElement | null = null;
+
+function getReusableCanvas(width: number, height: number): HTMLCanvasElement {
+  if (!sharedJpegCanvas) {
+    sharedJpegCanvas = document.createElement("canvas");
+  }
+  if (sharedJpegCanvas.width !== width) sharedJpegCanvas.width = width;
+  if (sharedJpegCanvas.height !== height) sharedJpegCanvas.height = height;
+  return sharedJpegCanvas;
+}
+
 /**
  * Captures a single frame from a playing <video>, scales it so its longest edge is at most `maxSide`,
- * and encodes a compact JPEG Blob.
+ * and encodes a compact JPEG Blob. Reuses a single canvas element to avoid GC churn during high-FPS previewing.
  */
 export async function captureCompressedJpeg(
   video: HTMLVideoElement | null,
@@ -53,9 +64,7 @@ export async function captureCompressedJpeg(
   const width = Math.max(2, Math.round(video.videoWidth * scale));
   const height = Math.max(2, Math.round(video.videoHeight * scale));
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = getReusableCanvas(width, height);
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 

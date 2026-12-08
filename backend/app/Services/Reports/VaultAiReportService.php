@@ -204,7 +204,7 @@ class VaultAiReportService
             ->where('stack_key', $result->stack_key)
             ->first();
 
-        $interviews = Interview::where('created_by', $result->user_id)
+        $interviews = Interview::whereHas('sessions', fn ($q) => $q->where('user_id', $result->user_id))
             ->with([
                 'sessions' => fn ($q) => $q
                     ->where('user_id', $result->user_id)

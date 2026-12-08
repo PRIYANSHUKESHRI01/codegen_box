@@ -63,7 +63,7 @@ $allValid = true;
 foreach ($batch21Problems as $p) {
     $tcCount = $p->testCases()->count();
     $samples = $p->sampleTestCases()->count();
-    if ($tcCount < 3 || $samples < 1) {
+    if ($tcCount < 10 || $samples < 1) {
         echo "Problem {$p->slug} has suspicious testcase count ({$tcCount} total, {$samples} samples)\n";
         $allValid = false;
     }

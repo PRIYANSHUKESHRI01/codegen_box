@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils";
 
 export const VAULT_EASE = [0.16, 1, 0.3, 1] as const;
 
-export type RingTone = "emerald" | "amber" | "slate" | "indigo";
+export type RingTone = "emerald" | "amber" | "slate" | "indigo" | "rose";
 
 const RING_STOPS: Record<RingTone, [string, string]> = {
   emerald: ["#34d399", "#22d3ee"],
   amber: ["#fbbf24", "#fb923c"],
   slate: ["#94a3b8", "#64748b"],
   indigo: ["#818cf8", "#a78bfa"],
+  rose: ["#fb7185", "#e11d48"],
 };
 
 /** A score (or any 0-100 progress) as a ring that draws itself in on first view. `children` sits in the middle. */

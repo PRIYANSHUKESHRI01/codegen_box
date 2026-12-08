@@ -80,7 +80,7 @@ class AccountStates
             $day = $days[$user->id] ?? null;
 
             $firstSignIn = $this->time($ev[AuthEvent::LOGIN]['first'] ?? null) ?? $this->time($day?->first_at);
-            $lastSeen = collect([$user->last_seen_at, $this->time($day?->last_at), $this->time($ev[AuthEvent::LOGIN]['last'] ?? null)])->filter()->max();
+            $lastSeen = collect([$user->last_seen_at, $user->last_login_at ?? null, $this->time($day?->last_at), $this->time($ev[AuthEvent::LOGIN]['last'] ?? null)])->filter()->max();
             $tried = isset($ev[AuthEvent::TEMP_PASSWORD]) || isset($ev[AuthEvent::OTP_REQUESTED]);
 
             $state = match (true) {
@@ -90,16 +90,29 @@ class AccountStates
                 default => self::DORMANT,
             };
 
+            $hasSetPassword = ! (bool) $user->must_change_password;
+            $passwordSetAt = $hasSetPassword
+                ? ($this->time($ev[AuthEvent::PASSWORD_SET]['first'] ?? null)
+                    ?? $this->time($ev[AuthEvent::PASSWORD_CHANGED]['first'] ?? null)
+                    ?? $firstSignIn
+                    ?? $user->created_at)
+                : null;
+            $signIns = (int) ($ev[AuthEvent::LOGIN]['n'] ?? 0);
+            $hasLoggedIn = $signIns > 0 || $firstSignIn !== null || $lastSeen !== null;
+
             $out[$user->id] = [
                 'state' => $state,
                 'state_label' => self::LABELS[$state],
+                'must_change_password' => (bool) $user->must_change_password,
+                'has_set_password' => $hasSetPassword,
+                'has_logged_in' => $hasLoggedIn,
                 'created_at' => $user->created_at,
                 'first_tried_at' => $this->earliest([$ev[AuthEvent::TEMP_PASSWORD]['first'] ?? null, $ev[AuthEvent::OTP_REQUESTED]['first'] ?? null]),
-                'password_set_at' => $this->time($ev[AuthEvent::PASSWORD_SET]['first'] ?? null),
+                'password_set_at' => $passwordSetAt,
                 'first_signin_at' => $firstSignIn,
-                'last_signin_at' => $this->time($ev[AuthEvent::LOGIN]['last'] ?? null),
+                'last_signin_at' => $this->time($ev[AuthEvent::LOGIN]['last'] ?? null) ?? $user->last_login_at ?? null,
                 'last_seen_at' => $lastSeen,
-                'sign_ins' => (int) ($ev[AuthEvent::LOGIN]['n'] ?? 0),
+                'sign_ins' => $signIns,
                 'failed_attempts' => (int) (($ev[AuthEvent::LOGIN_FAILED]['n'] ?? 0) + ($ev[AuthEvent::LOGIN_BLOCKED]['n'] ?? 0)),
                 'visits' => (int) ($day->visits ?? 0),
                 'page_views' => (int) ($day->pages ?? 0),

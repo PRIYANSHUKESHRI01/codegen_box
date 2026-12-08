@@ -285,5 +285,6 @@ class DatabaseSeeder extends Seeder
         $this->call(MellowVaultProfileSyncSeeder::class);
         $this->call(BlogSeeder::class);
         $this->call(VaultProctoringSeeder::class);
+        $this->call(CollegeDepartmentsBackfillSeeder::class);
     }
 }

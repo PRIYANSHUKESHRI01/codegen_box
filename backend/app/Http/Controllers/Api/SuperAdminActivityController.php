@@ -69,6 +69,15 @@ class SuperAdminActivityController extends Controller
         ]);
     }
 
+    /** Bounce check, exit pages (where users leave most), friction hotspots, and product conversion drop-offs. */
+    public function bounceInsights(Request $request): JsonResponse
+    {
+        $role = $this->role($request);
+        $collegeId = $request->integer('college_id') ?: null;
+
+        return response()->json($this->analytics->bounceInsights($request->integer('days', 14), $role, $collegeId));
+    }
+
     /** Detailed ranking of platform features: most used, least used, and practice trends. */
     public function featureUsage(Request $request): JsonResponse
     {

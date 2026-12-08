@@ -4,7 +4,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic, Camera } from "lucide-react";
+import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic, Camera, Award } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { cn } from "@/lib/utils";
@@ -59,11 +59,12 @@ const VaultProctoringPanel = lazyPanel(() => import("@/components/admin/superadm
 const SuperAdminDrivesPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperAdminDrivesPanel").then((m) => m.SuperAdminDrivesPanel));
 const VoiceVerificationPanel = lazyPanel(() => import("@/components/admin/superadmin/VoiceVerificationPanel").then((m) => m.VoiceVerificationPanel));
 const CollegeAssessmentsPanel = lazyPanel(() => import("@/components/admin/superadmin/CollegeAssessmentsPanel").then((m) => m.CollegeAssessmentsPanel));
+const CampusDriveStudioPanel = lazyPanel(() => import("@/components/admin/superadmin/CampusDriveStudioPanel").then((m) => m.CampusDriveStudioPanel));
 const SuperadminsPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperadminsPanel").then((m) => m.SuperadminsPanel));
 const EmployeeManagementPanel = lazyPanel(() => import("@/components/admin/superadmin/EmployeeManagementPanel").then((m) => m.EmployeeManagementPanel));
 const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPanel").then((m) => m.BlogStudioPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -72,6 +73,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "gemini_keys", label: "Gemini Keys", icon: Sparkles },
   { id: "voice_verification", label: "Voice Verification", icon: Mic },
   { id: "assessments", label: "College Assessments", icon: ShieldCheck },
+  { id: "campus_drives", label: "Campus Drive Studio", icon: Award },
   { id: "drives", label: "Placement Drives", icon: Briefcase },
   { id: "hackathons", label: "Hackathons", icon: Rocket },
   { id: "vault_ai", label: "Vault AI Results", icon: ShieldCheck },
@@ -191,6 +193,7 @@ function SuperAdminPageContent() {
       {activeTab === "gemini_keys" && <GeminiKeysPanel triggerToast={triggerToast} />}
       {activeTab === "voice_verification" && <VoiceVerificationPanel triggerToast={triggerToast} />}
       {activeTab === "assessments" && <CollegeAssessmentsPanel triggerToast={triggerToast} />}
+      {activeTab === "campus_drives" && <CampusDriveStudioPanel triggerToast={triggerToast} />}
       {activeTab === "drives" && <SuperAdminDrivesPanel />}
       {activeTab === "hackathons" && <SuperAdminHackathonsPanel triggerToast={triggerToast} />}
       {activeTab === "vault_ai" && (

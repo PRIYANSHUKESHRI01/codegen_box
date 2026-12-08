@@ -35,6 +35,7 @@ export interface UseVaultDualCameraResult {
   cameraLabel: string | null;
   remoteStream: MediaStream | null;
   previewDataUrl: string | null;
+  subscribeLiveFrames?: (cb: (bitmap: ImageBitmap) => void) => () => void;
   streamMode?: "p2p" | "realtime" | "connecting";
   scheduledFrontCount: number;
   scheduledBackCount: number;
@@ -110,6 +111,8 @@ export function useVaultDualCamera({
   const appliedPhoneIceCountRef = useRef(0);
   const liveObjectUrlRef = useRef<string | null>(null);
   const liveSeqRef = useRef<string>("");
+  const hasBinaryLiveRef = useRef(false);
+  const liveFrameListenersRef = useRef<Set<(bitmap: ImageBitmap) => void>>(new Set());
   const scheduleStartedRef = useRef(false);
   const slotTimersRef = useRef<number[]>([]);
   const scheduledFrontRef = useRef(0);
@@ -262,7 +265,7 @@ export function useVaultDualCamera({
               iceFlushTimer = window.setTimeout(() => {
                 iceFlushTimer = null;
                 flushIce();
-              }, 350);
+              }, 60);
             }
           }
         };
@@ -327,7 +330,7 @@ export function useVaultDualCamera({
     const poll = async () => {
       if (cancelled) return;
       try {
-        const previewQuery = !interviewLive && !remoteStream ? "1" : "0";
+        const previewQuery = !interviewLive && !remoteStream && !hasBinaryLiveRef.current ? "1" : "0";
         const res = await api.get<PairStatusResponse>(
           `/vault-proctoring/pair-session/${encodeURIComponent(pairToken)}/status?preview=${previewQuery}`
         );
@@ -377,7 +380,7 @@ export function useVaultDualCamera({
     };
 
     void poll();
-    const ms = interviewLive ? 7000 : 1000;
+    const ms = interviewLive ? 7000 : remoteStream ? 2500 : 500;
     const interval = window.setInterval(() => void poll(), ms);
     return () => {
       cancelled = true;
@@ -385,16 +388,26 @@ export function useVaultDualCamera({
     };
   }, [enabled, pairToken, interviewLive, interviewEnded, remoteStream, startRtcOffer]);
 
-  // Smooth real-time binary live-frame feed (~5-6 FPS) for placement preview ONLY while in Lobby when direct WebRTC P2P is connecting or NAT-blocked.
+  const subscribeLiveFrames = useCallback((cb: (bitmap: ImageBitmap) => void) => {
+    liveFrameListenersRef.current.add(cb);
+    return () => {
+      liveFrameListenersRef.current.delete(cb);
+    };
+  }, []);
+
+  // Ultra-smooth double-buffered binary live-frame feed (~16-20 FPS via createImageBitmap -> Canvas)
+  // for Lobby placement ONLY when WebRTC P2P is connecting or NAT-blocked. Zero React state churn per frame.
   useEffect(() => {
     if (!enabled || !pairToken || interviewLive || interviewEnded || phoneStatus !== "connected" || remoteStream !== null) {
       return;
     }
     let cancelled = false;
     let timer: number | null = null;
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
 
     const pullFrame = async () => {
       if (cancelled) return;
+      let nextDelay = 35;
       try {
         const jwt = getToken?.() ?? null;
         const since = liveSeqRef.current ? `?since=${encodeURIComponent(liveSeqRef.current)}` : "";
@@ -402,6 +415,7 @@ export function useVaultDualCamera({
           `${API_URL ?? ""}/vault-proctoring/pair-session/${encodeURIComponent(pairToken)}/live-frame${since}`,
           {
             method: "GET",
+            signal: ac?.signal,
             headers: {
               Accept: "image/jpeg",
               ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
@@ -411,22 +425,37 @@ export function useVaultDualCamera({
         if (res.status === 200 && !cancelled) {
           const seq = res.headers.get("X-Frame-Seq") || String(Date.now());
           const blob = await res.blob();
-          if (blob.size > 0 && !cancelled && typeof URL?.createObjectURL === "function") {
-            const nextUrl = URL.createObjectURL(blob);
-            const prevUrl = liveObjectUrlRef.current;
+          if (blob.size > 0 && !cancelled) {
             liveSeqRef.current = seq;
-            liveObjectUrlRef.current = nextUrl;
-            setLivePreviewUrl(nextUrl);
-            if (prevUrl) {
-              window.setTimeout(() => URL.revokeObjectURL(prevUrl), 450);
+            hasBinaryLiveRef.current = true;
+            nextDelay = 12;
+            const listeners = liveFrameListenersRef.current;
+            if (listeners.size > 0 && typeof createImageBitmap === "function") {
+              const bitmap = await createImageBitmap(blob).catch(() => null);
+              if (bitmap && !cancelled) {
+                listeners.forEach((cb) => cb(bitmap));
+                bitmap.close();
+              } else if (bitmap) {
+                bitmap.close();
+              }
+            } else if (typeof URL?.createObjectURL === "function") {
+              const nextUrl = URL.createObjectURL(blob);
+              const prevUrl = liveObjectUrlRef.current;
+              liveObjectUrlRef.current = nextUrl;
+              setLivePreviewUrl(nextUrl);
+              if (prevUrl) {
+                window.setTimeout(() => URL.revokeObjectURL(prevUrl), 450);
+              }
             }
           }
+        } else if (res.status === 204) {
+          nextDelay = 30;
         }
       } catch {
-        /* ignore transient fetch hiccup */
+        nextDelay = 90;
       } finally {
         if (!cancelled) {
-          timer = window.setTimeout(() => void pullFrame(), 180);
+          timer = window.setTimeout(() => void pullFrame(), nextDelay);
         }
       }
     };
@@ -434,6 +463,7 @@ export function useVaultDualCamera({
     void pullFrame();
     return () => {
       cancelled = true;
+      ac?.abort();
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [enabled, pairToken, interviewLive, interviewEnded, phoneStatus, remoteStream]);
@@ -551,6 +581,7 @@ export function useVaultDualCamera({
     cameraLabel,
     remoteStream,
     previewDataUrl: livePreviewUrl ?? previewDataUrl,
+    subscribeLiveFrames,
     streamMode: remoteStream ? "p2p" : livePreviewUrl || previewDataUrl ? "realtime" : "connecting",
     scheduledFrontCount,
     scheduledBackCount,

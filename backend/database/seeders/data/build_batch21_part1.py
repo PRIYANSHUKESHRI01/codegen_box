@@ -5,6 +5,8 @@ Classic Recursion, Backtracking, and Dynamic Programming.
 """
 
 def get_part1_problems():
+    import random
+    rng = random.Random(2101)
     problems = []
 
     # 1. Tower of Hanoi
@@ -28,6 +30,8 @@ def get_part1_problems():
         {"inputs": {"n": 6}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 9}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 12}, "is_sample": False, "explanation": None},
     ]
     for c in p1_cases:
         c["expected_output"] = solve_hanoi(c["inputs"]["n"])
@@ -112,6 +116,8 @@ def get_part1_problems():
         {"inputs": {"n": 14, "k": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 40, "k": 7}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100, "k": 13}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 5000, "k": 73}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000, "k": 99991}, "is_sample": False, "explanation": None},
     ]
     for c in p3_cases:
         c["expected_output"] = solve_josephus(c["inputs"]["n"], c["inputs"]["k"])
@@ -209,7 +215,39 @@ def get_part1_problems():
             },
             "is_sample": False,
             "explanation": None
-        }
+        },
+        {
+            "inputs": {
+                "maze": [[1, 0, 1], [1, 1, 1], [0, 1, 1]],
+                "n": 3
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "maze": [[1, 0, 1, 1], [1, 0, 1, 1], [1, 1, 1, 0], [0, 0, 1, 1]],
+                "n": 4
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "maze": [[1, 1, 0, 0, 0], [0, 1, 1, 0, 0], [0, 0, 1, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1]],
+                "n": 5
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "maze": [[1, 1, 1, 1, 1], [1, 0, 0, 0, 1], [1, 1, 1, 0, 1], [0, 0, 1, 1, 1], [0, 0, 0, 1, 1]],
+                "n": 5
+            },
+            "is_sample": False,
+            "explanation": None
+        },
     ]
     for c in p4_cases:
         c["expected_output"] = solve_rat_in_maze(c["inputs"]["maze"], c["inputs"]["n"])
@@ -271,6 +309,12 @@ def get_part1_problems():
         {"inputs": {"n": 6}, "is_sample": True, "explanation": "A valid 6x6 Knight's Tour."},
         {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 6}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 7}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
     ]
     for c in p5_cases:
         c["expected_output"] = solve_knights_tour(c["inputs"]["n"])
@@ -321,6 +365,8 @@ def get_part1_problems():
         {"inputs": {"weights": [1, 5, 11, 5]}, "is_sample": False, "explanation": None},
         {"inputs": {"weights": [1000, 2000, 3000, 4000, 5000]}, "is_sample": False, "explanation": None},
         {"inputs": {"weights": [73, 85, 23, 44, 91, 105, 15, 62]}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [1000000000, 999999999, 500000000, 250000000, 125000000, 125000000, 1, 2, 3, 4]}, "is_sample": False, "explanation": None},
+        {"inputs": {"weights": [rng.randint(1, 100000000) for _ in range(18)]}, "is_sample": False, "explanation": None},
     ]
     for c in p6_cases:
         c["expected_output"] = solve_apple_division(c["inputs"]["weights"])
@@ -363,6 +409,10 @@ def get_part1_problems():
         {"inputs": {"n": 2}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 20}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 3}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 50}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 250}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
     ]
     for c in p7_cases:
         c["expected_output"] = solve_two_knights(c["inputs"]["n"])
@@ -405,6 +455,7 @@ def get_part1_problems():
         {"inputs": {"n": 8}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 101}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000}, "is_sample": False, "explanation": None},
     ]
     for c in p8_cases:
         c["expected_output"] = solve_two_sets(c["inputs"]["n"])
@@ -447,6 +498,8 @@ def get_part1_problems():
         {"inputs": {"a": 100, "b": 200}, "is_sample": False, "explanation": None},
         {"inputs": {"a": 100, "b": 201}, "is_sample": False, "explanation": None},
         {"inputs": {"a": 1000000, "b": 500000}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 999999999, "b": 999999999}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 1000000000, "b": 500000000}, "is_sample": False, "explanation": None},
     ]
     for c in p9_cases:
         c["expected_output"] = solve_coin_piles(c["inputs"]["a"], c["inputs"]["b"])
@@ -545,6 +598,51 @@ def get_part1_problems():
             },
             "is_sample": False,
             "explanation": None
+        },
+        {
+            "inputs": {
+                "edges": [],
+                "m": 1,
+                "n": 6
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "edges": [[i, (i + 1) % 7] for i in range(7)],
+                "m": 2,
+                "n": 7
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "edges": [[i, j] for i in range(5) for j in range(i + 1, 5)],
+                "m": 4,
+                "n": 5
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "edges": [[i, (i + 1) % 10] for i in range(10)] + [[0, 5], [1, 6], [2, 7], [3, 8], [4, 9]],
+                "m": 3,
+                "n": 10
+            },
+            "is_sample": False,
+            "explanation": None
+        },
+        {
+            "inputs": {
+                "edges": [[i, (i + 1) % 16] for i in range(16)] + [[0, 8], [2, 10], [4, 12], [6, 14], [1, 9], [3, 11]],
+                "m": 2,
+                "n": 16
+            },
+            "is_sample": False,
+            "explanation": None
         }
     ]
     for c in p10_cases:
@@ -597,6 +695,10 @@ def get_part1_problems():
         {"inputs": {"p": [10, 5, 20, 10, 5]}, "is_sample": False, "explanation": None},
         {"inputs": {"p": [1, 2, 3, 4, 5]}, "is_sample": False, "explanation": None},
         {"inputs": {"p": [5, 10, 3, 12, 5, 50, 6]}, "is_sample": False, "explanation": None},
+        {"inputs": {"p": [10, 20]}, "is_sample": False, "explanation": None},
+        {"inputs": {"p": [rng.randint(5, 200) for _ in range(15)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"p": [rng.randint(10, 400) for _ in range(40)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"p": [rng.randint(1, 500) for _ in range(100)]}, "is_sample": False, "explanation": None},
     ]
     for c in p11_cases:
         c["expected_output"] = solve_mcm(c["inputs"]["p"])
@@ -640,6 +742,10 @@ def get_part1_problems():
         {"inputs": {"price": [2, 5, 7, 8], "n": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"price": [1, 1, 1], "n": 3}, "is_sample": False, "explanation": None},
         {"inputs": {"price": [10], "n": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"price": [42], "n": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"price": [rng.randint(1, 500) for _ in range(25)], "n": 50}, "is_sample": False, "explanation": None},
+        {"inputs": {"price": [i * 3 + rng.randint(1, 20) for i in range(100)], "n": 250}, "is_sample": False, "explanation": None},
+        {"inputs": {"price": [rng.randint(1, 10000) for _ in range(1000)], "n": 1000}, "is_sample": False, "explanation": None},
     ]
     for c in p12_cases:
         c["expected_output"] = solve_rod_cutting(c["inputs"]["price"], c["inputs"]["n"])
@@ -694,6 +800,9 @@ def get_part1_problems():
         {"inputs": {"nums": [10, 20, 10]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [12, 11, 40, 5, 3, 1]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [80, 60, 30, 40, 20, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [5, 5, 5, 5, 5]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 500) for _ in range(100)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 10000) for _ in range(1000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p13_cases:
         c["expected_output"] = solve_lbs(c["inputs"]["nums"])
@@ -740,6 +849,10 @@ def get_part1_problems():
         {"inputs": {"nums": [100]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [20, 3, 40, 5, 60]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [3, 4, 5, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [7, 7, 7, 7, 7]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [50, 40, 30, 20, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 1000) for _ in range(100)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(1, 100000) for _ in range(1000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p14_cases:
         c["expected_output"] = solve_msis(c["inputs"]["nums"])
@@ -794,6 +907,11 @@ def get_part1_problems():
         {"inputs": {"keys": [5], "freq": [10], "n": 1}, "is_sample": False, "explanation": None},
         {"inputs": {"keys": [10, 20, 30, 40], "freq": [4, 2, 6, 3], "n": 4}, "is_sample": False, "explanation": None},
         {"inputs": {"keys": [1, 2, 3, 4, 5], "freq": [5, 4, 3, 2, 1], "n": 5}, "is_sample": False, "explanation": None},
+        {"inputs": {"keys": list(range(1, 9)), "freq": [10, 10, 10, 10, 10, 10, 10, 10], "n": 8}, "is_sample": False, "explanation": None},
+        {"inputs": {"keys": list(range(1, 13)), "freq": [rng.randint(1, 200) for _ in range(12)], "n": 12}, "is_sample": False, "explanation": None},
+        {"inputs": {"keys": list(range(1, 21)), "freq": [rng.randint(1, 500) for _ in range(20)], "n": 20}, "is_sample": False, "explanation": None},
+        {"inputs": {"keys": list(range(1, 36)), "freq": [rng.randint(1, 800) for _ in range(35)], "n": 35}, "is_sample": False, "explanation": None},
+        {"inputs": {"keys": list(range(1, 51)), "freq": [rng.randint(1, 1000) for _ in range(50)], "n": 50}, "is_sample": False, "explanation": None},
     ]
     for c in p15_cases:
         c["expected_output"] = solve_optimal_bst(c["inputs"]["keys"], c["inputs"]["freq"], c["inputs"]["n"])
@@ -843,7 +961,16 @@ def get_part1_problems():
         {"inputs": {"startTime": [1, 1, 1], "endTime": [2, 3, 4], "profit": [5, 6, 4]}, "is_sample": False, "explanation": None},
         {"inputs": {"startTime": [1], "endTime": [10], "profit": [100]}, "is_sample": False, "explanation": None},
         {"inputs": {"startTime": [1, 3, 6, 8], "endTime": [3, 5, 8, 10], "profit": [10, 20, 30, 40]}, "is_sample": False, "explanation": None},
+        {"inputs": {"startTime": [1, 1, 1, 1], "endTime": [5, 5, 5, 5], "profit": [10, 50, 30, 20]}, "is_sample": False, "explanation": None},
+        {"inputs": {"startTime": [i * 2 + 1 for i in range(50)], "endTime": [i * 2 + 5 for i in range(50)], "profit": [rng.randint(1, 500) for _ in range(50)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"startTime": [], "endTime": [], "profit": []}, "is_sample": False, "explanation": None},
     ]
+    _js_500_s = [rng.randint(1, 5000) for _ in range(500)]
+    p16_cases[7] = {"inputs": {"startTime": _js_500_s, "endTime": [s + rng.randint(1, 500) for s in _js_500_s], "profit": [rng.randint(1, 10000) for _ in range(500)]}, "is_sample": False, "explanation": None}
+    _js_2k_s = [rng.randint(1, 100000) for _ in range(2000)]
+    p16_cases.append({"inputs": {"startTime": _js_2k_s, "endTime": [s + rng.randint(1, 2000) for s in _js_2k_s], "profit": [rng.randint(1, 10000) for _ in range(2000)]}, "is_sample": False, "explanation": None})
+    _js_10k_s = [rng.randint(1, 10000000) for _ in range(10000)]
+    p16_cases.append({"inputs": {"startTime": _js_10k_s, "endTime": [s + rng.randint(1, 50000) for s in _js_10k_s], "profit": [rng.randint(1, 10000) for _ in range(10000)]}, "is_sample": False, "explanation": None})
     for c in p16_cases:
         c["expected_output"] = solve_job_scheduling(c["inputs"]["startTime"], c["inputs"]["endTime"], c["inputs"]["profit"])
 
@@ -896,6 +1023,7 @@ def get_part1_problems():
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 500}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p17_cases:
         c["expected_output"] = solve_dice_combinations(c["inputs"]["n"])
@@ -939,6 +1067,10 @@ def get_part1_problems():
         {"inputs": {"coins": [1, 2, 5], "target": 100}, "is_sample": False, "explanation": None},
         {"inputs": {"coins": [9, 6, 5, 1], "target": 11}, "is_sample": False, "explanation": None},
         {"inputs": {"coins": [2, 4], "target": 7}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [3, 5], "target": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [2, 5, 10, 25], "target": 999}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [7, 13, 29, 41], "target": 5000}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1, 3, 7, 19, 43, 97, 211, 503], "target": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p18_cases:
         c["expected_output"] = solve_minimizing_coins(c["inputs"]["coins"], c["inputs"]["target"])
@@ -982,6 +1114,9 @@ def get_part1_problems():
         {"inputs": {"n": 99}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 123}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 9999}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 54321}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000000}, "is_sample": False, "explanation": None},
     ]
     for c in p19_cases:
         c["expected_output"] = solve_removing_digits(c["inputs"]["n"])
@@ -1026,6 +1161,9 @@ def get_part1_problems():
         {"inputs": {"n": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 10}, "is_sample": False, "explanation": None},
         {"inputs": {"n": 100}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 1000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 10000}, "is_sample": False, "explanation": None},
+        {"inputs": {"n": 100000}, "is_sample": False, "explanation": None},
     ]
     for c in p20_cases:
         c["expected_output"] = solve_counting_towers(c["inputs"]["n"])
@@ -1075,6 +1213,10 @@ def get_part1_problems():
         {"inputs": {"a": 2, "b": 3}, "is_sample": False, "explanation": None},
         {"inputs": {"a": 4, "b": 6}, "is_sample": False, "explanation": None},
         {"inputs": {"a": 10, "b": 11}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 1, "b": 1}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 13, "b": 29}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 47, "b": 73}, "is_sample": False, "explanation": None},
+        {"inputs": {"a": 97, "b": 100}, "is_sample": False, "explanation": None},
     ]
     for c in p21_cases:
         c["expected_output"] = solve_rectangle_cutting(c["inputs"]["a"], c["inputs"]["b"])
@@ -1115,6 +1257,11 @@ def get_part1_problems():
         {"inputs": {"coins": [5]}, "is_sample": False, "explanation": None},
         {"inputs": {"coins": [3, 3, 3]}, "is_sample": False, "explanation": None},
         {"inputs": {"coins": [1, 3, 7]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1000]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [2, 4, 6, 8, 10]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [1, 2, 4, 8, 16, 32]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [rng.randint(1, 200) for _ in range(25)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"coins": [rng.randint(1, 500) for _ in range(60)]}, "is_sample": False, "explanation": None},
     ]
     for c in p22_cases:
         c["expected_output"] = solve_money_sums(c["inputs"]["coins"])
@@ -1162,6 +1309,10 @@ def get_part1_problems():
         {"inputs": {"nums": [1, 1000, 2]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [7, 8, 3, 2, 9]}, "is_sample": False, "explanation": None},
         {"inputs": {"nums": [10, 20, 30, 40, 50]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [-5, -1, -10, -2]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [-100, 1000, -500, 200, -10, 50]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(-10000, 10000) for _ in range(100)]}, "is_sample": False, "explanation": None},
+        {"inputs": {"nums": [rng.randint(-1000000000, 1000000000) for _ in range(1000)]}, "is_sample": False, "explanation": None},
     ]
     for c in p23_cases:
         c["expected_output"] = solve_removal_game(c["inputs"]["nums"])
@@ -1214,6 +1365,10 @@ def get_part1_problems():
         {"inputs": {"weight": [5, 5, 5], "maxWeight": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"weight": [1, 2, 3, 4, 5], "maxWeight": 5}, "is_sample": False, "explanation": None},
         {"inputs": {"weight": [1, 2, 3, 4, 5, 6, 7], "maxWeight": 10}, "is_sample": False, "explanation": None},
+        {"inputs": {"weight": [10, 10], "maxWeight": 10}, "is_sample": False, "explanation": None},
+        {"inputs": {"weight": [rng.randint(1, 50) for _ in range(10)], "maxWeight": 75}, "is_sample": False, "explanation": None},
+        {"inputs": {"weight": [rng.randint(1, 100) for _ in range(14)], "maxWeight": 200}, "is_sample": False, "explanation": None},
+        {"inputs": {"weight": [rng.randint(1, 1000) for _ in range(16)], "maxWeight": 2500}, "is_sample": False, "explanation": None},
     ]
     for c in p24_cases:
         c["expected_output"] = solve_elevator_rides(c["inputs"]["weight"], c["inputs"]["maxWeight"])
@@ -1281,6 +1436,10 @@ def get_part1_problems():
         {"inputs": {"symb": "F", "oper": ""}, "is_sample": False, "explanation": None},
         {"inputs": {"symb": "TTFT", "oper": "|&^"}, "is_sample": False, "explanation": None},
         {"inputs": {"symb": "TTFFT", "oper": "|&^|"}, "is_sample": False, "explanation": None},
+        {"inputs": {"symb": "TF", "oper": "|"}, "is_sample": False, "explanation": None},
+        {"inputs": {"symb": "".join(rng.choice("TF") for _ in range(10)), "oper": "".join(rng.choice("&|^") for _ in range(9))}, "is_sample": False, "explanation": None},
+        {"inputs": {"symb": "".join(rng.choice("TF") for _ in range(25)), "oper": "".join(rng.choice("&|^") for _ in range(24))}, "is_sample": False, "explanation": None},
+        {"inputs": {"symb": "".join(rng.choice("TF") for _ in range(50)), "oper": "".join(rng.choice("&|^") for _ in range(49))}, "is_sample": False, "explanation": None},
     ]
     for c in p25_cases:
         c["expected_output"] = solve_boolean_parenthesization(c["inputs"]["symb"], c["inputs"]["oper"])

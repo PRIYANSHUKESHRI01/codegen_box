@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Console\Commands\RemindPendingTpoPasswords;
 use App\Http\Controllers\Controller;
 use App\Jobs\SendAccountCredentialsEmail;
 use App\Services\IssuedCredentialVault;
@@ -128,7 +129,10 @@ class AdminController extends Controller
             $college->project_lab_access = (bool) $subscription?->plan?->project_lab_access;
         });
 
-        return response()->json(['colleges' => $colleges]);
+        return response()->json([
+            'colleges' => $colleges,
+            'tpo_push_mail_global_enabled' => RemindPendingTpoPasswords::isGloballyEnabled(),
+        ]);
     }
 
     /**

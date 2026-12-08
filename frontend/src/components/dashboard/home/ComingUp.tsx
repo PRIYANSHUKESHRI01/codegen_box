@@ -6,7 +6,8 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { HpCard, HpEmptyState, HpIconTile, HpPill, HpSectionHeader, HpSkeleton, hpBtn, type HpTone } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
-import type { DriveCard } from "@/lib/studentDrives";
+import { isCampusDrivePast, type DriveCard } from "@/lib/studentDrives";
+import type { StudentCampusDrive } from "@/types/campusDrive";
 import type { ContestSummary } from "@/types/liveContest";
 import { SectionLink } from "./homeKit";
 
@@ -14,7 +15,7 @@ interface Row {
   key: string;
   at: number;
   href: string;
-  kind: "drive" | "contest";
+  kind: "drive" | "contest" | "campus_drive";
   title: string;
   sub: string;
   minutes: number;
@@ -23,8 +24,38 @@ interface Row {
   drive?: DriveCard;
 }
 
-function rowsFrom(drives: DriveCard[], contests: ContestSummary[]): Row[] {
+function rowsFrom(drives: DriveCard[], contests: ContestSummary[], campusDrives: StudentCampusDrive[] = []): Row[] {
   const now = Date.now();
+
+  const campusRows = campusDrives
+    .filter((cd) => !isCampusDrivePast(cd))
+    .map<Row>((cd) => {
+      const nextRound = cd.rounds.find((r) => r.marks_obtained === null || r.proctoring_locked) ?? cd.rounds[0];
+      const scheduledMs = nextRound?.scheduled_at
+        ? new Date(nextRound.scheduled_at).getTime()
+        : cd.starts_at
+          ? new Date(cd.starts_at).getTime()
+          : now;
+      const isLiveNow = (nextRound?.window_open ?? true) && cd.drive_active !== false;
+      const minutes = Math.max(0, Math.round((scheduledMs - now) / 60000));
+      const roundLabel = nextRound ? `Round ${nextRound.round_number} · ${nextRound.title}` : "Placement drive";
+
+      return {
+        key: `campus-${cd.id}`,
+        at: isLiveNow ? now : scheduledMs,
+        href: "/dashboard/drives?campusDrive=" + encodeURIComponent(cd.slug),
+        kind: "campus_drive",
+        title: cd.title,
+        sub: roundLabel,
+        minutes,
+        live: isLiveNow,
+        chip: cd.is_registered
+          ? { text: "Registered", tone: "emerald" }
+          : cd.registration_open
+            ? { text: "Register", tone: "sky" }
+            : { text: "Scheduled", tone: "indigo" },
+      };
+    });
 
   const driveRows = drives
     .filter((d) => d.minutesFromNow > 0)
@@ -33,7 +64,7 @@ function rowsFrom(drives: DriveCard[], contests: ContestSummary[]): Row[] {
       at: new Date(d.driveDate).getTime(),
       href: `/dashboard/drives?driveId=${d.id}`,
       kind: "drive",
-      title: d.company.name,
+      title: d.title || d.company.name,
       sub: `${d.roleTitle} · ${d.ctcRange ?? "CTC not disclosed"}`,
       minutes: d.minutesFromNow,
       live: false,
@@ -63,22 +94,23 @@ function rowsFrom(drives: DriveCard[], contests: ContestSummary[]): Row[] {
       };
     });
 
-  return [...driveRows, ...contestRows].sort((a, b) => a.at - b.at);
+  return [...campusRows, ...driveRows, ...contestRows].sort((a, b) => a.at - b.at);
 }
 
 /**
- * "Coming up": the next few things on the student's calendar - their college's drives and, where their programme has them,
- * contests - in the order they happen. A taste of the two full pages (Upcoming Drives, Contests), each one click away.
+ * "Coming up" / Upcoming Drives: the next few placement drives and contests on the student's calendar.
  */
 export function ComingUp({
   drives,
+  campusDrives = [],
   contests,
   loading,
   driveAccess,
   showContests,
-  limit = 4,
+  limit = 6,
 }: {
   drives: DriveCard[];
+  campusDrives?: StudentCampusDrive[];
   contests: ContestSummary[];
   loading: boolean;
   /** False when the plan (or a missing college) means the server sent no drives on purpose. */
@@ -86,7 +118,7 @@ export function ComingUp({
   showContests: boolean;
   limit?: number;
 }) {
-  const rows = rowsFrom(drives, showContests ? contests : []);
+  const rows = rowsFrom(drives, showContests ? contests : [], campusDrives);
   const shown = rows.slice(0, limit);
   const more = rows.length - shown.length;
 
@@ -96,8 +128,8 @@ export function ComingUp({
         <HpSectionHeader
           icon={CalendarClock}
           tone="sky"
-          title="Coming up"
-          subtitle="Drives and contests, soonest first"
+          title="Upcoming Drives"
+          subtitle="Scheduled placement drives and contests, soonest first"
           action={<SectionLink href="/dashboard/drives">All drives</SectionLink>}
         />
       </div>
@@ -129,6 +161,8 @@ export function ComingUp({
               >
                 {r.drive ? (
                   <CompanyLogo name={r.drive.company.name} slug={r.drive.company.slug} logo={r.drive.company.logo} size="sm" />
+                ) : r.kind === "campus_drive" ? (
+                  <HpIconTile icon={Briefcase} tone={r.live ? "emerald" : "indigo"} size="md" />
                 ) : (
                   <HpIconTile icon={Swords} tone={r.live ? "rose" : "indigo"} size="md" />
                 )}
@@ -139,14 +173,20 @@ export function ComingUp({
                     {r.chip && <HpPill tone={r.chip.tone} size="sm" className="hidden sm:inline-flex">{r.chip.text}</HpPill>}
                   </span>
                   <span className="mt-0.5 flex items-center gap-1.5 truncate text-2xs text-text-muted">
-                    {r.kind === "drive" ? <Briefcase className="h-3 w-3 shrink-0" aria-hidden /> : <Swords className="h-3 w-3 shrink-0" aria-hidden />}
+                    {r.kind === "contest" ? <Swords className="h-3 w-3 shrink-0" aria-hidden /> : <Briefcase className="h-3 w-3 shrink-0" aria-hidden />}
                     <span className="truncate">{r.sub}</span>
                   </span>
                 </span>
 
                 <span className="flex shrink-0 flex-col items-end gap-0.5">
-                  <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">{r.live ? "Ends in" : "Starts in"}</span>
-                  <CountdownTimer minutesFromNow={r.minutes} compact className={cn("text-xs font-bold", r.live ? "text-rose-600 dark:text-rose-300" : "text-indigo-600 dark:text-indigo-300")} />
+                  {r.kind === "campus_drive" && r.live ? (
+                    <HpPill tone="emerald" size="sm">Open Now</HpPill>
+                  ) : (
+                    <>
+                      <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">{r.live ? "Ends in" : "Starts in"}</span>
+                      <CountdownTimer minutesFromNow={r.minutes} compact className={cn("text-xs font-bold", r.live ? "text-rose-600 dark:text-rose-300" : "text-indigo-600 dark:text-indigo-300")} />
+                    </>
+                  )}
                 </span>
                 <ArrowRight className="hidden h-4 w-4 shrink-0 -translate-x-1 text-text-muted opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 sm:block" aria-hidden />
               </Link>

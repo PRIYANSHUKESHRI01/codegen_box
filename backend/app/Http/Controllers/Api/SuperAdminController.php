@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ConfirmsSuperadminPassword;
+use App\Console\Commands\RemindPendingTpoPasswords;
 use App\Http\Controllers\Controller;
 use App\Enums\NotificationType;
 use App\Jobs\SendAccountCredentialsEmail;
@@ -1514,6 +1515,7 @@ class SuperAdminController extends Controller
                 'must_change_password' => $requireChange,
                 // The credentials-email job refuses to send twice to one account; this is a new password, so it must be allowed to.
                 'credentials_email_sent_at' => null,
+                ...($requireChange ? ['tpo_password_reminder_count' => 0, 'tpo_password_reminded_at' => null] : []),
             ])->save();
 
             // Sign the account out everywhere: the old password may be the very reason it is being reset.
@@ -1950,6 +1952,30 @@ class SuperAdminController extends Controller
         );
 
         return response()->json(['flag' => $this->flagSummary($flag->fresh(['updatedBy:id,name']))]);
+    }
+
+    /**
+     * Global Superadmin kill-switch for the 24-hour (up to 7 days) auto push
+     * reminder emails sent to onboarded college TPOs who have not logged in yet.
+     */
+    public function toggleTpoPushMail(Request $request)
+    {
+        $flag = RemindPendingTpoPasswords::ensureGlobalFlag();
+        $flag->enabled = ! $flag->enabled;
+        $flag->updated_by = $request->user()->id;
+        $flag->save();
+
+        ActivityLog::record(
+            $request->user(),
+            $flag->enabled ? 'Activated automatic TPO login push mail' : 'Deactivated automatic TPO login push mail',
+            'FeatureFlag',
+            $flag->name
+        );
+
+        return response()->json([
+            'enabled' => (bool) $flag->enabled,
+            'flag' => $this->flagSummary($flag->fresh(['updatedBy:id,name'])),
+        ]);
     }
 
     /**

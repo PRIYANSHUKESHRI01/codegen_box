@@ -8,13 +8,16 @@ use App\Models\AuthEvent;
 use App\Models\College;
 use App\Models\ContestSubmission;
 use App\Models\CorePracticeAnswer;
+use App\Models\DriveApplication;
 use App\Models\InterviewSession;
 use App\Models\ListeningAttempt;
+use App\Models\PaymentOrder;
 use App\Models\SpeakingAttempt;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserActivityDay;
 use App\Models\VocabularyAttempt;
+use App\Support\ActivitySections;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -250,19 +253,28 @@ class ActivityAnalytics
             ->when($collegeId !== null, fn ($q) => $q->where('activity_page_views.college_id', $collegeId));
 
         return $this->roleScope($query, $role, 'v.role')
-            ->selectRaw('activity_page_views.section as section, COUNT(*) as views, COUNT(DISTINCT activity_page_views.user_id) as users, AVG(activity_page_views.active_seconds) as avg_seconds, AVG(activity_page_views.max_scroll) as avg_scroll, MAX(activity_page_views.entered_at) as last_at')
+            ->selectRaw('activity_page_views.section as section, COUNT(*) as views, COUNT(DISTINCT activity_page_views.user_id) as users, AVG(activity_page_views.active_seconds) as avg_seconds, AVG(activity_page_views.max_scroll) as avg_scroll, SUM(CASE WHEN activity_page_views.is_exit = 1 THEN 1 ELSE 0 END) as exits, SUM(CASE WHEN activity_page_views.quick_back = 1 THEN 1 ELSE 0 END) as quick_backs, SUM(activity_page_views.rage_clicks) as rage_clicks, MAX(activity_page_views.entered_at) as last_at')
             ->groupBy('activity_page_views.section')
             ->orderByDesc('views')
             ->limit($limit)
             ->get()
-            ->map(fn ($r) => [
-                'section' => $r->section,
-                'views' => (int) $r->views,
-                'users' => (int) $r->users,
-                'avg_seconds' => (int) round((float) $r->avg_seconds),
-                'avg_scroll' => (int) round((float) $r->avg_scroll),
-                'last_at' => Carbon::parse($r->last_at),
-            ])->all();
+            ->map(function ($r) {
+                $views = (int) $r->views;
+                $exits = (int) $r->exits;
+
+                return [
+                    'section' => $r->section,
+                    'views' => $views,
+                    'users' => (int) $r->users,
+                    'avg_seconds' => (int) round((float) $r->avg_seconds),
+                    'avg_scroll' => (int) round((float) $r->avg_scroll),
+                    'exits' => $exits,
+                    'exit_rate' => $views > 0 ? round(($exits / $views) * 100, 1) : 0.0,
+                    'quick_backs' => (int) $r->quick_backs,
+                    'rage_clicks' => (int) $r->rage_clicks,
+                    'last_at' => Carbon::parse($r->last_at),
+                ];
+            })->all();
     }
 
     public const FEATURE_CATALOG = [
@@ -956,6 +968,352 @@ class ActivityAnalytics
                 'min_date' => $minDateStr,
                 'max_date' => $maxDateStr,
             ],
+        ];
+    }
+
+    /**
+     * Product Bounce Check, Exit Pages ("where users leave AptRun most"), UI Friction Hotspots,
+     * Device Drop-off Matrix, and Core Conversion Funnels.
+     *
+     * @return array<string, mixed>
+     */
+    public function bounceInsights(int $days = 14, ?string $role = null, ?int $collegeId = null): array
+    {
+        $days = max(1, min($days, 90));
+        $since = Carbon::now()->subDays($days);
+        $onlineCutoff = $this->onlineSince();
+
+        // Visits that have ended (not currently active in the live window) give clean exit & bounce signals.
+        $baseVisits = $this->roleScope(
+            ActivityVisit::query()
+                ->where('started_at', '>=', $since)
+                ->when($collegeId !== null, fn ($q) => $q->where('college_id', $collegeId)),
+            $role
+        );
+
+        $totalVisits = (clone $baseVisits)->count();
+        $completedVisitsQuery = (clone $baseVisits)->where('last_seen_at', '<', $onlineCutoff);
+        $completedVisits = (clone $completedVisitsQuery)->count();
+
+        $bouncedVisits = (clone $completedVisitsQuery)
+            ->where(fn ($q) => $q->where('pages', '<=', 1)->orWhere('is_bounce', true))
+            ->count();
+        $quickExitVisits = (clone $completedVisitsQuery)->where('active_seconds', '<', 15)->count();
+
+        $avgPages = round((float) ((clone $completedVisitsQuery)->avg('pages') ?? 0), 1);
+        $avgVisitSeconds = (int) round((float) ((clone $completedVisitsQuery)->avg('active_seconds') ?? 0));
+
+        // Page-level view & exit metrics across the period
+        $pvBase = $this->roleScope(
+            ActivityPageView::query()
+                ->join('activity_visits as v', 'v.id', '=', 'activity_page_views.visit_id')
+                ->where('activity_page_views.entered_at', '>=', $since)
+                ->when($collegeId !== null, fn ($q) => $q->where('activity_page_views.college_id', $collegeId)),
+            $role,
+            'v.role'
+        );
+
+        $exitCondition = 'CASE WHEN activity_page_views.is_exit = 1 AND v.last_seen_at < ? THEN 1 ELSE 0 END';
+        $bounceExitCondition = 'CASE WHEN activity_page_views.is_exit = 1 AND v.last_seen_at < ? AND v.pages <= 1 THEN 1 ELSE 0 END';
+        $quickExitCondition = 'CASE WHEN activity_page_views.is_exit = 1 AND v.last_seen_at < ? AND activity_page_views.active_seconds < 15 THEN 1 ELSE 0 END';
+
+        $pageStats = (clone $pvBase)
+            ->selectRaw(
+                "activity_page_views.path as path,
+                 activity_page_views.section as section,
+                 COUNT(*) as views,
+                 COUNT(DISTINCT activity_page_views.user_id) as users,
+                 SUM({$exitCondition}) as exits,
+                 SUM({$bounceExitCondition}) as bounces,
+                 SUM({$quickExitCondition}) as quick_exits,
+                 SUM(CASE WHEN activity_page_views.quick_back = 1 THEN 1 ELSE 0 END) as quick_backs,
+                 SUM(activity_page_views.rage_clicks) as rage_clicks,
+                 AVG(activity_page_views.active_seconds) as avg_seconds,
+                 AVG(activity_page_views.max_scroll) as avg_scroll,
+                 MAX(activity_page_views.entered_at) as last_at",
+                [$onlineCutoff, $onlineCutoff, $onlineCutoff]
+            )
+            ->groupBy('activity_page_views.path', 'activity_page_views.section')
+            ->orderByDesc('exits')
+            ->orderByDesc('views')
+            ->limit(40)
+            ->get()
+            ->map(function ($r) {
+                $views = max(1, (int) $r->views);
+                $exits = (int) $r->exits;
+                $bounces = (int) $r->bounces;
+                $quickExits = (int) $r->quick_exits;
+                $quickBacks = (int) $r->quick_backs;
+                $rageClicks = (int) $r->rage_clicks;
+
+                return [
+                    'path' => $r->path,
+                    'section' => $r->section,
+                    'views' => (int) $r->views,
+                    'users' => (int) $r->users,
+                    'exits' => $exits,
+                    'exit_rate' => round(($exits / $views) * 100, 1),
+                    'bounces' => $bounces,
+                    'bounce_rate' => $exits > 0 ? round(($bounces / $views) * 100, 1) : 0.0,
+                    'quick_exits' => $quickExits,
+                    'quick_backs' => $quickBacks,
+                    'quick_back_rate' => round(($quickBacks / $views) * 100, 1),
+                    'rage_clicks' => $rageClicks,
+                    'avg_seconds' => (int) round((float) $r->avg_seconds),
+                    'avg_scroll' => (int) round((float) $r->avg_scroll),
+                    'last_at' => Carbon::parse($r->last_at)->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        // Grouped by Section (for clean summary comparison)
+        $exitSections = (clone $pvBase)
+            ->selectRaw(
+                "activity_page_views.section as section,
+                 COUNT(*) as views,
+                 COUNT(DISTINCT activity_page_views.user_id) as users,
+                 SUM({$exitCondition}) as exits,
+                 SUM({$bounceExitCondition}) as bounces,
+                 SUM({$quickExitCondition}) as quick_exits,
+                 SUM(CASE WHEN activity_page_views.quick_back = 1 THEN 1 ELSE 0 END) as quick_backs,
+                 SUM(activity_page_views.rage_clicks) as rage_clicks,
+                 AVG(activity_page_views.active_seconds) as avg_seconds,
+                 AVG(activity_page_views.max_scroll) as avg_scroll",
+                [$onlineCutoff, $onlineCutoff, $onlineCutoff]
+            )
+            ->groupBy('activity_page_views.section')
+            ->orderByDesc('exits')
+            ->limit(20)
+            ->get()
+            ->map(function ($r) {
+                $views = max(1, (int) $r->views);
+                $exits = (int) $r->exits;
+
+                return [
+                    'section' => $r->section,
+                    'views' => (int) $r->views,
+                    'users' => (int) $r->users,
+                    'exits' => $exits,
+                    'exit_rate' => round(($exits / $views) * 100, 1),
+                    'bounces' => (int) $r->bounces,
+                    'quick_exits' => (int) $r->quick_exits,
+                    'quick_backs' => (int) $r->quick_backs,
+                    'rage_clicks' => (int) $r->rage_clicks,
+                    'avg_seconds' => (int) round((float) $r->avg_seconds),
+                    'avg_scroll' => (int) round((float) $r->avg_scroll),
+                ];
+            })
+            ->values();
+
+        // Entry page bounce breakdown
+        $entryBounces = (clone $completedVisitsQuery)
+            ->whereNotNull('entry_path')
+            ->selectRaw(
+                'entry_path,
+                 COUNT(*) as entries,
+                 SUM(CASE WHEN pages <= 1 OR is_bounce = 1 THEN 1 ELSE 0 END) as bounces,
+                 SUM(CASE WHEN active_seconds < 15 THEN 1 ELSE 0 END) as short_bounces,
+                 AVG(active_seconds) as avg_seconds,
+                 AVG(pages) as avg_pages'
+            )
+            ->groupBy('entry_path')
+            ->orderByDesc('bounces')
+            ->orderByDesc('entries')
+            ->limit(15)
+            ->get()
+            ->map(function ($r) {
+                $entries = max(1, (int) $r->entries);
+                $bounces = (int) $r->bounces;
+                $cleanPath = strtok((string) $r->entry_path, '?') ?: '/';
+                $tab = null;
+                if (str_contains((string) $r->entry_path, '?tab=')) {
+                    $tab = explode('?tab=', (string) $r->entry_path, 2)[1] ?? null;
+                }
+
+                return [
+                    'entry_path' => $r->entry_path,
+                    'entry_section' => ActivitySections::label($cleanPath, $tab),
+                    'entries' => (int) $r->entries,
+                    'bounces' => $bounces,
+                    'bounce_rate' => round(($bounces / $entries) * 100, 1),
+                    'short_bounces' => (int) $r->short_bounces,
+                    'avg_seconds' => (int) round((float) $r->avg_seconds),
+                    'avg_pages' => round((float) $r->avg_pages, 1),
+                ];
+            })
+            ->values();
+
+        // Top friction hotspots (automated UX diagnosis)
+        $frictionHotspots = $pageStats
+            ->filter(fn (array $p) => $p['rage_clicks'] > 0 || $p['quick_backs'] > 0 || ($p['exits'] > 0 && ($p['quick_exits'] > 0 || $p['avg_scroll'] < 25)))
+            ->map(function (array $p) {
+                $score = ($p['rage_clicks'] * 4) + ($p['quick_backs'] * 3) + ($p['quick_exits'] * 2) + ($p['avg_scroll'] < 25 ? $p['exits'] : 0);
+                $hints = [];
+                if ($p['rage_clicks'] > 0) {
+                    $hints[] = "{$p['rage_clicks']} rage clicks (check slow/unresponsive buttons)";
+                }
+                if ($p['quick_back_rate'] >= 20 || $p['quick_backs'] >= 3) {
+                    $hints[] = "{$p['quick_back_rate']}% quick-backs (<8s leave — navigation mismatch)";
+                }
+                if ($p['avg_scroll'] < 25 && $p['exits'] > 0) {
+                    $hints[] = "low {$p['avg_scroll']}% scroll before exit (above-the-fold drop-off)";
+                }
+                if ($p['quick_exits'] > 0) {
+                    $hints[] = "{$p['quick_exits']} instant exits (<15s)";
+                }
+
+                return $p + [
+                    'friction_score' => $score,
+                    'severity' => $score >= 12 || $p['rage_clicks'] >= 3 ? 'high' : 'medium',
+                    'diagnosis' => $hints !== [] ? implode(' · ', $hints) : 'Early exit cluster detected',
+                ];
+            })
+            ->sortByDesc('friction_score')
+            ->take(10)
+            ->values();
+
+        // Top drop-off transitions (prev_path -> exit_path)
+        $topDropoffFlows = (clone $pvBase)
+            ->where('activity_page_views.is_exit', true)
+            ->where('v.last_seen_at', '<', $onlineCutoff)
+            ->whereNotNull('activity_page_views.prev_path')
+            ->selectRaw('activity_page_views.prev_path as from_path, activity_page_views.path as exit_path, activity_page_views.section as exit_section, COUNT(*) as drops, AVG(activity_page_views.active_seconds) as avg_seconds')
+            ->groupBy('activity_page_views.prev_path', 'activity_page_views.path', 'activity_page_views.section')
+            ->orderByDesc('drops')
+            ->limit(12)
+            ->get()
+            ->map(fn ($r) => [
+                'from_path' => $r->from_path,
+                'from_section' => ActivitySections::label(strtok((string) $r->from_path, '?') ?: '/'),
+                'exit_path' => $r->exit_path,
+                'exit_section' => $r->exit_section,
+                'drops' => (int) $r->drops,
+                'avg_seconds' => (int) round((float) $r->avg_seconds),
+            ])
+            ->values();
+
+        // Device & Role bounce comparison
+        $byDevice = (clone $completedVisitsQuery)
+            ->selectRaw(
+                "COALESCE(device, 'desktop') as device,
+                 COUNT(*) as visits,
+                 SUM(CASE WHEN pages <= 1 OR is_bounce = 1 THEN 1 ELSE 0 END) as bounces,
+                 SUM(CASE WHEN active_seconds < 15 THEN 1 ELSE 0 END) as quick_exits,
+                 AVG(pages) as avg_pages,
+                 AVG(active_seconds) as avg_seconds"
+            )
+            ->groupByRaw("COALESCE(device, 'desktop')")
+            ->orderByDesc('visits')
+            ->get()
+            ->map(function ($r) {
+                $visits = max(1, (int) $r->visits);
+
+                return [
+                    'device' => $r->device,
+                    'visits' => (int) $r->visits,
+                    'bounces' => (int) $r->bounces,
+                    'bounce_rate' => round(((int) $r->bounces / $visits) * 100, 1),
+                    'quick_exit_rate' => round(((int) $r->quick_exits / $visits) * 100, 1),
+                    'avg_pages' => round((float) $r->avg_pages, 1),
+                    'avg_seconds' => (int) round((float) $r->avg_seconds),
+                ];
+            })
+            ->values();
+
+        // Key AptRun Conversion Funnels (Visitor -> Action -> Completion)
+        $sectionUsers = (clone $pvBase)
+            ->selectRaw('activity_page_views.section as section, COUNT(DISTINCT activity_page_views.user_id) as users')
+            ->groupBy('activity_page_views.section')
+            ->pluck('users', 'section');
+
+        $countSection = fn (array $names) => (int) collect($names)->sum(fn ($n) => (int) ($sectionUsers[$n] ?? 0));
+
+        $codingVisitors = max(1, $countSection(['Practice Arena']));
+        $codingSubmitters = Submission::where('created_at', '>=', $since)
+            ->when($collegeId !== null, fn ($q) => $q->whereHas('user', fn ($u) => $u->where('college_id', $collegeId)))
+            ->distinct('user_id')->count('user_id');
+
+        $mockVisitors = max(1, $countSection(['Mock AI Interview', 'Mock AI Interview · Live', 'Mock AI Interview · Practice']));
+        $mockStarted = InterviewSession::where('created_at', '>=', $since)
+            ->whereHas('interview', fn ($q) => $q->whereIn('interview_type', ['mock', 'practice']))
+            ->distinct('user_id')->count('user_id');
+        $mockCompleted = InterviewSession::where('created_at', '>=', $since)
+            ->where('status', 'completed')
+            ->whereHas('interview', fn ($q) => $q->whereIn('interview_type', ['mock', 'practice']))
+            ->distinct('user_id')->count('user_id');
+
+        $vaultVisitors = max(1, $countSection(['Vault AI Interview', 'Vault AI Interview · Live']));
+        $vaultStarted = InterviewSession::where('created_at', '>=', $since)
+            ->whereHas('interview', fn ($q) => $q->where('interview_type', 'vault_qualification'))
+            ->distinct('user_id')->count('user_id');
+        $vaultCompleted = InterviewSession::where('created_at', '>=', $since)
+            ->where('status', 'completed')
+            ->whereHas('interview', fn ($q) => $q->where('interview_type', 'vault_qualification'))
+            ->distinct('user_id')->count('user_id');
+
+        $billingVisitors = $countSection(['Plans & Billing']);
+        $paidUsers = PaymentOrder::where('created_at', '>=', $since)->where('status', PaymentOrder::STATUS_PAID)->distinct('user_id')->count('user_id');
+
+        $driveVisitors = $countSection(['Upcoming Drives']);
+        $driveApplicants = DriveApplication::where('created_at', '>=', $since)->distinct('user_id')->count('user_id');
+
+        $rawFunnels = [
+            ['id' => 'coding', 'name' => 'Coding Practice Arena', 'visitors' => $countSection(['Practice Arena']), 'converted' => $codingSubmitters, 'step_label' => 'Submitted Code'],
+            ['id' => 'mock_ai', 'name' => 'Mock AI Interview', 'visitors' => $countSection(['Mock AI Interview', 'Mock AI Interview · Live']), 'started' => $mockStarted, 'converted' => $mockCompleted, 'step_label' => 'Completed Interview'],
+            ['id' => 'vault_ai', 'name' => 'Vault AI Interview', 'visitors' => $countSection(['Vault AI Interview', 'Vault AI Interview · Live']), 'started' => $vaultStarted, 'converted' => $vaultCompleted, 'step_label' => 'Completed Set'],
+            ['id' => 'drives', 'name' => 'Campus Placement Drives', 'visitors' => $driveVisitors, 'converted' => $driveApplicants, 'step_label' => 'Applied to Drive'],
+            ['id' => 'billing', 'name' => 'Plans & Billing Checkout', 'visitors' => $billingVisitors, 'converted' => $paidUsers, 'step_label' => 'Paid Subscription'],
+        ];
+
+        $funnels = collect($rawFunnels)->map(function (array $f) {
+            $visitors = max($f['visitors'], $f['started'] ?? 0, $f['converted']);
+            $convRate = $visitors > 0 ? round(($f['converted'] / $visitors) * 100, 1) : 0.0;
+
+            return [
+                'id' => $f['id'],
+                'name' => $f['name'],
+                'visitors' => $visitors,
+                'started' => $f['started'] ?? null,
+                'converted' => $f['converted'],
+                'step_label' => $f['step_label'],
+                'conversion_rate' => $convRate,
+                'dropoff_rate' => $visitors > 0 ? round(100 - $convRate, 1) : 0.0,
+            ];
+        })->values()->all();
+
+        $totalPvCount = (int) $pageStats->sum('views');
+        $totalRage = (int) $pageStats->sum('rage_clicks');
+        $totalQuickBacks = (int) $pageStats->sum('quick_backs');
+        $topExit = $pageStats->sortByDesc('exits')->first();
+        $topBounceEntry = $entryBounces->sortByDesc('bounce_rate')->first();
+
+        return [
+            'period_days' => $days,
+            'summary' => [
+                'total_visits' => $totalVisits,
+                'completed_visits' => $completedVisits,
+                'bounced_visits' => $bouncedVisits,
+                'overall_bounce_rate' => $completedVisits > 0 ? round(($bouncedVisits / $completedVisits) * 100, 1) : 0.0,
+                'quick_exit_visits' => $quickExitVisits,
+                'quick_exit_rate' => $completedVisits > 0 ? round(($quickExitVisits / $completedVisits) * 100, 1) : 0.0,
+                'avg_pages_per_visit' => $avgPages,
+                'avg_visit_seconds' => $avgVisitSeconds,
+                'top_exit_path' => $topExit['path'] ?? null,
+                'top_exit_section' => $topExit['section'] ?? null,
+                'top_exit_count' => $topExit['exits'] ?? 0,
+                'top_bounce_section' => $topBounceEntry['entry_section'] ?? null,
+                'top_bounce_rate' => $topBounceEntry['bounce_rate'] ?? 0.0,
+                'total_rage_clicks' => $totalRage,
+                'total_quick_backs' => $totalQuickBacks,
+                'quick_back_rate' => $totalPvCount > 0 ? round(($totalQuickBacks / $totalPvCount) * 100, 1) : 0.0,
+            ],
+            'exit_pages' => $pageStats->sortByDesc('exits')->take(20)->values()->all(),
+            'exit_sections' => $exitSections->all(),
+            'entry_bounces' => $entryBounces->all(),
+            'friction_hotspots' => $frictionHotspots->all(),
+            'top_dropoff_flows' => $topDropoffFlows->all(),
+            'by_device' => $byDevice->all(),
+            'funnels' => $funnels,
         ];
     }
 }

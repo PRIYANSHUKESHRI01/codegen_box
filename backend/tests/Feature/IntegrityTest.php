@@ -224,8 +224,10 @@ class IntegrityTest extends TestCase
         [$sessionId] = $this->startAttempt();
 
         $first = $this->proctorStart($sessionId)->assertOk();
-        $first->assertJsonPath('integrity.policy.profile', 'standard')
-            ->assertJsonPath('integrity.policy.beat_interval', 12)
+        $first->assertJsonPath('integrity.policy.profile', 'soft_skill')
+            ->assertJsonPath('integrity.policy.beat_interval', 10)
+            ->assertJsonPath('integrity.policy.screen_share', 'required')
+            ->assertJsonPath('integrity.policy.chromium_only', true)
             ->assertJsonPath('integrity.status', 'active')
             ->assertJsonPath('integrity.next_batch_id', 1);
         $this->assertNotEmpty($first->json('integrity.nonce'));
@@ -369,16 +371,38 @@ class IntegrityTest extends TestCase
         $this->assertSame(1, $this->strikes($sessionId));
     }
 
-    public function test_ai_findings_cost_one_strike_each_in_the_standard_profile(): void
+    public function test_ai_findings_warn_without_strikes_on_soft_skill_and_coding_while_staying_strict_on_ai_interviews(): void
     {
         Sanctum::actingAs($this->student());
         [$sessionId, , $uuid] = $this->proctoredAttempt();
 
-        $this->beat($uuid, [$this->ev('multiple_faces'), $this->ev('phone_detected'), $this->ev('no_face')])->assertOk();
+        // Soft skills logs AI findings as warnings without issuing strikes or locking the session,
+        // and never penalizes speech detection.
+        $this->beat($uuid, [
+            $this->ev('multiple_faces'),
+            $this->ev('phone_detected'),
+            $this->ev('no_face'),
+            $this->ev('face_away'),
+            $this->ev('face_mismatch', ['grace_period_exceeded' => true]),
+            $this->ev('speech_detected', ['grace_period_exceeded' => true]),
+        ])->assertOk();
 
-        $this->assertSame(3, $this->strikes($sessionId));
-        $this->assertSame(3, IntegrityEvent::whereIn('type', ['multiple_faces', 'phone_detected', 'no_face'])->count());
+        $this->assertSame(0, $this->strikes($sessionId));
+        $this->assertSame(6, IntegrityEvent::whereIn('type', ['multiple_faces', 'phone_detected', 'no_face', 'face_away', 'face_mismatch', 'speech_detected'])->count());
         $this->assertGreaterThan(0, IntegritySession::where('uuid', $uuid)->value('risk_score'));
+
+        // Screen minimize / tab switch DOES issue a strike on Soft Skills.
+        $this->beat($uuid, [$this->ev('tab_switch', ['via' => 'screen_minimized'])])->assertOk();
+        $this->assertSame(1, $this->strikes($sessionId));
+
+        // Coding tests (strict profile) also warn on AI findings without strikes, while Interviews (standard) remain strict.
+        $codingProfile = \App\Services\Integrity\Profiles::forSurface('contest');
+        $interviewProfile = \App\Services\Integrity\Profiles::forSurface('interview');
+        $this->assertSame(0, \App\Services\Integrity\EventCatalog::resolve('face_away', ['grace_period_exceeded' => true], $codingProfile)['strike']);
+        $this->assertSame(0, \App\Services\Integrity\EventCatalog::resolve('speech_detected', ['grace_period_exceeded' => true], $codingProfile)['strike']);
+        $this->assertSame(1, \App\Services\Integrity\EventCatalog::resolve('multiple_faces', [], $interviewProfile)['strike']);
+        $this->assertSame(1, \App\Services\Integrity\EventCatalog::resolve('speech_detected', [], $interviewProfile)['strike']);
+        $this->assertSame(\App\Services\Integrity\EventCatalog::STRIKE_LOCK, \App\Services\Integrity\EventCatalog::resolve('face_away', ['grace_period_exceeded' => true], $interviewProfile)['strike']);
     }
 
     public function test_a_long_silence_costs_a_strike_when_the_page_comes_back(): void
@@ -766,7 +790,7 @@ class IntegrityTest extends TestCase
 
     public function test_a_required_guardian_blocks_the_start_until_it_is_running_and_clean(): void
     {
-        config(['integrity.profiles.standard.guardian' => 'required']);
+        config(['integrity.profiles.soft_skill.guardian' => 'required']);
         $student = $this->student();
         Sanctum::actingAs($student);
         [$sessionId] = $this->startAttempt();
@@ -998,7 +1022,7 @@ class IntegrityTest extends TestCase
 
     public function test_a_browser_started_for_remote_control_blocks_the_start_with_a_fix_and_a_new_keyboard_is_only_a_flag(): void
     {
-        config(['integrity.profiles.standard.guardian' => 'required']);
+        config(['integrity.profiles.soft_skill.guardian' => 'required']);
         $student = $this->student();
         $g = $this->pairGuardian($student);
         $this->guardianBeat($g, ['state' => ['version' => '1.0.0', 'blockers' => [['type' => 'browser_flag', 'name' => 'msedge.exe --remote-debugging-port']]]])->assertOk();

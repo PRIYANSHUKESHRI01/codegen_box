@@ -81,7 +81,7 @@ final class StudentImportSheets
      * @param  list<array{name: string, discipline: string}>  $branches
      * @param  array{0: string, 1: string}|null  $sample
      */
-    public static function template(array $branches, ?string $department = null, ?array $sample = null): string
+    public static function template(array $branches, ?string $department = null, ?array $sample = null, string $sampleYear = '3rd year'): string
     {
         [$sampleBranch, $sampleRoll] = $sample ?? ['Mechanical Engineering', '21ME1042'];
 
@@ -89,7 +89,7 @@ final class StudentImportSheets
         $students = $book->getActiveSheet()->setTitle('Students');
         $students->fromArray([
             self::HEADER,
-            ['Alex Chen', 'alex.chen@student.example.edu', $sampleRoll, $sampleBranch, 'A', 8.4, 0, '+91-9876543210', '+91-9876500000', '3rd year', 91.2, 88.5],
+            ['Alex Chen', 'alex.chen@student.example.edu', $sampleRoll, $sampleBranch, 'A', 8.4, 0, '+91-9876543210', '+91-9876500000', $sampleYear, 91.2, 88.5],
         ], null, 'A1');
 
         $students->getStyle('A1:L1')->getFont()->setBold(true);

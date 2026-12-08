@@ -57,6 +57,21 @@ class SuperAdminVaultAiController extends Controller
         return response()->json($this->payload($user->fresh()));
     }
 
+    /**
+     * Full clean-slate reset of the student's entire Vault AI Interview history so they can attempt 2 fresh tech stacks.
+     */
+    public function resetAll(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:300'],
+        ]);
+
+        $student = $this->student($user);
+        $summary = $this->admin->resetAllForStudent($student, $request->user(), $validated['reason']);
+
+        return response()->json($this->payload($student->fresh()) + ['reset_summary' => $summary]);
+    }
+
     public function grantAttempt(Request $request, User $user, string $stackKey): JsonResponse
     {
         $validated = $request->validate([
@@ -236,6 +251,7 @@ class SuperAdminVaultAiController extends Controller
     {
         $validated = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'custom_message' => ['nullable', 'string', 'max:2000'],
             'interview_session_id' => ['nullable', 'integer', 'exists:interview_sessions,id'],
             'stack_key' => ['nullable', 'string', 'max:50'],
         ]);
@@ -244,6 +260,10 @@ class SuperAdminVaultAiController extends Controller
             $this->knownStack($validated['stack_key']);
         }
 
+        $customMessage = isset($validated['custom_message']) && trim($validated['custom_message']) !== ''
+            ? trim($validated['custom_message'])
+            : null;
+
         $student = $this->student($user);
         $meta = $this->admin->disqualifyForMisconduct(
             user: $student,
@@ -251,6 +271,7 @@ class SuperAdminVaultAiController extends Controller
             reason: $validated['reason'],
             interviewSessionId: isset($validated['interview_session_id']) ? (int) $validated['interview_session_id'] : null,
             stackKey: $validated['stack_key'] ?? null,
+            customMessage: $customMessage,
         );
 
         return response()->json($this->payload($student->fresh()) + ['disqualification_meta' => $meta]);

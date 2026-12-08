@@ -12,6 +12,10 @@ export interface FocusOptions {
   focusLossStrikeSeconds: number;
   /** The page left fullscreen: the engine puts up the blocking "resume" layer. */
   onFullscreenExit: () => void;
+  /** Screen was minimized / hidden / shrunk out of full view: triggers the max 15s resume deadline. */
+  onScreenMinimize?: () => void;
+  /** Window became visible again while native fullscreen is still intact. */
+  onScreenRestore?: () => void;
   now?: () => number;
 }
 
@@ -63,12 +67,44 @@ export function installFocusDetector(emit: Emit, o: FocusOptions): () => void {
   };
 
   const onVisibility = () => {
-    if (document.hidden) once("tab_switch");
+    if (document.hidden) {
+      once("tab_switch", { via: "visibility" });
+      o.onScreenMinimize?.();
+    } else if (document.fullscreenElement) {
+      o.onScreenRestore?.();
+    }
   };
   const onFullscreen = () => {
     if (!document.fullscreenElement) {
       once("fullscreen_exit");
       o.onFullscreenExit();
+    } else if (!document.hidden) {
+      o.onScreenRestore?.();
+    }
+  };
+  const availW = typeof window.screen !== "undefined" ? Number(window.screen.availWidth || 0) : 0;
+  const availH = typeof window.screen !== "undefined" ? Number(window.screen.availHeight || 0) : 0;
+  let wasFullscreenOrLarge = Boolean(document.fullscreenElement) || (availW >= 800 && window.innerWidth >= availW * 0.85);
+  const checkMinimize = () => {
+    if (document.hidden) {
+      once("tab_switch", { via: "screen_minimized" });
+      o.onScreenMinimize?.();
+      return;
+    }
+    const collapsed =
+      (window.outerHeight > 0 && window.outerHeight <= 220) ||
+      (window.outerWidth > 0 && window.outerWidth <= 220);
+    const shrunk =
+      wasFullscreenOrLarge &&
+      availW >= 800 &&
+      availH >= 500 &&
+      (window.innerWidth < availW * 0.65 || window.innerHeight < availH * 0.65);
+    if (collapsed || shrunk) {
+      once("tab_switch", { via: "screen_minimized", w: window.innerWidth, h: window.innerHeight });
+      o.onScreenMinimize?.();
+    }
+    if (document.fullscreenElement || (availW >= 800 && window.innerWidth >= availW * 0.85)) {
+      wasFullscreenOrLarge = true;
     }
   };
   const onBlur = () => startBlur();
@@ -77,6 +113,10 @@ export function installFocusDetector(emit: Emit, o: FocusOptions): () => void {
     const focused = document.hasFocus();
     if (!focused) startBlur();
     else endBlur();
+    if (document.hidden) {
+      once("tab_switch", { via: "screen_minimized" });
+      o.onScreenMinimize?.();
+    }
   }, POLL_MS);
 
   // beforeunload: the page is going away mid-attempt. The transport sends one last batch with keepalive; here we only name it.
@@ -84,6 +124,7 @@ export function installFocusDetector(emit: Emit, o: FocusOptions): () => void {
 
   document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("fullscreenchange", onFullscreen);
+  window.addEventListener("resize", checkMinimize);
   window.addEventListener("blur", onBlur);
   window.addEventListener("focus", onFocus);
   window.addEventListener("beforeunload", onBeforeUnload);
@@ -91,6 +132,7 @@ export function installFocusDetector(emit: Emit, o: FocusOptions): () => void {
   return () => {
     document.removeEventListener("visibilitychange", onVisibility);
     document.removeEventListener("fullscreenchange", onFullscreen);
+    window.removeEventListener("resize", checkMinimize);
     window.removeEventListener("blur", onBlur);
     window.removeEventListener("focus", onFocus);
     window.removeEventListener("beforeunload", onBeforeUnload);

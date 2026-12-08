@@ -27,6 +27,8 @@ import { VaultPlacementGuide } from "./VaultPlacementGuide";
  */
 export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraResult }) {
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [hasCanvasStream, setHasCanvasStream] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -39,6 +41,25 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
       if (dualCam.remoteStream) void el.play().catch(() => undefined);
     }
   }, [dualCam.remoteStream]);
+
+  useEffect(() => {
+    if (dualCam.remoteStream || !dualCam.subscribeLiveFrames) {
+      setHasCanvasStream(false);
+      return;
+    }
+    return dualCam.subscribeLiveFrames((bitmap) => {
+      const canvas = liveCanvasRef.current;
+      if (!canvas) return;
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      setHasCanvasStream(true);
+    });
+  }, [dualCam.remoteStream, dualCam.subscribeLiveFrames]);
 
   const handleCopy = () => {
     if (!dualCam.qrUrl || !navigator.clipboard?.writeText) return;
@@ -136,19 +157,30 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
           >
             {dualCam.remoteStream ? (
               <video ref={remoteVideoRef} muted playsInline autoPlay className="h-full w-full object-cover" />
-            ) : dualCam.previewDataUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={dualCam.previewDataUrl}
-                decoding="async"
-                alt="Back-side phone camera alignment preview"
-                className="h-full w-full object-cover"
-              />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-2 text-3xs text-slate-400">
-                <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
-                <span>Establishing live camera stream…</span>
-              </div>
+              <>
+                <canvas
+                  ref={liveCanvasRef}
+                  aria-label={hasCanvasStream ? "Back-side phone camera live preview" : undefined}
+                  className={cn("h-full w-full object-cover", !hasCanvasStream && "hidden")}
+                />
+                {!hasCanvasStream && (
+                  dualCam.previewDataUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={dualCam.previewDataUrl}
+                      decoding="async"
+                      alt="Back-side phone camera alignment preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 text-3xs text-slate-400">
+                      <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+                      <span>Establishing live camera stream…</span>
+                    </div>
+                  )
+                )}
+              </>
             )}
 
             {/* Alignment guide corner brackets */}
@@ -180,8 +212,8 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
                 <Video className="h-3 w-3 text-emerald-400" />
                 {dualCam.remoteStream
                   ? "HD Live Video (P2P)"
-                  : dualCam.streamMode === "realtime"
-                    ? "Real-Time Live Feed"
+                  : hasCanvasStream || dualCam.streamMode === "realtime"
+                    ? "Live Real-Time Feed"
                     : "Syncing Feed"}
               </span>
               <span className="text-emerald-300">Keep screen inside frame</span>

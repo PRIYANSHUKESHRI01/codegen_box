@@ -21,6 +21,7 @@ class VaultProctoringDisqualificationMail extends Mailable
         public ?string $stackName = null,
         public ?string $interviewTitle = null,
         public ?string $reviewedAtLabel = null,
+        public ?string $customMessage = null,
     ) {}
 
     public function build(): self

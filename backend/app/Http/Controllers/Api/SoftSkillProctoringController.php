@@ -42,11 +42,16 @@ class SoftSkillProctoringController extends Controller
         $this->integrity->preflight($request->user(), 'soft_skill', $request);
 
         $proctoringSession = $this->proctoring->startOrResume($softSkillSession, $validated['device_info'] ?? []);
+        $softSkillSession->refresh()->loadMissing('assessment');
 
         // The integrity layer (heartbeat, evidence, device/address binding). Null when it is switched off.
         $integrity = $this->integrity->attach($request->user(), 'soft_skill', $proctoringSession, $validated['integrity'] ?? [], $request);
 
-        return response()->json(['session' => $this->sessionPayload($proctoringSession), 'integrity' => $integrity]);
+        return response()->json([
+            'session' => $this->sessionPayload($proctoringSession),
+            'deadline_at' => $softSkillSession->started_at?->copy()->addMinutes($softSkillSession->assessment->duration_minutes ?? 45)->toIso8601String(),
+            'integrity' => $integrity,
+        ]);
     }
 
     public function reportViolation(Request $request, SoftSkillSession $softSkillSession)

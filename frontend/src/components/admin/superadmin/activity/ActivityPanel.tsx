@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, Building2, Grid3x3, LogIn } from "lucide-react";
+import { Activity, Building2, DoorOpen, Grid3x3, LogIn } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BounceDropoffPanel } from "./BounceDropoffPanel";
 import { CollegeDetail } from "./CollegeDetail";
 import { CollegesPanel } from "./CollegesPanel";
 import { LivePanel } from "./LivePanel";
@@ -10,10 +11,11 @@ import { PatternsPanel } from "./PatternsPanel";
 import { PersonDrawer } from "./PersonDrawer";
 import { SignInsPanel } from "./SignInsPanel";
 
-type View = "live" | "colleges" | "signins" | "patterns";
+type View = "live" | "dropoff" | "colleges" | "signins" | "patterns";
 
 const VIEWS: { id: View; label: string; icon: typeof Activity }[] = [
   { id: "live", label: "Live now", icon: Activity },
+  { id: "dropoff", label: "Bounce & drop-off", icon: DoorOpen },
   { id: "colleges", label: "Colleges & logins", icon: Building2 },
   { id: "signins", label: "Sign-in log", icon: LogIn },
   { id: "patterns", label: "Usage patterns", icon: Grid3x3 },
@@ -57,6 +59,7 @@ export function ActivityPanel({ initialCollegeId = null }: { initialCollegeId?: 
       </div>
 
       {view === "live" && <LivePanel onOpenPerson={setPersonId} onOpenCollege={openCollege} />}
+      {view === "dropoff" && <BounceDropoffPanel />}
       {view === "colleges" && (collegeId ? <CollegeDetail collegeId={collegeId} onBack={() => setCollegeId(null)} onOpenPerson={setPersonId} /> : <CollegesPanel onOpenCollege={openCollege} />)}
       {view === "signins" && <SignInsPanel onOpenPerson={setPersonId} onOpenCollege={openCollege} />}
       {view === "patterns" && <PatternsPanel />}

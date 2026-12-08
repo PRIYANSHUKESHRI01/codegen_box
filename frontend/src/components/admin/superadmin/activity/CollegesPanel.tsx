@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { BellOff, BellRing, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { CollegeDirectory, CollegeStatus } from "@/types/activity";
@@ -13,6 +13,7 @@ const SORTS = [
   { id: "attention", label: "Needs a call first" },
   { id: "recent", label: "Most recently active" },
   { id: "students", label: "Most students" },
+  { id: "imports", label: "CSV imports" },
   { id: "name", label: "Name" },
 ];
 
@@ -28,6 +29,8 @@ export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) =
   const [page, setPage] = useState(1);
   const [data, setData] = useState<CollegeDirectory | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [togglingPushMail, setTogglingPushMail] = useState(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -55,15 +58,73 @@ export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) =
   }, [load]);
   usePoll(load, 30_000, data !== null);
 
+  const handleToggleGlobalPushMail = async () => {
+    if (togglingPushMail) return;
+    setTogglingPushMail(true);
+    setToggleError(null);
+    try {
+      const res = await api.post<{ enabled: boolean }>("/superadmin/tpo-push-mail/toggle");
+      setData((prev) => (prev ? { ...prev, push_mail_global_enabled: res.enabled } : prev));
+    } catch (err) {
+      setToggleError(err instanceof ApiError ? err.message : "Couldn't update Auto Push Mail status.");
+    } finally {
+      setTogglingPushMail(false);
+    }
+  };
+
   if (error && !data) return <ErrorBox message={error} onRetry={load} />;
   if (!data) return <Spinner label="Loading colleges…" />;
 
   const counts = data.counts;
   const all = Object.values(counts).reduce((a, n) => a + (n ?? 0), 0);
   const pages = Math.max(1, Math.ceil(data.total / data.per_page));
+  const globalPushEnabled = data.push_mail_global_enabled ?? true;
 
   return (
     <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border-subtle bg-surface px-4 py-3 shadow-subtle">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-primary">Auto Push Mail (24h–7d)</span>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-3xs font-bold",
+                globalPushEnabled
+                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                  : "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+              )}
+            >
+              <span className={cn("h-1.5 w-1.5 rounded-full", globalPushEnabled ? "bg-emerald-500" : "bg-rose-500")} aria-hidden />
+              {globalPushEnabled ? "Active" : "Deactivated"}
+            </span>
+          </div>
+          <p className="mt-0.5 text-2xs text-text-muted">
+            Emails onboarded college TPOs every 24 hours if they have not logged in yet — stops automatically after 7 days.
+          </p>
+          {toggleError && <p className="mt-1 text-2xs font-semibold text-rose-600 dark:text-rose-300">{toggleError}</p>}
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleGlobalPushMail}
+          disabled={togglingPushMail}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50",
+            globalPushEnabled
+              ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+          )}
+        >
+          {togglingPushMail ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          ) : globalPushEnabled ? (
+            <BellOff className="h-3.5 w-3.5" aria-hidden />
+          ) : (
+            <BellRing className="h-3.5 w-3.5" aria-hidden />
+          )}
+          {globalPushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
+        </button>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by login status">
         <Chip active={status === "all"} onClick={() => { setStatus("all"); setPage(1); }}>
           All <b className="ml-1 font-mono">{all}</b>
@@ -124,12 +185,48 @@ export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) =
                   </td>
                   <td className="py-3 pr-3">
                     <StateBadge state={c.status} label={c.status_label} />
-                    {c.tpos.slice(0, 2).map((t) => (
-                      <div key={t.id} className="mt-1 text-2xs text-text-muted">
-                        {t.email}
-                        {t.state !== "active" && <span> · issued {ago(t.issued_at)}</span>}
-                      </div>
-                    ))}
+                    {c.tpos.slice(0, 2).map((t) => {
+                      const passwordSet = t.has_set_password ?? (t.state === "password_set" || t.state === "active" || t.state === "dormant");
+                      const loggedIn = t.has_logged_in ?? ((t.sign_ins ?? 0) > 0 || t.state === "active" || t.state === "dormant");
+                      const reminders = t.reminder_count ?? 0;
+                      return (
+                        <div key={t.id} className="mt-1 space-y-0.5 text-2xs text-text-muted">
+                          <div>
+                            {t.email}
+                            {t.state !== "active" && <span> · issued {ago(t.issued_at)}</span>}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-3xs">
+                            <span className={cn("font-semibold", passwordSet ? "text-emerald-600 dark:text-emerald-300" : "text-amber-600 dark:text-amber-300")}>
+                              {passwordSet ? `Password set${t.password_set_at ? ` (${date(t.password_set_at)})` : ""}` : "Password not set"}
+                            </span>
+                            <span>·</span>
+                            <span className={loggedIn ? "text-text-secondary" : "text-text-muted"}>
+                              {loggedIn ? `${t.sign_ins ?? 1} sign-in${t.sign_ins === 1 ? "" : "s"}` : "Never logged in"}
+                            </span>
+                            {reminders > 0 && (
+                              <>
+                                <span>·</span>
+                                <span className="font-medium text-indigo-600 dark:text-indigo-300" title={t.reminded_at ? `Last push mail ${ago(t.reminded_at)}` : undefined}>
+                                  {reminders} push mail{reminders === 1 ? "" : "s"}
+                                </span>
+                              </>
+                            )}
+                            {t.reminder_window_expired && (
+                              <>
+                                <span>·</span>
+                                <span className="text-text-muted">7d cap reached</span>
+                              </>
+                            )}
+                            {c.push_mail_enabled === false && (
+                              <>
+                                <span>·</span>
+                                <span className="font-medium text-amber-600 dark:text-amber-300">Push mail paused</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </td>
                   <td className="py-3 pr-3">
                     {c.plan ? (
@@ -153,6 +250,14 @@ export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) =
                         {c.students.activated} set password · {c.students.active_7d} active this week
                       </span>
                     )}
+                    {c.imports && c.imports.batches > 0 ? (
+                      <span className="mt-0.5 block text-3xs font-medium text-indigo-600 dark:text-indigo-300">
+                        {c.imports.batches} CSV batch{c.imports.batches === 1 ? "" : "es"} · {c.imports.successful_rows} imported
+                        {c.imports.latest_at ? ` (${ago(c.imports.latest_at)})` : ""}
+                      </span>
+                    ) : c.imports ? (
+                      <span className="mt-0.5 block text-3xs text-text-muted">No CSV imports</span>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-3 text-text-secondary">{ago(c.last_activity_at)}</td>
                   <td className="py-3 pr-4">

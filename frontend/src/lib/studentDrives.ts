@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { subscribeToArrivals } from "@/lib/notifications";
+import type { StudentCampusDrive } from "@/types/campusDrive";
 import type { MyDriveApplication, UpcomingPlacementDrive } from "@/types/placement";
 
 /** One drive as `GET /drives` sends it (snake_case); the student's own college, published drives only. */
@@ -124,4 +126,50 @@ export function useStudentDrives(enabled: boolean): StudentDrivesState {
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   return { drives, access, loading, failed, reload };
+}
+
+/** True when a Campus Drive has ended or all of its scheduled rounds have been submitted. */
+export function isCampusDrivePast(cd: StudentCampusDrive): boolean {
+  if (cd.drive_ended) return true;
+  if (cd.rounds.length > 0 && cd.rounds.every((r) => r.marks_obtained !== null && !r.proctoring_locked)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Scheduled Campus Placement Drives for the logged-in student (shared between Overview and Upcoming Drives),
+ * automatically refreshing in real time whenever a drive notification arrives.
+ */
+export function useCampusDrives(enabled: boolean) {
+  const [campusDrives, setCampusDrives] = useState<StudentCampusDrive[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    setLoading(true);
+    try {
+      const res = await api.get<{ campus_drives: StudentCampusDrive[] }>("/campus-drives");
+      setCampusDrives(res.campus_drives ?? []);
+    } catch {
+      setCampusDrives([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeToArrivals((items) => {
+      if (items.some((n) => n.category === "drives" || n.type.startsWith("drive"))) {
+        void reload();
+      }
+    });
+  }, [enabled, reload]);
+
+  return { campusDrives, loading, reload };
 }

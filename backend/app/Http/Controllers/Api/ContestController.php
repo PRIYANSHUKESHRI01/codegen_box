@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CampusDriveRound;
+use App\Models\CampusDriveRoundAssignment;
 use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestSubmission;
+use App\Services\CampusDriveService;
 use App\Services\DailyChallengeService;
 use App\Services\ProblemCodeGenerator\StarterCodeGenerator;
 use Illuminate\Http\Request;
@@ -77,6 +80,23 @@ class ContestController extends Controller
                 ->with($includeDetails ? ['problem.sampleTestCases'] : ['problem:id,slug,title,difficulty'])
                 ->orderBy('display_order')
                 ->get();
+
+            // When this contest powers a rotated Campus Drive Coding round (Set 1/2/3), restrict visibility to the candidate's 3 assigned problems.
+            $driveRound = CampusDriveRound::where('contest_id', $contest->id)->first();
+            if ($driveRound && $request->user()) {
+                $driveAssignment = CampusDriveRoundAssignment::where('campus_drive_round_id', $driveRound->id)
+                    ->where('user_id', $request->user()->id)
+                    ->first();
+                $assignedIds = app(CampusDriveService::class)->assignedCodingProblemIds($driveRound, $driveAssignment);
+                if ($assignedIds !== null) {
+                    $contestProblems = $contestProblems
+                        ->filter(fn ($cp) => in_array((int) $cp->problem_id, $assignedIds, true))
+                        ->sortBy(fn ($cp) => array_search((int) $cp->problem_id, $assignedIds, true))
+                        ->values();
+                    $payload['problem_count'] = $contestProblems->count();
+                    $payload['total_points'] = (int) $contestProblems->sum('points');
+                }
+            }
 
             $payload['problems'] = $contestProblems
                 ->map(fn ($cp) => [

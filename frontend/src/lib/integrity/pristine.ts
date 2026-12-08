@@ -146,20 +146,86 @@ export function findAutomation(): string[] {
 /** Extensions that put their own scripts or styles into the page (content scripts expose themselves through resource URLs). */
 export function findExtensionInjection(): string[] {
   const hosts = new Set<string>();
-  const scheme = /^(chrome|moz|safari-web)-extension:\/\/([^/]+)/;
+  const scheme = /^(chrome|moz|safari-web|edge)-extension:\/\/([^/]+)/;
 
   try {
     for (const entry of performance.getEntriesByType("resource")) {
       const m = scheme.exec(entry.name);
       if (m) hosts.add(m[2]);
     }
-    document.querySelectorAll<HTMLElement>("script[src], link[href], iframe[src], img[src]").forEach((el) => {
-      const m = scheme.exec(el.getAttribute("src") ?? el.getAttribute("href") ?? "");
+    document.querySelectorAll<HTMLElement>("script[src], link[href], iframe[src], img[src], style").forEach((el) => {
+      const attr = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
+      const m = scheme.exec(attr);
       if (m) hosts.add(m[2]);
+      if (el.tagName === "STYLE" && el.textContent) {
+        const inlineMatch = /(chrome|moz|safari-web|edge)-extension:\/\/([^/"')\s]+)/.exec(el.textContent);
+        if (inlineMatch) hosts.add(inlineMatch[2]);
+      }
     });
   } catch {
     /* nothing to report */
   }
 
-  return Array.from(hosts).slice(0, 5);
+  return Array.from(hosts).slice(0, 10);
+}
+
+const KNOWN_EXTENSION_SELECTORS = [
+  "grammarly-desktop-integration",
+  "[data-gramm]",
+  "[data-gramm_editor]",
+  "[id*='chatgpt']",
+  "[class*='chatgpt']",
+  "[id*='blackbox']",
+  "[class*='blackbox']",
+  "[id*='copilot']",
+  "[id*='monaco-helper']",
+  "[data-extension-id]",
+  "merlin-ext",
+  "sider-root",
+  "monica-root",
+] as const;
+
+export interface ExtensionScanResult {
+  hosts: string[];
+  signals: string[];
+  count: number;
+  shouldBlock: boolean;
+}
+
+/**
+ * Deeper scan for multiple browser extensions or injected helper/AI/copy-unblocker DOM & shadow artifacts.
+ * Blocks when >= 2 extensions are injecting into the page OR any known AI/cheat helper artifact is detected.
+ */
+export function findExtensionSignals(): ExtensionScanResult {
+  const hosts = findExtensionInjection();
+  const signals = new Set<string>();
+
+  try {
+    for (const sel of KNOWN_EXTENSION_SELECTORS) {
+      if (document.querySelector(sel)) {
+        signals.add(`dom:${sel}`);
+      }
+    }
+
+    // Catch unknown extensions injecting top-level sibling containers under <html> outside <body>/<head>
+    const htmlChildren = Array.from(document.documentElement?.children ?? []);
+    for (const el of htmlChildren) {
+      if (el.tagName !== "HEAD" && el.tagName !== "BODY" && el.tagName !== "IFRAME") {
+        signals.add(`root:${el.tagName.toLowerCase()}`);
+      }
+    }
+  } catch {
+    /* nothing to report */
+  }
+
+  const count = Math.max(hosts.length, hosts.length + signals.size);
+  // Block if student has multiple (>= 2) page-injecting extensions or any specific AI/helper extension artifact
+  const shouldBlock = hosts.length >= 2 || signals.size > 0;
+
+  return {
+    hosts,
+    signals: Array.from(signals).slice(0, 8),
+    count,
+    shouldBlock,
+  };
 }

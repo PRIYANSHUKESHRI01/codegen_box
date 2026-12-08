@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X } from "lucide-react";
+import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X, BellOff, BellRing } from "lucide-react";
 import { BulkImportStudentsPanel } from "@/components/dashboard/tpo/BulkImportStudentsPanel";
 import { CollegeCoordinatorsModal } from "@/components/admin/mellow/CollegeCoordinatorsModal";
 import { CollegeDepartmentsModal } from "@/components/admin/mellow/CollegeDepartmentsModal";
@@ -141,13 +141,20 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
   const [planCollege, setPlanCollege] = useState<College | null>(null);
   const [seatsCollege, setSeatsCollege] = useState<College | null>(null);
   const [endPlanCollege, setEndPlanCollege] = useState<{ id: number; name: string } | null>(null);
+  const [globalPushMailEnabled, setGlobalPushMailEnabled] = useState(true);
+  const [togglingGlobalPush, setTogglingGlobalPush] = useState(false);
 
   const loadColleges = useCallback(() => {
     setCollegesLoading(true);
     setLoadFailed(false);
     api
-      .get<{ colleges: ApiCollege[] }>("/admin/colleges")
-      .then((res) => setColleges(res.colleges.map(mapCollegeFromApi)))
+      .get<{ colleges: ApiCollege[]; tpo_push_mail_global_enabled?: boolean }>("/admin/colleges")
+      .then((res) => {
+        setColleges(res.colleges.map(mapCollegeFromApi));
+        if (typeof res.tpo_push_mail_global_enabled === "boolean") {
+          setGlobalPushMailEnabled(res.tpo_push_mail_global_enabled);
+        }
+      })
       .catch((err) => {
         setLoadFailed(true);
         triggerToast(err instanceof ApiError ? err.message : "Failed to load partner universities.", "error");
@@ -167,6 +174,30 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
       triggerToast(college.tpoBlocked ? `TPO account for ${college.name} unblocked.` : `TPO account for ${college.name} blocked.`);
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to update TPO account.", "error");
+    }
+  };
+
+  const handleToggleCollegePushMail = async (college: College) => {
+    try {
+      const res = await api.post<{ college_id: number; push_mail_enabled: boolean }>(`/superadmin/colleges/${college.id}/push-mail/toggle`);
+      setColleges((prev) => prev.map((c) => (c.id === college.id ? { ...c, tpoPushMailEnabled: res.push_mail_enabled } : c)));
+      triggerToast(res.push_mail_enabled ? `Activated 24h–7d login push mail for ${college.name}.` : `Deactivated auto push mail for ${college.name}.`);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update college push mail setting.", "error");
+    }
+  };
+
+  const handleToggleGlobalPushMail = async () => {
+    if (togglingGlobalPush) return;
+    setTogglingGlobalPush(true);
+    try {
+      const res = await api.post<{ enabled: boolean }>("/superadmin/tpo-push-mail/toggle");
+      setGlobalPushMailEnabled(res.enabled);
+      triggerToast(res.enabled ? "Auto Push Mail (24h–7d) activated platform-wide." : "Auto Push Mail deactivated platform-wide.");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update Auto Push Mail status.", "error");
+    } finally {
+      setTogglingGlobalPush(false);
     }
   };
 
@@ -233,6 +264,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
     onDepartments: () => setDepartmentsCollege({ id: Number(col.id), name: col.name }),
     onCoordinators: () => setCoordinatorsCollege({ id: Number(col.id), name: col.name }),
     onToggleTpoBlock: () => handleToggleTpoBlock(col),
+    onTogglePushMail: canManageDetails ? () => handleToggleCollegePushMail(col) : undefined,
     onDelete: canDeleteColleges ? () => setDeleteTarget({ id: Number(col.id), name: col.name }) : undefined,
   });
 
@@ -250,14 +282,33 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
           </h2>
           <p className="mt-1 text-xs text-text-muted">Supervise onboarded colleges, provision TPO credentials, and manage institutional plans.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowOnboard(true)}
-          className="flex shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-xs font-bold text-white shadow-subtle transition-all hover:bg-accent-primary-hover hover:shadow-glow"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Onboard University</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManageDetails && (
+            <button
+              type="button"
+              onClick={handleToggleGlobalPushMail}
+              disabled={togglingGlobalPush}
+              title="Toggle 24-hour login push emails sent to pending college TPOs (auto-stops after 7 days)"
+              className={cn(
+                "flex shrink-0 items-center justify-center gap-1.5 rounded-control border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50",
+                globalPushMailEnabled
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+              )}
+            >
+              {globalPushMailEnabled ? <BellOff className="h-3.5 w-3.5" /> : <BellRing className="h-3.5 w-3.5" />}
+              <span>{globalPushMailEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowOnboard(true)}
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-xs font-bold text-white shadow-subtle transition-all hover:bg-accent-primary-hover hover:shadow-glow"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Onboard University</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -515,7 +566,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
 
       {importCollege && (
         <Modal onClose={() => setImportCollege(null)} title={`Bulk Import for ${importCollege.name}`} subtitle="Add students to this college's roster" icon={Upload} size="2xl" closeOnBackdrop={false} bodyClassName="px-4 py-4 sm:px-6">
-          <BulkImportStudentsPanel collegeId={importCollege.id} collegeName={importCollege.name} />
+          <BulkImportStudentsPanel collegeId={importCollege.id} collegeName={importCollege.name} onCompleted={loadColleges} />
         </Modal>
       )}
 

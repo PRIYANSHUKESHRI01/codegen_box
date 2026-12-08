@@ -55,7 +55,7 @@ export function InterviewSessionHud({
 }) {
   const [toast, setToast] = useState<{ type: ViolationType; count: number; max: number } | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const { marker, graceWarning } = useIntegrityUi();
+  const { marker, graceWarning, awayCountdownSeconds } = useIntegrityUi();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -152,7 +152,11 @@ export function InterviewSessionHud({
                 {graceWarning.message}
               </p>
               <div className="mt-2.5 flex items-center justify-between gap-2 text-2xs text-white/80">
-                <span>Session will terminate automatically if not resolved.</span>
+                <span>
+                  {graceWarning.warningOnly
+                    ? "Warning logged — please resolve now (no strike issued)."
+                    : "Session will terminate automatically if not resolved."}
+                </span>
                 <span className="font-semibold underline">Auto-recovers when resolved</span>
               </div>
             </div>
@@ -167,7 +171,7 @@ export function InterviewSessionHud({
             Warning {toast.count}/{toast.max}
           </p>
           <p className="text-2xs text-text-secondary mt-1">
-            {violationLabel(toast.type)}. {toast.max - toast.count > 0 ? `${toast.max - toast.count} more strike${toast.max - toast.count === 1 ? "" : "s"} and your interview ends.` : ""}
+            {violationLabel(toast.type)}. {toast.max - toast.count > 0 ? `${toast.max - toast.count} more strike${toast.max - toast.count === 1 ? "" : "s"} and your ${embedded ? "assessment" : "interview"} ends.` : ""}
           </p>
         </div>
       )}
@@ -179,10 +183,25 @@ export function InterviewSessionHud({
               <Maximize className="h-7 w-7" aria-hidden />
             </div>
             <div className="space-y-2">
-              <h3 className="text-base font-extrabold text-primary">You left fullscreen</h3>
+              <h3 className="text-base font-extrabold text-primary">
+                {awayCountdownSeconds !== null ? "Screen Minimized / Fullscreen Exited" : "You left fullscreen"}
+              </h3>
+              {awayCountdownSeconds !== null && (
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <span className="inline-flex items-center rounded-full bg-status-danger/15 border border-status-danger/30 px-3 py-1 font-mono text-xs font-extrabold text-status-danger">
+                    Return within {awayCountdownSeconds}s or session blocks
+                  </span>
+                </div>
+              )}
+              {session && session.violation_count > 0 && (
+                <p className="text-2xs font-bold text-status-warning">
+                  Strike {session.violation_count}/{session.max_violations} recorded
+                </p>
+              )}
               <p className="text-xs leading-relaxed text-text-secondary">
-                This was logged as a strike. Resume fullscreen to continue your interview — leaving it again will count
-                toward your 3-strike limit.
+                {awayCountdownSeconds !== null
+                  ? "Exiting fullscreen or minimizing the screen issues 1 strike. You can remain away for at most 15 seconds — staying away longer will automatically block your attempt."
+                  : `This was logged as a strike. Resume fullscreen to continue your ${embedded ? "assessment" : "interview"} — leaving it again will count toward your 3-strike limit.`}
               </p>
             </div>
             <Button onClick={onResumeFullscreen} fullWidth>

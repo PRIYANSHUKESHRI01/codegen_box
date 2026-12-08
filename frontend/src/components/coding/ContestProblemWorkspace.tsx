@@ -41,6 +41,8 @@ import { warmUpEditor } from "@/lib/editorWarmup";
 import { StrikePill } from "@/components/proctoring/InterviewSessionHud";
 import { ProctoringOverlay, ProctoringStatusPill } from "@/components/proctoring/ProctoringOverlay";
 import { ProctoringLockedScreen } from "@/components/proctoring/ProctoringLockedScreen";
+import { ProctoringScreenFrame } from "@/components/proctoring/ProctoringScreenFrame";
+import { RoomBackdrop } from "@/components/dashboard/interviews/room/RoomBackdrop";
 
 function draftKey(contestSlug: string, contestProblemId: string, language: string) {
   return `aptrun:contest-draft:${contestSlug}:${contestProblemId}:${language}`;
@@ -61,6 +63,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   const slug = searchParams.get("contest") ?? searchParams.get("slug") ?? "";
   const urlProblemId = searchParams.get("contestProblemId") ?? "";
   const assessmentSlug = searchParams.get("assessment") ?? "";
+  const campusDriveSlug = searchParams.get("campus_drive") ?? "";
+  const campusRoundNum = searchParams.get("round") ?? "";
   const nav = useResilientNavigation();
 
   const [activeProblemId, setActiveProblemId] = useState(urlProblemId);
@@ -86,21 +90,28 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
   const contestProblemId = activeProblemId || urlProblemId;
 
-  const isCampusFlow = mode === "assessment" || Boolean(assessmentSlug);
-  const backHref = isCampusFlow
-    ? assessmentSlug
+  const isCampusDrive = Boolean(campusDriveSlug);
+  const isCampusFlow = mode === "assessment" || Boolean(assessmentSlug) || isCampusDrive;
+  const isLaunchpadFlow = Boolean(assessmentSlug) && !isCampusDrive;
+  const backHref = isCampusDrive
+    ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDriveSlug)}`
+    : isLaunchpadFlow
       ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
-      : "/dashboard/assessments"
-    : slug
-    ? `/dashboard/contests/view?slug=${slug}`
-    : "/dashboard/contests";
-  const backLabel = isCampusFlow ? "Back to Campus Assessment" : "Back to Contest";
+      : isCampusFlow
+        ? "/dashboard/assessments"
+        : slug
+          ? `/dashboard/contests/view?slug=${slug}`
+          : "/dashboard/contests";
+  const backLabel = isCampusDrive ? "Back to Placement Drive" : isCampusFlow ? "Back to Campus Assessment" : "Back to Contest";
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [, setPoints] = useState<number | null>(null);
   const [contestProblems, setContestProblems] = useState<NonNullable<ContestDetail["problems"]>>([]);
   const [submittedProblemIds, setSubmittedProblemIds] = useState<Set<string>>(() => new Set());
   const [solvedProblemIds, setSolvedProblemIds] = useState<Set<string>>(() => new Set());
+  const [savedDraftProblemIds, setSavedDraftProblemIds] = useState<Set<string>>(() => new Set());
+  const [questionsPreloaded, setQuestionsPreloaded] = useState(false);
+  const [finishingCampusRound, setFinishingCampusRound] = useState(false);
   const [advancingNextStage, setAdvancingNextStage] = useState(false);
   const [autoAdvanceCountdown, setAutoAdvanceCountdown] = useState<number | null>(null);
   const [lastSubmittedVerdict, setLastSubmittedVerdict] = useState<string | null>(null);
@@ -128,31 +139,40 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   }, [code, language]);
   const getCurrentCode = useCallback(() => codeRef.current, []);
 
+  const proctoringReady =
+    status === "ready" &&
+    Boolean(slug && contestProblemId) &&
+    loadState !== "not_found" &&
+    loadState !== "forbidden" &&
+    loadState !== "error";
+
   const proctoring = useProctoring({
     basePath: proctoringBasePath,
     activeProblemId: contestProblemId,
     keepKey: isCampusFlow && assessmentSlug ? `assessment:${assessmentSlug}` : undefined,
     requireScreenShare: isCampusFlow,
     requireChromium: isCampusFlow,
-    enabled: loadState === "ready",
+    enabled: proctoringReady,
     getCurrentCode,
   });
 
   const problemHref = useCallback(
     (targetId: number | string) => {
-      if (mode === "assessment") {
+      if (mode === "assessment" || isCampusDrive) {
         const params = new URLSearchParams({
           slug,
           contestProblemId: String(targetId),
         });
         if (assessmentSlug) params.set("assessment", assessmentSlug);
+        if (campusDriveSlug) params.set("campus_drive", campusDriveSlug);
+        if (campusRoundNum) params.set("round", campusRoundNum);
         return `/dashboard/assessments/coding?${params.toString()}`;
       }
-      return isCampusFlow && assessmentSlug
+      return isLaunchpadFlow && assessmentSlug
         ? `${contestProblemHref(slug, targetId)}&assessment=${encodeURIComponent(assessmentSlug)}`
         : contestProblemHref(slug, targetId);
     },
-    [mode, slug, isCampusFlow, assessmentSlug]
+    [mode, slug, isCampusDrive, assessmentSlug, campusDriveSlug, campusRoundNum, isLaunchpadFlow]
   );
 
   const applyLoadedProblem = useCallback(
@@ -173,6 +193,15 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       const nextId = String(targetId);
       if (!slug || !nextId || nextId === String(contestProblemId)) return;
 
+      // Persist the active question's current buffer synchronously before toggling so no code progress is ever lost.
+      if (problem && contestProblemId && typeof window !== "undefined") {
+        window.localStorage.setItem(draftKey(slug, String(contestProblemId), language), code);
+        if (code !== (problem.starter_code[language] ?? "")) {
+          setSavedDraftProblemIds((prev) => new Set(prev).add(String(contestProblemId)));
+        }
+        setSavedAt(Date.now());
+      }
+
       const targetHref = problemHref(nextId);
 
       // Update address bar cleanly in-place (no Next.js route transition / engine teardown).
@@ -187,7 +216,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
         applyLoadedProblem(cached);
       }
     },
-    [slug, contestProblemId, problemHref, applyLoadedProblem]
+    [slug, contestProblemId, problem, language, code, problemHref, applyLoadedProblem]
   );
 
   useEffect(() => {
@@ -206,6 +235,10 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       applyLoadedProblem(cached);
       return;
     }
+
+    // For Campus Drive / Launchpad coding flows, the bulk `/contests/${slug}?include_details=1`
+    // request below fetches all 3 problems in one round-trip, avoiding duplicate serialized requests.
+    if (isCampusFlow) return;
 
     let cancelled = false;
 
@@ -229,19 +262,28 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, slug, contestProblemId]);
 
-  // Bulk-load the coding round's problem list + problem details once so Q1/Q2/Q3 toggles are instantaneous.
+  // Bulk-load the coding round's problem list + problem details in a single round-trip while proctoring loads.
   useEffect(() => {
     if (status !== "ready" || !slug) return;
     let cancelled = false;
+    setQuestionsPreloaded(false);
     api
       .get<ContestDetail>(`/contests/${slug}?include_details=1`)
       .then((res) => {
-        if (cancelled || !res.problems) return;
+        if (cancelled) return;
+        if (!res.problems || res.problems.length === 0) {
+          if (isCampusFlow && !peekContestProblem(slug, contestProblemId)) {
+            setLoadState("forbidden");
+          }
+          return;
+        }
+        let hydratedActive = Boolean(peekContestProblem(slug, contestProblemId));
         if (res.problem_details) {
           seedContestProblems(slug, res.problem_details);
           const match = res.problem_details.find((item) => String(item.id) === String(contestProblemId));
           if (match) {
             applyLoadedProblem({ problem: match.problem, points: match.points });
+            hydratedActive = true;
           }
         }
         setContestProblems(res.problems);
@@ -252,6 +294,21 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
             prefetchContestProblem(slug, cp.id);
           }
         });
+        // Fallback single fetch only if bulk response did not hydrate the active problem
+        if (isCampusFlow && !hydratedActive && contestProblemId) {
+          loadContestProblem(slug, contestProblemId)
+            .then((single) => {
+              if (!cancelled) applyLoadedProblem(single);
+            })
+            .catch((err) => {
+              if (cancelled) return;
+              if (err instanceof ApiError && err.status === 404) setLoadState("not_found");
+              else if (err instanceof ApiError && err.status === 403) {
+                setForbiddenMessage(err.message || null);
+                setLoadState("forbidden");
+              } else setLoadState("error");
+            });
+        }
         if (solvedFromServer.size > 0) {
           setSolvedProblemIds((prev) => {
             const next = new Set(prev);
@@ -259,15 +316,68 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
             return next;
           });
         }
+        // Detect pre-existing localStorage drafts so left toggle indicates saved progress immediately
+        if (typeof window !== "undefined") {
+          const existingDrafts = new Set<string>();
+          res.problems.forEach((cp) => {
+            const prefix = `aptrun:contest-draft:${slug}:${cp.id}:`;
+            for (let i = 0; i < window.localStorage.length; i++) {
+              const k = window.localStorage.key(i);
+              if (k && k.startsWith(prefix)) {
+                existingDrafts.add(String(cp.id));
+                break;
+              }
+            }
+          });
+          if (existingDrafts.size > 0) setSavedDraftProblemIds(existingDrafts);
+        }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (cancelled || !isCampusFlow) return;
+        if (err instanceof ApiError && err.status === 404) setLoadState("not_found");
+        else if (err instanceof ApiError && err.status === 403) {
+          setForbiddenMessage(err.message || null);
+          setLoadState("forbidden");
+        } else if (!peekContestProblem(slug, contestProblemId)) {
+          setLoadState("error");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setQuestionsPreloaded(true);
+      });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, slug]);
 
+  const handleFinishCampusDriveRound = useCallback(async () => {
+    if (finishingCampusRound) return;
+    if (typeof window !== "undefined" && problem && contestProblemId) {
+      window.localStorage.setItem(draftKey(slug, String(contestProblemId), language), code);
+    }
+    setFinishingCampusRound(true);
+    try {
+      if (campusDriveSlug) {
+        await api.post(
+          `/campus-drives/${encodeURIComponent(campusDriveSlug)}/rounds/${encodeURIComponent(campusRoundNum || "2")}/finish`,
+          {}
+        );
+      }
+      proctoring.endSession();
+      toast.success("Coding round submitted! Returning to your drive.");
+      nav.go(backHref);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not finalize coding round. Please try again.");
+      setFinishingCampusRound(false);
+    }
+  }, [finishingCampusRound, problem, contestProblemId, slug, language, code, campusDriveSlug, campusRoundNum, proctoring, nav, backHref]);
+
   const handleAdvanceToInterview = useCallback(async () => {
+    if (isCampusDrive) {
+      handleFinishCampusDriveRound();
+      return;
+    }
     if (!isCampusFlow || !assessmentSlug || advancingNextStage) return;
     setAdvancingNextStage(true);
     setAutoAdvanceCountdown(null);
@@ -331,6 +441,12 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     setCode(value);
     if (!problem) return;
     window.localStorage.setItem(draftKey(slug, contestProblemId, language), value);
+    setSavedDraftProblemIds((prev) => {
+      if (prev.has(String(contestProblemId))) return prev;
+      const next = new Set(prev);
+      next.add(String(contestProblemId));
+      return next;
+    });
     setSavedAt(Date.now());
   };
 
@@ -376,8 +492,10 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       const allDone =
         contestProblems.length <= 1 ||
         contestProblems.every((p) => updatedSolved.has(String(p.id)) || updatedSubmitted.has(String(p.id)));
-      if (allDone) {
+      if (allDone && isLaunchpadFlow) {
         setAutoAdvanceCountdown(3);
+      } else if (allDone && isCampusDrive) {
+        toast.success("All coding questions submitted! Click Finish & Return to Drive when ready.");
       } else {
         toast.success(
           verdict.all_passed
@@ -412,26 +530,12 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   return (
     <DashboardShell
       role="user"
-      title={isCampusFlow ? "Launchpad Coding Round" : "Contest Arena"}
+      title={isCampusDrive ? "Placement Drive · Coding Round" : isCampusFlow ? "Launchpad Coding Round" : "Contest Arena"}
       fullBleed
       defaultSidebarCollapsed
       hideChrome={isCampusFlow || proctoring.phase === "active" || proctoring.phase === "fullscreen_lost"}
     >
       <div className="flex flex-col flex-1 min-h-0">
-        {(loadState === "loading" || (loadState === "ready" && proctoring.phase === "idle")) && (
-          isCampusFlow ? (
-            <LaunchpadCodingLoadingShell
-              problems={contestProblems}
-              activeProblemId={contestProblemId}
-              solvedIds={solvedProblemIds}
-              onBack={() => nav.go(backHref)}
-              onSelect={handleSwitchProblem}
-            />
-          ) : (
-            <SolveScreenSkeleton />
-          )
-        )}
-
         {loadState === "not_found" && (
           <CenteredNotice
             heading="Problem not found"
@@ -443,7 +547,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
         {loadState === "forbidden" && (
           <CenteredNotice
-            heading={forbiddenMessage?.toLowerCase().includes("locked out") ? "You've been locked out" : "Not available yet"}
+            heading={forbiddenMessage?.toLowerCase().includes("suspicious") || forbiddenMessage?.toLowerCase().includes("locked out") ? "Blocked · Suspicious Activity" : "Not available yet"}
             body={
               forbiddenMessage ??
               (isCampusFlow
@@ -459,24 +563,62 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
           <CenteredNotice heading="Couldn't load this problem" body="Something went wrong talking to the server. Please try again." retry />
         )}
 
-        {loadState === "ready" && problem && (proctoring.phase === "consent" || proctoring.phase === "starting" || proctoring.phase === "blocked") && (
-          <ProctoringConsentGate
-            phase={proctoring.phase}
-            consentError={proctoring.consentError}
-            devicePreviewReady={proctoring.devicePreviewReady}
-            previewVideoRef={proctoring.previewVideoRef}
-            onEnableDevices={proctoring.enableDevicePreview}
-            onConsent={(photo, descriptor) => {
-              if (photo) proctoring.setBaselineIdentity?.(photo, descriptor);
-              void proctoring.grantConsentAndStart();
-            }}
-            badge={isCampusFlow ? "Campus Assessment · Coding Round" : undefined}
-            requireVerificationPhoto={true}
-            cameraStream={proctoring.cameraStream}
-            candidateName={user?.name ?? ""}
-            onLeave={() => nav.go(backHref)}
-          />
+        {(loadState === "loading" || loadState === "ready") && proctoring.phase === "idle" && (
+          <ProctoringScreenFrame testId="proctoring-preparing">
+            <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-background p-6 text-center">
+              <RoomBackdrop />
+              <div className="relative z-10 flex flex-col items-center gap-4">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-accent-primary/30 bg-accent-primary/10 text-accent-primary shadow-md">
+                  <Loader2 className="h-7 w-7 animate-spin" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-base font-extrabold text-primary">Preparing Proctoring Environment…</h2>
+                  <p className="text-xs text-text-muted max-w-sm">
+                    Verifying exam rules and pre-loading your coding questions in the background.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </ProctoringScreenFrame>
         )}
+
+        {(loadState === "loading" || loadState === "ready") &&
+          (proctoring.phase === "consent" || proctoring.phase === "starting" || proctoring.phase === "blocked") && (
+            <ProctoringConsentGate
+              phase={proctoring.phase}
+              consentError={proctoring.consentError}
+              devicePreviewReady={proctoring.devicePreviewReady}
+              previewVideoRef={proctoring.previewVideoRef}
+              onEnableDevices={proctoring.enableDevicePreview}
+              onConsent={(photo, descriptor) => {
+                if (loadState !== "ready" || !problem) {
+                  toast.info("Still finishing loading all coding questions — please wait a moment.");
+                  return;
+                }
+                if (photo) proctoring.setBaselineIdentity?.(photo, descriptor);
+                void proctoring.grantConsentAndStart();
+              }}
+              badge={isCampusDrive ? "Placement Drive · Coding Assessment" : isCampusFlow ? "Campus Assessment · Coding Round" : undefined}
+              sessionNote={
+                loadState === "ready" && (questionsPreloaded || !isCampusFlow)
+                  ? contestProblems.length > 1
+                    ? `All ${contestProblems.length} coding questions pre-loaded & ready`
+                    : "Coding challenge pre-loaded & ready"
+                  : "Pre-loading all coding questions in background…"
+              }
+              startLabel={
+                loadState !== "ready" || (isCampusFlow && !questionsPreloaded)
+                  ? "Pre-loading Questions…"
+                  : isCampusDrive
+                    ? "Start Coding Assessment"
+                    : undefined
+              }
+              requireVerificationPhoto={true}
+              cameraStream={proctoring.cameraStream}
+              candidateName={user?.name ?? ""}
+              onLeave={() => nav.go(backHref)}
+            />
+          )}
 
         {loadState === "ready" && problem && proctoring.phase === "locked" && (
           <ProctoringLockedScreen session={proctoring.session} onBack={() => nav.go(backHref)} />
@@ -505,7 +647,18 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               backLabel={backLabel}
               statusSlot={proctoring.session ? <ProctoringStatusPill session={proctoring.session} /> : undefined}
               rightSlot={
-                isCampusFlow ? (
+                isCampusDrive ? (
+                  <button
+                    type="button"
+                    disabled={finishingCampusRound}
+                    onClick={() => void handleFinishCampusDriveRound()}
+                    className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {finishingCampusRound ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span className="hidden md:inline">{finishingCampusRound ? "Submitting Round..." : "Finish & Return to Drive"}</span>
+                    <span className="md:hidden">{finishingCampusRound ? "Submitting..." : "Finish Round"}</span>
+                  </button>
+                ) : isLaunchpadFlow ? (
                   <button
                     type="button"
                     onClick={() => void handleAdvanceToInterview()}
@@ -559,7 +712,20 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               {contestProblems.length > 0 && (
                 <aside className="w-[256px] shrink-0 border-r border-border-subtle bg-surface/95 flex flex-col justify-between overflow-hidden">
                   <div className="flex-1 min-h-0 flex flex-col">
-                    {isCampusFlow && (
+                    {isCampusDrive ? (
+                      <div className="px-3.5 pt-3 pb-2.5 border-b border-border-subtle bg-gradient-to-b from-indigo-500/[0.06] to-transparent space-y-1.5 shrink-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                            <Rocket className="w-3.5 h-3.5" />
+                            Campus Drive · Round {campusRoundNum || 2}
+                          </span>
+                          <span className="text-[10px] font-bold text-text-muted">Coding</span>
+                        </div>
+                        <p className="text-[10px] text-text-muted leading-tight">
+                          Toggle between Q1–Q3 anytime. Your code progress saves automatically per question.
+                        </p>
+                      </div>
+                    ) : isLaunchpadFlow ? (
                       <div className="px-3.5 pt-3 pb-2.5 border-b border-border-subtle bg-gradient-to-b from-indigo-500/[0.06] to-transparent space-y-2 shrink-0">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
@@ -580,7 +746,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                           </span>
                         </div>
                       </div>
-                    )}
+                    ) : null}
                     <div className="px-3.5 py-3 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5">
                         <ListChecks className="w-4 h-4 text-accent-primary shrink-0" />
@@ -597,6 +763,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         const isCurrent = pid === String(contestProblemId);
                         const isSolved = solvedProblemIds.has(pid) || Boolean(cp.solved);
                         const isAttempted = !isSolved && submittedProblemIds.has(pid);
+                        const hasDraft = savedDraftProblemIds.has(pid);
                         return (
                           <button
                             key={cp.id}
@@ -632,6 +799,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                                 </span>
                               ) : isAttempted ? (
                                 <span className="text-[10px] font-bold text-amber-500">Submitted</span>
+                              ) : hasDraft ? (
+                                <span className="text-[10px] font-bold text-sky-600 dark:text-sky-300">Saved</span>
                               ) : (
                                 <span className="text-[10px] font-semibold text-text-muted">{cp.points} pts</span>
                               )}
@@ -682,15 +851,26 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         </span>
                         {proctoring.session && <StrikePill session={proctoring.session} className="py-0.5 px-2 text-[10px]" />}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleAdvanceToInterview()}
-                        disabled={advancingNextStage}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors disabled:opacity-60"
-                      >
-                        {advancingNextStage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
-                        <span>Finish &amp; Start AI Interview</span>
-                      </button>
+                      {isCampusDrive ? (
+                        <button
+                          type="button"
+                          onClick={handleFinishCampusDriveRound}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Finish &amp; Return to Drive</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleAdvanceToInterview()}
+                          disabled={advancingNextStage}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors disabled:opacity-60"
+                        >
+                          {advancingNextStage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
+                          <span>Finish &amp; Start AI Interview</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </aside>
@@ -703,6 +883,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                       problem={problem}
                       revealedHints={revealedHints}
                       onRevealNextHint={() => setRevealedHints((n) => n + 1)}
+                      preventCopy
                     />
                   </div>
                 </Panel>
@@ -723,6 +904,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         onRun={handleRun}
                         onSubmit={handleSubmit}
                         restrictClipboard
+                        disableCopyPaste
                       />
                     </Panel>
                     <ResizeHandle direction="vertical" />
@@ -808,6 +990,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     problem={problem}
                     revealedHints={revealedHints}
                     onRevealNextHint={() => setRevealedHints((n) => n + 1)}
+                    preventCopy
                   />
                 ) : (
                   <div className="flex flex-col h-full">
@@ -825,6 +1008,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         onRun={handleRun}
                         onSubmit={handleSubmit}
                         restrictClipboard
+                        disableCopyPaste
                       />
                     </div>
                     <div className="h-64 border-t border-border-subtle shrink-0">
@@ -874,135 +1058,6 @@ function ResizeHandle({ direction }: { direction: "horizontal" | "vertical" }) {
         {direction === "horizontal" ? <GripVertical className="w-3 h-3" /> : <GripHorizontal className="w-3 h-3" />}
       </div>
     </Separator>
-  );
-}
-
-function LaunchpadCodingLoadingShell({
-  problems,
-  activeProblemId,
-  solvedIds,
-  onBack,
-  onSelect,
-}: {
-  problems: NonNullable<ContestDetail["problems"]>;
-  activeProblemId: string;
-  solvedIds: Set<string>;
-  onBack: () => void;
-  onSelect: (id: number | string) => void;
-}) {
-  const placeholderSlots = [0, 1, 2];
-
-  return (
-    <div className="flex flex-col flex-1 min-h-0 bg-background text-primary">
-      <div className="flex items-center justify-between gap-3 px-4 h-14 border-b border-border-subtle bg-surface shrink-0">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-xs font-bold text-text-secondary hover:text-primary hover:bg-surface-hover transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Back to Campus Assessment</span>
-          </button>
-          <div className="h-5 w-px bg-border-subtle hidden sm:block" />
-          <div className="flex items-center gap-2">
-            <Rocket className="w-4 h-4 text-indigo-500" />
-            <span className="text-sm font-extrabold text-primary">Launchpad · Coding Round</span>
-          </div>
-        </div>
-        <div className="hidden md:flex items-center gap-1.5 text-[11px] font-bold">
-          <span className="rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 px-2.5 py-1">1. Soft Skills ✓</span>
-          <span className="rounded-full bg-indigo-600 text-white px-2.5 py-1">2. Coding Round</span>
-          <span className="rounded-full bg-elevated text-text-muted px-2.5 py-1">3. AI Interview</span>
-        </div>
-      </div>
-
-      <div className="flex-1 flex min-h-0">
-        <aside className="hidden lg:flex w-[256px] shrink-0 border-r border-border-subtle bg-surface/95 flex-col">
-          <div className="px-3.5 py-3 border-b border-border-subtle flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-              <ListChecks className="w-4 h-4 text-accent-primary" />
-              Questions (3)
-            </span>
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-primary" />
-          </div>
-          <div className="p-2.5 space-y-2">
-            {problems.length > 0
-              ? problems.map((cp, idx) => {
-                  const pid = String(cp.id);
-                  const isCurrent = pid === String(activeProblemId);
-                  const isSolved = solvedIds.has(pid) || Boolean(cp.solved);
-                  return (
-                    <button
-                      key={cp.id}
-                      type="button"
-                      onClick={() => onSelect(cp.id)}
-                      className={cn(
-                        "w-full text-left rounded-xl p-2.5 border transition-all flex flex-col gap-1.5",
-                        isCurrent ? "bg-accent-primary/10 border-accent-primary/50" : "bg-elevated/40 border-border-subtle"
-                      )}
-                    >
-                      <div className="flex items-center justify-between text-[10px] font-extrabold">
-                        <span className={cn("rounded-md px-1.5 py-0.5", isCurrent ? "bg-accent-primary text-white" : "bg-surface text-text-secondary")}>
-                          Q{idx + 1}
-                        </span>
-                        {isSolved ? <span className="text-emerald-600">Solved</span> : <span className="text-text-muted">{cp.points} pts</span>}
-                      </div>
-                      <p className="text-xs font-bold text-primary line-clamp-2">{cp.problem.title}</p>
-                    </button>
-                  );
-                })
-              : placeholderSlots.map((idx) => (
-                  <div key={idx} className="rounded-xl p-2.5 border border-border-subtle bg-elevated/40 space-y-2 animate-pulse">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold bg-surface text-text-muted">
-                        Q{idx + 1}
-                      </span>
-                      <div className="h-3 w-10 rounded bg-surface" />
-                    </div>
-                    <div className="h-3.5 w-4/5 rounded bg-surface" />
-                    <div className="h-2.5 w-1/2 rounded bg-surface" />
-                  </div>
-                ))}
-          </div>
-        </aside>
-
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3 bg-surface/30">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
-            <Loader2 className="w-6 h-6 animate-spin" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-extrabold text-primary">Opening Launchpad Coding Round...</h2>
-            <p className="text-xs text-text-muted max-w-sm">
-              Loading your 3 coding challenges and syncing your proctored workspace.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SolveScreenSkeleton() {
-  return (
-    <div className="flex flex-col flex-1 min-h-0 animate-pulse">
-      <div className="h-14 border-b border-border-subtle flex items-center px-4 gap-3 shrink-0">
-        <div className="w-6 h-6 rounded-control bg-elevated" />
-        <div className="h-4 w-40 rounded bg-elevated" />
-        <div className="ml-auto h-7 w-16 rounded-control bg-elevated" />
-        <div className="h-7 w-20 rounded-control bg-elevated" />
-      </div>
-      <div className="flex-1 flex gap-px bg-border-subtle overflow-hidden">
-        <div className="w-[42%] bg-surface p-6 space-y-3">
-          <div className="h-3 w-full rounded bg-elevated" />
-          <div className="h-3 w-5/6 rounded bg-elevated" />
-          <div className="h-3 w-2/3 rounded bg-elevated" />
-          <div className="h-24 w-full rounded bg-elevated mt-6" />
-          <div className="h-24 w-full rounded bg-elevated" />
-        </div>
-        <div className="flex-1 bg-[#1e1e1e]" />
-      </div>
-    </div>
   );
 }
 

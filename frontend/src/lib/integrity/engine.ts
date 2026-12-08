@@ -29,7 +29,7 @@ import { ObjectPresenceTracker, PhonePresenceTracker } from "./detectors/phoneDe
 import { captureStill, EvidenceUploader, jitteredMs } from "./evidence";
 import { browserFamily, deviceFingerprint, newInstanceId } from "./fingerprint";
 import { claim, discard, park } from "./keeper";
-import { findAutomation, findExtensionInjection, findTamper } from "./pristine";
+import { findAutomation, findExtensionSignals, findTamper } from "./pristine";
 import { checksPass, getIntegrityUi, resetIntegrityUi, setCheck, setIntegrityUi } from "./store";
 import { canRunGuardian, isMac } from "./platform";
 import { IntegrityTransport } from "./transport";
@@ -133,8 +133,10 @@ export class IntegrityEngine {
 
   private cleanups: Array<() => void> = [];
   private timers = new Set<number>();
-  private lost = { camera: false, screen: false, superseded: false, signal: false, guardian: false };
+  private lost = { camera: false, screen: false, superseded: false, signal: false, guardian: false, extension: null as { count: number; detail: string } | null };
   private everHadGuardian = false;
+  private faceAwayCooldownUntil = 0;
+  private aiWarningCooldownUntil: Partial<Record<string, number>> = {};
   private lastFlaggedStillAt = 0;
   private legacyLast: Record<string, number> = {};
   private originalTitle: string | null = null;
@@ -153,6 +155,8 @@ export class IntegrityEngine {
   private consecutiveFaceMismatches = 0;
   private consecutiveLookAway = 0;
   private cleanGraceFrames = 0;
+  private awayTimer: number | null = null;
+  private awayDeadlineAt: number | null = null;
   private lastAiIncidentAt: Partial<Record<WebEventType, number>> = {};
   private claimedKept = false;
   private poseBaseline: { samples: { yaw: number; pitch: number; eyeYaw: number; eyePitch: number }[]; yaw: number; pitch: number; eyeYaw: number; eyePitch: number } = { samples: [], yaw: 0, pitch: 0, eyeYaw: 0, eyePitch: 0 };
@@ -352,11 +356,18 @@ export class IntegrityEngine {
 
   /** Fullscreen was left; this is the click that goes back. */
   resumeFullscreen(): void {
+    if (document.hidden) return;
+    const finishResume = () => {
+      this.clearAwayTimer();
+      if (this.phase === "fullscreen_lost") this.setPhase("active");
+    };
+    if (document.fullscreenElement) {
+      finishResume();
+      return;
+    }
     document.documentElement
       .requestFullscreen()
-      .then(() => {
-        if (this.phase === "fullscreen_lost") this.setPhase("active");
-      })
+      .then(finishResume)
       .catch(() => undefined);
   }
 
@@ -367,6 +378,7 @@ export class IntegrityEngine {
 
     if (hold.kind === "screen_share") await this.reshare();
     else if (hold.kind === "camera" || hold.kind === "microphone") await this.reopenCamera();
+    else if (hold.kind === "extension") this.checkExtensions();
   }
 
   /** The student finished normally. Stops everything and tells the server so the attempt's integrity log gets its closing entry. */
@@ -445,7 +457,22 @@ export class IntegrityEngine {
 
   private async loadPolicy(): Promise<void> {
     const isTestEnv = typeof process !== "undefined" && Boolean(process.env?.VITEST);
-    const cached = !isTestEnv ? policyCache.get(this.o.surface) : undefined;
+    const storageKey = `aptrun:integrity-policy:${this.o.surface}`;
+    let cached = !isTestEnv ? policyCache.get(this.o.surface) : undefined;
+    if (!cached && !isTestEnv && typeof window !== "undefined") {
+      try {
+        const raw = window.sessionStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { policy: IntegrityPolicy; mode: "integrity" | "legacy"; cachedAt: number };
+          if (parsed && parsed.policy && Date.now() - parsed.cachedAt < POLICY_CACHE_TTL_MS) {
+            cached = parsed;
+            policyCache.set(this.o.surface, parsed);
+          }
+        }
+      } catch {
+        /* ignore malformed sessionStorage */
+      }
+    }
     if (cached && Date.now() - cached.cachedAt < POLICY_CACHE_TTL_MS) {
       this.policy = cached.policy;
       this.mode = cached.mode;
@@ -464,7 +491,15 @@ export class IntegrityEngine {
         }
         this.policyKnown = true;
         if (!isTestEnv) {
-          policyCache.set(this.o.surface, { policy: this.policy, mode: this.mode, cachedAt: Date.now() });
+          const entry = { policy: this.policy, mode: this.mode, cachedAt: Date.now() };
+          policyCache.set(this.o.surface, entry);
+          if (typeof window !== "undefined") {
+            try {
+              window.sessionStorage.setItem(storageKey, JSON.stringify(entry));
+            } catch {
+              /* ignore storage quota */
+            }
+          }
         }
       } catch (err) {
         // An old server without the endpoint behaves like the layer being off; any other failure is retried.
@@ -512,12 +547,28 @@ export class IntegrityEngine {
 
   private check(id: PreflightCheck["id"], status: PreflightCheck["status"], detail?: string): PreflightCheck {
     const labels: Record<PreflightCheck["id"], string> = {
-      browser: "Browser", tamper: "Browser is unmodified", automation: "No automation tools", camera: "Camera and microphone", mic: "Microphone", display: "One screen only",
-      screen: "Entire screen shared", network: "Network", guardian: "AptRun Guardian",
+      browser: "Browser",
+      tamper: "Browser is unmodified",
+      extensions: "No multiple / cheat extensions",
+      automation: "No automation tools",
+      camera: "Camera and microphone",
+      mic: "Microphone",
+      display: "One screen only",
+      screen: "Entire screen shared",
+      network: "Network",
+      guardian: "AptRun Guardian",
     };
     const required: Record<PreflightCheck["id"], boolean> = {
-      browser: true, tamper: true, automation: true, camera: this.policy.camera === "required", mic: false,
-      display: this.policy.block_multi_monitor, screen: this.policy.screen_share === "required" || Boolean(this.o.requireScreenShare), network: false, guardian: this.policy.guardian === "required",
+      browser: true,
+      tamper: true,
+      extensions: Boolean(this.policy.block_extensions),
+      automation: true,
+      camera: this.policy.camera === "required",
+      mic: false,
+      display: this.policy.block_multi_monitor,
+      screen: this.policy.screen_share === "required" || Boolean(this.o.requireScreenShare),
+      network: false,
+      guardian: this.policy.guardian === "required",
     };
 
     return { id, label: labels[id], status, required: required[id], detail };
@@ -529,6 +580,7 @@ export class IntegrityEngine {
 
     setCheck(this.browserCheck());
     if (integrity) setCheck(this.tamperCheck());
+    if (integrity && this.policy.block_extensions) setCheck(this.extensionsCheck());
     setCheck(this.automationCheck());
     setCheck(this.check("camera", this.camera ? "ok" : "pending", this.camera ? this.camera.label || "Camera ready" : undefined));
     if (integrity) setCheck(this.displayCheck());
@@ -554,6 +606,7 @@ export class IntegrityEngine {
       checks: s.checks.filter(
         (c) =>
           (integrity || ["browser", "automation", "camera"].includes(c.id)) &&
+          (c.id !== "extensions" || Boolean(this.policy.block_extensions)) &&
           (c.id !== "screen" || this.policy.screen_share !== "off" || Boolean(this.o.requireScreenShare)) &&
           (c.id !== "guardian" || this.policy.guardian !== "off")
       ),
@@ -583,7 +636,7 @@ export class IntegrityEngine {
    */
   private tamperCheck(): PreflightCheck {
     const found = findTamper();
-    const injected = findExtensionInjection();
+    const injected = findExtensionSignals().hosts;
     if (found.length === 0) {
       return { ...this.check("tamper", "ok"), detail: injected.length ? `${injected.length} browser extension${injected.length === 1 ? "" : "s"} add scripts to pages (allowed, but noted).` : undefined };
     }
@@ -592,6 +645,27 @@ export class IntegrityEngine {
       ...this.check("tamper", "fail"),
       detail: found.slice(0, 2).join("; ") + ".",
       fix: "Turn off browser extensions that change how pages behave (privacy, camera, focus or userscript tools), or open this page in a clean browser profile or a private window.",
+    };
+  }
+
+  private extensionsCheck(): PreflightCheck {
+    const scan = findExtensionSignals();
+    if (!this.policy.block_extensions || !scan.shouldBlock) {
+      return {
+        ...this.check("extensions", "ok"),
+        detail: scan.hosts.length === 1 ? "1 benign extension resource detected." : "No conflicting extensions detected.",
+      };
+    }
+
+    const summary =
+      scan.hosts.length >= 2
+        ? `${scan.hosts.length} active browser extensions detected.`
+        : `Active helper/AI extension detected (${scan.signals.slice(0, 2).join(", ")}).`;
+
+    return {
+      ...this.check("extensions", "fail"),
+      detail: summary,
+      fix: "Disable all browser extensions for this site, or open this coding round in a clean Incognito window with extensions turned off.",
     };
   }
 
@@ -620,6 +694,7 @@ export class IntegrityEngine {
       if (!this.attached || this.phase === "active" || this.ended) return;
       if (this.policy.block_multi_monitor) setCheck(this.displayCheck());
       setCheck(this.tamperCheck());
+      if (this.policy.block_extensions) setCheck(this.extensionsCheck());
       if (this.policy.guardian !== "off" && canRunGuardian()) await this.pollGuardian();
     };
     void tick();
@@ -837,7 +912,12 @@ export class IntegrityEngine {
 
     // ── detectors common to both modes ──
     this.cleanups.push(
-      installFocusDetector(emit, { focusLossStrikeSeconds: integrity ? p.focus_loss_strike : 0, onFullscreenExit: () => this.onFullscreenExit() }),
+      installFocusDetector(emit, {
+        focusLossStrikeSeconds: integrity ? p.focus_loss_strike : 0,
+        onFullscreenExit: () => this.onFullscreenExit(),
+        onScreenMinimize: () => this.onScreenMinimize(),
+        onScreenRestore: () => this.onScreenRestore(),
+      }),
       installDevtoolsDetector(emit),
       installInputDetector(emit, { clipboard: p.clipboard })
     );
@@ -854,9 +934,16 @@ export class IntegrityEngine {
 
     this.guardTitle(this.boot?.marker ?? "");
     this.every(5000, () => this.checkTamper());
-    this.every(30_000, () => this.checkExtensions());
+    this.every(5000, () => this.checkExtensions());
     this.every(1000, () => this.watchdog());
     this.checkTamper();
+    this.checkExtensions();
+
+    if (p.block_extensions && typeof MutationObserver !== "undefined" && document.documentElement) {
+      const extObserver = new MutationObserver(() => this.checkExtensions());
+      extObserver.observe(document.documentElement, { childList: true, subtree: true });
+      this.cleanups.push(() => extObserver.disconnect());
+    }
     const automation = findAutomation();
     if (automation.length) emit("automation_detected", { signals: automation.slice(0, 4) });
 
@@ -928,8 +1015,82 @@ export class IntegrityEngine {
     this.setPhase("locked");
   }
 
+  private isExamMinimizeSurface(): boolean {
+    return this.o.surface === "contest" || this.o.surface === "soft_skill" || this.o.surface === "core_test";
+  }
+
+  private isWarningOnlyAiSurface(): boolean {
+    return this.o.surface === "contest" || this.o.surface === "soft_skill" || this.o.surface === "core_test";
+  }
+
   private onFullscreenExit(): void {
+    if (this.ended) return;
     if (this.phase === "active") this.setPhase("fullscreen_lost");
+    if (this.isExamMinimizeSurface() && (this.phase === "active" || this.phase === "fullscreen_lost")) {
+      this.startAwayCountdown(15);
+    }
+  }
+
+  private onScreenMinimize(): void {
+    if (this.ended) return;
+    if (!this.isExamMinimizeSurface()) return;
+    if (this.phase === "active") this.setPhase("fullscreen_lost");
+    if (this.phase === "active" || this.phase === "fullscreen_lost") {
+      this.startAwayCountdown(15);
+    }
+  }
+
+  private onScreenRestore(): void {
+    if (this.ended) return;
+    if (this.phase === "fullscreen_lost" && document.fullscreenElement && !document.hidden) {
+      this.clearAwayTimer();
+      this.setPhase("active");
+    }
+  }
+
+  private startAwayCountdown(maxSeconds = 15): void {
+    if (this.ended || this.awayTimer !== null) return;
+    this.awayDeadlineAt = Date.now() + maxSeconds * 1000;
+    const tick = () => {
+      if (this.ended || this.awayDeadlineAt === null) {
+        this.clearAwayTimer();
+        return;
+      }
+      if (this.phase !== "fullscreen_lost" && document.fullscreenElement && !document.hidden) {
+        this.clearAwayTimer();
+        return;
+      }
+      const remaining = Math.max(0, Math.ceil((this.awayDeadlineAt - Date.now()) / 1000));
+      setIntegrityUi({ awayCountdownSeconds: remaining });
+      if (remaining <= 0) {
+        this.clearAwayTimer();
+        const reason =
+          "Session blocked due to suspicious activity (screen minimized or fullscreen exited for more than 15 seconds). If this happened by mistake, please contact AptRun Support.";
+        const pendingTransport = this.mode === "integrity" ? this.transport : null;
+        if (pendingTransport) {
+          // Detach transport before lockNow so stopWork() does not abort the sequential final flush;
+          // flushFinalAndStop() delivers screen_minimize_timeout cleanly and stops transport afterward.
+          this.transport = null;
+          void pendingTransport.flushFinalAndStop("screen_minimize_timeout", { duration_seconds: maxSeconds });
+        } else {
+          void this.legacyReport("fullscreen_exit");
+        }
+        this.lockNow(reason);
+      }
+    };
+    tick();
+    this.awayTimer = window.setInterval(tick, 500);
+  }
+
+  private clearAwayTimer(): void {
+    if (this.awayTimer !== null) {
+      window.clearInterval(this.awayTimer);
+      this.awayTimer = null;
+    }
+    this.awayDeadlineAt = null;
+    if (getIntegrityUi().awayCountdownSeconds !== null) {
+      setIntegrityUi({ awayCountdownSeconds: null });
+    }
   }
 
   /** The nonce chain broke: asking the server to start again (idempotent) hands back fresh credentials. */
@@ -1215,6 +1376,8 @@ export class IntegrityEngine {
             prohibitedObject: analysis.prohibitedObject,
             faceSimilarity,
           })) {
+            // Coding, Core, and Soft Skills exams report camera/gaze alerts via evaluateGraceGuard as warnings (no strikes or lockouts).
+            if (this.isWarningOnlyAiSurface()) continue;
             this.emitAiStrikeOnce(f.type, f.data, 35_000);
           }
 
@@ -1278,6 +1441,7 @@ export class IntegrityEngine {
     if (this.ended || this.phase !== "active") return;
 
     const now = Date.now();
+    const warningOnlyAi = this.isWarningOnlyAiSurface();
     let violationType: "face_mismatch" | "phone_detected" | "prohibited_object" | "no_face" | "multiple_faces" | "face_away" | "speech_prohibited" | null = overrideViolation ?? null;
     let message = "";
     const phoneReading = !overrideViolation ? this.phoneTracker.feed(now, analysis.phone) : { active: false, score: 0 };
@@ -1352,24 +1516,39 @@ export class IntegrityEngine {
         lookingOutsideScreen &&
         (this.consecutiveLookAway >= 2 || Boolean(gazeEval?.severeOffScreen));
 
-      if (activePhoneDetected) {
+      const canWarn = (kind: string) =>
+        !warningOnlyAi || (this.activeGraceViolation?.type === kind || now >= (this.aiWarningCooldownUntil[kind] ?? 0));
+
+      if (activePhoneDetected && canWarn("phone_detected")) {
         violationType = "phone_detected";
-        message = `Prohibited mobile phone detected. Remove it immediately or your ${this.o.activityLabel} will be terminated.`;
-      } else if (activeProhibitedObject) {
+        message = warningOnlyAi
+          ? "Mobile phone detected in camera view. Warning: please put away all external devices."
+          : `Prohibited mobile phone detected. Remove it immediately or your ${this.o.activityLabel} will be terminated.`;
+      } else if (activeProhibitedObject && canWarn("prohibited_object")) {
         violationType = "prohibited_object";
-        message = `Prohibited background object detected (${activeProhibitedObject.label}). Remove it from camera view immediately or your ${this.o.activityLabel} will be blocked.`;
-      } else if (analysis.faces === 0) {
+        message = warningOnlyAi
+          ? `Prohibited object detected (${activeProhibitedObject.label}). Warning: remove external devices or notes from camera view.`
+          : `Prohibited background object detected (${activeProhibitedObject.label}). Remove it from camera view immediately or your ${this.o.activityLabel} will be blocked.`;
+      } else if (analysis.faces === 0 && canWarn("no_face")) {
         violationType = "no_face";
-        message = "No face detected in camera view. Please face the camera directly within 5 seconds.";
-      } else if (analysis.faces > 1) {
+        message = warningOnlyAi
+          ? "No face detected in camera view. Warning: please stay clearly visible in front of the camera."
+          : "No face detected in camera view. Please face the camera directly within 5 seconds.";
+      } else if (analysis.faces > 1 && canWarn("multiple_faces")) {
         violationType = "multiple_faces";
-        message = `Multiple people detected (${analysis.faces} faces in camera). Only 1 candidate is allowed — ask everyone else to leave the frame within 5 seconds or your ${this.o.activityLabel} will be blocked.`;
-      } else if (confirmedFaceMismatch) {
+        message = warningOnlyAi
+          ? `Multiple people detected (${analysis.faces} faces in camera). Warning: ensure only you are visible on camera.`
+          : `Multiple people detected (${analysis.faces} faces in camera). Only 1 candidate is allowed — ask everyone else to leave the frame within 5 seconds or your ${this.o.activityLabel} will be blocked.`;
+      } else if (confirmedFaceMismatch && canWarn("face_mismatch")) {
         violationType = "face_mismatch";
-        message = "Face mismatch detected. The person in view does not match the verified candidate photo.";
-      } else if (confirmedLookAway) {
+        message = warningOnlyAi
+          ? "Face mismatch detected. Warning: ensure the verified candidate remains in camera view."
+          : "Face mismatch detected. The person in view does not match the verified candidate photo.";
+      } else if (confirmedLookAway && !(warningOnlyAi && !this.activeGraceViolation && now < this.faceAwayCooldownUntil)) {
         violationType = "face_away";
-        message = "Looking outside screen detected. Please keep your focus on the assessment screen.";
+        message = warningOnlyAi
+          ? `Looking outside screen detected! Warning: please keep your focus on the ${this.o.activityLabel} screen.`
+          : "Looking outside screen detected. Please keep your focus on the assessment screen.";
       }
     } else if (violationType === "speech_prohibited") {
       message = "Sustained side conversation detected during preparation.";
@@ -1389,15 +1568,18 @@ export class IntegrityEngine {
           ...(objInfo ? { objectCategory: objInfo.category, objectLabel: objInfo.label } : {}),
         };
 
-        // Every proctoring warning (multiple people, face mismatch, mobile phone, background objects, etc.) awards 1 strike across all exams.
-        const strikeEventType: WebEventType = violationType === "speech_prohibited" ? "speech_detected" : violationType;
-        this.emitAiStrikeOnce(strikeEventType, {
-          grace_warning: true,
-          ...(violationType === "multiple_faces" ? { faces: analysis.faces } : {}),
-          ...(violationType === "phone_detected" && phoneReading.score > 0 ? { score: Math.round(phoneReading.score * 100) / 100 } : {}),
-          ...(objInfo ? { object: objInfo.category, label: objInfo.label, score: Math.round(objInfo.score * 100) / 100 } : {}),
-          ...(violationType === "face_mismatch" && faceSimilarity !== null ? { similarity: Math.round(faceSimilarity * 100) / 100 } : {}),
-        }, 20_000);
+        // Coding & Soft Skills tests issue warnings only (no strike for look-away upfront; server gives 0 strikes for AI warnings).
+        if (!(warningOnlyAi && violationType === "face_away")) {
+          const strikeEventType: WebEventType = violationType === "speech_prohibited" ? "speech_detected" : violationType;
+          this.emitAiStrikeOnce(strikeEventType, {
+            grace_warning: true,
+            ...(warningOnlyAi ? { warning_only: true } : {}),
+            ...(violationType === "multiple_faces" ? { faces: analysis.faces } : {}),
+            ...(violationType === "phone_detected" && phoneReading.score > 0 ? { score: Math.round(phoneReading.score * 100) / 100 } : {}),
+            ...(objInfo ? { object: objInfo.category, label: objInfo.label, score: Math.round(objInfo.score * 100) / 100 } : {}),
+            ...(violationType === "face_mismatch" && faceSimilarity !== null ? { similarity: Math.round(faceSimilarity * 100) / 100 } : {}),
+          }, 20_000);
+        }
       }
 
       if (!this.activeGraceViolation) return;
@@ -1409,11 +1591,35 @@ export class IntegrityEngine {
           type: violation.type,
           message: violation.message,
           secondsRemaining,
+          ...(warningOnlyAi ? { warningOnly: true } : {}),
         },
       });
 
       if (secondsRemaining <= 0) {
         const type = violation.type;
+        if (warningOnlyAi) {
+          // Coding, Core, and Soft Skills exams warn without awarding AI strikes or locking the session.
+          const eventType = type === "speech_prohibited" ? "speech_detected" : type;
+          const eventData = {
+            grace_period_exceeded: true,
+            duration_seconds: graceSeconds,
+            warning_only: true,
+            ...(type === "multiple_faces" ? { faces: analysis.faces } : {}),
+            ...(violation.objectCategory ? { object: violation.objectCategory, label: violation.objectLabel } : {}),
+          };
+          if (type === "face_away") {
+            this.emit("face_away", eventData);
+            this.faceAwayCooldownUntil = now + 10_000;
+          } else {
+            this.aiWarningCooldownUntil[type] = now + 8_000;
+          }
+          void this.still("webcam", { flagged: true, reason: type, meta: eventData });
+          this.o.onSuspiciousEvent?.(eventType, eventData);
+          this.activeGraceViolation = null;
+          setIntegrityUi({ graceWarning: null });
+          return;
+        }
+
         const reason =
           type === "phone_detected"
             ? "A prohibited mobile phone was detected in front of the camera and was not removed within 5 seconds."
@@ -1466,8 +1672,8 @@ export class IntegrityEngine {
   }
 
   private startSpeech(): void {
-    // Voice verification requires the candidate to speak continuously — never penalize speech on this surface.
-    if (this.o.surface === "voice_verification") return;
+    // Speech detection strikes apply ONLY to AI Interviews (never coding contests, soft skills, core tests, or voice verification).
+    if (this.o.surface !== "interview") return;
     if (!this.camera || this.camera.stream.getAudioTracks().length === 0) return;
 
     try {
@@ -1535,10 +1741,33 @@ export class IntegrityEngine {
   }
 
   private checkExtensions(): void {
-    const fresh = findExtensionInjection().filter((h) => !this.reportedExtensions.has(h));
-    if (fresh.length === 0) return;
-    fresh.forEach((h) => this.reportedExtensions.add(h));
-    this.emit("extension_suspected", { hosts: fresh });
+    const scan = findExtensionSignals();
+    if (this.policy.block_extensions) {
+      if (scan.shouldBlock) {
+        const detail =
+          scan.hosts.length >= 2
+            ? `${scan.hosts.length} browser extensions detected (${scan.hosts.slice(0, 3).join(", ")})`
+            : `Blocked extension activity detected (${scan.signals.slice(0, 2).join(", ")})`;
+        this.lost.extension = { count: scan.count, detail };
+        this.recomputeHold();
+      } else if (this.lost.extension) {
+        this.lost.extension = null;
+        this.recomputeHold();
+      }
+    }
+
+    const freshHosts = scan.hosts.filter((h) => !this.reportedExtensions.has(h));
+    const freshSignals = scan.signals.filter((s) => !this.reportedExtensions.has(s));
+    if (freshHosts.length === 0 && freshSignals.length === 0) return;
+
+    freshHosts.forEach((h) => this.reportedExtensions.add(h));
+    freshSignals.forEach((s) => this.reportedExtensions.add(s));
+    this.emit("extension_suspected", {
+      hosts: freshHosts,
+      signals: freshSignals,
+      count: scan.count,
+      blocked: Boolean(this.policy.block_extensions && scan.shouldBlock),
+    });
   }
 
   /** The window title carries a per-attempt marker; the Guardian finds the exam window by it. A route change that rewrites the title is put right. */
@@ -1594,6 +1823,13 @@ export class IntegrityEngine {
       hold = { kind: "camera", title: "Your camera stopped", message: "The camera was turned off or unplugged. Turn it back on to continue.", action: "Turn camera back on" };
     } else if (this.lost.screen) {
       hold = { kind: "screen_share", title: "Screen sharing stopped", message: "Share your entire screen again to continue. This has been recorded.", action: "Share entire screen" };
+    } else if (this.lost.extension) {
+      hold = {
+        kind: "extension",
+        title: `Browser Extensions Blocked During ${this.o.surface === "contest" ? "Coding Test" : "Proctored Assessment"}`,
+        message: `${this.lost.extension.detail}. Multiple or helper browser extensions are not permitted in proctored assessments. Disable extensions for this site or switch to a clean Incognito window, then re-check.`,
+        action: "Re-check Extensions",
+      };
     } else if (this.lost.guardian) {
       hold = { kind: "guardian", title: "The Guardian stopped reporting", message: "Reopen the AptRun Guardian on this computer. Your attempt continues as soon as it reconnects." };
     }
@@ -1645,6 +1881,7 @@ export class IntegrityEngine {
 
   /** Stops every detector, timer and loop. Media is released separately (it may be handed to the next page). */
   private stopWork(): void {
+    this.clearAwayTimer();
     this.transport?.stop();
     this.transport = null;
     this.uploader?.stop();

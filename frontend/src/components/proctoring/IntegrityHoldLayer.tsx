@@ -12,6 +12,7 @@ const ICON: Record<Hold["kind"], typeof Wifi> = {
   screen_share: MonitorOff,
   guardian: ShieldAlert,
   superseded: ShieldAlert,
+  extension: ShieldAlert,
 };
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Upload,
@@ -18,9 +18,10 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
-import { departmentShort, useBranchCatalog } from "@/lib/branches";
+import { branchName, DEFAULT_DEPARTMENT, departmentShort, disciplinesOfDepartment, useBranchCatalog } from "@/lib/branches";
 import { DepartmentPicker, useCollegeDepartments } from "@/components/branches/DepartmentPicker";
 import { YearPicker } from "@/components/dashboard/tpo/YearPicker";
+import { BranchPicker } from "@/components/dashboard/tpo/BranchPicker";
 import { yearName } from "@/lib/studyYear";
 import { HP_TONES, HpButton, HpCard, HpIconTile, HpPill, HpSkeleton, hpEase, type HpTone } from "@/components/portal/kit";
 import { HpFormError } from "@/components/portal/pipeline-kit";
@@ -71,6 +72,8 @@ interface ApiStudentImport {
   department_code?: string | null;
   /** The year of study the whole file was imported as (1-4); null when each row named its own. */
   study_year?: number | null;
+  /** The branch code the whole file was imported under; null when each row named its own. */
+  branch_code?: string | null;
   status: ImportStatus;
   total_rows: number;
   processed_rows: number;
@@ -104,18 +107,77 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+/** Fast client-side header check for CSV/TXT files so missing required columns fail instantaneously before upload. */
+async function validateCsvHeader(selectedFile: File): Promise<string | null> {
+  const name = selectedFile.name.toLowerCase();
+  if (!name.endsWith(".csv") && !name.endsWith(".txt")) return null;
+  if (selectedFile.size === 0) return "The selected file is empty.";
+  try {
+    const sample = await selectedFile.slice(0, 8192).text();
+    const firstLine = sample.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)[0] ?? "";
+    if (!firstLine.trim()) return "The CSV file appears to be empty.";
+    const delim = firstLine.includes(";") && !firstLine.includes(",") ? ";" : firstLine.includes("\t") && !firstLine.includes(",") ? "\t" : ",";
+    const headers = firstLine
+      .split(delim)
+      .map((h) => h.replace(/^["']|["']$/g, "").trim().toLowerCase().replace(/[\s.\-/()%]+/g, "_").replace(/^_+|_+$/g, ""));
+    const hasName = headers.some((h) => ["name", "full_name", "student_name"].includes(h));
+    const hasEmail = headers.some((h) => ["email", "email_id", "email_address", "mail"].includes(h));
+    if (!hasName || !hasEmail) {
+      return 'CSV must have "name" and "email" columns in the first row. Download the template above to check the format.';
+    }
+  } catch {
+    // Fall back to server validation if browser File.text() isn't supported.
+  }
+  return null;
+}
+
 export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCompleted }: BulkImportStudentsPanelProps) {
   const { user } = useAuth();
   const catalog = useBranchCatalog();
   const premium = (variant ?? (user?.role === "admin_tpo" ? "premium" : "default")) === "premium";
-  // Rosters are imported department by department: the template, the branch list and the checks all belong to the department chosen.
-  // A college that runs one department is never asked.
+  // Rosters are imported department -> year -> branch: the template, the branch list and the checks all follow what is chosen.
   const { departments } = useCollegeDepartments(collegeId);
   const [chosenDepartment, setChosenDepartment] = useState<string>("");
   const department = departments.length === 1 ? departments[0].code : chosenDepartment;
   const needsDepartment = departments.length > 1;
   // The year of study the whole file is for. Blank = the file names each student's year itself (a `year` column).
   const [year, setYear] = useState<string>("");
+  // The branch code the whole file is for. Blank = the file names each student's branch itself (a `branch` column).
+  const [branch, setBranch] = useState<string>("");
+
+  const effectiveDepartment = department || DEFAULT_DEPARTMENT;
+  const departmentBranches = useMemo(() => {
+    if (!catalog) return [];
+    const disciplineCodes = new Set(disciplinesOfDepartment(catalog, effectiveDepartment).map((d) => d.code));
+    return catalog.branches.filter((b) => disciplineCodes.has(b.discipline));
+  }, [catalog, effectiveDepartment]);
+
+  // Clear branch selection if switching department invalidates it.
+  useEffect(() => {
+    if (branch && departmentBranches.length > 0 && !departmentBranches.some((b) => b.code === branch)) {
+      setBranch("");
+    }
+  }, [branch, departmentBranches]);
+
+  const handleSelectDepartment = (code: string) => {
+    setChosenDepartment(code);
+    setBranch("");
+  };
+
+  const selectedBranchObj = useMemo(() => departmentBranches.find((b) => b.code === branch) ?? null, [departmentBranches, branch]);
+
+  const cohortSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (department) {
+      parts.push(departmentShort(catalog, department) ?? department);
+    } else if (needsDepartment) {
+      parts.push("Choose department");
+    }
+    parts.push(year ? yearName(Number(year)) : "Year from file");
+    parts.push(selectedBranchObj ? selectedBranchObj.name : "Branch from file");
+    return parts.join(" · ");
+  }, [catalog, department, needsDepartment, year, selectedBranchObj]);
+
   const [imports, setImports] = useState<ApiStudentImport[]>([]);
   const [loadingImports, setLoadingImports] = useState(true);
   const [file, setFile] = useState<File | null>(null);
@@ -171,13 +233,19 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
   // prevents the most common roster error (one branch typed six different ways) at the source.
   const handleDownloadTemplate = async (format: "xlsx" | "csv" = "xlsx") => {
     setDownloadingTemplate(true);
+    setUploadError(null);
     try {
-      const query = [format === "xlsx" ? "format=xlsx" : "", department ? `department=${encodeURIComponent(department)}` : ""].filter(Boolean).join("&");
+      const params = new URLSearchParams();
+      if (format === "xlsx") params.set("format", "xlsx");
+      if (department) params.set("department", department);
+      if (year) params.set("year", year);
+      if (branch) params.set("branch", branch);
+      const query = params.toString();
       const blob = await api.getFile(`${templatePath(collegeId)}${query ? `?${query}` : ""}`);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `student-import-template${department ? `-${department}` : ""}.${format}`;
+      a.download = `student-import-template${department ? `-${department}` : ""}${year ? `-year-${year}` : ""}${branch ? `-${branch}` : ""}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -187,12 +255,24 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
     }
   };
 
+  const handleFileChange = (nextFile: File | null) => {
+    setFile(nextFile);
+    setUploadError(null);
+  };
+
   const handleUpload = async () => {
     if (!file) return;
     if (needsDepartment && !department) {
       setUploadError("Choose the department these students belong to first.");
       return;
     }
+
+    const csvIssue = await validateCsvHeader(file);
+    if (csvIssue) {
+      setUploadError(csvIssue);
+      return;
+    }
+
     setUploading(true);
     setUploadError(null);
     try {
@@ -200,6 +280,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
       formData.append("file", file);
       if (department) formData.append("department", department);
       if (year) formData.append("year", year);
+      if (branch) formData.append("branch", branch);
       const res = await api.postFormData<{ import: ApiStudentImport }>(`${basePath(collegeId)}/import`, formData);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -212,6 +293,22 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
     }
   };
 
+  const yearHint = year
+    ? `Everyone in this file is filed under ${yearName(Number(year))}. A row that says a different year is skipped, so a mixed-up sheet can't slip through.`
+    : "Import one year at a time, or leave this and put a year (1st, 2nd, 3rd, 4th) in each row of the sheet's Year column.";
+
+  const branchHint = selectedBranchObj
+    ? `Everyone in this file is filed under ${selectedBranchObj.name}. You can leave the branch column blank (or omit it); any row naming a different branch is skipped.`
+    : "Pick a branch to apply it to every row automatically, or leave this on 'My file has a branch column' for a multi-branch roster.";
+
+  const formatImportMeta = (imp: ApiStudentImport) => {
+    const parts = [formatDate(imp.created_at)];
+    if (imp.department_code) parts.push(departmentShort(catalog, imp.department_code) ?? imp.department_code);
+    if (imp.study_year) parts.push(yearName(imp.study_year));
+    if (imp.branch_code) parts.push(branchName(catalog, imp.branch_code) ?? imp.branch_code);
+    return parts.join(" · ");
+  };
+
   if (premium) {
     return (
       <HpCard spotlight={false} className="space-y-5 p-5 sm:p-6">
@@ -221,7 +318,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <div className="min-w-0">
               <h3 className="text-15 font-bold tracking-tight text-primary">Bulk Import Students</h3>
               <p className="mt-0.5 max-w-xl text-2xs leading-relaxed text-text-muted">
-                Add {collegeName}&apos;s whole batch at once — each new student gets an emailed login the moment their row is created.
+                Select department, year, and branch for {collegeName}, download the matching template, and upload the roster — each new student gets an emailed login automatically.
               </p>
             </div>
           </div>
@@ -240,32 +337,49 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
               type="button"
               onClick={() => handleDownloadTemplate("csv")}
               disabled={downloadingTemplate}
-              className="text-2xs font-semibold text-text-muted underline-offset-4 hover:text-primary hover:underline disabled:opacity-50"
+              className="rounded-lg border border-border-subtle bg-elevated/60 px-2.5 py-1.5 text-2xs font-semibold text-text-secondary transition-colors hover:border-border-strong hover:text-primary disabled:opacity-50"
             >
-              CSV
+              CSV Template
             </button>
           </div>
         </div>
 
-        <DepartmentPicker
-          options={departments}
-          value={department}
-          onChange={setChosenDepartment}
-          label="Which department is this roster for?"
-        />
-        {needsDepartment && !department && <p className="text-2xs text-text-muted">The template and the branch list follow the department you choose.</p>}
+        <div className="space-y-4 rounded-2xl border border-border-subtle bg-elevated/30 p-4">
+          <DepartmentPicker
+            options={departments}
+            value={department}
+            onChange={handleSelectDepartment}
+            label="1. Which department is this roster for?"
+            showSingle
+          />
+          {needsDepartment && !department && (
+            <p className="text-2xs text-text-muted">The template and branch options update to match the department you choose.</p>
+          )}
 
-        <YearPicker
-          value={year}
-          onChange={setYear}
-          label="Which year are these students in?"
-          blankLabel="My file has a year column"
-          hint={
-            year
-              ? `Everyone in this file is filed under ${yearName(Number(year))}. A row that says a different year is skipped, so a mixed-up sheet can't slip through.`
-              : "Import one year at a time, or leave this and put a year (1st, 2nd, 3rd, 4th) in each row of the sheet's Year column."
-          }
-        />
+          <YearPicker
+            value={year}
+            onChange={setYear}
+            label="2. Which year are these students in?"
+            blankLabel="My file has a year column"
+            hint={yearHint}
+          />
+
+          {(!needsDepartment || department) && (
+            <BranchPicker
+              branches={departmentBranches}
+              value={branch}
+              onChange={setBranch}
+              label="3. Which branch / programme is this roster for?"
+              blankLabel="My file has a branch column"
+              hint={branchHint}
+            />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-[rgb(var(--bg-surface-rgb))] px-3 py-2 text-2xs">
+            <span className="font-semibold text-text-muted">Target cohort &amp; template:</span>
+            <span className="font-bold text-primary">{cohortSummary}</span>
+          </div>
+        </div>
 
         {/* Drop zone — the native file input is stretched invisibly over the
             whole zone, so click-to-browse and drag-and-drop are both the
@@ -282,8 +396,8 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
               aria-label="Choose a student Excel or CSV file"
               className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
             />
@@ -307,7 +421,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
                     Drop an Excel or CSV file here, or{" "}
                     <span className="text-indigo-600 underline decoration-indigo-500/40 underline-offset-4 dark:text-indigo-300">browse</span>
                   </span>
-                  <span className="block text-2xs text-text-muted">Use the template&apos;s columns · .xlsx or .csv</span>
+                  <span className="block text-2xs text-text-muted">Use the template&apos;s columns · .xlsx, .xls or .csv</span>
                 </>
               )}
             </span>
@@ -366,11 +480,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-primary">{imp.original_filename}</p>
-                          <p className="mt-0.5 text-3xs text-text-muted">
-                            {formatDate(imp.created_at)}
-                            {imp.department_code && departments.length > 1 ? ` · ${departmentShort(catalog, imp.department_code)}` : ""}
-                            {imp.study_year ? ` · ${yearName(imp.study_year)}` : ""}
-                          </p>
+                          <p className="mt-0.5 text-3xs text-text-muted">{formatImportMeta(imp)}</p>
                         </div>
                       </div>
                       <HpPill tone={PREMIUM_STATUS[imp.status].tone} size="sm" className="shrink-0">
@@ -459,7 +569,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <span>Bulk Import Students</span>
           </h3>
           <p className="text-2xs text-text-muted mt-0.5">
-            Add {collegeName}&apos;s whole batch at once — each new student gets an emailed login the moment their row is created.
+            Pick department, year, and branch for {collegeName}, download the tailored template, and upload — each new student gets an emailed login automatically.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -478,21 +588,52 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             disabled={downloadingTemplate}
             className="px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-semibold text-text-secondary hover:text-primary transition-colors disabled:opacity-50 shrink-0"
           >
-            CSV
+            CSV Template
           </button>
         </div>
       </div>
 
-      <DepartmentPicker options={departments} value={department} onChange={setChosenDepartment} label="Which department is this roster for?" />
+      <div className="space-y-3.5 rounded-control border border-border-subtle bg-elevated/40 p-3.5">
+        <DepartmentPicker
+          options={departments}
+          value={department}
+          onChange={handleSelectDepartment}
+          label="1. Which department is this roster for?"
+          showSingle
+        />
 
-      <YearPicker value={year} onChange={setYear} label="Which year are these students in?" blankLabel="My file has a year column" />
+        <YearPicker
+          value={year}
+          onChange={setYear}
+          label="2. Which year are these students in?"
+          blankLabel="My file has a year column"
+          hint={yearHint}
+        />
+
+        {(!needsDepartment || department) && (
+          <BranchPicker
+            branches={departmentBranches}
+            value={branch}
+            onChange={setBranch}
+            label="3. Which branch / programme is this roster for?"
+            blankLabel="My file has a branch column"
+            hint={branchHint}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-subtle bg-surface px-3 py-2 text-2xs">
+          <span className="font-semibold text-text-muted">Target cohort &amp; template:</span>
+          <span className="font-bold text-primary">{cohortSummary}</span>
+        </div>
+      </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-2 p-3 rounded-control bg-elevated/60 border border-dashed border-border-subtle">
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+          onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+          aria-label="Choose a student Excel or CSV file"
           className="flex-1 w-full text-2xs text-text-secondary file:mr-3 file:py-1.5 file:px-3 file:rounded-control file:border-0 file:bg-accent-primary/10 file:text-accent-primary file:text-2xs file:font-bold"
         />
         <button
@@ -526,7 +667,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-primary truncate">{imp.original_filename}</p>
-                    <p className="text-3xs text-text-muted mt-0.5">{formatDate(imp.created_at)}</p>
+                    <p className="text-3xs text-text-muted mt-0.5">{formatImportMeta(imp)}</p>
                   </div>
                   <span
                     className={cn(

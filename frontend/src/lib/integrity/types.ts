@@ -7,6 +7,7 @@ export type IntegritySurface = "contest" | "interview" | "soft_skill" | "core_te
 /** Events the BROWSER may report. Server- and Guardian-only types are rejected (and punished) by the server. */
 export type WebEventType =
   | "fullscreen_exit"
+  | "screen_minimize_timeout"
   | "tab_switch"
   | "devtools_detected"
   | "paste_attempt"
@@ -62,9 +63,10 @@ export interface IntegrityPolicy {
   guardian: Requirement;
   chromium_only: boolean;
   block_multi_monitor: boolean;
+  block_extensions?: boolean;
   focus_loss_strike: number;
   ai: boolean;
-  clipboard: "editor_only" | "block_all" | "off";
+  clipboard: "editor_only" | "block_all" | "disable_copy_paste" | "off";
   stun_servers: string[];
   retention_days: number;
   flagged_retention_days: number;
@@ -116,7 +118,7 @@ export interface BatchAck {
 export type CheckStatus = "pending" | "working" | "ok" | "warn" | "fail" | "skipped";
 
 export interface PreflightCheck {
-  id: "browser" | "tamper" | "camera" | "mic" | "display" | "screen" | "network" | "guardian" | "automation";
+  id: "browser" | "tamper" | "extensions" | "camera" | "mic" | "display" | "screen" | "network" | "guardian" | "automation";
   label: string;
   status: CheckStatus;
   required: boolean;
@@ -128,7 +130,7 @@ export interface PreflightCheck {
 
 /** A blocking layer over the exam: the attempt keeps running on the server, so it must be cleared quickly. */
 export interface Hold {
-  kind: "screen_share" | "signal" | "camera" | "superseded" | "guardian" | "microphone";
+  kind: "screen_share" | "signal" | "camera" | "superseded" | "guardian" | "microphone" | "extension";
   title: string;
   message: string;
   /** Label of the button that clears it (needs a click — browsers only allow some actions from a user gesture). */

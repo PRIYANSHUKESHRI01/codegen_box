@@ -12,13 +12,13 @@ class ActivityVisit extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'user_id', 'college_id', 'role', 'token', 'started_at', 'last_seen_at', 'active_seconds', 'pages',
-        'current_path', 'current_section', 'entry_path', 'device', 'browser', 'os', 'ip',
+        'user_id', 'college_id', 'role', 'token', 'started_at', 'last_seen_at', 'active_seconds', 'duration_seconds', 'pages', 'is_bounce',
+        'current_path', 'current_section', 'exit_path', 'exit_section', 'entry_path', 'entry_section', 'device', 'browser', 'os', 'ip',
     ];
 
     protected function casts(): array
     {
-        return ['started_at' => 'datetime', 'last_seen_at' => 'datetime'];
+        return ['started_at' => 'datetime', 'last_seen_at' => 'datetime', 'is_bounce' => 'boolean'];
     }
 
     public function user(): BelongsTo

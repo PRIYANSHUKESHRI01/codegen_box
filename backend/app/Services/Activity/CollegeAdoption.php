@@ -2,15 +2,19 @@
 
 namespace App\Services\Activity;
 
+use App\Console\Commands\RemindPendingTpoPasswords;
 use App\Models\ActivityPageView;
 use App\Models\AuthEvent;
 use App\Models\College;
 use App\Models\InterviewSession;
+use App\Models\StudentImport;
+use App\Models\Submission;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserActivityDay;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Did the college we gave a demo login to actually use it?" — answered per college, per account, and per person.
@@ -42,17 +46,18 @@ class CollegeAdoption
                 $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('city', 'like', $like)->orWhere('short_code', 'like', $like));
             })
             ->orderBy('name')
-            ->get(['id', 'name', 'short_code', 'city', 'state', 'is_active']);
+            ->get(['id', 'name', 'short_code', 'city', 'state', 'is_active', 'tpo_push_mail_enabled']);
 
         $ids = $colleges->pluck('id')->all();
         $tpos = $this->staffByCollege($ids, [User::ROLE_ADMIN_TPO]);
         $stateOf = $this->states->resolve($tpos->flatten(1));
         $students = $this->studentFunnel($ids);
+        $imports = $this->importsByCollege($ids);
         $online = $this->onlineByCollege($ids);
         $plans = $this->plansByCollege($ids);
         $lastActivity = $this->lastActivityByCollege($ids);
 
-        $rows = $colleges->map(function (College $college) use ($tpos, $stateOf, $students, $online, $plans, $lastActivity) {
+        $rows = $colleges->map(function (College $college) use ($tpos, $stateOf, $students, $imports, $online, $plans, $lastActivity) {
             $accounts = $tpos->get($college->id, collect());
             $best = AccountStates::best($accounts->map(fn (User $u) => $stateOf[$u->id]['state']));
 
@@ -62,6 +67,7 @@ class CollegeAdoption
                 'code' => $college->short_code,
                 'city' => $college->city,
                 'is_active' => (bool) $college->is_active,
+                'push_mail_enabled' => (bool) ($college->tpo_push_mail_enabled ?? true),
                 'status' => $best ?? 'no_tpo',
                 'status_label' => $best ? AccountStates::LABELS[$best] : 'No TPO account yet',
                 'plan' => $plans[$college->id] ?? null,
@@ -71,10 +77,21 @@ class CollegeAdoption
                     'email' => $u->email,
                     'state' => $stateOf[$u->id]['state'],
                     'state_label' => $stateOf[$u->id]['state_label'],
-                    'issued_at' => $u->created_at,
+                    'has_set_password' => $stateOf[$u->id]['has_set_password'],
+                    'has_logged_in' => $stateOf[$u->id]['has_logged_in'],
+                    'must_change_password' => (bool) $u->must_change_password,
+                    'password_set_at' => $stateOf[$u->id]['password_set_at'],
+                    'first_signin_at' => $stateOf[$u->id]['first_signin_at'],
+                    'last_signin_at' => $stateOf[$u->id]['last_signin_at'],
+                    'sign_ins' => $stateOf[$u->id]['sign_ins'],
+                    'reminder_count' => (int) ($u->tpo_password_reminder_count ?? 0),
+                    'reminded_at' => $u->tpo_password_reminded_at,
+                    'reminder_window_expired' => $this->isReminderWindowExpired($u),
+                    'issued_at' => $u->credentials_email_sent_at ?? $u->created_at,
                     'last_seen_at' => $stateOf[$u->id]['last_seen_at'],
                 ])->values()->all(),
                 'students' => $students[$college->id] ?? ['total' => 0, 'activated' => 0, 'ever_seen' => 0, 'active_7d' => 0],
+                'imports' => $imports[$college->id] ?? ['batches' => 0, 'successful_rows' => 0, 'failed_rows' => 0, 'latest_at' => null, 'latest_status' => null, 'latest_filename' => null],
                 'online_now' => $online[$college->id] ?? 0,
                 'last_activity_at' => $lastActivity[$college->id] ?? null,
             ];
@@ -90,6 +107,7 @@ class CollegeAdoption
             'name' => $rows->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE),
             'recent' => $rows->sortByDesc(fn ($r) => $r['last_activity_at']?->timestamp ?? 0),
             'students' => $rows->sortByDesc(fn ($r) => $r['students']['total']),
+            'imports' => $rows->sortByDesc(fn ($r) => [$r['imports']['batches'], $r['students']['total']]),
             // Needs-a-call first: logins nobody has opened, then those stuck half-way, then the quiet ones; the active last.
             default => $rows->sortBy(fn ($r) => [array_search($r['status'], ['not_opened', 'tried', 'password_set', 'dormant', 'active', 'no_tpo'], true), $r['name']]),
         };
@@ -101,6 +119,7 @@ class CollegeAdoption
             'page' => max(1, $page),
             'per_page' => $perPage,
             'counts' => $counts,
+            'push_mail_global_enabled' => RemindPendingTpoPasswords::isGloballyEnabled(),
             'rows' => $rows->forPage(max(1, $page), $perPage)->values()->all(),
         ];
     }
@@ -118,6 +137,9 @@ class CollegeAdoption
             'device' => $lastVisit[$u->id]['device'] ?? null,
             'browser' => $lastVisit[$u->id]['browser'] ?? null,
             'os' => $lastVisit[$u->id]['os'] ?? null,
+            'reminder_count' => (int) ($u->tpo_password_reminder_count ?? 0),
+            'reminded_at' => $u->tpo_password_reminded_at,
+            'reminder_window_expired' => $this->isReminderWindowExpired($u),
         ])->values();
 
         $tpoStates = $accounts->where('user.role', User::ROLE_ADMIN_TPO)->pluck('state');
@@ -131,12 +153,15 @@ class CollegeAdoption
                 'city' => $college->city,
                 'state' => $college->state,
                 'is_active' => (bool) $college->is_active,
+                'push_mail_enabled' => (bool) ($college->tpo_push_mail_enabled ?? true),
                 'plan' => $this->plansByCollege([$college->id])[$college->id] ?? null,
             ],
+            'push_mail_global_enabled' => RemindPendingTpoPasswords::isGloballyEnabled(),
             'status' => $best ?? 'no_tpo',
             'status_label' => $best ? AccountStates::LABELS[$best] : 'No TPO account yet',
             'accounts' => $accounts->all(),
             'students' => $this->studentFunnel([$college->id])[$college->id] ?? ['total' => 0, 'activated' => 0, 'ever_seen' => 0, 'active_7d' => 0],
+            'imports' => $this->collegeImportHistory($college->id),
             'online_now' => $this->onlineByCollege([$college->id])[$college->id] ?? 0,
             'daily' => $this->analytics->daily($days, $role, $college->id),
             'sections' => $this->analytics->sections($days, $role, $college->id),
@@ -146,17 +171,43 @@ class CollegeAdoption
     }
 
     /**
-     * The people of a college (staff and students) with where each stands, for the drill-down list.
+     * The people of a college (staff and students) with where each stands and individual academic/activity data, for the drill-down list.
      *
      * @return array{total: int, page: int, per_page: int, rows: list<array<string, mixed>>}
      */
     public function people(College $college, ?string $role = null, ?string $search = null, ?string $state = null, int $page = 1, int $perPage = 25): array
     {
+        $cutoff = Carbon::now()->subDays(max(1, (int) config('activity.dormant_after_days', 7)));
+        $triedEvents = [AuthEvent::TEMP_PASSWORD, AuthEvent::OTP_REQUESTED];
+
         $query = User::query()->where('college_id', $college->id)
             ->when($role !== null && $role !== '' && $role !== 'all', fn ($q) => $q->where('role', $role))
             ->when($search !== null && $search !== '', function ($q) use ($search) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-                $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('roll_number', 'like', $like));
+                $q->where(fn ($w) => $w->where('name', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->orWhere('roll_number', 'like', $like)
+                    ->orWhere('branch', 'like', $like)
+                    ->orWhere('department', 'like', $like));
+            })
+            ->when($state !== null && $state !== '' && $state !== 'all', function ($q) use ($state, $cutoff, $triedEvents) {
+                if ($state === AccountStates::NOT_OPENED) {
+                    $q->where('must_change_password', true)
+                        ->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('auth_events')->whereColumn('auth_events.user_id', 'users.id')->whereIn('auth_events.event', $triedEvents));
+                } elseif ($state === AccountStates::TRIED) {
+                    $q->where('must_change_password', true)
+                        ->whereExists(fn ($sub) => $sub->selectRaw('1')->from('auth_events')->whereColumn('auth_events.user_id', 'users.id')->whereIn('auth_events.event', $triedEvents));
+                } elseif ($state === AccountStates::PASSWORD_SET) {
+                    $q->where('must_change_password', false)->whereNull('last_seen_at')->whereNull('last_login_at')
+                        ->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('auth_events')->whereColumn('auth_events.user_id', 'users.id')->where('auth_events.event', AuthEvent::LOGIN));
+                } elseif ($state === AccountStates::ACTIVE) {
+                    $q->where('must_change_password', false)->where(fn ($w) => $w->where('last_seen_at', '>=', $cutoff)->orWhere('last_login_at', '>=', $cutoff));
+                } elseif ($state === AccountStates::DORMANT) {
+                    $q->where('must_change_password', false)
+                        ->where(fn ($w) => $w->whereNotNull('last_seen_at')->orWhereNotNull('last_login_at'))
+                        ->where(fn ($w) => $w->whereNull('last_seen_at')->orWhere('last_seen_at', '<', $cutoff))
+                        ->where(fn ($w) => $w->whereNull('last_login_at')->orWhere('last_login_at', '<', $cutoff));
+                }
             })
             // Staff first, then whoever was seen most recently.
             ->orderByRaw("CASE role WHEN 'admin_tpo' THEN 0 WHEN 'section_coordinator' THEN 1 ELSE 2 END")
@@ -168,12 +219,19 @@ class CollegeAdoption
         $total = (clone $query)->count();
         $users = $query->forPage(max(1, $page), $perPage)->get();
         $facts = $this->states->resolve($users);
+        $userIds = $users->pluck('id')->all();
+        $interviewsByUser = $userIds === [] ? collect() : InterviewSession::whereIn('user_id', $userIds)->selectRaw('user_id, COUNT(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
+        $submissionsByUser = $userIds === [] ? collect() : Submission::whereIn('user_id', $userIds)->selectRaw('user_id, COUNT(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
 
         return [
             'total' => $total,
             'page' => max(1, $page),
             'per_page' => $perPage,
-            'rows' => $users->map(fn (User $u) => ['user' => $this->userRow($u)] + $facts[$u->id])->all(),
+            'rows' => $users->map(fn (User $u) => [
+                'user' => $this->userRow($u),
+                'interviews_count' => (int) ($interviewsByUser[$u->id] ?? 0),
+                'submissions_count' => (int) ($submissionsByUser[$u->id] ?? 0),
+            ] + $facts[$u->id])->all(),
         ];
     }
 
@@ -293,7 +351,96 @@ class CollegeAdoption
             'email' => $u->email,
             'role' => $u->role,
             'roll_number' => $u->roll_number,
+            'phone' => $u->phone,
+            'branch' => $u->branch,
+            'department' => $u->department,
+            'section' => $u->section,
+            'study_year' => $u->study_year,
+            'graduation_year' => $u->graduation_year,
+            'cgpa' => $u->cgpa !== null ? (float) $u->cgpa : null,
+            'tenth_percentage' => $u->tenth_percentage !== null ? (float) $u->tenth_percentage : null,
+            'twelfth_percentage' => $u->twelfth_percentage !== null ? (float) $u->twelfth_percentage : null,
+            'backlogs' => $u->backlogs,
+            'placement_status' => $u->placement_status,
+            'readiness_score' => $u->readiness_score,
+            'vault_ai_score' => $u->vault_ai_score !== null ? (float) $u->vault_ai_score : null,
+            'must_change_password' => (bool) $u->must_change_password,
+            'created_at' => $u->created_at,
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function importsByCollege(array $collegeIds): array
+    {
+        if ($collegeIds === []) {
+            return [];
+        }
+
+        $out = [];
+        foreach (array_chunk($collegeIds, 500) as $chunk) {
+            StudentImport::query()
+                ->whereIn('college_id', $chunk)
+                ->selectRaw('college_id, COUNT(*) as batches, SUM(COALESCE(successful_rows, 0)) as successful_rows, SUM(COALESCE(failed_rows, 0)) as failed_rows, MAX(created_at) as latest_at')
+                ->groupBy('college_id')
+                ->get()
+                ->each(function ($r) use (&$out) {
+                    $out[(int) $r->college_id] = [
+                        'batches' => (int) $r->batches,
+                        'successful_rows' => (int) $r->successful_rows,
+                        'failed_rows' => (int) $r->failed_rows,
+                        'latest_at' => $r->latest_at ? Carbon::parse($r->latest_at) : null,
+                        'latest_status' => null,
+                        'latest_filename' => null,
+                    ];
+                });
+
+            $latestIds = StudentImport::query()
+                ->whereIn('college_id', $chunk)
+                ->selectRaw('MAX(id) as max_id')
+                ->groupBy('college_id')
+                ->pluck('max_id')
+                ->all();
+
+            if ($latestIds !== []) {
+                StudentImport::whereIn('id', $latestIds)
+                    ->get(['college_id', 'status', 'original_filename'])
+                    ->each(function (StudentImport $imp) use (&$out) {
+                        if (isset($out[$imp->college_id])) {
+                            $out[$imp->college_id]['latest_status'] = $imp->status;
+                            $out[$imp->college_id]['latest_filename'] = $imp->original_filename;
+                        }
+                    });
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function collegeImportHistory(int $collegeId, int $limit = 20): array
+    {
+        return StudentImport::query()
+            ->where('college_id', $collegeId)
+            ->with('uploadedBy:id,name,email')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (StudentImport $imp) => [
+                'id' => $imp->id,
+                'original_filename' => $imp->original_filename,
+                'department_code' => $imp->department_code,
+                'study_year' => $imp->study_year,
+                'branch_code' => $imp->branch_code,
+                'status' => $imp->status,
+                'total_rows' => (int) $imp->total_rows,
+                'processed_rows' => (int) $imp->processed_rows,
+                'successful_rows' => (int) $imp->successful_rows,
+                'failed_rows' => (int) $imp->failed_rows,
+                'uploaded_by_name' => $imp->uploadedBy?->name ?? 'TPO / Admin',
+                'created_at' => $imp->created_at,
+                'completed_at' => $imp->completed_at,
+            ])
+            ->all();
     }
 
     /** @return Collection<int, Collection<int, User>> college id => accounts */
@@ -304,7 +451,11 @@ class CollegeAdoption
         }
 
         return collect(array_chunk($collegeIds, 500))->flatMap(
-            fn (array $chunk) => User::query()->whereIn('college_id', $chunk)->whereIn('role', $roles)->get(['id', 'name', 'email', 'role', 'college_id', 'must_change_password', 'created_at', 'last_seen_at'])
+            fn (array $chunk) => User::query()->whereIn('college_id', $chunk)->whereIn('role', $roles)->get([
+                'id', 'name', 'email', 'role', 'college_id', 'must_change_password',
+                'created_at', 'credentials_email_sent_at', 'last_seen_at', 'last_login_at',
+                'tpo_password_reminder_count', 'tpo_password_reminded_at',
+            ])
         )->groupBy('college_id');
     }
 
@@ -453,5 +604,20 @@ class CollegeAdoption
             ->map(fn ($e) => ['kind' => 'auth', 'user_id' => $e->user_id, 'name' => $e->name, 'role' => $e->role, 'what' => $e->event, 'reason' => $e->reason, 'at' => $e->created_at]);
 
         return $views->concat($events)->sortByDesc(fn ($r) => $r['at']->timestamp)->take($limit)->values()->all();
+    }
+
+    private function isReminderWindowExpired(User $u): bool
+    {
+        if ($u->role !== User::ROLE_ADMIN_TPO || ! $u->must_change_password) {
+            return false;
+        }
+
+        if ((int) ($u->tpo_password_reminder_count ?? 0) >= RemindPendingTpoPasswords::MAX_REMINDERS) {
+            return true;
+        }
+
+        $issuedAt = $u->credentials_email_sent_at ?? $u->created_at;
+
+        return $issuedAt !== null && $issuedAt->lt(Carbon::now()->subDays(RemindPendingTpoPasswords::WINDOW_DAYS));
     }
 }

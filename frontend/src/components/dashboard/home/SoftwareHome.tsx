@@ -7,7 +7,6 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { HackArenaBanner } from "@/components/arena/HackArenaBanner";
 import { WeeklyRewardsBanner } from "@/components/leaderboard/WeeklyRewardsBanner";
-import { LaunchpadProgramBanner } from "@/components/dashboard/home/LaunchpadProgramBanner";
 import { MellowVaultInterviewBanner } from "@/components/dashboard/home/MellowVaultInterviewBanner";
 import { PracticeShelf } from "@/components/dashboard/home/PracticeShelf";
 import { UpNextCard } from "@/components/dashboard/home/UpNextCard";
@@ -23,7 +22,7 @@ import { greeting } from "@/lib/utils";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { useMyStats } from "@/lib/useMyStats";
 import { useContestList } from "@/lib/useContestList";
-import { groupDrives, useStudentDrives } from "@/lib/studentDrives";
+import { groupDrives, isCampusDrivePast, useCampusDrives, useStudentDrives } from "@/lib/studentDrives";
 import { getRatingTier } from "@/lib/rating";
 import type { CoreHomeAvailable } from "@/types/core";
 
@@ -57,10 +56,13 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
   const showContests = codes && caps.contests;
 
   const { drives, access: driveAccess, loading: drivesLoading } = useStudentDrives(ready);
+  const { campusDrives, loading: campusLoading } = useCampusDrives(ready);
   const { contests, loading: contestsLoading } = useContestList(ready && showContests);
   const { stats, loading: statsLoading } = useMyStats(ready, user?.weekly_pace ?? "");
 
   const groups = useMemo(() => groupDrives(drives), [drives]);
+  const upcomingCampusDrives = useMemo(() => campusDrives.filter((cd) => !isCampusDrivePast(cd)), [campusDrives]);
+  const appliedCampusDrives = useMemo(() => upcomingCampusDrives.filter((cd) => cd.is_registered), [upcomingCampusDrives]);
 
   if (!ready) return <SessionLoader />;
 
@@ -73,18 +75,23 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
   const upcomingContests = contests.filter((c) => !c.has_ended).sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
   const nextContest = upcomingContests[0] ?? null;
   const nextDrive = groups.next;
+  const nextCampusDrive = upcomingCampusDrives[0] ?? null;
   const contestIsLive = !!nextContest?.has_started;
   const contestStartsIn = nextContest ? Math.round((new Date(nextContest.start_at).getTime() - Date.now()) / 60000) : Infinity;
   const upNextIsContest = !!nextContest && (contestIsLive || contestStartsIn < (nextDrive?.minutesFromNow ?? Infinity));
-  const upNextReady = !drivesLoading && !contestsLoading;
+  const upNextReady = !drivesLoading && !campusLoading && !contestsLoading;
+
+  const totalUpcomingDrives = groups.upcoming.length + upcomingCampusDrives.length;
+  const totalEligibleDrives = groups.eligible + upcomingCampusDrives.length;
+  const totalAppliedDrives = groups.applied + appliedCampusDrives.length;
 
   // The numbers. Each one is a door to the page that owns it; while the stats are loading they read "—", then count up.
   const num = (n: number | undefined) => (statsLoading || n === undefined ? "—" : n);
   const statTiles: OverviewStat[] = lean
     ? [
         { id: "readiness", label: "Readiness", value: num(stats?.readiness.score), suffix: "%", icon: Gauge, tone: "indigo", hint: stats?.readiness.tier ?? "Your one score", href: "/dashboard/reports", goTo: "See your readiness roadmap" },
-        { id: "eligible", label: "Drives eligible", value: drivesLoading ? "—" : groups.eligible, suffix: groups.upcoming.length > 0 ? `/ ${groups.upcoming.length}` : undefined, icon: Briefcase, tone: "sky", hint: "By your academic profile on file", href: "/dashboard/drives", goTo: "See upcoming drives" },
-        { id: "applied", label: "Applications", value: drivesLoading ? "—" : groups.applied, icon: CheckCircle2, tone: "emerald", hint: groups.applied > 0 ? "Drives you are in" : "Open a drive to apply", href: "/dashboard/drives", goTo: "See your drive applications" },
+        { id: "eligible", label: "Drives eligible", value: drivesLoading && campusLoading ? "—" : totalEligibleDrives, suffix: totalUpcomingDrives > 0 ? `/ ${totalUpcomingDrives}` : undefined, icon: Briefcase, tone: "sky", hint: "By your academic profile on file", href: "/dashboard/drives", goTo: "See upcoming drives" },
+        { id: "applied", label: "Applications", value: drivesLoading && campusLoading ? "—" : totalAppliedDrives, icon: CheckCircle2, tone: "emerald", hint: totalAppliedDrives > 0 ? "Drives you are in" : "Open a drive to register", href: "/dashboard/drives", goTo: "See your drive applications" },
       ]
     : [
         { id: "readiness", label: "Readiness", value: num(stats?.readiness.score), suffix: "%", icon: Gauge, tone: "indigo", hint: stats?.readiness.tier ?? "Your one score", href: "/dashboard/reports", goTo: "See your readiness roadmap" },
@@ -104,7 +111,7 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
 
   const liveContests = upcomingContests.filter((c) => c.has_started).length;
   const hints: Record<string, string> = {};
-  if (!drivesLoading && groups.upcoming.length > 0) hints.drives = `${groups.upcoming.length} upcoming`;
+  if (!(drivesLoading && campusLoading) && totalUpcomingDrives > 0) hints.drives = `${totalUpcomingDrives} upcoming`;
   if (showContests && !contestsLoading && upcomingContests.length > 0) hints.contests = liveContests > 0 ? `${liveContests} live now` : `${upcomingContests.length} scheduled`;
 
   const tiles = exploreTiles({ caps, domainPrep: coreHome ? { label: domainCopy.label } : null });
@@ -129,8 +136,12 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
       }
     >
       {/* 1. The one urgent thing - hidden entirely when there is nothing real to show. */}
-      {upNextReady && (upNextIsContest ? nextContest : nextDrive) && (
-        <UpNextCard contest={upNextIsContest ? nextContest : null} drive={upNextIsContest ? null : nextDrive} />
+      {upNextReady && (upNextIsContest ? nextContest : nextCampusDrive || nextDrive) && (
+        <UpNextCard
+          contest={upNextIsContest ? nextContest : null}
+          drive={!upNextIsContest && !nextCampusDrive ? nextDrive : null}
+          campusDrive={!upNextIsContest ? nextCampusDrive : null}
+        />
       )}
 
       {/* 2. The Vault AI Interview: the thing to do first on the way to being hired, so it is the second card a student meets, straight after
@@ -143,9 +154,6 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
       {caps.hackathons && (
         <HackArenaBanner />
       )}
-
-      {/* 2c. Mellow Vault Launchpad 2026 compact overview banner */}
-      <LaunchpadProgramBanner variant="compact" />
 
       {/* 3. How am I doing - a handful of numbers, each leading to the page that owns it. */}
       <OverviewStats stats={statTiles} />
@@ -160,7 +168,14 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
             <DomainPrepCard home={coreHome} />
           )}
           <PracticeShelf compact />
-          <ComingUp drives={drives} contests={contests} loading={drivesLoading || (showContests && contestsLoading)} driveAccess={driveAccess} showContests={showContests} />
+          <ComingUp
+            drives={drives}
+            campusDrives={campusDrives}
+            contests={contests}
+            loading={drivesLoading || campusLoading || (showContests && contestsLoading)}
+            driveAccess={driveAccess}
+            showContests={showContests}
+          />
         </div>
 
         <div className="space-y-6">

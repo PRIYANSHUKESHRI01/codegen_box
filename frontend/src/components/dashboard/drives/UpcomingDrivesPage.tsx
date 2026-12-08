@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Award, Briefcase, CalendarDays, CheckCircle2, Clock, Lock, RefreshCw, ShieldCheck, Sparkles, XCircle } from "lucide-react";
+import { AlertCircle, ArrowRight, Award, Briefcase, CalendarDays, CheckCircle2, Clock, Lock, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, XCircle } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
@@ -10,8 +10,9 @@ import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { OverviewStats, type OverviewStat } from "@/components/dashboard/home/OverviewStats";
 import { HpCard, HpEmptyState, HpPill, HpSearch, HpSkeleton, HpSkeletonCards, HpTabs, hpBtn, type HpTone } from "@/components/portal/kit";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { groupDrives, useStudentDrives, type DriveCard } from "@/lib/studentDrives";
+import { groupDrives, isCampusDrivePast, useCampusDrives, useStudentDrives, type DriveCard } from "@/lib/studentDrives";
 import { cn } from "@/lib/utils";
+import type { StudentCampusDrive } from "@/types/campusDrive";
 
 type Tab = "upcoming" | "applied" | "past";
 type Fit = "all" | "eligible" | "not_eligible";
@@ -30,6 +31,13 @@ export function matchesQuery(drive: Pick<DriveCard, "company" | "roleTitle" | "t
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const hay = `${drive.company.name} ${drive.roleTitle} ${drive.title}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+export function matchesCampusDriveQuery(cd: StudentCampusDrive, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = `${cd.title} ${cd.description ?? ""} ${cd.rounds.map((r) => r.title).join(" ")}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
@@ -125,6 +133,159 @@ function DriveTile({ drive, past }: { drive: DriveCard; past: boolean }) {
                 : elig.status === "eligible"
                 ? "Register for Drive"
                 : "View Prep"}
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
+            </span>
+          </div>
+        </HpCard>
+      </Link>
+    </li>
+  );
+}
+
+function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }) {
+  const nextRound =
+    cd.rounds.find((r) => r.proctoring_locked && !r.drive_ended) ??
+    cd.rounds.find((r) => r.status === "in_progress" && !r.proctoring_locked && !r.drive_ended && r.can_resume !== false) ??
+    cd.rounds.find((r) => r.marks_obtained === null && !r.drive_ended) ??
+    cd.rounds[cd.rounds.length - 1] ??
+    null;
+
+  const targetIso =
+    nextRound?.scheduled_at ??
+    cd.starts_at ??
+    cd.registration_ends_at ??
+    cd.ends_at ??
+    cd.registered_at ??
+    null;
+
+  const { date, minutesFromNow } = useMemo(() => {
+    if (!targetIso) return { date: null as Date | null, minutesFromNow: 0 };
+    const parsed = new Date(targetIso);
+    if (Number.isNaN(parsed.getTime())) return { date: null as Date | null, minutesFromNow: 0 };
+    return {
+      date: parsed,
+      minutesFromNow: Math.ceil((parsed.getTime() - Date.now()) / 60000),
+    };
+  }, [targetIso]);
+
+  const blocked = !past && cd.rounds.some((r) => r.proctoring_locked && !r.drive_ended);
+  const canResume =
+    !past &&
+    cd.rounds.some(
+      (r) =>
+        !r.proctoring_locked &&
+        r.marks_obtained === null &&
+        r.status === "in_progress" &&
+        r.can_resume !== false &&
+        !cd.drive_ended &&
+        !r.drive_ended
+    );
+
+  const roundSubtitle = nextRound
+    ? /^round\s+\d+/i.test(nextRound.title)
+      ? nextRound.title
+      : `Round ${nextRound.round_number} · ${nextRound.title}`
+    : "Placement Drive";
+
+  const secondaryBadge =
+    cd.rounds.length > 1
+      ? `${cd.rounds.length} Rounds`
+      : nextRound?.round_type === "coding"
+      ? "Coding Test"
+      : nextRound?.round_type === "soft_skills"
+      ? "Soft Skills"
+      : nextRound?.round_type === "ai_interview"
+      ? "AI Interview"
+      : "Placement Drive";
+
+  return (
+    <li className="h-full">
+      <Link
+        href={`/dashboard/drives?campusDrive=${encodeURIComponent(cd.slug)}`}
+        className="group block h-full rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      >
+        <HpCard interactive className={cn("relative flex h-full flex-col overflow-hidden p-5", past && "opacity-90")}>
+          <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400 transition-transform duration-500 ease-out group-hover:scale-x-100 motion-reduce:transition-none" />
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <CompanyLogo name={cd.title} slug={cd.slug} logo={null} size="md" />
+              <div className="min-w-0">
+                <h3 className="truncate text-15 font-bold tracking-tight text-primary transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-300">
+                  {cd.title}
+                </h3>
+                <p className="truncate text-xs text-text-muted">{roundSubtitle}</p>
+              </div>
+            </div>
+
+            {date && (
+              <span className="flex w-12 shrink-0 flex-col items-center overflow-hidden rounded-xl border border-border-subtle bg-elevated/70 text-center shadow-sm" aria-hidden>
+                <span className="w-full bg-gradient-to-b from-indigo-500 to-violet-600 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+                  {MONTH.format(date)}
+                </span>
+                <span className="py-1 text-base font-black leading-none text-primary">{date.getDate()}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {blocked ? (
+              <HpPill tone="rose" icon={ShieldAlert}>
+                Blocked · Suspicious Activity
+              </HpPill>
+            ) : cd.is_registered ? (
+              <HpPill tone="sky" icon={CheckCircle2}>
+                Registered
+              </HpPill>
+            ) : cd.registration_open && !past ? (
+              <HpPill tone="emerald" icon={CheckCircle2}>
+                Eligible · Open for Registration
+              </HpPill>
+            ) : (
+              <HpPill tone="rose" icon={XCircle}>
+                Registration Closed
+              </HpPill>
+            )}
+            <HpPill tone="slate">{secondaryBadge}</HpPill>
+          </div>
+
+          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-text-muted">
+            {date && (
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                {WHEN.format(date)}
+              </span>
+            )}
+            {nextRound?.duration_minutes ? (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" aria-hidden />
+                {nextRound.duration_minutes} min
+              </span>
+            ) : null}
+          </p>
+
+          <div className="mt-auto pt-4" />
+          <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-4">
+            {past ? (
+              <span className="text-2xs font-semibold text-text-muted">Drive concluded</span>
+            ) : minutesFromNow > 0 ? (
+              <span className="flex flex-col">
+                <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">Starts in</span>
+                <CountdownTimer minutesFromNow={minutesFromNow} compact className="text-sm font-bold text-indigo-600 dark:text-indigo-300" />
+              </span>
+            ) : (
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">Open now</span>
+            )}
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-300">
+              {past
+                ? "View details"
+                : canResume
+                ? "Resume Test"
+                : cd.is_registered
+                ? "Open Drive"
+                : cd.registration_open
+                ? "Register for Drive"
+                : "View details"}
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
             </span>
           </div>
@@ -246,6 +407,8 @@ export function UpcomingDrivesPage() {
   const { user, status } = useAuthGuard(["user"]);
   const ready = status === "ready";
   const { drives, access, loading, failed, reload } = useStudentDrives(ready);
+  const { campusDrives, loading: loadingCampusDrives } = useCampusDrives(ready);
+
   const [tab, setTab] = useState<Tab>("upcoming");
   const [fit, setFit] = useState<Fit>("all");
   const [query, setQuery] = useState("");
@@ -253,18 +416,34 @@ export function UpcomingDrivesPage() {
   const groups = useMemo(() => groupDrives(drives), [drives]);
   const applied = useMemo(() => drives.filter((d) => !!d.myApplication).sort((a, b) => b.minutesFromNow - a.minutesFromNow), [drives]);
 
+  const upcomingCampusDrives = useMemo(() => campusDrives.filter((cd) => !isCampusDrivePast(cd)), [campusDrives]);
+  const appliedCampusDrives = useMemo(() => upcomingCampusDrives.filter((cd) => cd.is_registered), [upcomingCampusDrives]);
+  const pastCampusDrives = useMemo(() => campusDrives.filter((cd) => isCampusDrivePast(cd)), [campusDrives]);
+
   if (!ready) return <SessionLoader />;
 
   const hasCollege = Boolean(user?.college || user?.college_id);
   const source: DriveCard[] = tab === "upcoming" ? groups.upcoming : tab === "applied" ? applied : groups.past;
   const visible = source.filter((d) => (fit === "all" || d.studentEligibility.status === fit) && matchesQuery(d, query));
-  const counts: Record<Tab, number> = { upcoming: groups.upcoming.length, applied: applied.length, past: groups.past.length };
+  const campusSource = tab === "upcoming" ? upcomingCampusDrives : tab === "applied" ? appliedCampusDrives : pastCampusDrives;
+  const visibleCampusDrives = campusSource.filter((cd) => (fit === "not_eligible" ? false : matchesCampusDriveQuery(cd, query)));
+
+  const totalUpcomingCount = groups.upcoming.length + upcomingCampusDrives.length;
+  const totalEligibleCount = groups.eligible + upcomingCampusDrives.length;
+  const totalAppliedCount = applied.length + appliedCampusDrives.length;
+
+  const counts: Record<Tab, number> = {
+    upcoming: totalUpcomingCount,
+    applied: totalAppliedCount,
+    past: groups.past.length + pastCampusDrives.length,
+  };
   const filtering = fit !== "all" || query.trim() !== "";
+  const nextDriveHint = upcomingCampusDrives[0]?.title ?? groups.next?.title ?? groups.next?.company.name ?? null;
 
   const stats: OverviewStat[] = [
-    { id: "up", label: "Upcoming", value: groups.upcoming.length, icon: CalendarDays, tone: "indigo", hint: groups.next ? `Next: ${groups.next.company.name}` : "Nothing scheduled", href: "#drive-list", goTo: "Jump to the list" },
-    { id: "elig", label: "Eligible for you", value: groups.eligible, suffix: groups.upcoming.length > 0 ? `/ ${groups.upcoming.length}` : undefined, icon: Sparkles, tone: "emerald", hint: "By your academic profile on file", href: "#drive-list", goTo: "Jump to the list" },
-    { id: "applied", label: "Applied", value: groups.applied, icon: Briefcase, tone: "sky", hint: groups.applied > 0 ? "Drives you are in" : "Open a drive to apply", href: "#drive-list", goTo: "Jump to the list" },
+    { id: "up", label: "Upcoming", value: totalUpcomingCount, icon: CalendarDays, tone: "indigo", hint: nextDriveHint ? `Next: ${nextDriveHint}` : "Nothing scheduled", href: "#drive-list", goTo: "Jump to the list" },
+    { id: "elig", label: "Eligible for you", value: totalEligibleCount, suffix: totalUpcomingCount > 0 ? `/ ${totalUpcomingCount}` : undefined, icon: Sparkles, tone: "emerald", hint: "By your academic profile on file", href: "#drive-list", goTo: "Jump to the list" },
+    { id: "applied", label: "Applied", value: totalAppliedCount, icon: Briefcase, tone: "sky", hint: totalAppliedCount > 0 ? "Drives you are in" : "Open a drive to register", href: "#drive-list", goTo: "Jump to the list" },
   ];
 
   return (
@@ -277,7 +456,7 @@ export function UpcomingDrivesPage() {
           : "Campus drives are college-partnered · Direct off-campus hiring is powered via Mellow Vault"
       }
     >
-      {loading ? (
+      {loading && loadingCampusDrives && drives.length === 0 && campusDrives.length === 0 ? (
         <div className="space-y-6" role="status" aria-label="Loading drives">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             {[0, 1, 2].map((i) => (
@@ -286,7 +465,7 @@ export function UpcomingDrivesPage() {
           </div>
           <HpSkeletonCards count={3} />
         </div>
-      ) : failed ? (
+      ) : failed && campusDrives.length === 0 ? (
         <HpEmptyState
           icon={AlertCircle}
           tone="amber"
@@ -298,92 +477,99 @@ export function UpcomingDrivesPage() {
             </button>
           }
         />
-      ) : !access ? (
-        hasCollege ? (
-          <HpEmptyState
-            icon={Lock}
-            tone="violet"
-            title="Placement drives aren’t part of your plan"
-            description="Upgrade to see the drives your college has opened, check your eligibility and open each company’s prep pack."
-            action={
-              <Link href="/dashboard/billing" className={hpBtn("primary", "md")}>
-                See plans <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-            }
-          />
-        ) : (
-          <DirectCandidateHiringCard />
-        )
-      ) : drives.length === 0 ? (
-        <HpEmptyState
-          icon={Briefcase}
-          tone="indigo"
-          title="No drives yet"
-          description="Your placement cell hasn’t opened a drive for your college yet. While you wait, previous-year questions and AI mock interviews are the best way to get ready."
-          action={
-            <>
-              <Link href="/dashboard/company-prep" className={hpBtn("primary", "md")}>
-                Company PYQs <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-              <Link href="/dashboard/interviews" className={hpBtn("secondary", "md")}>
-                Mock AI Interview
-              </Link>
-            </>
-          }
-        />
       ) : (
-        <>
-          <OverviewStats stats={stats} />
-
-          <section id="drive-list" aria-label="Drives" className="scroll-mt-24 space-y-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <HpTabs<Tab>
-                tabs={[
-                  { id: "upcoming", label: "Upcoming", count: counts.upcoming },
-                  { id: "applied", label: "Applied", count: counts.applied },
-                  { id: "past", label: "Past", count: counts.past },
-                ]}
-                value={tab}
-                onChange={setTab}
-              />
-
-              <div className="flex flex-wrap items-center gap-3">
-                <HpTabs<Fit> tabs={FITS.map((f) => ({ id: f.id, label: f.label }))} value={fit} onChange={setFit} />
-                <HpSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search company or role" aria-label="Search drives by company or role" wrapperClassName="w-full sm:w-64" />
-              </div>
-            </div>
-
-            {visible.length === 0 ? (
+        <div className="space-y-6">
+          {!access && campusDrives.length === 0 ? (
+            hasCollege ? (
               <HpEmptyState
-                icon={Briefcase}
-                tone="slate"
-                className="py-12 sm:py-12"
-                title={filtering ? "No drives match that" : tab === "upcoming" ? "No upcoming drives" : tab === "applied" ? "You haven’t applied to a drive yet" : "No past drives"}
-                description={filtering ? "Try a different search or clear the eligibility filter." : tab === "applied" ? "Open an upcoming drive to see its requirements and prep pack." : "Check back when your placement cell opens another one."}
+                icon={Lock}
+                tone="violet"
+                title="Placement drives aren’t part of your plan"
+                description="Upgrade to see the drives your college has opened, check your eligibility and open each company’s prep pack."
                 action={
-                  filtering ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFit("all");
-                        setQuery("");
-                      }}
-                      className={hpBtn("soft", "sm")}
-                    >
-                      Clear filters
-                    </button>
-                  ) : undefined
+                  <Link href="/dashboard/billing" className={hpBtn("primary", "md")}>
+                    See plans <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
                 }
               />
             ) : (
-              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {visible.map((d) => (
-                  <DriveTile key={d.id} drive={d} past={tab === "past" || d.minutesFromNow <= 0} />
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
+              <DirectCandidateHiringCard />
+            )
+          ) : drives.length === 0 && campusDrives.length === 0 ? (
+            <HpEmptyState
+              icon={Briefcase}
+              tone="indigo"
+              title="No drives yet"
+              description="Your placement cell hasn’t opened a drive for your cohort yet. While you wait, previous-year questions and AI mock interviews are the best way to get ready."
+              action={
+                <>
+                  <Link href="/dashboard/company-prep" className={hpBtn("primary", "md")}>
+                    Company PYQs <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                  <Link href="/dashboard/interviews" className={hpBtn("secondary", "md")}>
+                    Mock AI Interview
+                  </Link>
+                </>
+              }
+            />
+          ) : (
+            <>
+              <OverviewStats stats={stats} />
+
+              <section id="drive-list" aria-label="Drives" className="scroll-mt-24 space-y-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <HpTabs<Tab>
+                    tabs={[
+                      { id: "upcoming", label: "Upcoming", count: counts.upcoming },
+                      { id: "applied", label: "Applied", count: counts.applied },
+                      { id: "past", label: "Past", count: counts.past },
+                    ]}
+                    value={tab}
+                    onChange={setTab}
+                  />
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <HpTabs<Fit> tabs={FITS.map((f) => ({ id: f.id, label: f.label }))} value={fit} onChange={setFit} />
+                    <HpSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search drive name" aria-label="Search drives by name" wrapperClassName="w-full sm:w-64" />
+                  </div>
+                </div>
+
+                {visibleCampusDrives.length === 0 && visible.length === 0 ? (
+                  <HpEmptyState
+                    icon={Briefcase}
+                    tone="slate"
+                    className="py-12 sm:py-12"
+                    title={filtering ? "No drives match that" : tab === "upcoming" ? "No upcoming drives" : tab === "applied" ? "You haven’t applied to a drive yet" : "No past drives"}
+                    description={filtering ? "Try a different search or clear the eligibility filter." : tab === "applied" ? "Register for an upcoming drive to start participating." : "Check back when your placement cell opens another one."}
+                    action={
+                      filtering ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFit("all");
+                            setQuery("");
+                          }}
+                          className={hpBtn("soft", "sm")}
+                        >
+                          Clear filters
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {visibleCampusDrives.map((cd) => (
+                      <CampusDriveTile key={`cd-${cd.id}`} cd={cd} past={tab === "past" || isCampusDrivePast(cd)} />
+                    ))}
+                    {visible.map((d) => (
+                      <DriveTile key={d.id} drive={d} past={tab === "past" || d.minutesFromNow <= 0} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
       )}
     </DashboardShell>
   );

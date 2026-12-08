@@ -145,4 +145,76 @@ class MellowVaultProfileSyncTest extends TestCase
         $this->assertNotNull($rawSqlUser->vault_ai_invite_sent_at);
         Mail::assertSent(VaultStackInterviewInviteMail::class, 2);
     }
+
+    public function test_12_hour_push_reminders_run_for_7_days_and_stop_when_interview_is_given(): void
+    {
+        Mail::fake();
+
+        $pending = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'email' => 'pending.mv@example.test',
+            'mv_profile_percentage' => 92,
+            'mv_skill' => 'Laravel PHP',
+            'mellow_vault_stack_key' => 'laravel',
+            'mellow_vault_stack_name' => 'Laravel & PHP Engineering',
+            'vault_ai_invite_sent_at' => now()->subHours(13),
+        ]);
+
+        // Only 4 hours old -> not due yet
+        $tooFresh = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'email' => 'fresh.mv@example.test',
+            'mv_profile_percentage' => 95,
+            'mv_skill' => 'ReactJS',
+            'vault_ai_invite_sent_at' => now()->subHours(4),
+        ]);
+
+        // Invited 8 days ago -> outside 7-day window, must stop automatically
+        $expired = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'email' => 'expired.mv@example.test',
+            'mv_profile_percentage' => 95,
+            'mv_skill' => 'Node.js',
+            'vault_ai_invite_sent_at' => now()->subDays(8),
+        ]);
+
+        // Already gave interview -> must NOT receive push mail
+        $completed = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'email' => 'done.mv@example.test',
+            'mv_profile_percentage' => 95,
+            'mv_skill' => 'Python',
+            'vault_ai_invite_sent_at' => now()->subHours(16),
+            'vault_ai_scored_at' => now()->subHours(2),
+        ]);
+
+        $this->artisan('mellow-vault:remind-pending-interviews')->assertSuccessful();
+
+        Mail::assertSent(VaultStackInterviewInviteMail::class, 1);
+        Mail::assertSent(VaultStackInterviewInviteMail::class, function (VaultStackInterviewInviteMail $mail) use ($pending) {
+            $html = $mail->render();
+
+            return $mail->hasTo($pending->email)
+                && $mail->reminderNumber === 1
+                && count($mail->attachments()) === 1
+                && str_contains($html, '100%')
+                && str_contains($html, 'Visible to Employers')
+                && str_contains($html, 'Verified Candidate')
+                && str_contains($html, 'Real-World Project Lab')
+                && str_contains($html, 'Hackathons')
+                && str_contains($html, 'AI Learning Centre')
+                && str_contains($html, 'AptRun-Student-User-Guide.pdf');
+        });
+
+        $pending->refresh();
+        $this->assertSame(1, $pending->vault_ai_reminder_count);
+        $this->assertNotNull($pending->vault_ai_reminded_at);
+        $this->assertSame(0, $tooFresh->fresh()->vault_ai_reminder_count);
+        $this->assertSame(0, $expired->fresh()->vault_ai_reminder_count);
+        $this->assertSame(0, $completed->fresh()->vault_ai_reminder_count);
+
+        // Immediately re-running (< 12h) sends nothing
+        $this->artisan('mellow-vault:remind-pending-interviews')->assertSuccessful();
+        Mail::assertSent(VaultStackInterviewInviteMail::class, 1);
+    }
 }

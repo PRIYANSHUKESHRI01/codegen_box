@@ -56,10 +56,26 @@ interface SignalResponse {
   latest_id: number;
 }
 
-export const NOTIFICATION_POLL_MS = 15_000;
-const POLL_JITTER_MS = 3_000;
-const MAX_BACKOFF_MS = 120_000;
+export const NOTIFICATION_POLL_MS = 4_000;
+const POLL_JITTER_MS = 1_000;
+const MAX_BACKOFF_MS = 60_000;
 const HEAD_PAGE = 20;
+const TOASTED_STORAGE_KEY = "aptrun_toasted_notifs";
+
+function markNotificationToasted(ids: number[]): number[] {
+  if (typeof window === "undefined") return ids;
+  try {
+    const raw = window.sessionStorage.getItem(TOASTED_STORAGE_KEY);
+    const seen = new Set<number>(raw ? (JSON.parse(raw) as number[]) : []);
+    const fresh = ids.filter((id) => !seen.has(id));
+    fresh.forEach((id) => seen.add(id));
+    const trimmed = Array.from(seen).slice(-100);
+    window.sessionStorage.setItem(TOASTED_STORAGE_KEY, JSON.stringify(trimmed));
+    return fresh;
+  } catch {
+    return ids;
+  }
+}
 
 /** Plan changes already get their own toast (PlanSyncWatcher), so they appear in the bell without a second one. */
 const NO_TOAST_TYPES = new Set(["plan.changed"]);
@@ -143,8 +159,9 @@ async function fetchHead(): Promise<void> {
 
   const wasReady = state.status === "ready";
   const known = new Set(state.items.map((n) => n.id));
-  // What arrived since we last looked: unread, newer than anything we had, and only once we had a baseline to compare with.
-  const arrived = wasReady ? res.data.filter((n) => !n.read && !known.has(n.id) && n.id > state.latestId) : [];
+  const candidates = wasReady ? res.data.filter((n) => !n.read && !known.has(n.id) && n.id > state.latestId) : [];
+  const toastedIds = new Set(markNotificationToasted(candidates.map((n) => n.id)));
+  const arrived = candidates.filter((n) => toastedIds.has(n.id));
 
   // The fresh head replaces the top of the list; older pages already loaded are kept beneath it.
   const oldest = res.data.length > 0 ? res.data[res.data.length - 1].id : Infinity;

@@ -8,18 +8,25 @@ interface ProblemDescriptionPanelProps {
   problem: ProblemDetail;
   revealedHints: number;
   onRevealNextHint: () => void;
+  preventCopy?: boolean;
 }
 
 export function ProblemDescriptionPanel({
   problem,
   revealedHints,
   onRevealNextHint,
+  preventCopy = false,
 }: ProblemDescriptionPanelProps) {
   // A problem imported without constraints/hints has them as null in the database; never assume an array.
   const constraints = problem.constraints ?? [];
   const hints = problem.hints ?? [];
   return (
-    <div className="h-full overflow-y-auto">
+    <div
+      className={preventCopy ? "h-full overflow-y-auto select-none" : "h-full overflow-y-auto"}
+      onCopy={preventCopy ? (e) => e.preventDefault() : undefined}
+      onCut={preventCopy ? (e) => e.preventDefault() : undefined}
+      onContextMenu={preventCopy ? (e) => e.preventDefault() : undefined}
+    >
       <div className="p-5 sm:p-6 space-y-7 max-w-[72ch]">
         {problem.companies && problem.companies.length > 0 && (
           <div className="flex items-center gap-2.5 p-3 rounded-control bg-accent-primary/5 border border-accent-primary/20">

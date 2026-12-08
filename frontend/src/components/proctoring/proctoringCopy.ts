@@ -47,9 +47,9 @@ export const CONSENT_COPY: Record<ProctoringActivity, ConsentCopy> = {
     subtitle: "Required for every Soft Skills assessment.",
     badge: "Proctored assessment",
     label: "Soft Skills Assessment",
-    intro: "A quick look at your camera, microphone and screen — then you can begin your assessment.",
+    intro: "A quick look at your camera and screen — then you can begin your assessment.",
     strikes:
-      "Leaving this window or tab, exiting fullscreen, opening developer tools, or stopping your camera or screen share counts as a strike. You get 2 warnings — a 3rd strike submits the answers you've saved so far and ends your attempt. The result is marked as ended by proctoring and can't count as a pass.",
+      "Minimizing your screen, leaving this window or tab, exiting fullscreen, opening developer tools, or stopping your camera or screen share counts as a strike. You get 2 warnings — a 3rd strike submits the answers you've saved so far and ends your attempt. The result is marked as ended by proctoring and can't count as a pass.",
     paste:
       "Text selection, copying questions, and right-clicking are strictly prohibited and disabled during this assessment.",
     footer: "By continuing you consent to being recorded and monitored for the duration of this assessment.",
@@ -78,21 +78,21 @@ export const CONSENT_COPY: Record<ProctoringActivity, ConsentCopy> = {
 
 export const LOCKED_COPY: Record<ProctoringActivity, LockedCopy> = {
   contest: {
-    title: "You've been locked out of this contest",
-    body: "leaving the exam window, exiting fullscreen, opening developer tools, a stopped camera or screen share, or another proctoring finding. Whatever code you had open was submitted for judging before access was revoked.",
-    note: "This has been reported to your TPO and section coordinator. If you believe this was a mistake, contact them directly — they can reinstate your attempt.",
-    backLabel: "Back to Contest",
+    title: "Blocked · Suspicious Activity Detected",
+    body: "suspicious activity (such as exiting fullscreen, minimizing the screen for over 15 seconds, switching tabs/windows, opening developer tools, or losing camera/screen share). Whatever code you had open was submitted before access was locked.",
+    note: "Session blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.",
+    backLabel: "Back to Drive",
   },
   soft_skill: {
-    title: "Your test was ended",
-    body: "leaving the exam window, exiting fullscreen, opening developer tools, a stopped camera or screen share, or another proctoring finding. The answers you had saved were submitted and graded, and this attempt is marked as ended by proctoring.",
-    note: "It can't count as a pass. If you believe this was a mistake, tell whoever assigned this test.",
-    backLabel: "Back to Soft Skills",
+    title: "Blocked · Suspicious Activity Detected",
+    body: "suspicious activity (such as leaving the exam window, exiting fullscreen, opening developer tools, or stopping camera/screen share). The answers you saved were submitted and this attempt is locked.",
+    note: "Session blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.",
+    backLabel: "Back to Drive",
   },
   core_test: {
-    title: "Your test was ended",
-    body: "leaving the exam window, exiting fullscreen, opening developer tools, a stopped camera or screen share, or another proctoring finding. The answers you had saved were submitted and graded, and this attempt is marked as ended by proctoring.",
-    note: "It can't count as a pass. If you believe this was a mistake, tell your TPO.",
+    title: "Blocked · Suspicious Activity Detected",
+    body: "suspicious activity (such as leaving the exam window, exiting fullscreen, opening developer tools, or stopping camera/screen share). The answers you saved were submitted and this attempt is locked.",
+    note: "Session blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.",
     backLabel: "Back to Core tests",
   },
   study: {

@@ -168,7 +168,13 @@ return [
 
     'redis' => [
 
-        'client' => env('REDIS_CLIENT', 'phpredis'),
+        // Auto-fall back to Predis (pure-PHP, shipped in composer.json) when the
+        // phpredis C extension is not installed so queue/cache/rate-limiter calls
+        // never crash with `Class "Redis" not found`. Pure expression (no closure)
+        // so `php artisan config:cache` stays serializable.
+        'client' => (! extension_loaded('redis') && class_exists(\Predis\Client::class) && in_array(env('REDIS_CLIENT', 'phpredis'), [null, '', 'phpredis'], true))
+            ? 'predis'
+            : (env('REDIS_CLIENT') ?: 'phpredis'),
 
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),

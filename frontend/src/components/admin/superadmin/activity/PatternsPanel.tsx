@@ -58,6 +58,7 @@ export function PatternsPanel() {
                   <Th>People</Th>
                   <Th>Time</Th>
                   <Th>Scroll</Th>
+                  <Th>Exits</Th>
                   <Th>Last</Th>
                 </tr>
               </thead>
@@ -70,6 +71,15 @@ export function PatternsPanel() {
                     <td className="py-2.5 pr-3 tabular-nums">{span(s.avg_seconds)}</td>
                     <td className="py-2.5 pr-3">
                       <ScrollMeter value={s.avg_scroll} />
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-2xs tabular-nums">
+                      {typeof s.exits === "number" ? (
+                        <span className={s.exit_rate && s.exit_rate >= 40 ? "font-bold text-status-danger" : "text-text-secondary"}>
+                          {s.exits} ({s.exit_rate ?? 0}%)
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="py-2.5 text-text-muted">{ago(s.last_at)}</td>
                   </tr>

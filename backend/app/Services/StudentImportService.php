@@ -8,6 +8,7 @@ use App\Models\StudentImport;
 use App\Models\User;
 use App\Support\StudentImportSheets;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  */
 class StudentImportService
 {
-    public function import(College $college, UploadedFile $file, ?User $uploadedBy, ?string $department = null, ?int $studyYear = null): StudentImport
+    public function import(College $college, UploadedFile $file, ?User $uploadedBy, ?string $department = null, ?int $studyYear = null, ?string $branchCode = null): StudentImport
     {
         // A college with no active subscription at all (never had one, or
         // it expired/was canceled) must be blocked outright here — without
@@ -63,7 +64,7 @@ class StudentImportService
             }
         }
 
-        $studentImport = StudentImport::create([
+        $attributes = [
             'college_id' => $college->id,
             // The department the whole file is for (null only for an import queued by code that predates departments).
             'department_code' => $department,
@@ -72,7 +73,13 @@ class StudentImportService
             'uploaded_by' => $uploadedBy?->id,
             'original_filename' => $file->getClientOriginalName(),
             'status' => StudentImport::STATUS_PENDING,
-        ]);
+        ];
+
+        if (Schema::hasColumn('student_imports', 'branch_code')) {
+            $attributes['branch_code'] = $branchCode;
+        }
+
+        $studentImport = StudentImport::create($attributes);
 
         $csv !== null
             ? Storage::disk('local')->put("student-imports/{$studentImport->id}.csv", $csv)

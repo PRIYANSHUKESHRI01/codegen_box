@@ -392,9 +392,17 @@ class Interview extends Model
     public function isVisibleToUser(User $user): bool
     {
         if ($this->interview_type === self::INTERVIEW_TYPE_COLLEGE_ASSESSMENT) {
-            return CollegeAssessmentAssignment::query()
+            if (CollegeAssessmentAssignment::query()
                 ->where('user_id', $user->id)
                 ->whereHas('assessment', fn (Builder $q) => $q->where('interview_id', $this->id)->where('status', '!=', CollegeAssessment::STATUS_DRAFT))
+                ->exists()) {
+                return true;
+            }
+
+            return CampusDriveRoundAssignment::query()
+                ->where('user_id', $user->id)
+                ->whereHas('round', fn (Builder $q) => $q->where('interview_id', $this->id)->where('status', '!=', CampusDriveRound::STATUS_DRAFT))
+                ->whereHas('drive', fn (Builder $q) => $q->where('status', '!=', CampusDrive::STATUS_DRAFT))
                 ->exists();
         }
 

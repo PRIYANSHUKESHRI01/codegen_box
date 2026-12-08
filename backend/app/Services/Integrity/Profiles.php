@@ -72,6 +72,7 @@ final class Profiles
             'guardian' => (string) $profile['guardian'],
             'chromium_only' => (bool) $profile['chromium_only'],
             'block_multi_monitor' => (bool) $profile['block_multi_monitor'],
+            'block_extensions' => (bool) ($profile['block_extensions'] ?? false),
             'focus_loss_strike' => (int) $profile['focus_loss_strike'],
             'ai' => (bool) $profile['ai'],
             'clipboard' => (string) $profile['clipboard'],

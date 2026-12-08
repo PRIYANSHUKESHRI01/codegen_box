@@ -137,7 +137,12 @@ describe("exploreTiles", () => {
 });
 
 describe("UpcomingDrivesPage", () => {
-  const serve = (drives: ApiDriveSummary[], access = true) => get.mockImplementation((path: string) => (path === "/drives" ? Promise.resolve({ drives, drive_access: access }) : Promise.reject(new Error(`unexpected ${path}`))));
+  const serve = (drives: ApiDriveSummary[], access = true, campusDrives: unknown[] = []) =>
+    get.mockImplementation((path: string) => {
+      if (path === "/drives") return Promise.resolve({ drives, drive_access: access });
+      if (path === "/campus-drives") return Promise.resolve({ campus_drives: campusDrives });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
 
   it("lists the college's drives with eligibility, and opens each one's prep pack", async () => {
     serve([drive(1, "Infosys", hours(30)), drive(2, "Wipro", hours(8), { student_eligibility: { status: "not_eligible", reasons: ["CGPA below 6.5"] } })]);
@@ -224,5 +229,69 @@ describe("UpcomingDrivesPage", () => {
     serve([drive(1, "Infosys", hours(30))]);
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Infosys" })).toBeTruthy());
+  });
+
+  it("shows scheduled Campus Drives directly inside the Upcoming section with only the drive name (no college name)", async () => {
+    serve(
+      [],
+      true,
+      [
+        {
+          id: 501,
+          slug: "spring-drive-2026",
+          title: "Spring Placement Drive 2026",
+          description: "Round 1 Soft Skills & Round 2 Coding",
+          company_name: null,
+          college_name: "Secret College Name",
+          branch_codes: ["cse"],
+          study_years: [4],
+          status: "published",
+          passing_marks: 0,
+          starts_at: hours(2),
+          registration_ends_at: hours(1),
+          ends_at: hours(72),
+          is_registered: false,
+          registered_at: null,
+          registration_open: true,
+          can_participate: false,
+          drive_ended: false,
+          drive_active: true,
+          rounds: [
+            {
+              assignment_id: 9001,
+              round_number: 1,
+              title: "Round 1 · Soft Skills Paper",
+              round_type: "soft_skills",
+              max_marks: 100,
+              pass_marks: 0,
+              duration_minutes: 45,
+              scheduled_at: null,
+              ends_at: null,
+              window_open: true,
+              drive_ended: false,
+              can_resume: true,
+              assigned_set_label: "Set 1",
+              assigned_set_number: 1,
+              status: "assigned",
+              marks_obtained: null,
+              score_percent: null,
+              passed: null,
+              locked: true,
+              soft_skill_slug: "s1",
+              contest_slug: null,
+              interview_slug: null,
+            },
+          ],
+        },
+      ]
+    );
+    render(<UpcomingDrivesPage />);
+    expect(await screen.findByRole("heading", { name: "Spring Placement Drive 2026" })).toBeTruthy();
+    expect(screen.queryByText(/Secret College Name/)).toBeNull();
+    expect(screen.queryByText("No upcoming drives")).toBeNull();
+    const cardLink = screen.getByRole("link", { name: /Spring Placement Drive 2026/i });
+    expect(cardLink.getAttribute("href")).toBe("/dashboard/drives?campusDrive=spring-drive-2026");
+    expect(screen.getByText("Register for Drive")).toBeTruthy();
+    expect(screen.getByText(/Eligible · Open for Registration/i)).toBeTruthy();
   });
 });

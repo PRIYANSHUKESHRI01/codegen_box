@@ -285,7 +285,19 @@ function ProctorCamContent() {
           pcRef.current = pc;
 
           streamRef.current.getVideoTracks().forEach((track) => {
-            pc.addTrack(track, streamRef.current!);
+            const sender = pc.addTrack(track, streamRef.current!);
+            try {
+              const params = sender.getParameters();
+              params.degradationPreference = "maintain-framerate";
+              if (!params.encodings || params.encodings.length === 0) {
+                params.encodings = [{}];
+              }
+              params.encodings[0].maxBitrate = 450_000;
+              params.encodings[0].maxFramerate = 24;
+              void sender.setParameters(params).catch(() => undefined);
+            } catch {
+              /* optional */
+            }
           });
 
           pc.ondatachannel = (ev) => {
@@ -364,8 +376,9 @@ function ProctorCamContent() {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: mode },
-            width: { ideal: 960, max: 1280 },
-            height: { ideal: 720, max: 960 },
+            width: { ideal: 640, max: 960 },
+            height: { ideal: 480, max: 720 },
+            frameRate: { ideal: 24, max: 30 },
           },
           audio: false,
         });
@@ -430,9 +443,11 @@ function ProctorCamContent() {
     if (phase !== "connected" || !pair) return;
     let cancelled = false;
     let occludedStreak = 0;
+    let beatCount = 0;
 
     const sendBeat = async () => {
       if (cancelled) return;
+      beatCount += 1;
 
       const video = videoRef.current;
       const occluded = isFrameOccluded(video);
@@ -447,8 +462,9 @@ function ProctorCamContent() {
         setOccludedWarning(false);
       }
 
-      const sendPreview = !interviewActiveRef.current || previewRequestedRef.current || rtcState !== "p2p";
-      const previewUrl = sendPreview ? capturePreviewDataUrl(video, 360, 0.42) : null;
+      // Binary `/live-frame` handles smooth Lobby streaming; only embed base64 snapshot on the initial beat or as sparse backup.
+      const sendPreview = beatCount === 1 || (!interviewActiveRef.current && previewRequestedRef.current && rtcState !== "p2p" && beatCount % 6 === 0);
+      const previewUrl = sendPreview ? capturePreviewDataUrl(video, 320, 0.42) : null;
 
       const body: Record<string, unknown> = {
         camera_label: streamRef.current?.getVideoTracks()[0]?.label || undefined,
@@ -503,8 +519,8 @@ function ProctorCamContent() {
     };
 
     void sendBeat();
-    // Faster 1.2s signaling beat while positioning on Lobby; relaxes to 3.5s once interview starts.
-    const interval = window.setInterval(() => void sendBeat(), interviewActive ? 3500 : 1200);
+    // Fast 600ms signaling beat while WebRTC handshakes in Lobby; relaxes to 3.5s once live interview starts.
+    const interval = window.setInterval(() => void sendBeat(), interviewActive ? 3500 : 600);
 
     const onUnload = () => {
       try {
@@ -522,18 +538,20 @@ function ProctorCamContent() {
     };
   }, [apiBase, phase, pair, interviewActive, rtcState, handleOfferFromDesktop, stopMediaAndRtc, uploadPhoto]);
 
-  // Real-time Lobby placement stream (~5-6 FPS) when direct P2P WebRTC isn't active yet.
-  // Automatically stops the moment P2P connects or when the student enters the live interview.
+  // High-FPS (~16-18 FPS) real-time Lobby placement stream when direct P2P WebRTC isn't active yet.
+  // Automatically paces to network speed without artificial sleep and stops immediately once P2P connects or interview goes live.
   useEffect(() => {
     if (phase !== "connected" || !pair || interviewActive || rtcState === "p2p") return;
     let cancelled = false;
     let timer: number | null = null;
+    const TARGET_INTERVAL_MS = 55;
 
     const pushFrame = async () => {
       if (cancelled || interviewActiveRef.current) return;
+      const t0 = performance.now();
       const video = videoRef.current;
       try {
-        const still = await captureCompressedJpeg(video, 360, 0.46);
+        const still = await captureCompressedJpeg(video, 280, 0.46);
         if (still && !cancelled) {
           const form = new FormData();
           form.append("frame", still.blob, "live.jpg");
@@ -554,7 +572,9 @@ function ProctorCamContent() {
         /* self-paced next frame */
       } finally {
         if (!cancelled && !interviewActiveRef.current) {
-          timer = window.setTimeout(() => void pushFrame(), 180);
+          const elapsed = performance.now() - t0;
+          const waitMs = Math.max(8, Math.round(TARGET_INTERVAL_MS - elapsed));
+          timer = window.setTimeout(() => void pushFrame(), waitMs);
         }
       }
     };

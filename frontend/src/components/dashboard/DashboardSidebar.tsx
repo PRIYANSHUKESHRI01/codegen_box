@@ -508,6 +508,7 @@ export function DashboardSidebar({
             { label: "Overview & KPI", href: "/superadmin?tab=overview", icon: LayoutDashboard },
             { label: "Platform Usage", href: "/superadmin?tab=platform_usage", icon: BarChart3, badge: "Live", badgeTone: "live" },
             { label: "Live Activity", href: "/superadmin?tab=activity", icon: Activity, badge: "Live", badgeTone: "live" },
+            { label: "Campus Drive Studio", href: "/superadmin?tab=campus_drives", icon: Award, badge: "Drives", badgeTone: "new" },
             { label: "College Assessments", href: "/superadmin?tab=assessments", icon: CheckCircle2, badge: "New", badgeTone: "new" },
             { label: "Hackathons", href: "/superadmin?tab=hackathons", icon: Rocket, badge: "Live", badgeTone: "live" },
             { label: "Partner Universities", href: "/superadmin?tab=colleges", icon: Building2 },

@@ -22,10 +22,14 @@ vi.mock("@/lib/api", async () => {
 
 // ── detectors: capture the emit function each is given, so the test can play the part of the browser ────────────────
 const emitters: Record<string, (type: WebEventType, data?: Record<string, unknown>) => void> = {};
-let focusOptions: { onFullscreenExit: () => void } | null = null;
+let focusOptions: { onFullscreenExit: () => void; onScreenMinimize?: () => void; onScreenRestore?: () => void } | null = null;
 
 vi.mock("@/lib/integrity/detectors/focus", () => ({
-  installFocusDetector: (emit: never, o: { onFullscreenExit: () => void }) => ((emitters.focus = emit), (focusOptions = o), () => undefined),
+  installFocusDetector: (emit: never, o: { onFullscreenExit: () => void; onScreenMinimize?: () => void; onScreenRestore?: () => void }) => (
+    (emitters.focus = emit),
+    (focusOptions = o),
+    () => undefined
+  ),
 }));
 vi.mock("@/lib/integrity/detectors/devtools", () => ({ installDevtoolsDetector: (emit: never) => ((emitters.devtools = emit), () => undefined) }));
 vi.mock("@/lib/integrity/detectors/input", () => ({ installInputDetector: (emit: never) => ((emitters.input = emit), () => undefined) }));
@@ -37,7 +41,12 @@ vi.mock("@/lib/integrity/detectors/display", () => ({
 vi.mock("@/lib/integrity/detectors/network", () => ({ installConnectivityDetector: () => () => undefined, startNetworkProbe: () => () => undefined }));
 vi.mock("@/lib/integrity/detectors/vision", () => ({ loadVision: vi.fn(async () => Promise.reject(new Error("no wasm in tests"))) }));
 let tamperFindings: string[] = [];
-vi.mock("@/lib/integrity/pristine", () => ({ findTamper: () => tamperFindings, findAutomation: () => [], findExtensionInjection: () => [] }));
+vi.mock("@/lib/integrity/pristine", () => ({
+  findTamper: () => tamperFindings,
+  findAutomation: () => [],
+  findExtensionInjection: () => [],
+  findExtensionSignals: () => ({ hosts: [], signals: [], count: 0, shouldBlock: false }),
+}));
 vi.mock("@/lib/integrity/fingerprint", () => ({
   deviceFingerprint: async () => ({ did: "d".repeat(32), fp: "f".repeat(48) }),
   newInstanceId: () => "instance-test-0001",
@@ -400,6 +409,62 @@ describe("while the attempt runs", () => {
 
     focusOptions!.onFullscreenExit();
     expect(phases().at(-1)).toBe("fullscreen_lost");
+    expect(getIntegrityUi().awayCountdownSeconds).toBe(15);
+    engine.destroy({ keep: false });
+  });
+
+  it("blocks the coding test after 15 seconds if screen minimize / fullscreen exit is not resumed", async () => {
+    const { engine, phases } = build();
+    await startAttempt(engine);
+
+    focusOptions!.onScreenMinimize?.();
+    expect(phases().at(-1)).toBe("fullscreen_lost");
+    expect(getIntegrityUi().awayCountdownSeconds).toBe(15);
+
+    await vi.advanceTimersByTimeAsync(15_500);
+    await settle();
+    expect(phases().at(-1)).toBe("locked");
+    const sentTypes = calls
+      .filter((c) => c.path === "/integrity/uuid-1/events")
+      .flatMap((c) => (c.body as { events: Array<{ type: string }> }).events.map((e) => e.type));
+    expect(sentTypes).toContain("screen_minimize_timeout");
+    engine.destroy({ keep: false });
+  });
+
+  it("clears the 15-second screen-minimize countdown if the student resumes fullscreen in time", async () => {
+    const { engine, phases } = build();
+    await startAttempt(engine);
+
+    focusOptions!.onFullscreenExit();
+    expect(phases().at(-1)).toBe("fullscreen_lost");
+    vi.advanceTimersByTime(5_000);
+    expect(getIntegrityUi().awayCountdownSeconds).toBeLessThanOrEqual(10);
+
+    engine.resumeFullscreen();
+    await settle();
+    expect(phases().at(-1)).toBe("active");
+    expect(getIntegrityUi().awayCountdownSeconds).toBeNull();
+
+    vi.advanceTimersByTime(20_000);
+    expect(phases().at(-1)).toBe("active");
+    engine.destroy({ keep: false });
+  });
+
+  it("applies the same 15-second screen-minimize block countdown on soft_skill assessments", async () => {
+    const { engine, phases } = build({ surface: "soft_skill", basePath: "/soft-skills/sessions/99", keepKey: "soft-skill:99", activityLabel: "assessment" });
+    await startAttempt(engine);
+
+    focusOptions!.onScreenMinimize?.();
+    expect(phases().at(-1)).toBe("fullscreen_lost");
+    expect(getIntegrityUi().awayCountdownSeconds).toBe(15);
+
+    await vi.advanceTimersByTimeAsync(15_500);
+    await settle();
+    expect(phases().at(-1)).toBe("locked");
+    const sentTypes = calls
+      .filter((c) => c.path === "/integrity/uuid-1/events")
+      .flatMap((c) => (c.body as { events: Array<{ type: string }> }).events.map((e) => e.type));
+    expect(sentTypes).toContain("screen_minimize_timeout");
     engine.destroy({ keep: false });
   });
 

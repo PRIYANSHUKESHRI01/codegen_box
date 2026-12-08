@@ -31,7 +31,7 @@ export function classifyShortcut(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKe
 }
 
 export interface InputOptions {
-  clipboard: "editor_only" | "block_all" | "off";
+  clipboard: "editor_only" | "block_all" | "disable_copy_paste" | "off";
 }
 
 /**
@@ -55,6 +55,16 @@ export function installInputDetector(emit: Emit, o: InputOptions): () => void {
       syntheticKeys += 1;
 
       return;
+    }
+    if (o.clipboard === "disable_copy_paste") {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const mod = e.ctrlKey || e.metaKey;
+      if ((mod && ["c", "v", "x"].includes(key)) || (e.shiftKey && key === "Insert")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        emit("paste_attempt", { via: "shortcut", combo: `${mod ? "Ctrl+" : "Shift+"}${key.toUpperCase()}` });
+        return;
+      }
     }
     const verdict = classifyShortcut(e);
     if (!verdict) return;
@@ -85,7 +95,35 @@ export function installInputDetector(emit: Emit, o: InputOptions): () => void {
   const onBeforePrint = () => emit("print_attempt", { via: "beforeprint" });
 
   let removeClipboard: () => void = () => undefined;
-  if (o.clipboard === "editor_only") {
+  if (o.clipboard === "disable_copy_paste") {
+    const blockEvent = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const length =
+        typeof ClipboardEvent !== "undefined" && e instanceof ClipboardEvent
+          ? e.clipboardData?.getData("text/plain").length ?? 0
+          : typeof DragEvent !== "undefined" && e instanceof DragEvent
+            ? e.dataTransfer?.getData("text/plain").length ?? 0
+            : 0;
+      emit("paste_attempt", { via: e.type, length });
+    };
+    const cancelDrag = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("copy", blockEvent, true);
+    document.addEventListener("cut", blockEvent, true);
+    document.addEventListener("paste", blockEvent, true);
+    document.addEventListener("dragover", cancelDrag, true);
+    document.addEventListener("drop", blockEvent, true);
+    removeClipboard = () => {
+      document.removeEventListener("copy", blockEvent, true);
+      document.removeEventListener("cut", blockEvent, true);
+      document.removeEventListener("paste", blockEvent, true);
+      document.removeEventListener("dragover", cancelDrag, true);
+      document.removeEventListener("drop", blockEvent, true);
+    };
+  } else if (o.clipboard === "editor_only") {
     removeClipboard = installEditorClipboardGuard(({ via, length }) => emit("paste_attempt", { via, length }));
   } else if (o.clipboard === "block_all") {
     const onPaste = (e: ClipboardEvent) => {

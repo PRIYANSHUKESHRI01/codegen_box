@@ -378,4 +378,32 @@ describe("Vault AI Dual-Camera Proctoring", () => {
     expect(screen.getByText("Disqualified from the Vault AI Interview")).toBeTruthy();
     expect(screen.getByText(/Phone detected behind laptop screen/i)).toBeTruthy();
   });
+
+  it("sends exact custom disqualification message for email highlight when provided", async () => {
+    apiPostMock.mockResolvedValue({ student: { id: 7, vault_ai_disqualified_at: "2026-12-05T10:00:00Z" } });
+    render(
+      <VaultAiActionModal
+        studentId={7}
+        studentName="Riya Sharma"
+        action={{ kind: "disqualify" }}
+        onClose={vi.fn()}
+        onDone={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Violation \/ Audit Reason/i), {
+      target: { value: "Secondary screen spotted in back phone capture" },
+    });
+    fireEvent.change(screen.getByLabelText(/Exact Disqualification Message/i), {
+      target: { value: "At 14:22 IST, a second smartphone reading answers was visible behind your monitor." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Disqualify & Send Email" }));
+
+    await waitFor(() =>
+      expect(apiPostMock).toHaveBeenCalledWith("/superadmin/vault-ai/students/7/disqualify", {
+        reason: "Secondary screen spotted in back phone capture",
+        custom_message: "At 14:22 IST, a second smartphone reading answers was visible behind your monitor.",
+      })
+    );
+  });
 });

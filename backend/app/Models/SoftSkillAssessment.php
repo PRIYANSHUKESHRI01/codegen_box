@@ -170,9 +170,20 @@ class SoftSkillAssessment extends Model
     public function isVisibleToUser(User $user): bool
     {
         if ($this->assessment_type === self::TYPE_COLLEGE_ASSESSMENT) {
-            return CollegeAssessmentAssignment::query()
+            $inCollegeAssessment = CollegeAssessmentAssignment::query()
                 ->where('user_id', $user->id)
                 ->whereHas('assessment', fn (Builder $q) => $q->where('soft_skill_assessment_id', $this->id)->where('status', '!=', CollegeAssessment::STATUS_DRAFT))
+                ->exists();
+
+            if ($inCollegeAssessment) {
+                return true;
+            }
+
+            return CampusDriveRoundAssignment::query()
+                ->where('user_id', $user->id)
+                ->where('soft_skill_assessment_id', $this->id)
+                ->whereHas('drive', fn (Builder $q) => $q->where('status', '!=', CampusDrive::STATUS_DRAFT))
+                ->whereHas('round', fn (Builder $q) => $q->where('status', '!=', CampusDriveRound::STATUS_DRAFT))
                 ->exists();
         }
 

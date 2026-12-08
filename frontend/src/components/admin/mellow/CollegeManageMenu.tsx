@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CreditCard, Layers, Pencil, KeyRound, ShieldCheck, ShieldOff, Trash2, Upload, UserCog, Users, Settings2 } from "lucide-react";
+import { Ban, BellOff, BellRing, CreditCard, Layers, Pencil, KeyRound, ShieldCheck, ShieldOff, Trash2, Upload, UserCog, Users, Settings2 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import type { College } from "./partnerColleges";
 
@@ -14,6 +14,7 @@ export interface CollegeCardActions {
   onDepartments: () => void;
   onCoordinators: () => void;
   onToggleTpoBlock: () => void;
+  onTogglePushMail?: () => void;
   onDelete?: () => void;
 }
 
@@ -46,6 +47,13 @@ export function CollegeManageMenu({ college, actions, className }: { college: Co
           { key: "coordinators", label: "Coordinators", icon: UserCog, onSelect: actions.onCoordinators },
         ],
         [
+          actions.onTogglePushMail && {
+            key: "push-mail",
+            label: college.tpoPushMailEnabled === false ? "Activate Push Mail" : "Deactivate Push Mail",
+            icon: college.tpoPushMailEnabled === false ? BellRing : BellOff,
+            tone: college.tpoPushMailEnabled === false ? "success" : "default",
+            onSelect: actions.onTogglePushMail,
+          },
           hasTpo && {
             key: "block",
             label: college.tpoBlocked ? "Unblock TPO" : "Block TPO",

@@ -18,6 +18,8 @@ vi.mock("@/lib/useContestList", () => ({
 }));
 vi.mock("@/lib/studentDrives", () => ({
   useStudentDrives: () => ({ drives: [], access: null, loading: false }),
+  useCampusDrives: () => ({ campusDrives: [], loading: false, reload: vi.fn() }),
+  isCampusDrivePast: () => false,
   groupDrives: () => ({ upcoming: [], past: [], next: null, eligible: 0, applied: 0 }),
 }));
 

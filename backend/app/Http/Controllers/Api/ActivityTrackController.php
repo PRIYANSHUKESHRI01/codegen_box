@@ -34,9 +34,13 @@ class ActivityTrackController extends Controller
             'events.*.seq' => ['required', 'integer', 'min:1', 'max:65000'],
             'events.*.path' => ['required', 'string', 'max:190', 'regex:/^\/[A-Za-z0-9_\-.\/]*$/'],
             'events.*.tab' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_\-]+$/'],
+            'events.*.prev_path' => ['nullable', 'string', 'max:190', 'regex:/^\/[A-Za-z0-9_\-.\/]*$/'],
             'events.*.age' => ['nullable', 'integer', 'min:0', 'max:86400'],
             'events.*.seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
             'events.*.scroll' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'events.*.rage_clicks' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'events.*.quick_back' => ['nullable', 'boolean'],
+            'events.*.leaving' => ['nullable', 'boolean'],
         ]);
 
         try {

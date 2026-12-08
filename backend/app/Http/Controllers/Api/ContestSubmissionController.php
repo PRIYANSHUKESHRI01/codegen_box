@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CampusDriveRound;
+use App\Models\CampusDriveRoundAssignment;
 use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestProblem;
 use App\Models\ProblemTestCase;
+use App\Services\CampusDriveService;
 use App\Services\Judge\JudgeQueue;
 use App\Services\Judge\JudgeRequest;
 use App\Services\Integrity\IntegrityService;
@@ -147,6 +150,17 @@ class ContestSubmissionController extends Controller
         abort_unless($contestProblem->contest_id === $contest->id, 404);
         abort_unless($contest->hasStarted(), 404);
         abort_unless($contest->isVisibleToUser($request->user()), 404);
+
+        $driveRound = CampusDriveRound::where('contest_id', $contest->id)->first();
+        if ($driveRound && $request->user()) {
+            $driveAssignment = CampusDriveRoundAssignment::where('campus_drive_round_id', $driveRound->id)
+                ->where('user_id', $request->user()->id)
+                ->first();
+            $assignedIds = app(CampusDriveService::class)->assignedCodingProblemIds($driveRound, $driveAssignment);
+            if ($assignedIds !== null && ! in_array((int) $contestProblem->problem_id, $assignedIds, true)) {
+                abort(403, 'This coding problem belongs to a different rotated question set.');
+            }
+        }
     }
 
     /**
@@ -166,7 +180,7 @@ class ContestSubmissionController extends Controller
         abort_unless($participant, 403, 'You must register for this contest first.');
 
         if ($participant->proctoringSession?->isLocked()) {
-            abort(403, 'You have been locked out of this contest due to repeated proctoring violations. This has been reported to your TPO and section coordinator.');
+            abort(403, 'Session blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.');
         }
 
         // run / submit also need a live proctoring signal — without one they are refused, so a script that never opens the

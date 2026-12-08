@@ -78,7 +78,7 @@ export function ProctoringConsentGate({
       ? [
           {
             icon: Camera,
-            text: "Your camera stays visible in a dedicated panel the entire time, with continuous 2-second face verification and look-away detection.",
+            text: "Your camera stays active for continuous proctoring — camera/gaze alerts show as warnings without strikes, and microphone speech detection is not used.",
           },
         ]
       : !integrity

@@ -20,6 +20,26 @@
                         </td>
                     </tr>
 
+                    {{-- Highlighted direct message written by the integrity reviewer --}}
+                    @if (! empty($customMessage))
+                        <tr>
+                            <td style="padding:0 32px 18px 32px;">
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FFF7ED; border-radius:12px; border:1px solid #FDBA74; border-left:5px solid #DC2626;">
+                                    <tr>
+                                        <td style="padding:18px 20px;">
+                                            <p style="margin:0 0 8px 0; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:#B91C1C;">
+                                                Official Disqualification Message &middot; Integrity Review Team
+                                            </p>
+                                            <div style="margin:0; font-size:15px; line-height:1.7; font-weight:700; color:#1E293B;">
+                                                {!! nl2br(e($customMessage)) !!}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    @endif
+
                     {{-- Finding summary box --}}
                     <tr>
                         <td style="padding:0 32px 18px 32px;">
@@ -29,7 +49,7 @@
                                         <p style="margin:0 0 6px 0; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:#991B1B;">
                                             What Was Observed
                                         </p>
-                                        <p style="margin:0 0 10px 0; font-weight:600; color:#450A0A;">
+                                        <p style="margin:0 0 10px 0; font-weight:700; color:#450A0A;">
                                             {{ $reason }}
                                         </p>
                                         <p style="margin:0; font-size:12px; color:#991B1B;">
@@ -51,7 +71,7 @@
                                             Consequences Applied Immediately
                                         </p>
                                         <ul style="margin:0; padding-left:18px;">
-                                            <li style="margin-bottom:6px;">Your <strong>Vault AI Interview access has been revoked</strong> and your current qualification status is marked <strong>Disqualified</strong>.</li>
+                                            <li style="margin-bottom:6px;">Your <strong>Vault AI Interview score has been set to 0%</strong>, your access has been revoked, and your current qualification status is marked <strong>Disqualified</strong>.</li>
                                             <li style="margin-bottom:6px;">Any prior Vault AI Interview scores or badges linked to this evaluation are invalidated and cannot be used for hiring partner shortlisting.</li>
                                             <li>Your profile has been withdrawn from <strong>Mellow Vault</strong> hiring partner visibility under zero-tolerance integrity guidelines.</li>
                                         </ul>

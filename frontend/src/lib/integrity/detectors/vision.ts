@@ -156,7 +156,7 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
       objects = await vision.ObjectDetector.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: `${base}/models/efficientdet_lite0.tflite`, delegate },
         runningMode: "VIDEO",
-        scoreThreshold: 0.18,
+        scoreThreshold: 0.34,
         maxResults: 10,
       });
     } catch {
@@ -194,9 +194,31 @@ export async function loadVision(base = "/integrity", delegate: Delegate = "CPU"
         let bestObject: ProhibitedObjectCandidate | null = null;
         const fw = video.videoWidth;
         const fh = video.videoHeight;
+
+        let faceBox: { originX: number; originY: number; width: number; height: number } | null = null;
+        if (list.length >= 1) {
+          const l = list[0];
+          const lc = l[LEFT_CHEEK];
+          const rc = l[RIGHT_CHEEK];
+          const fhPt = l[FOREHEAD];
+          const chPt = l[CHIN];
+          if (lc && rc && fhPt && chPt) {
+            const minX = Math.max(0, Math.min(lc.x, rc.x) * fw - fw * 0.04);
+            const maxX = Math.min(fw, Math.max(lc.x, rc.x) * fw + fw * 0.04);
+            const minY = Math.max(0, Math.min(fhPt.y, chPt.y) * fh - fh * 0.06);
+            const maxY = Math.min(fh, Math.max(fhPt.y, chPt.y) * fh + fh * 0.05);
+            faceBox = {
+              originX: minX,
+              originY: minY,
+              width: Math.max(1, maxX - minX),
+              height: Math.max(1, maxY - minY),
+            };
+          }
+        }
+
         for (const d of objects.detectForVideo(video, nextMonotonicTs(objects)).detections) {
           for (const c of d.categories) {
-            const candidate = scorePhoneCandidate(c.score, c.categoryName, d.boundingBox, fw, fh);
+            const candidate = scorePhoneCandidate(c.score, c.categoryName, d.boundingBox, fw, fh, faceBox);
             if (candidate > best) best = candidate;
 
             const objCandidate = scoreProhibitedObjectCandidate(c.score, c.categoryName, d.boundingBox, fw, fh);

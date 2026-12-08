@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CampusDriveRoundAssignment;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
 use App\Models\ContestParticipant;
@@ -10,6 +11,7 @@ use App\Models\SoftSkillAssessment;
 use App\Models\SoftSkillResponse;
 use App\Models\SoftSkillSession;
 use App\Models\User;
+use App\Services\CampusDriveService;
 use App\Services\CollegeAssessmentService;
 use App\Services\Integrity\IntegrityService;
 use App\Services\SoftSkillGradingService;
@@ -307,6 +309,16 @@ class SoftSkillController extends Controller
         $next = null;
         if ($assessmentSlug) {
             $next = $this->resolveNextLaunchpadStage($request->user(), $graded, $assessmentSlug);
+        }
+
+        // Sync back immediately if this Soft Skill attempt belonged to a Campus Drive Studio round
+        $driveAssignment = CampusDriveRoundAssignment::query()
+            ->where('user_id', $request->user()->id)
+            ->where('soft_skill_assessment_id', $graded->soft_skill_assessment_id)
+            ->with('round')
+            ->first();
+        if ($driveAssignment && $driveAssignment->round) {
+            app(CampusDriveService::class)->applySoftSkillSession($driveAssignment->round, $driveAssignment, $graded);
         }
 
         return response()->json([

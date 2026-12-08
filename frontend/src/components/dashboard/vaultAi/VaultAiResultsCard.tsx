@@ -76,13 +76,15 @@ export function VaultAiResultsCard() {
           {data.results.map((r) => (
             <article key={r.id} className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-subtle">
               <div className="flex items-start gap-4">
-                <ScoreRing value={r.best_average} size={84} stroke={8} tone={r.ever_qualified ? "emerald" : "indigo"} label={`${r.stack_name ?? r.stack_key} final average`}>
+                <ScoreRing value={r.best_average} size={84} stroke={8} tone={r.status === "disqualified" ? "rose" : r.ever_qualified ? "emerald" : "indigo"} label={`${r.stack_name ?? r.stack_key} final average`}>
                   <span className="tabular text-base font-extrabold text-primary">{r.best_average !== null ? pct(r.best_average) : "—"}</span>
                 </ScoreRing>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate text-sm font-extrabold text-primary">{r.stack_name ?? r.stack_key}</h3>
-                    {r.ever_qualified ? (
+                    {r.status === "disqualified" ? (
+                      <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-3xs font-bold text-rose-700 ring-1 ring-inset ring-rose-500/25 dark:text-rose-300">Disqualified · 0%</span>
+                    ) : r.ever_qualified ? (
                       <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-3xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">Qualified</span>
                     ) : (
                       <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-3xs font-bold text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">Below {r.pass_mark}%</span>

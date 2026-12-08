@@ -312,9 +312,9 @@ function AssessmentDetailContent() {
               </div>
 
               {blockedByProctoring ? (
-                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700" title="Blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.">
                   <Lock className="h-3.5 w-3.5" />
-                  Blocked by Proctoring
+                  Blocked · Suspicious Activity
                 </div>
               ) : ss.completed ? (
                 <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-700">
@@ -370,9 +370,9 @@ function AssessmentDetailContent() {
               </div>
 
               {blockedByProctoring ? (
-                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700" title="Blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.">
                   <Lock className="h-3.5 w-3.5" />
-                  Blocked by Proctoring
+                  Blocked · Suspicious Activity
                 </div>
               ) : coding.completed ? (
                 <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-700">
@@ -430,9 +430,9 @@ function AssessmentDetailContent() {
               </div>
 
               {blockedByProctoring ? (
-                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700" title="Blocked due to suspicious activity. If this happened by mistake, please contact AptRun Support.">
                   <Lock className="h-3.5 w-3.5" />
-                  Blocked by Proctoring
+                  Blocked · Suspicious Activity
                 </div>
               ) : iv.completed ? (
                 <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-700">

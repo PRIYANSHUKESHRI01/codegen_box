@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
+import { isMobilePhoneDevice } from "@/lib/device/largerScreen";
 
 const DEVTOOLS_DIMENSION_THRESHOLD = 160;
 const DEBUGGER_TIMING_THRESHOLD_MS = 120;
@@ -42,6 +43,14 @@ export function isInspectShortcut(e: Pick<KeyboardEvent, "key" | "code" | "ctrlK
 
 export function isDevToolsViewportOpen(): boolean {
   if (typeof window === "undefined") return false;
+  // Mobile/tablet browsers have dynamic toolbars, notches, and address bars that make
+  // outerHeight - innerHeight > 160 constantly; never trigger DevTools viewport heuristics on mobile.
+  if (isMobilePhoneDevice()) return false;
+  if (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0 && window.innerWidth < 1024) {
+    return false;
+  }
+  if (window.outerWidth <= 0 || window.outerHeight <= 0) return false;
+
   const scale = window.visualViewport?.scale ?? 1;
   if (scale !== 1) return false;
 
@@ -74,23 +83,52 @@ export function InspectGuard({ forceEnable }: { forceEnable?: boolean }) {
       }
     };
 
+    let probeHits = 0;
+    const probeTarget = /./;
+    try {
+      probeTarget.toString = () => {
+        probeHits += 1;
+        return "";
+      };
+    } catch {
+      // Ignore if RegExp.prototype is frozen
+    }
+
+    const isMobileEnv = () =>
+      isMobilePhoneDevice() ||
+      (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+
+    // Lightweight O(1) viewport check for window resize (zero allocations, zero jank)
+    const checkViewportResize = () => {
+      if (isMobileEnv()) {
+        setDevtoolsOpen(false);
+        return;
+      }
+      if (isDevToolsViewportOpen()) {
+        setDevtoolsOpen(true);
+      } else {
+        setDevtoolsOpen((prev) => (prev ? false : prev));
+      }
+    };
+
+    // Periodic check for both docked and undocked DevTools (paused on hidden tabs)
     const checkDevTools = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (isMobileEnv()) {
+        setDevtoolsOpen(false);
+        return;
+      }
+
       let detected = isDevToolsViewportOpen();
 
-      // Undocked DevTools console-inspection probe (survives Next.js removeConsole via bracket lookup)
-      if (!detected && typeof Image !== "undefined") {
+      // Undocked DevTools console-inspection probe using reusable RegExp (zero DOM/Image allocation)
+      if (!detected) {
         try {
-          let probeTriggered = false;
-          const probe = new Image();
-          Object.defineProperty(probe, "id", {
-            get() {
-              probeTriggered = true;
-              return "";
-            },
-          });
-          const con = globalThis["console"];
-          con?.dir?.(probe);
-          if (probeTriggered) {
+          const before = probeHits;
+          globalThis["console"]?.debug?.(probeTarget);
+          if (probeHits > before) {
             detected = true;
           }
         } catch {
@@ -119,15 +157,15 @@ export function InspectGuard({ forceEnable }: { forceEnable?: boolean }) {
 
     document.addEventListener("contextmenu", blockContextMenu, true);
     window.addEventListener("keydown", blockKeyShortcuts, true);
-    window.addEventListener("resize", checkDevTools);
+    window.addEventListener("resize", checkViewportResize, { passive: true });
 
     checkDevTools();
-    const intervalId = window.setInterval(checkDevTools, 1200);
+    const intervalId = window.setInterval(checkDevTools, 2500);
 
     return () => {
       document.removeEventListener("contextmenu", blockContextMenu, true);
       window.removeEventListener("keydown", blockKeyShortcuts, true);
-      window.removeEventListener("resize", checkDevTools);
+      window.removeEventListener("resize", checkViewportResize);
       window.clearInterval(intervalId);
     };
   }, [enabled]);

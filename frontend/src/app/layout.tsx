@@ -7,6 +7,7 @@ import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { NotificationRuntime } from "@/components/notifications/NotificationRuntime";
 import { ActivityRuntime } from "@/components/system/ActivityRuntime";
 import { InspectGuard } from "@/components/system/InspectGuard";
+import { MobileExamGuard } from "@/components/system/MobileExamGuard";
 import { RouteSyncGuard } from "@/components/navigation/RouteSyncGuard";
 import { Toaster } from "@/components/ui/Toaster";
 import { DialogHost } from "@/components/ui/DialogHost";
@@ -146,6 +147,7 @@ export default function RootLayout({
         <RouteSyncGuard />
         <InspectGuard />
         <AuthProvider>
+          <MobileExamGuard />
           {children}
           {/* Present on every page while a superadmin is looking at the product as someone else. */}
           <ImpersonationBanner />

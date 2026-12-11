@@ -32,7 +32,7 @@ class StudentImportController extends Controller
 
     public function storeMine(Request $request)
     {
-        return $this->storeFor($request, $this->ownCollege($request));
+        return $this->storeFor($request, $this->ownCollege($request), isStaffAssisted: false);
     }
 
     public function indexMine(Request $request)
@@ -51,7 +51,7 @@ class StudentImportController extends Controller
 
     public function storeForCollege(Request $request, College $college)
     {
-        return $this->storeFor($request, $college);
+        return $this->storeFor($request, $college, isStaffAssisted: true);
     }
 
     public function indexForCollege(College $college)
@@ -75,18 +75,20 @@ class StudentImportController extends Controller
      */
     public function template(Request $request, BranchCatalog $catalog): Response
     {
-        // ?department=commerce&year=3&branch=bcom_hons: tailors the template, sample row and branch list to the selected cohort.
+        // ?department=commerce&year=3&branch=bcom_hons (or ?department=auto&include_department=1 for mixed rosters).
         $requested = $request->query('department');
-        $department = is_string($requested) && $catalog->department($requested) !== null ? $requested : null;
-        $effectiveDepartment = $department ?? Department::ENGINEERING;
+        $autoMode = $requested === 'auto';
+        $department = ! $autoMode && is_string($requested) && $catalog->department($requested) !== null ? $requested : null;
+        $effectiveDepartment = $autoMode ? null : ($department ?? Department::ENGINEERING);
         $departmentName = $department === null ? null : $catalog->department($department)['name'];
+        $includeDepartment = $request->boolean('include_department') || $autoMode;
 
         $requestedYear = $request->query('year');
         $year = is_numeric($requestedYear) && AcademicYear::isSelectable((int) $requestedYear) ? (int) $requestedYear : null;
 
         $requestedBranch = $request->query('branch');
         $branch = is_string($requestedBranch) && $requestedBranch !== '' ? $catalog->branch($requestedBranch) : null;
-        if ($branch !== null && (! ($branch['is_active'] ?? true) || $catalog->departmentOf($branch['code']) !== $effectiveDepartment)) {
+        if ($branch !== null && (! ($branch['is_active'] ?? true) || ($effectiveDepartment !== null && $catalog->departmentOf($branch['code']) !== $effectiveDepartment))) {
             $branch = null;
         }
 
@@ -107,7 +109,7 @@ class StudentImportController extends Controller
         $sampleRoll = $ownSample ? ($batchPrefix.$branchTag.'1042') : ($year !== null ? $batchPrefix.'CS1042' : '21CS1042');
 
         $suffixParts = array_filter([
-            $department,
+            $autoMode ? 'all-departments' : $department,
             $year !== null ? "year-{$year}" : null,
             $branch !== null ? $branch['code'] : null,
         ]);
@@ -127,7 +129,14 @@ class StudentImportController extends Controller
                 'discipline' => $disciplines[$b['discipline_code']]['name'] ?? '',
             ], $orderedBranches);
 
-            return response(StudentImportSheets::template($branches, $departmentName, $ownSample ? [$sampleBranch, $sampleRoll] : null, $yearLabel), 200, [
+            return response(StudentImportSheets::template(
+                $branches,
+                $departmentName,
+                $ownSample ? [$sampleBranch, $sampleRoll] : null,
+                $yearLabel,
+                $includeDepartment,
+                $departmentName ?? 'Engineering & Technology',
+            ), 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 'Content-Disposition' => "attachment; filename=\"student-import-template{$suffix}.xlsx\"",
             ]);
@@ -137,8 +146,11 @@ class StudentImportController extends Controller
             ? '"'.str_replace('"', '""', $sampleBranch).'"'
             : $sampleBranch;
 
-        $csv = "name,email,roll_number,branch,section,cgpa,backlogs,phone,parent_phone,year,tenth_percentage,twelfth_percentage\n"
-            ."Alex Chen,alex.chen@student.example.edu,{$sampleRoll},{$csvBranch},A,8.4,0,+91-9876543210,+91-9876500000,{$yearLabel},91.2,88.5\n";
+        $header = 'name,email,roll_number,branch,section,cgpa,backlogs,phone,parent_phone,year,tenth_percentage,twelfth_percentage'
+            .($includeDepartment ? ',department' : '');
+        $sampleRow = "Alex Chen,alex.chen@student.example.edu,{$sampleRoll},{$csvBranch},A,8.4,0,+91-9876543210,+91-9876500000,{$yearLabel},91.2,88.5"
+            .($includeDepartment ? ','.($departmentName ?? 'Engineering & Technology') : '');
+        $csv = "{$header}\n{$sampleRow}\n";
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -158,7 +170,7 @@ class StudentImportController extends Controller
         abort_unless($studentImport->college_id === $college->id, 404);
     }
 
-    private function storeFor(Request $request, College $college)
+    private function storeFor(Request $request, College $college, bool $isStaffAssisted = false)
     {
         $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
@@ -167,23 +179,45 @@ class StudentImportController extends Controller
             'year' => ['nullable', 'integer', Rule::in(AcademicYear::selectableYears())],
             // The canonical branch code the whole roster is for. Optional: a file may carry a `branch` column instead.
             'branch' => ['nullable', 'string', 'max:40'],
+            // Staff-only: when true, re-importing an existing student moves them into this department instead of skipping.
+            'shift_department' => ['sometimes', 'boolean'],
         ]);
 
-        // Which department this roster is for. A college running one department needs no answer; one running several must give it.
-        $department = $this->departments->requested($college, $request->input('department'));
+        $catalog = BranchCatalog::instance();
+        $requestedDept = $request->filled('department') ? trim((string) $request->input('department')) : null;
+
+        if ($isStaffAssisted && $requestedDept === 'auto') {
+            // Staff white-glove mixed import: department is detected per row from `department` or `branch` column.
+            $department = null;
+        } elseif ($isStaffAssisted && $requestedDept !== null) {
+            if ($catalog->department($requestedDept) === null) {
+                throw ValidationException::withMessages(['department' => ['Choose a valid active department.']]);
+            }
+            $this->departments->ensureEnabled($college, $requestedDept, $request->user());
+            $department = $requestedDept;
+        } else {
+            // Which department this roster is for. A college running one department needs no answer; one running several must give it.
+            $department = $this->departments->requested($college, $request->input('department'));
+        }
 
         $branchCode = $request->filled('branch') ? trim((string) $request->input('branch')) : null;
         if ($branchCode !== null) {
-            $catalog = BranchCatalog::instance();
             $branch = $catalog->branch($branchCode);
             if ($branch === null || ! ($branch['is_active'] ?? true)) {
                 throw ValidationException::withMessages(['branch' => ['Choose a valid active branch.']]);
             }
-            if ($catalog->departmentOf($branchCode) !== $department) {
+            if ($department === null) {
+                $department = $catalog->departmentOf($branchCode);
+                if ($isStaffAssisted && $department !== null) {
+                    $this->departments->ensureEnabled($college, $department, $request->user());
+                }
+            } elseif ($catalog->departmentOf($branchCode) !== $department) {
                 $deptName = $catalog->department($department)['name'] ?? $department;
                 throw ValidationException::withMessages(['branch' => ["{$branch['name']} does not belong to {$deptName}."]]);
             }
         }
+
+        $shiftDepartment = $isStaffAssisted && $request->boolean('shift_department');
 
         $studentImport = $this->service->import(
             $college,
@@ -192,6 +226,7 @@ class StudentImportController extends Controller
             $department,
             $request->filled('year') ? (int) $request->input('year') : null,
             $branchCode,
+            $shiftDepartment,
         );
 
         return response()->json(['import' => $studentImport], 201);

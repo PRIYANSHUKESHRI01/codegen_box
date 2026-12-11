@@ -57,7 +57,7 @@ const SECTIONS: LegalSection[] = [
       [
         "Hide your Vault profile or take back your consent, or decline a company's interest, whenever you like.",
         "Unsubscribe from product updates using the link in any update email.",
-        "Ask us to access, correct or delete your information by writing to support@mellowvault.com. Some records are held on behalf of your college, and we may need to involve them.",
+        "Ask us to access, correct or delete your information by writing to support@aptrun.com. Some records are held on behalf of your college, and we may need to involve them.",
       ],
     ],
   },
@@ -77,7 +77,7 @@ const SECTIONS: LegalSection[] = [
   {
     id: "contact",
     title: "Contact",
-    body: ["For anything about your privacy, write to support@mellowvault.com."],
+    body: ["For anything about your privacy, write to support@aptrun.com."],
   },
 ];
 

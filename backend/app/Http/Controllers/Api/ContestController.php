@@ -230,6 +230,8 @@ class ContestController extends Controller
                 ? (int) $contest->getAttribute('contest_problems_sum_points')
                 : (int) $contest->contestProblems()->sum('points'),
             'contest_type' => $contest->contest_type,
+            'is_placement_drive' => $contest->isPlacementDriveContest(),
+            'dual_camera_required' => $contest->requiresDualCameraProctoring(),
             // Daily editions only: when registration opens/closes and whether it is open right now (null for every other contest).
             'registration' => app(DailyChallengeService::class)->registrationPayload($contest),
             'company' => $contest->company ? ['id' => $contest->company->id, 'name' => $contest->company->name, 'logo' => $contest->company->logo] : null,

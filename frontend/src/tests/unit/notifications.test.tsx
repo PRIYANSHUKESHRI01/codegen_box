@@ -10,6 +10,7 @@ import {
   markRead,
   relativeTime,
   resetNotifications,
+  resolveNotificationPath,
   safeInternalPath,
   startNotifications,
   type AppNotification,
@@ -272,6 +273,39 @@ describe("the bell", () => {
     stop();
   });
 
+  it("opens a specific campus drive when clicking a campus drive notification from the bell or a legacy /dashboard/drives payload", async () => {
+    server = [
+      note({
+        title: "New Placement Drive: Spring Drive",
+        url: "/dashboard/drives?campusDrive=spring-drive-2026",
+        data: { campus_drive_slug: "spring-drive-2026" },
+      }),
+      note({
+        title: "Round 2 Scheduled — Legacy",
+        url: "/dashboard/drives",
+        data: { campus_drive_slug: "legacy-drive-slug" },
+      }),
+    ];
+    render(<NotificationBell />);
+    const stop = startNotifications(1);
+    await tick(50);
+
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Notifications" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^New Placement Drive: Spring Drive/ }));
+    expect(push).toHaveBeenCalledWith("/dashboard/drives?campusDrive=spring-drive-2026");
+
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+    const dialog2 = await screen.findByRole("dialog", { name: "Notifications" });
+    fireEvent.click(within(dialog2).getByRole("button", { name: /^Round 2 Scheduled — Legacy/ }));
+    expect(push).toHaveBeenCalledWith("/dashboard/drives?campusDrive=legacy-drive-slug");
+
+    expect(
+      resolveNotificationPath(note({ url: "/dashboard/drives", data: { drive_id: 42 } }))
+    ).toBe("/dashboard/drives?driveId=42");
+    stop();
+  });
+
   it("never follows a link that leaves the app", async () => {
     server = [note({ title: "Sneaky", url: "https://evil.example/phish" }), note({ title: "Script", url: "javascript:alert(1)" })];
     render(<NotificationBell />);
@@ -364,6 +398,24 @@ describe("toasts for what arrives while you are on the page", () => {
     fireEvent.click(within(screen.getByRole("status")).getByText("Round 2 scheduled"));
 
     expect(push).toHaveBeenCalledWith("/dashboard/drives");
+    await tick(20);
+    expect(server.find((n) => n.id === fresh.id)?.read).toBe(true);
+    stop();
+  });
+
+  it("clicking a campus drive toast opens that specific drive directly", async () => {
+    const stop = await mountLive();
+    const fresh = note({
+      title: "New Placement Drive: Winter Drive",
+      url: "/dashboard/drives",
+      data: { campus_drive_slug: "winter-drive-2026" },
+    });
+    server = [fresh, ...server];
+    await tick(NOTIFICATION_POLL_MS + 4_000);
+
+    fireEvent.click(within(screen.getByRole("status")).getByText("New Placement Drive: Winter Drive"));
+
+    expect(push).toHaveBeenCalledWith("/dashboard/drives?campusDrive=winter-drive-2026");
     await tick(20);
     expect(server.find((n) => n.id === fresh.id)?.read).toBe(true);
     stop();

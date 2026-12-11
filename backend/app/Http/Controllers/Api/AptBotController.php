@@ -103,9 +103,9 @@ class AptBotController extends Controller
         ]);
 
         try {
-            Mail::to(['support@mellowvault.com', 'priyanshu@mellowvault.com'])->send(new SupportTicketMail($ticket));
+            Mail::to(['support@aptrun.com', 'priyanshu@mellowvault.com'])->send(new SupportTicketMail($ticket));
         } catch (\Throwable $e) {
-            Log::error('AptBot failed sending support ticket email to support@mellowvault.com: '.$e->getMessage(), [
+            Log::error('AptBot failed sending support ticket email to support@aptrun.com: '.$e->getMessage(), [
                 'ticket_id' => $ticket->id,
                 'ticket_number' => $ticketNumber,
             ]);

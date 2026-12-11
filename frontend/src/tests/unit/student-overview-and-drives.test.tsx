@@ -25,6 +25,7 @@ vi.mock("@/components/ui/CompanyLogo", () => ({ CompanyLogo: ({ name }: { name: 
 
 import { exploreTiles } from "@/components/dashboard/home/ExploreGrid";
 import { UpcomingDrivesPage, matchesQuery } from "@/components/dashboard/drives/UpcomingDrivesPage";
+import { CampusDriveDetailContent } from "@/components/dashboard/drives/CampusDriveDetailContent";
 import { DEFAULT_CAPABILITIES } from "@/lib/departments";
 import { groupDrives, mapDriveFromApi } from "@/lib/studentDrives";
 
@@ -293,5 +294,285 @@ describe("UpcomingDrivesPage", () => {
     expect(cardLink.getAttribute("href")).toBe("/dashboard/drives?campusDrive=spring-drive-2026");
     expect(screen.getByText("Register for Drive")).toBeTruthy();
     expect(screen.getByText(/Eligible · Open for Registration/i)).toBeTruthy();
+  });
+
+  it("shows 'Registration Opens' instead of 'Registration Closed' when registration_starts_at is in the future, and shows Register button when open with IST time", async () => {
+    // 2026-12-08T09:49:00Z == Tue, 8 Dec, 3:19 pm IST
+    vi.setSystemTime(Date.parse("2026-12-08T09:49:00Z"));
+
+    const baseDrive = {
+      id: 701,
+      slug: "mellow-vault-winter-drive",
+      title: "Mellow Vault Winter Drive",
+      description: null,
+      company_name: null,
+      college_name: "Apex",
+      branch_codes: ["cse"],
+      study_years: [4],
+      status: "published",
+      passing_marks: 0,
+      starts_at: "2026-12-08T09:54:00Z", // 3:24 pm IST
+      registration_starts_at: "2026-12-08T09:50:00Z", // 3:20 pm IST (1 min ahead)
+      registration_ends_at: "2026-12-08T09:52:00Z", // 3:22 pm IST (3 min ahead)
+      ends_at: null,
+      is_registered: false,
+      registered_at: null,
+      registration_open: false,
+      registration_status: "upcoming",
+      can_participate: false,
+      drive_ended: false,
+      drive_active: false,
+      rounds: [
+        {
+          assignment_id: 9101,
+          round_number: 1,
+          title: "Round 1 · Soft Skills & Aptitude Paper",
+          round_type: "soft_skills",
+          max_marks: 100,
+          pass_marks: 0,
+          duration_minutes: 45,
+          scheduled_at: null,
+          ends_at: null,
+          window_open: true,
+          drive_ended: false,
+          can_resume: true,
+          assigned_set_label: "Set 1",
+          assigned_set_number: 1,
+          status: "assigned",
+          marks_obtained: null,
+          score_percent: null,
+          passed: null,
+          locked: true,
+          soft_skill_slug: "s1",
+          contest_slug: null,
+          interview_slug: null,
+        },
+      ],
+    };
+
+    serve([], true, [baseDrive]);
+    render(<CampusDriveDetailContent driveSlug="mellow-vault-winter-drive" />);
+
+    expect(await screen.findByRole("heading", { name: "Mellow Vault Winter Drive" })).toBeTruthy();
+    expect(screen.queryByText("Registration Closed")).toBeNull();
+    expect(screen.getByText(/Registration Opens .*3:20 pm IST/)).toBeTruthy();
+    expect(screen.getByText(/Registration opens on .*3:20 pm IST · closes .*3:22 pm IST/)).toBeTruthy();
+
+    cleanup();
+
+    // Now when registration is open (registration_starts_at null/past, 3 minutes left until 3:22 pm IST)
+    serve([], true, [
+      {
+        ...baseDrive,
+        registration_starts_at: null,
+        registration_open: true,
+        registration_status: "open",
+      },
+    ]);
+    render(<CampusDriveDetailContent driveSlug="mellow-vault-winter-drive" />);
+
+    expect(await screen.findByRole("button", { name: /Register for Drive/i })).toBeTruthy();
+    expect(screen.getByText(/Register before .*3:22 pm IST to participate\./i)).toBeTruthy();
+    expect(screen.getByText("Drive starts in")).toBeTruthy();
+    expect(screen.getByText("05")).toBeTruthy();
+  });
+
+  it("shows a live countdown timer inside the Campus Drive card for when the drive or next round starts", async () => {
+    vi.setSystemTime(Date.parse("2026-12-08T09:49:00Z"));
+
+    const registeredFutureDrive = {
+      id: 702,
+      slug: "future-campus-drive",
+      title: "Future Campus Drive",
+      description: "Scheduled campus assessment",
+      company_name: null,
+      college_name: "Apex",
+      branch_codes: ["cse"],
+      study_years: [4],
+      status: "published",
+      passing_marks: 0,
+      starts_at: "2026-12-08T10:50:15Z", // 1 hr 1 min 15 sec ahead
+      registration_starts_at: null,
+      registration_ends_at: null,
+      ends_at: "2026-12-08T14:00:00Z",
+      is_registered: true,
+      registered_at: "2026-12-08T09:00:00Z",
+      registration_open: true,
+      registration_status: "open",
+      can_participate: false,
+      drive_ended: false,
+      drive_active: false,
+      rounds: [
+        {
+          assignment_id: 9201,
+          round_number: 1,
+          title: "Aptitude Round",
+          round_type: "soft_skills",
+          max_marks: 100,
+          pass_marks: 0,
+          duration_minutes: 45,
+          scheduled_at: null,
+          ends_at: null,
+          window_open: false,
+          drive_ended: false,
+          can_resume: false,
+          assigned_set_label: "Set 1",
+          assigned_set_number: 1,
+          status: "assigned",
+          marks_obtained: null,
+          score_percent: null,
+          passed: null,
+          locked: false,
+          soft_skill_slug: "s1",
+          contest_slug: null,
+          interview_slug: null,
+        },
+      ],
+    };
+
+    serve([], true, [registeredFutureDrive]);
+    render(<CampusDriveDetailContent driveSlug="future-campus-drive" />);
+
+    expect(await screen.findByRole("heading", { name: "Future Campus Drive" })).toBeTruthy();
+    expect(screen.getByText("Drive starts in")).toBeTruthy();
+    expect(screen.getAllByText("01").length).toBe(2);
+    expect(screen.getByText("15")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Start Round/i })).toBeNull();
+    expect(screen.getByText(/01:01:15/)).toBeTruthy();
+  });
+
+  it("shows accurate registration countdowns on UpcomingDrivesPage and clear closed reason when deadline passed", async () => {
+    // 2026-12-08T09:49:00Z == 3:19 pm IST
+    vi.setSystemTime(Date.parse("2026-12-08T09:49:00Z"));
+
+    serve([], true, [
+      {
+        id: 801,
+        slug: "open-3-min-left",
+        title: "Open 3 Min Left Drive",
+        description: null,
+        company_name: null,
+        college_name: "Apex",
+        branch_codes: ["cse"],
+        study_years: [4],
+        status: "published",
+        passing_marks: 0,
+        starts_at: "2026-12-08T09:54:00Z", // 3:24 pm IST
+        registration_starts_at: null,
+        registration_ends_at: "2026-12-08T09:52:00Z", // 3:22 pm IST (3 min left!)
+        ends_at: "2026-12-08T11:00:00Z",
+        is_registered: false,
+        registered_at: null,
+        registration_open: true,
+        registration_status: "open",
+        can_participate: false,
+        drive_ended: false,
+        drive_active: false,
+        rounds: [
+          {
+            assignment_id: 9301,
+            round_number: 1,
+            title: "Aptitude Round",
+            round_type: "soft_skills",
+            max_marks: 100,
+            pass_marks: 0,
+            duration_minutes: 45,
+            scheduled_at: null,
+            ends_at: null,
+            window_open: false,
+            drive_ended: false,
+            can_resume: false,
+            assigned_set_label: "Set 1",
+            assigned_set_number: 1,
+            status: "assigned",
+            marks_obtained: null,
+            score_percent: null,
+            passed: null,
+            locked: true,
+            soft_skill_slug: "s1",
+            contest_slug: null,
+            interview_slug: null,
+          },
+        ],
+      },
+      {
+        id: 802,
+        slug: "closed-before-start",
+        title: "Closed Before Start Drive",
+        description: null,
+        company_name: null,
+        college_name: "Apex",
+        branch_codes: ["cse"],
+        study_years: [4],
+        status: "published",
+        passing_marks: 0,
+        starts_at: "2026-12-08T09:52:00Z", // 3:22 pm IST (3 min until start)
+        registration_starts_at: null,
+        registration_ends_at: "2026-12-08T09:48:00Z", // closed 1 min ago
+        ends_at: "2026-12-08T11:00:00Z",
+        is_registered: false,
+        registered_at: null,
+        registration_open: false,
+        registration_status: "closed",
+        can_participate: false,
+        drive_ended: false,
+        drive_active: false,
+        rounds: [],
+      },
+    ]);
+
+    render(<UpcomingDrivesPage />);
+    expect(await screen.findByRole("heading", { name: "Open 3 Min Left Drive" })).toBeTruthy();
+    expect(screen.getByText("Eligible · Open for Registration")).toBeTruthy();
+    expect(screen.getByText("Reg closes in")).toBeTruthy();
+    expect(screen.getByText("00:03:00")).toBeTruthy();
+    expect(screen.getByText("Registration Closed")).toBeTruthy();
+  });
+
+  it("uses server_now offset so client clock skew never causes false Registration Closed", async () => {
+    // Client clock thinks it is 3:25 pm IST (after 3:22 pm deadline),
+    // but server_now reports 3:19 pm IST (3 minutes remaining!).
+    vi.setSystemTime(Date.parse("2026-12-08T09:55:00Z"));
+
+    get.mockImplementation((path: string) => {
+      if (path === "/drives") return Promise.resolve({ drives: [], drive_access: true });
+      if (path === "/campus-drives") {
+        return Promise.resolve({
+          server_now: "2026-12-08T09:49:00Z",
+          campus_drives: [
+            {
+              id: 803,
+              slug: "skew-drive",
+              title: "Clock Skew Protected Drive",
+              description: null,
+              company_name: null,
+              college_name: "Apex",
+              branch_codes: ["cse"],
+              study_years: [4],
+              status: "published",
+              passing_marks: 0,
+              starts_at: "2026-12-08T09:54:00Z",
+              registration_starts_at: null,
+              registration_ends_at: "2026-12-08T09:52:00Z",
+              ends_at: "2026-12-08T11:00:00Z",
+              is_registered: false,
+              registered_at: null,
+              registration_open: true,
+              registration_status: "open",
+              can_participate: false,
+              drive_ended: false,
+              drive_active: false,
+              rounds: [],
+            },
+          ],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(<CampusDriveDetailContent driveSlug="skew-drive" />);
+    expect(await screen.findByRole("button", { name: /Register for Drive/i })).toBeTruthy();
+    expect(screen.queryByText("Registration Closed")).toBeNull();
+    expect(screen.getByText("00:03:00")).toBeTruthy();
   });
 });

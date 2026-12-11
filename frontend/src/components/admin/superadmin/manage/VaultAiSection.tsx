@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, Ban, Clock, History, Layers, LockOpen, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Award, BadgeCheck, Ban, Clock, History, Layers, Loader2, LockOpen, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { type ToastTrigger } from "@/lib/toast";
@@ -176,6 +176,8 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
   const [loadError, setLoadError] = useState<string | null>(null);
   const [action, setAction] = useState<VaultAiAction | null>(null);
   const [extraStack, setExtraStack] = useState<string>("");
+  const [grantingExtraChance, setGrantingExtraChance] = useState(false);
+  const [sendingVaultCert, setSendingVaultCert] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -196,6 +198,35 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
     triggerToast(message);
     // The drawer's own header (readiness, Vault status) may have moved too.
     void reload();
+  };
+
+  const handleGrantExtraChance = async () => {
+    if (grantingExtraChance) return;
+    setGrantingExtraChance(true);
+    try {
+      const res = await api.post<VaultAiStudentResponse & { extra_chance_meta?: { email_sent: boolean } }>(
+        `/superadmin/vault-ai/students/${userId}/grant-extra-chance`,
+        { reason: "Granted re-access & +1 extra Vault AI Interview chance from student drawer" }
+      );
+      done(res, res.extra_chance_meta?.email_sent ? "Re-access granted (+1 chance) & email sent!" : "Re-access granted (+1 extra chance)!");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Could not grant extra chance.", "error");
+    } finally {
+      setGrantingExtraChance(false);
+    }
+  };
+
+  const handleSendVaultCertificate = async () => {
+    if (sendingVaultCert) return;
+    setSendingVaultCert(true);
+    try {
+      const res = await api.post<{ message: string }>(`/superadmin/vault-ai/students/${userId}/send-certificate`, {});
+      triggerToast(res.message);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Could not send Vault AI certificate.", "error");
+    } finally {
+      setSendingVaultCert(false);
+    }
   };
 
   const rows = data?.qualifications ?? [];
@@ -240,6 +271,34 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
                   <strong>Finding:</strong> {data.student.vault_ai_disqualified_reason}
                 </p>
               )}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  disabled={grantingExtraChance}
+                  onClick={() => void handleGrantExtraChance()}
+                  className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {grantingExtraChance ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                  Grant Re-Access &amp; +1 Extra Chance (+ Email)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!data.student.vault_ai_disqualified_at && rows.some((r) => r.status === "qualified") && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-2.5 text-xs">
+              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                Candidate qualified on Vault AI Interview — ready to send verified certificate.
+              </span>
+              <button
+                type="button"
+                disabled={sendingVaultCert}
+                onClick={() => void handleSendVaultCertificate()}
+                className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3 py-1.5 text-2xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {sendingVaultCert ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Award className="h-3.5 w-3.5" />}
+                Send Vault Certificate
+              </button>
             </div>
           )}
 

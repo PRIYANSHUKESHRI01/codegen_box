@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Contest;
 use App\Models\ContestProblem;
 use App\Models\ContestSubmission;
+use App\Models\PlacementDrive;
 use App\Models\User;
 use App\Services\ActivityLog;
 use App\Services\ContestFinalizeService;
@@ -55,7 +56,10 @@ class TpoContestController extends Controller
             'description' => ['nullable', 'string'],
             'start_at' => ['required', 'date'],
             'end_at' => ['required', 'date', 'after:start_at'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ]);
+
+        $placementDriveId = $this->resolveAuthorizedPlacementDriveId($collegeId, $validated['placement_drive_id'] ?? null);
 
         $contest = Contest::create([
             'title' => $validated['title'],
@@ -67,6 +71,7 @@ class TpoContestController extends Controller
             'status' => Contest::STATUS_DRAFT,
             'contest_type' => Contest::CONTEST_TYPE_TPO_MOCK,
             'owning_college_id' => $collegeId,
+            'placement_drive_id' => $placementDriveId,
             'created_by' => $request->user()->id,
             'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
         ]);
@@ -85,7 +90,15 @@ class TpoContestController extends Controller
             'start_at' => ['sometimes', 'date'],
             'end_at' => ['sometimes', 'date', 'after:start_at'],
             'status' => ['sometimes', Rule::in(Contest::STATUSES)],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ]);
+
+        if (array_key_exists('placement_drive_id', $validated)) {
+            $validated['placement_drive_id'] = $this->resolveAuthorizedPlacementDriveId(
+                (int) $request->user()->college_id,
+                $validated['placement_drive_id']
+            );
+        }
 
         if (array_key_exists('branch_audience', $validated)) {
             $validated['branch_audience'] = BranchAudience::normalize($validated['branch_audience']);
@@ -286,6 +299,18 @@ class TpoContestController extends Controller
     {
         return Contest::where('contest_type', Contest::CONTEST_TYPE_TPO_MOCK)
             ->where('owning_college_id', $request->user()->college_id);
+    }
+
+    private function resolveAuthorizedPlacementDriveId(int $collegeId, mixed $driveId): ?int
+    {
+        if ($driveId === null || $driveId === '') {
+            return null;
+        }
+
+        $drive = PlacementDrive::findOrFail((int) $driveId);
+        abort_unless($drive->isAccessibleToCollege($collegeId), 403, 'You can only link placement drives accessible to your college.');
+
+        return $drive->id;
     }
 
     private function authorizeOwnership(Request $request, Contest $contest): void

@@ -27,10 +27,14 @@ class ProctoringViolation extends Model
     /** beforeunload fired — they tried to close/navigate away mid-contest. Informational. */
     public const TYPE_TAB_CLOSE_ATTEMPT = 'tab_close_attempt';
 
+    /** Paired back-camera phone disconnected mid-session. Immediate lock. */
+    public const TYPE_BACK_CAMERA_DISCONNECTED = 'back_camera_disconnected';
+
     public const STRIKE_TYPES = [
         self::TYPE_FULLSCREEN_EXIT,
         self::TYPE_TAB_SWITCH,
         self::TYPE_DEVTOOLS_DETECTED,
+        self::TYPE_BACK_CAMERA_DISCONNECTED,
     ];
 
     public const TYPES = [
@@ -41,6 +45,7 @@ class ProctoringViolation extends Model
         self::TYPE_WINDOW_BLUR,
         self::TYPE_CONTEXT_MENU_BLOCKED,
         self::TYPE_TAB_CLOSE_ATTEMPT,
+        self::TYPE_BACK_CAMERA_DISCONNECTED,
     ];
 
     protected $fillable = [

@@ -5,7 +5,7 @@ import { ArrowUpRight, Briefcase, CheckCircle2, Swords } from "lucide-react";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { HpIconTile, HpPill, hpBtn } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
-import type { DriveCard } from "@/lib/studentDrives";
+import { resolveCampusDriveTiming, type DriveCard } from "@/lib/studentDrives";
 import type { StudentCampusDrive } from "@/types/campusDrive";
 import type { ContestSummary } from "@/types/liveContest";
 
@@ -18,32 +18,62 @@ export function UpNextCard({
   contest,
   drive,
   campusDrive,
+  clockOffsetMs = 0,
+  onCampusRefresh,
 }: {
   contest?: ContestSummary | null;
   drive?: DriveCard | null;
   campusDrive?: StudentCampusDrive | null;
+  clockOffsetMs?: number;
+  onCampusRefresh?: () => void;
 }) {
   if (!contest && !drive && !campusDrive) return null;
 
+  const nowMs = Date.now() + clockOffsetMs;
   const isContest = !!contest;
   const isCampusDrive = !contest && !!campusDrive;
+  const campusTiming = isCampusDrive ? resolveCampusDriveTiming(campusDrive, nowMs) : null;
+  const nextCampusRound = campusTiming?.nextRound ?? null;
+  const campusRegStatus = campusTiming?.regStatus ?? "closed";
+
   const live = isContest
     ? contest.has_started
     : isCampusDrive
-      ? campusDrive.drive_active !== false
+      ? Boolean(campusTiming?.isLive)
       : false;
 
-  const nextCampusRound = campusDrive?.rounds.find((r) => r.marks_obtained === null || r.proctoring_locked) ?? campusDrive?.rounds[0];
+  const campusTargetIso = isCampusDrive
+    ? !campusDrive.is_registered && campusRegStatus === "closed"
+      ? null
+      : !campusDrive.is_registered && campusRegStatus === "upcoming" && campusDrive.registration_starts_at
+        ? campusDrive.registration_starts_at
+        : !campusDrive.is_registered && campusRegStatus === "open" && campusDrive.registration_ends_at && (!campusTiming?.nextStartIso || Date.parse(campusDrive.registration_ends_at) <= Date.parse(campusTiming.nextStartIso))
+          ? campusDrive.registration_ends_at
+          : (campusTiming?.nextStartIso ?? campusTiming?.activeEndIso ?? null)
+    : null;
+
+  const campusCountdownLabel = isCampusDrive
+    ? !campusDrive.is_registered && campusRegStatus === "upcoming" && campusDrive.registration_starts_at
+      ? "Reg opens in"
+      : !campusDrive.is_registered && campusRegStatus === "open" && campusDrive.registration_ends_at && campusTargetIso === campusDrive.registration_ends_at
+        ? "Reg closes in"
+        : live
+          ? "Ends in"
+          : "Starts in"
+    : live
+      ? "Ends in"
+      : "Starts in";
+
   const minutes = contest
-    ? Math.round((new Date(live ? contest.end_at : contest.start_at).getTime() - Date.now()) / 60000)
+    ? Math.round((new Date(live ? contest.end_at : contest.start_at).getTime() - nowMs) / 60000)
     : isCampusDrive
-      ? Math.max(0, nextCampusRound?.scheduled_at ? Math.round((new Date(nextCampusRound.scheduled_at).getTime() - Date.now()) / 60000) : 0)
+      ? Math.max(0, campusTargetIso ? Math.round((new Date(campusTargetIso).getTime() - nowMs) / 60000) : 0)
       : drive!.minutesFromNow;
   const href = contest ? `/dashboard/contests/view?slug=${contest.slug}` : isCampusDrive ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDrive.slug)}` : `/dashboard/drives?driveId=${drive!.id}`;
   const cta = contest
     ? (contest.is_registered ? (live ? "Start contest" : "View contest") : "Register")
     : isCampusDrive
-      ? (campusDrive.is_registered ? "Open Drive" : "Register")
+      ? (campusDrive.is_registered ? "Open Drive" : campusRegStatus === "open" ? "Register" : "View details")
       : "Prepare";
   const kind = contest ? (live ? "Live now" : contest.is_rated ? "Rated contest" : "Contest") : "Placement drive";
   const title = contest ? contest.title : isCampusDrive ? campusDrive.title : (drive!.title || drive!.company.name);
@@ -87,8 +117,12 @@ export function UpNextCard({
               {isCampusDrive && (
                 campusDrive.is_registered ? (
                   <HpPill tone="emerald" icon={CheckCircle2}>Registered</HpPill>
-                ) : (
+                ) : campusRegStatus === "open" ? (
                   <HpPill tone="sky">Open for registration</HpPill>
+                ) : campusRegStatus === "upcoming" ? (
+                  <HpPill tone="indigo">Registration opens soon</HpPill>
+                ) : (
+                  <HpPill tone="rose">Registration closed</HpPill>
                 )
               )}
               {!isContest && !isCampusDrive && drive!.myApplication && <HpPill tone="emerald" icon={CheckCircle2}>{drive!.myApplication.stage_label}</HpPill>}
@@ -100,10 +134,22 @@ export function UpNextCard({
         </div>
 
         <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end lg:flex-col lg:items-end xl:flex-row xl:items-end">
-          <div>
-            <span className="mb-2 block text-3xs font-bold uppercase tracking-[0.12em] text-text-muted">{live ? "Ends in" : "Starts in"}</span>
-            <CountdownTimer variant="raised" minutesFromNow={minutes} />
-          </div>
+          {(!isCampusDrive || campusTargetIso) ? (
+            <div>
+              <span className="mb-2 block text-3xs font-bold uppercase tracking-[0.12em] text-text-muted">{campusCountdownLabel}</span>
+              <CountdownTimer
+                variant="raised"
+                minutesFromNow={minutes}
+                targetIso={campusTargetIso}
+                clockOffsetMs={isCampusDrive ? clockOffsetMs : 0}
+                onComplete={isCampusDrive ? onCampusRefresh : undefined}
+              />
+            </div>
+          ) : !campusDrive.is_registered && campusRegStatus === "closed" ? (
+            <HpPill tone="rose" size="md">Registration closed</HpPill>
+          ) : (
+            <HpPill tone="emerald" size="md">Open now</HpPill>
+          )}
 
           <Link href={href} className={hpBtn(live ? "danger" : "primary", "lg", live ? "!bg-rose-500 !text-white hover:!bg-rose-600" : undefined)}>
             {cta}

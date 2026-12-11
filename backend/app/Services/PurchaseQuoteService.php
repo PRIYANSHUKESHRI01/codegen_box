@@ -67,7 +67,7 @@ class PurchaseQuoteService
         $lines = [];
 
         if ($basePlan !== null) {
-            $lines[] = $this->line($basePlan, $basePlan->listPrice(), $basePlan->discountAmount(), (int) $basePlan->discount_percent);
+            $lines[] = $this->line($basePlan, $basePlan->listPrice(), $basePlan->discountAmount(), $basePlan->effectiveDiscountPercent());
         }
 
         $bundleApplied = false;

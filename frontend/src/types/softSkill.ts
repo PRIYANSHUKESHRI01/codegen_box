@@ -36,7 +36,7 @@ export interface SoftSkillAssessmentSummary {
   is_question_set: boolean;
   set_number: number | null;
   duration_minutes: number;
-  pass_percentage: number;
+  pass_percentage: number | null;
   max_attempts: number | null;
   question_count: number;
   category_composition: Partial<Record<SoftSkillCategory, number>>;
@@ -46,6 +46,9 @@ export interface SoftSkillAssessmentSummary {
   /** The student has an unfinished attempt they can resume. */
   in_progress: boolean;
   can_attempt: boolean;
+  is_campus_drive?: boolean;
+  is_placement_drive?: boolean;
+  dual_camera_required?: boolean;
 }
 
 /** Which of the student's attempts a list is narrowed to. */
@@ -85,7 +88,9 @@ export interface SoftSkillActiveSession {
     started_at: string;
     deadline_at: string;
   };
-  assessment: { title: string; pass_percentage: number };
+  assessment: { title: string; pass_percentage: number | null; is_campus_drive?: boolean; is_placement_drive?: boolean };
+  proctoring_required?: boolean;
+  dual_camera_required?: boolean;
   questions: SoftSkillSessionQuestion[];
 }
 
@@ -104,6 +109,7 @@ export interface SoftSkillResult {
   assessment_title: string;
   assessment_slug: string;
   attempt_number: number;
+  hide_score?: boolean;
   score_percent: number;
   pass_percentage: number;
   passed: boolean;

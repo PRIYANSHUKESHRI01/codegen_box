@@ -102,6 +102,10 @@ export interface StudentInterviewSummary {
   for_your_branch?: boolean;
   /** A Vault AI Interview qualification set: sat in the Vault AI Interview's own pages, never in the Mock AI Interview's. Absent from an older API. */
   is_qualification?: boolean;
+  /** Whether this is a study set (no AI scoring / no dual-camera requirement). */
+  study?: boolean;
+  /** Whether this interview requires dual-camera (front webcam + back-side phone QR) proctoring. */
+  dual_camera_required?: boolean;
   /** Where a qualification set sits in the student's series; null for every other interview. */
   qualification?: { stack_key: string | null; role_key: string | null; series_number: number | null; set_number: number | null } | null;
   /** The interviewer's real voice can be heard before starting (the line it opens with); null/absent when only the browser voice is available. */
@@ -229,6 +233,8 @@ export interface StartInterviewResponse {
   /** All interview questions preloaded upfront on the proctoring lobby screen for zero-lag transitions. */
   questions?: TakeQuestionPayload[];
   speech?: InterviewSpeechInfo;
+  /** Whether this interview requires dual-camera (front webcam + back-side phone QR) proctoring. */
+  dual_camera_required?: boolean;
   /** A study interview: not scored by AI; after each answer the model answer and the match are shown. */
   study?: boolean;
 }

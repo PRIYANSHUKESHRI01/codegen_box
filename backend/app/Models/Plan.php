@@ -49,6 +49,8 @@ class Plan extends Model
         'list_price',
         'annual_price',
         'discount_percent',
+        'max_discount_amount',
+        'promo_title',
         'pricing_updated_by',
         'pricing_updated_at',
         'duration_days',
@@ -76,6 +78,7 @@ class Plan extends Model
             'list_price' => 'integer',
             'annual_price' => 'integer',
             'discount_percent' => 'integer',
+            'max_discount_amount' => 'integer',
             'pricing_updated_at' => 'datetime',
             'duration_days' => 'integer',
             'is_active' => 'boolean',
@@ -156,18 +159,54 @@ class Plan extends Model
         return (int) $this->list_price;
     }
 
-    /** Rupees taken off list_price by discount_percent, rounded to a whole rupee. 4999 at 40% off → 2000. */
+    /** Rupees taken off list_price by discount_percent (optionally capped by max_discount_amount), rounded to a whole rupee. */
     public function discountAmount(): int
     {
-        return self::discountFor($this->listPrice(), (int) $this->discount_percent);
+        return self::discountFor(
+            $this->listPrice(),
+            (int) $this->discount_percent,
+            $this->max_discount_amount !== null ? (int) $this->max_discount_amount : null,
+        );
     }
 
-    /** The one place a discount is rounded: what `$percent`% off `$listPrice` takes off, in whole rupees. */
-    public static function discountFor(int $listPrice, int $percent): int
+    /** The one place a discount is rounded: what `$percent`% off `$listPrice` takes off (capped at `$maxDiscountAmount` if set), in whole rupees. */
+    public static function discountFor(int $listPrice, int $percent, ?int $maxDiscountAmount = null): int
     {
         $percent = max(0, min(100, $percent));
 
-        return $percent === 0 || $listPrice <= 0 ? 0 : $listPrice - (int) round($listPrice * (100 - $percent) / 100);
+        if ($percent === 0 || $listPrice <= 0) {
+            return 0;
+        }
+
+        $uncapped = $listPrice - (int) round($listPrice * (100 - $percent) / 100);
+
+        if ($maxDiscountAmount !== null && $maxDiscountAmount >= 0) {
+            return min($uncapped, $maxDiscountAmount, $listPrice);
+        }
+
+        return $uncapped;
+    }
+
+    /** Actual percentage saved after any rupee cap (e.g. 100% off up to ₹2,000 on ₹4,999 → 40%). */
+    public function effectiveDiscountPercent(): int
+    {
+        if ($this->listPrice() <= 0 || $this->discountAmount() <= 0) {
+            return 0;
+        }
+
+        return (int) round(($this->discountAmount() / $this->listPrice()) * 100);
+    }
+
+    /** Whether a rupee cap actually limits the headline discount_percent on this plan. */
+    public function isDiscountCapped(): bool
+    {
+        if ($this->max_discount_amount === null || (int) $this->discount_percent <= 0 || $this->listPrice() <= 0) {
+            return false;
+        }
+
+        $uncapped = self::discountFor($this->listPrice(), (int) $this->discount_percent);
+
+        return $uncapped > (int) $this->max_discount_amount;
     }
 
     /** What a student actually pays for one billing term: list price minus the discount. 4999 at 40% off → 2999. */
@@ -228,12 +267,18 @@ class Plan extends Model
      */
     public function pricing(): array
     {
+        $cap = $this->max_discount_amount !== null ? (int) $this->max_discount_amount : null;
+
         return [
             'code' => $this->code,
             'name' => $this->name,
             'list_price' => $this->listPrice(),
             'discount_percent' => $this->hasDiscount() ? (int) $this->discount_percent : 0,
             'discount_amount' => $this->discountAmount(),
+            'max_discount_amount' => $cap,
+            'effective_discount_percent' => $this->effectiveDiscountPercent(),
+            'is_discount_capped' => $this->isDiscountCapped(),
+            'promo_title' => $this->promo_title ?: null,
             'sale_price' => $this->salePrice(),
             'term_days' => $this->duration_days === null ? null : (int) $this->duration_days,
             'term_unit' => $this->termUnit(),

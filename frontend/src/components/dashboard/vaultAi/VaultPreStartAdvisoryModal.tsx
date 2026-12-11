@@ -20,12 +20,13 @@ export interface VaultPreStartAdvisoryModalProps {
   open: boolean;
   setTitle?: string;
   proceeding?: boolean;
+  variant?: "vault" | "mock";
   onCancel: () => void;
   onProceed: () => void;
 }
 
 /**
- * Modern pre-start instruction dialog shown before entering a Vault AI Interview.
+ * Modern pre-start instruction dialog shown before entering a Vault or Mock AI Interview.
  * Encourages clearing cached assets or using an Incognito/Private browser window so
  * continuous AptRun deployments never collide with stale browser scripts or audio caches.
  */
@@ -33,6 +34,7 @@ export function VaultPreStartAdvisoryModal({
   open,
   setTitle,
   proceeding = false,
+  variant = "vault",
   onCancel,
   onProceed,
 }: VaultPreStartAdvisoryModalProps) {
@@ -179,9 +181,20 @@ export function VaultPreStartAdvisoryModal({
             AptRun is actively updated with improved proctoring accuracy, AI voice playback, and real-time evaluation.
             Older cached browser files or background extensions can occasionally interfere with voice recording or screen sharing.{" "}
             <strong className="font-semibold text-primary">
-              For a smooth, glitch-free Vault AI Interview, follow one of the quick options below first:
+              {variant === "mock"
+                ? "For a smooth, glitch-free Mock AI Interview, follow one of the quick options below first:"
+                : "For a smooth, glitch-free Vault AI Interview, follow one of the quick options below first:"}
             </strong>{" "}
-            Once the exam begins, <strong className="font-semibold text-primary">there is no resume option</strong> — closing or leaving before submitting all 3 sets will waste this attempt.
+            {variant === "mock" ? (
+              <>
+                Keep your front and back cameras active in fullscreen until you finish —{" "}
+                <strong className="font-semibold text-primary">each question is recorded once with no re-recording</strong>.
+              </>
+            ) : (
+              <>
+                Once the exam begins, <strong className="font-semibold text-primary">there is no resume option</strong> — closing or leaving before submitting all 3 sets will waste this attempt.
+              </>
+            )}
           </div>
 
           {/* Two side-by-side clean recommendation cards */}

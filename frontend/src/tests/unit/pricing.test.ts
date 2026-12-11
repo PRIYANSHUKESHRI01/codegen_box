@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInr, hasDiscount, limitBullets, monthlyEquivalent, previewSalePrice, termSuffix } from "@/lib/pricing";
+import { formatInr, hasDiscount, limitBullets, monthlyEquivalent, previewCappedPricing, previewSalePrice, termSuffix } from "@/lib/pricing";
 import type { PlanEntitlements } from "@/types/pricing";
 
 const e = (over: Partial<PlanEntitlements> = {}): PlanEntitlements => ({
@@ -47,6 +47,27 @@ describe("pricing helpers", () => {
       expect(previewSalePrice(0, 40)).toEqual({ discountAmount: 0, salePrice: 0 });
       expect(previewSalePrice(4999, -5)).toEqual({ discountAmount: 0, salePrice: 4999 });
       expect(previewSalePrice(4999, 250)).toEqual({ discountAmount: 4999, salePrice: 0 });
+    });
+
+    it("supports capped discounts like 100% off up to ₹2,000 or ₹3,000", () => {
+      expect(previewCappedPricing(4999, 100, 2000)).toEqual({
+        discountAmount: 2000,
+        salePrice: 2999,
+        effectivePercent: 40,
+        isCapped: true,
+      });
+      expect(previewCappedPricing(4999, 100, 3000)).toEqual({
+        discountAmount: 3000,
+        salePrice: 1999,
+        effectivePercent: 60,
+        isCapped: true,
+      });
+      expect(previewCappedPricing(1999, 100, 2000)).toEqual({
+        discountAmount: 1999,
+        salePrice: 0,
+        effectivePercent: 100,
+        isCapped: false,
+      });
     });
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Lightbulb, ListChecks, Briefcase } from "lucide-react";
 import { ProblemDetail } from "@/types/problem";
 import { CompanyBadgeList } from "@/components/problems/CompanyBadge";
@@ -11,7 +12,7 @@ interface ProblemDescriptionPanelProps {
   preventCopy?: boolean;
 }
 
-export function ProblemDescriptionPanel({
+export const ProblemDescriptionPanel = memo(function ProblemDescriptionPanel({
   problem,
   revealedHints,
   onRevealNextHint,
@@ -114,4 +115,4 @@ export function ProblemDescriptionPanel({
       </div>
     </div>
   );
-}
+});

@@ -320,8 +320,16 @@ function ProgressLine({ assessment }: { assessment: SoftSkillAssessmentSummary }
       </span>
     );
   }
+  if (assessment.is_campus_drive) {
+    return (
+      <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+        {assessment.attempts_taken > 0 ? "Submitted" : "Not attempted"}
+      </span>
+    );
+  }
   if (assessment.best_score_percent !== null) {
-    const passed = assessment.best_score_percent >= assessment.pass_percentage;
+    const passed = assessment.pass_percentage !== null && assessment.best_score_percent >= assessment.pass_percentage;
     return (
       <span className={cn("flex items-center gap-1 font-bold", passed ? "text-status-success" : "text-status-warning")}>
         {passed ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> : <Trophy className="h-3.5 w-3.5" aria-hidden />}

@@ -6,6 +6,7 @@ import {
   BarChart3,
   Briefcase,
   Building2,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Code2,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { addDaysIstDatetime, addMinutesIstDatetime, formatIstDateTime, istDatetimeInputToUtcIso } from "@/lib/datetime";
 import { confirmDialog } from "@/lib/dialogs";
 import type {
   CampusDriveBuilderOptions,
@@ -385,24 +387,6 @@ const DEFAULT_ROUND_1 = (): RoundDraft => ({
   curated_set_ids: [],
 });
 
-function addDaysLocalDatetime(days: number): string {
-  const d = new Date(Date.now() + days * 86400_000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function localDatetimeToUtcIso(val: string | null | undefined): string | null {
-  if (!val || !val.trim()) return null;
-  const trimmed = val.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
-  if (match) {
-    const [, y, m, d, hh, mm, ss] = match;
-    return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss || "0")).toISOString();
-  }
-  const dt = new Date(trimmed);
-  return Number.isNaN(dt.getTime()) ? trimmed : dt.toISOString();
-}
-
 type StudioView = "drives" | "builder" | "results";
 
 export function CampusDriveStudioPanel({ triggerToast }: Props) {
@@ -659,6 +643,40 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
       }
     }
 
+    const regStartIso = istDatetimeInputToUtcIso(regStartsAt);
+    const regEndIso = istDatetimeInputToUtcIso(regEndsAt);
+    const startIso = istDatetimeInputToUtcIso(startsAt);
+    const endIso = istDatetimeInputToUtcIso(endsAt);
+
+    if (regStartIso && regEndIso && new Date(regEndIso) <= new Date(regStartIso)) {
+      triggerToast("Registration Deadline (IST) must be after Registration Opens At (IST).", "error");
+      return;
+    }
+    if (regEndIso && new Date(regEndIso).getTime() <= Date.now()) {
+      triggerToast("Registration Deadline (IST) is already in the past. Pick a future IST time.", "error");
+      return;
+    }
+    if (startIso && endIso && new Date(endIso) <= new Date(startIso)) {
+      triggerToast("Drive Window Ends At (IST) must be after Drive Window Starts At (IST).", "error");
+      return;
+    }
+    if (regEndIso && endIso && new Date(regEndIso) > new Date(endIso)) {
+      triggerToast("Registration Deadline (IST) cannot be after Drive Window Ends At (IST).", "error");
+      return;
+    }
+    for (const r of rounds) {
+      const rStart = istDatetimeInputToUtcIso(r.scheduled_at);
+      const rEnd = istDatetimeInputToUtcIso(r.ends_at);
+      if (rStart && rEnd && new Date(rEnd) <= new Date(rStart)) {
+        triggerToast(`${r.title}: Round Closes At (IST) must be after Scheduled Opens At (IST).`, "error");
+        return;
+      }
+      if (rEnd && endIso && new Date(rEnd) > new Date(endIso)) {
+        triggerToast(`${r.title}: Round Closes At (IST) cannot be after Drive Window Ends At (IST).`, "error");
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       await api.post("/superadmin/campus-drives", {
@@ -671,10 +689,10 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
         study_years: studyYears,
         passing_marks: 0,
         enforce_round_sequence: enforceSequence,
-        starts_at: localDatetimeToUtcIso(startsAt),
-        registration_starts_at: localDatetimeToUtcIso(regStartsAt),
-        registration_ends_at: localDatetimeToUtcIso(regEndsAt),
-        ends_at: localDatetimeToUtcIso(endsAt),
+        starts_at: startIso,
+        registration_starts_at: regStartIso,
+        registration_ends_at: regEndIso,
+        ends_at: endIso,
         publish_now: publishNow,
         rounds: rounds.map((r, i) => ({
           round_number: i + 1,
@@ -684,8 +702,8 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
           max_marks: r.max_marks,
           pass_marks: 0,
           duration_minutes: r.duration_minutes,
-          scheduled_at: localDatetimeToUtcIso(r.scheduled_at),
-          ends_at: localDatetimeToUtcIso(r.ends_at),
+          scheduled_at: istDatetimeInputToUtcIso(r.scheduled_at),
+          ends_at: istDatetimeInputToUtcIso(r.ends_at),
           shortlist_from_previous_round: r.shortlist_from_previous_round,
           min_previous_marks: r.min_previous_marks === "" ? null : Number(r.min_previous_marks),
           config:
@@ -696,9 +714,18 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                 : { curated_set_ids: r.curated_set_ids },
         })),
       });
-      triggerToast("Campus placement drive scheduled & rotating sets assigned!", "success");
+      triggerToast(
+        publishNow
+          ? "Campus placement drive scheduled, rotating sets assigned & emails dispatched to cohort students!"
+          : "Campus placement drive saved as draft & rotating sets assigned.",
+        "success"
+      );
       setTitle("");
       setDescription("");
+      setRegStartsAt("");
+      setRegEndsAt("");
+      setStartsAt("");
+      setEndsAt("");
       setRounds([
         {
           ...DEFAULT_ROUND_1(),
@@ -741,8 +768,8 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
         max_marks: nextRoundDraft.max_marks,
         pass_marks: 0,
         duration_minutes: nextRoundDraft.duration_minutes,
-        scheduled_at: localDatetimeToUtcIso(nextRoundDraft.scheduled_at),
-        ends_at: localDatetimeToUtcIso(nextRoundDraft.ends_at),
+        scheduled_at: istDatetimeInputToUtcIso(nextRoundDraft.scheduled_at),
+        ends_at: istDatetimeInputToUtcIso(nextRoundDraft.ends_at),
         shortlist_from_previous_round: nextRoundDraft.shortlist_from_previous_round,
         min_previous_marks: nextRoundDraft.min_previous_marks === "" ? null : Number(nextRoundDraft.min_previous_marks),
         publish_now: true,
@@ -753,7 +780,10 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
               ? buildCodingRoundConfig(nextRoundDraft)
               : { curated_set_ids: nextRoundDraft.curated_set_ids },
       });
-      triggerToast(`Round ${nextRoundDraft.round_number} scheduled for ${addingRoundToDrive.title}!`, "success");
+      triggerToast(
+        `Round ${nextRoundDraft.round_number} scheduled for ${addingRoundToDrive.title} & student emails dispatched!`,
+        "success"
+      );
       setAddingRoundToDrive(null);
       await loadAll();
     } catch (err) {
@@ -1096,6 +1126,24 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                             {drive.company_name}
                           </span>
                         )}
+                        {drive.status === "published" && (
+                          <span
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-3xs font-bold",
+                              drive.registration_status === "open" || drive.registration_open
+                                ? "border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300"
+                                : drive.registration_status === "upcoming"
+                                  ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
+                                  : "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                            )}
+                          >
+                            {drive.registration_status === "open" || drive.registration_open
+                              ? "Reg Open"
+                              : drive.registration_status === "upcoming"
+                                ? "Reg Upcoming"
+                                : "Reg Closed"}
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-2xs text-text-muted">
                         <span className="inline-flex items-center gap-1 font-semibold text-text-secondary">
@@ -1106,6 +1154,26 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                         <span>· Branch: {drive.branch_codes.length ? drive.branch_codes.join(", ").toUpperCase() : "All"}</span>
                         <span>· Year: {drive.study_years.length ? drive.study_years.map((y) => `${y}th/${y}`).join(", ") : "All"}</span>
                         <span>· Registered: {drive.registered_count ?? 0}/{drive.candidates_count}</span>
+                        {drive.registration_starts_at && (
+                          <span className="font-semibold text-indigo-600 dark:text-indigo-300">
+                            · Reg opens {formatIstDateTime(drive.registration_starts_at, true)}
+                          </span>
+                        )}
+                        {drive.registration_ends_at && (
+                          <span className="font-semibold text-amber-600 dark:text-amber-300">
+                            · Reg closes {formatIstDateTime(drive.registration_ends_at, true)}
+                          </span>
+                        )}
+                        {drive.starts_at && (
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-300">
+                            · Starts {formatIstDateTime(drive.starts_at, true)}
+                          </span>
+                        )}
+                        {drive.ends_at && (
+                          <span className="text-text-secondary">
+                            · Ends {formatIstDateTime(drive.ends_at, true)}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1154,7 +1222,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                             set_distribution_mode: "roll_rotate",
                             max_marks: 100,
                             duration_minutes: 60,
-                            scheduled_at: addDaysLocalDatetime(3),
+                            scheduled_at: addDaysIstDatetime(3),
                             ends_at: "",
                             shortlist_from_previous_round: false,
                             min_previous_marks: "",
@@ -1238,7 +1306,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                           <span>· {r.duration_minutes}m · Max {r.max_marks} marks</span>
                           {r.scheduled_at && (
                             <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
-                              · Opens {new Date(r.scheduled_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                              · Opens {formatIstDateTime(r.scheduled_at, true)}
                             </span>
                           )}
                         </div>
@@ -1465,45 +1533,98 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 pt-1">
-                <label className="block text-xs">
-                  <span className="mb-1 block font-bold text-text-secondary">Registration Opens At (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={regStartsAt}
-                    onChange={(e) => setRegStartsAt(e.target.value)}
-                    className="h-9 w-full rounded-control border border-border-subtle bg-elevated px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
-                  />
-                </label>
-                <label className="block text-xs">
-                  <span className="mb-1 block font-bold text-text-secondary">Registration Deadline (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={regEndsAt}
-                    onChange={(e) => setRegEndsAt(e.target.value)}
-                    className="h-9 w-full rounded-control border border-border-subtle bg-elevated px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <label className="block text-xs">
-                  <span className="mb-1 block font-bold text-text-secondary">Drive Window Starts At (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={startsAt}
-                    onChange={(e) => setStartsAt(e.target.value)}
-                    className="h-9 w-full rounded-control border border-border-subtle bg-elevated px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
-                  />
-                </label>
-                <label className="block text-xs">
-                  <span className="mb-1 block font-bold text-text-secondary">Drive Window Ends At (Optional)</span>
-                  <input
-                    type="datetime-local"
-                    value={endsAt}
-                    onChange={(e) => setEndsAt(e.target.value)}
-                    className="h-9 w-full rounded-control border border-border-subtle bg-elevated px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
-                  />
-                </label>
+              <div className="space-y-3 rounded-control border border-border-subtle bg-elevated/40 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                    <CalendarClock className="h-3.5 w-3.5 text-indigo-500" />
+                    <span>Schedule &amp; Registration Timing (Exact IST · UTC+05:30)</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-3xs font-semibold text-text-muted">
+                      Now: {formatIstDateTime(new Date(), true)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegStartsAt("");
+                        setRegEndsAt(addMinutesIstDatetime(15));
+                        setStartsAt(addMinutesIstDatetime(15));
+                        setEndsAt(addMinutesIstDatetime(120));
+                      }}
+                      className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-3xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20"
+                    >
+                      Quick: Open Now · Start +15m
+                    </button>
+                    {(regStartsAt || regEndsAt || startsAt || endsAt) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRegStartsAt("");
+                          setRegEndsAt("");
+                          setStartsAt("");
+                          setEndsAt("");
+                        }}
+                        className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-3xs font-semibold text-text-muted hover:text-primary"
+                      >
+                        Clear Times
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-bold text-text-secondary">Registration Opens At (IST · Optional — blank = open now)</span>
+                    <input
+                      type="datetime-local"
+                      value={regStartsAt}
+                      onChange={(e) => setRegStartsAt(e.target.value)}
+                      className="h-9 w-full rounded-control border border-border-subtle bg-surface px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-bold text-text-secondary">Registration Deadline (IST · Optional — blank = until drive ends)</span>
+                    <input
+                      type="datetime-local"
+                      value={regEndsAt}
+                      onChange={(e) => setRegEndsAt(e.target.value)}
+                      className="h-9 w-full rounded-control border border-border-subtle bg-surface px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-bold text-text-secondary">Drive Window Starts At (IST · Optional — blank = live now)</span>
+                    <input
+                      type="datetime-local"
+                      value={startsAt}
+                      onChange={(e) => setStartsAt(e.target.value)}
+                      className="h-9 w-full rounded-control border border-border-subtle bg-surface px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-bold text-text-secondary">Drive Window Ends At (IST · Optional)</span>
+                    <input
+                      type="datetime-local"
+                      value={endsAt}
+                      onChange={(e) => setEndsAt(e.target.value)}
+                      className="h-9 w-full rounded-control border border-border-subtle bg-surface px-3 text-xs text-primary focus:border-accent-primary focus:outline-none"
+                    />
+                  </label>
+                </div>
+                <p className="text-3xs text-text-muted">
+                  {regStartsAt
+                    ? `Registration opens ${formatIstDateTime(istDatetimeInputToUtcIso(regStartsAt) || "", true)}`
+                    : "Registration opens immediately upon publish"}
+                  {regEndsAt
+                    ? ` · closes ${formatIstDateTime(istDatetimeInputToUtcIso(regEndsAt) || "", true)}`
+                    : endsAt
+                      ? ` · closes when drive ends (${formatIstDateTime(istDatetimeInputToUtcIso(endsAt) || "", true)})`
+                      : " · no fixed registration cutoff"}
+                  {startsAt
+                    ? ` · Drive starts ${formatIstDateTime(istDatetimeInputToUtcIso(startsAt) || "", true)}`
+                    : " · Drive window active immediately"}
+                </p>
               </div>
             </div>
 
@@ -1606,7 +1727,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <label className="block text-xs">
-                      <span className="mb-1 block font-bold text-text-secondary">Scheduled Opens At (Optional — leave blank to open immediately)</span>
+                      <span className="mb-1 block font-bold text-text-secondary">Scheduled Opens At (IST · Optional — leave blank to open immediately)</span>
                       <input
                         type="datetime-local"
                         value={activeRound.scheduled_at}
@@ -1615,7 +1736,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                       />
                     </label>
                     <label className="block text-xs">
-                      <span className="mb-1 block font-bold text-text-secondary">Round Closes At (Optional)</span>
+                      <span className="mb-1 block font-bold text-text-secondary">Round Closes At (IST · Optional)</span>
                       <input
                         type="datetime-local"
                         value={activeRound.ends_at}
@@ -2239,7 +2360,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
                     <button
                       key={p.label}
                       type="button"
-                      onClick={() => setNextRoundDraft((prev) => ({ ...prev, scheduled_at: p.days === 0 ? "" : addDaysLocalDatetime(p.days) }))}
+                      onClick={() => setNextRoundDraft((prev) => ({ ...prev, scheduled_at: p.days === 0 ? "" : addDaysIstDatetime(p.days) }))}
                       className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-3xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20"
                     >
                       {p.label}
@@ -2249,7 +2370,7 @@ export function CampusDriveStudioPanel({ triggerToast }: Props) {
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <label className="block text-xs sm:col-span-2">
-                  <span className="mb-1 block text-2xs text-text-muted">Round Opens At (blank = live now)</span>
+                  <span className="mb-1 block text-2xs text-text-muted">Round Opens At (IST · blank = live now)</span>
                   <input
                     type="datetime-local"
                     value={nextRoundDraft.scheduled_at}

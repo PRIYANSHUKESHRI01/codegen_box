@@ -38,6 +38,8 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useIntegrityUi } from "@/lib/integrity/store";
 import { useInterviewProctoring } from "@/lib/proctoring/useInterviewProctoring";
+import { useVaultDualCamera } from "@/lib/vaultProctoring/useVaultDualCamera";
+import { VaultBackCameraCard } from "@/components/proctoring/VaultBackCameraCard";
 import { ProctoringConsentGate } from "@/components/proctoring/ProctoringConsentGate";
 import { InterviewSessionHud, StrikePill } from "@/components/proctoring/InterviewSessionHud";
 import { ProctoringLockedScreen } from "@/components/proctoring/ProctoringLockedScreen";
@@ -51,7 +53,7 @@ import {
 } from "@/types/softSkill";
 
 /** "proctoring" = attempt exists server-side but held behind camera/fullscreen consent gate. */
-type Stage = "loading" | "intro" | "proctoring" | "taking" | "submitting" | "not_found";
+type Stage = "loading" | "intro" | "proctoring" | "taking" | "submitting" | "submitted" | "not_found";
 
 interface ShowResponse {
   assessment: SoftSkillAssessmentSummary;
@@ -59,6 +61,7 @@ interface ShowResponse {
   completed_session_ids: number[];
   /** Absent from older API — treated as "not required". */
   proctoring_required?: boolean;
+  dual_camera_required?: boolean;
 }
 
 interface AdvanceResponse {
@@ -90,18 +93,19 @@ function SoftSkillSessionContent() {
   const slug = searchParams.get("slug") ?? "";
   const assessmentSlug = searchParams.get("assessment") ?? "";
   const campusDriveSlug = searchParams.get("campus_drive") ?? "";
+  const driveRoundNumber = searchParams.get("round") ?? "";
 
   const isCampusFlow = Boolean(assessmentSlug);
   const isCampusDriveFlow = Boolean(campusDriveSlug);
   const backHref = isCampusFlow
     ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
     : isCampusDriveFlow
-      ? "/dashboard/drives"
+      ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDriveSlug)}`
       : "/dashboard/soft-skills";
   const backLabel = isCampusFlow
     ? "Back to Campus Assessment"
     : isCampusDriveFlow
-      ? "Back to Upcoming Drives"
+      ? "Back to Placement Drive"
       : "Back to Soft Skills Library";
 
   const [stage, setStage] = useState<Stage>("loading");
@@ -113,7 +117,9 @@ function SoftSkillSessionContent() {
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submittedAnswersCount, setSubmittedAnswersCount] = useState(0);
   const [startingSession, setStartingSession] = useState(false);
+  const [preloadedQuestionsCount, setPreloadedQuestionsCount] = useState(0);
   const [transitionLabel, setTransitionLabel] = useState("Grading your assessment...");
 
   /** Set once attempt exists and proctoring is required — proctoring endpoints hang off this session id. */
@@ -124,6 +130,25 @@ function SoftSkillSessionContent() {
   const preConsentStartRef = useRef<SoftSkillActiveSession | null>(null);
   const enteredTakingRef = useRef(false);
   const lastCopyWarningRef = useRef<number>(0);
+  const pendingSavesRef = useRef<Set<Promise<unknown>>>(new Set());
+  const dualCamStartExtrasRef = useRef<() => Record<string, unknown> | null>(() => null);
+  const dualCamSuspiciousRef = useRef<(type: string, data?: Record<string, unknown>) => void>(() => undefined);
+
+  const isCampusDriveFlowResolved = Boolean(
+    campusDriveSlug || overview?.assessment?.is_campus_drive || active?.assessment?.is_campus_drive
+  );
+  const resolvedBackHref = isCampusFlow
+    ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
+    : campusDriveSlug
+      ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDriveSlug)}`
+      : isCampusDriveFlowResolved
+        ? "/dashboard/drives"
+        : "/dashboard/soft-skills";
+  const resolvedBackLabel = isCampusFlow
+    ? "Back to Campus Assessment"
+    : isCampusDriveFlowResolved
+      ? "Back to Placement Drive"
+      : "Back to Soft Skills Library";
 
   const proctoring = useInterviewProctoring({
     basePath: `/soft-skills/sessions/${proctoredSessionId ?? 0}`,
@@ -132,7 +157,69 @@ function SoftSkillSessionContent() {
     requireChromium: isCampusFlow,
     enabled: (stage === "proctoring" || stage === "taking" || stage === "submitting") && proctoredSessionId !== null,
     activityLabel: "assessment",
+    getStartExtras: () => dualCamStartExtrasRef.current(),
+    onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
+
+  const effectiveProctoringRequired = Boolean(overview?.proctoring_required || active?.proctoring_required);
+  const dualCamEnabled = Boolean(
+    effectiveProctoringRequired &&
+      (overview?.dual_camera_required || active?.dual_camera_required) &&
+      stage !== "loading" &&
+      stage !== "not_found" &&
+      stage !== "submitted"
+  );
+
+  const dualCam = useVaultDualCamera({
+    enabled: dualCamEnabled,
+    surface: "soft_skill",
+    softSkillSlug: slug,
+    interviewLive: stage === "taking" || stage === "submitting",
+    interviewEnded: stage === "submitted" || proctoring.phase === "locked" || proctoring.phase === "completed",
+    frontCameraStream: proctoring.cameraStream,
+    estimatedDurationSeconds: (overview?.assessment?.duration_minutes ?? 30) * 60,
+  });
+
+  useEffect(() => {
+    dualCamStartExtrasRef.current = () => (dualCam.pairToken ? { pair_token: dualCam.pairToken } : null);
+  }, [dualCam.pairToken]);
+
+  useEffect(() => {
+    dualCamSuspiciousRef.current = (type, data) => {
+      if (dualCamEnabled) dualCam.triggerSuspiciousCapture(type, data);
+    };
+  }, [dualCamEnabled, dualCam]);
+
+  const prevPhoneLiveRef = useRef(false);
+  const backCamBlockedRef = useRef(false);
+  useEffect(() => {
+    if (!dualCamEnabled) return;
+    if (dualCam.isPhoneLive) {
+      prevPhoneLiveRef.current = true;
+    }
+    const isLiveRoom = stage === "taking" && (proctoring.phase === "active" || proctoring.phase === "fullscreen_lost");
+    const disconnectedInRoom =
+      isLiveRoom &&
+      !backCamBlockedRef.current &&
+      (Boolean(dualCam.phoneLocked) ||
+        dualCam.phoneStatus === "disconnected" ||
+        (prevPhoneLiveRef.current && !dualCam.isPhoneLive));
+
+    if (disconnectedInRoom && proctoredSessionId !== null) {
+      backCamBlockedRef.current = true;
+      const reason =
+        dualCam.phoneLockReason ||
+        "Your assessment has been blocked because your back-side phone camera disconnected during the test.";
+      dualCam.triggerSuspiciousCapture("back_camera_disconnected");
+      void api
+        .post(`/soft-skills/sessions/${proctoredSessionId}/proctoring/violations`, {
+          type: "back_camera_disconnected",
+          meta: { reason },
+        })
+        .catch(() => undefined);
+      proctoring.lockSession(reason);
+    }
+  }, [dualCamEnabled, dualCam, stage, proctoring, proctoredSessionId]);
 
   const loadOverview = useCallback(async () => {
     if (!slug) {
@@ -149,6 +236,7 @@ function SoftSkillSessionContent() {
           .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
           .then((started) => {
             preConsentStartRef.current = started;
+            setPreloadedQuestionsCount(started.questions?.length ?? 0);
           })
           .catch(() => undefined);
       }
@@ -266,14 +354,33 @@ function SoftSkillSessionContent() {
     if (!active || submittingRef.current) return;
     submittingRef.current = true;
     stopTimer();
-    setTransitionLabel(isCampusFlow ? "Submitting & launching next stage..." : "Grading your assessment...");
+    setTransitionLabel(
+      isCampusFlow
+        ? "Submitting & launching next stage..."
+        : isCampusDriveFlowResolved
+          ? "Submitting your test..."
+          : "Grading your assessment..."
+    );
     setStage("submitting");
     try {
+      if (pendingSavesRef.current.size > 0) {
+        await Promise.race([
+          Promise.allSettled(Array.from(pendingSavesRef.current)),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
+      if (dualCamEnabled) {
+        await Promise.race([
+          dualCam.captureFinalScheduledIfNeeded(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
       const submitRes = await api.post<{
-        session?: { id: number };
+        session?: { id: number; hide_score?: boolean };
         next?: AdvanceResponse;
       }>(`/soft-skills/sessions/${active.session.id}/submit`, {
         ...(isCampusFlow ? { assessment_slug: assessmentSlug, minimal: true } : {}),
+        ...(isCampusDriveFlowResolved ? { campus_drive_slug: campusDriveSlug || active.assessment.title, minimal: true } : {}),
       });
 
       if (isCampusFlow) {
@@ -323,14 +430,22 @@ function SoftSkillSessionContent() {
       }
 
       if (proctoredSessionId !== null) proctoring.endSession();
-      router.push(isCampusDriveFlow ? "/dashboard/drives" : `/dashboard/soft-skills/view?sessionId=${active.session.id}`);
+      if (isCampusDriveFlowResolved || submitRes?.session?.hide_score) {
+        if (typeof document !== "undefined" && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
+        setSubmittedAnswersCount(Object.keys(answers).length);
+        setStage("submitted");
+        return;
+      }
+      router.push(`/dashboard/soft-skills/view?sessionId=${active.session.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't submit your assessment. Please try again.");
       setStage("taking");
       submittingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, isCampusFlow, isCampusDriveFlow, assessmentSlug, backHref]);
+  }, [active, answers, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, dualCamEnabled, dualCam, isCampusFlow, isCampusDriveFlowResolved, campusDriveSlug, assessmentSlug, resolvedBackHref]);
 
   const enterTaking = (res: SoftSkillActiveSession) => {
     setActive(res);
@@ -379,8 +494,9 @@ function SoftSkillSessionContent() {
         preConsentStartRef.current ??
         (await api.post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`));
       preConsentStartRef.current = res;
+      setPreloadedQuestionsCount(res.questions?.length ?? 0);
 
-      if (overview.proctoring_required) {
+      if (overview.proctoring_required || res.proctoring_required) {
         enteredTakingRef.current = false;
         setProctoredSessionId(res.session.id);
         setStage("proctoring");
@@ -403,6 +519,7 @@ function SoftSkillSessionContent() {
       .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
       .then((res) => {
         preConsentStartRef.current = res;
+        setPreloadedQuestionsCount(res.questions?.length ?? 0);
       })
       .catch(() => undefined);
   }, [stage, slug]);
@@ -420,6 +537,7 @@ function SoftSkillSessionContent() {
       .post<SoftSkillActiveSession>(`/soft-skills/${slug}/start`)
       .then((res) => {
         preConsentStartRef.current = res;
+        setPreloadedQuestionsCount(res.questions?.length ?? 0);
         enterTaking(res);
       })
       .catch(() => {
@@ -441,10 +559,14 @@ function SoftSkillSessionContent() {
     async (responseId: number, index: number) => {
       setAnswers((prev) => ({ ...prev, [responseId]: index }));
       if (!active) return;
+      const req = api
+        .post(`/soft-skills/sessions/${active.session.id}/answer`, { response_id: responseId, selected_index: index })
+        .catch(() => undefined);
+      pendingSavesRef.current.add(req);
       try {
-        await api.post(`/soft-skills/sessions/${active.session.id}/answer`, { response_id: responseId, selected_index: index });
-      } catch {
-        // Best-effort autosave
+        await req;
+      } finally {
+        pendingSavesRef.current.delete(req);
       }
     },
     [active]
@@ -482,8 +604,8 @@ function SoftSkillSessionContent() {
       <DashboardShell role="user" title={isCampusFlow ? "Campus Assessment" : "Soft Skills"}>
         <div className="p-10 text-center text-xs text-status-danger rounded-panel bg-surface border border-border-subtle space-y-3">
           <p>This assessment couldn&apos;t be found.</p>
-          <Link href={backHref} className="text-accent-primary font-semibold hover:underline">
-            {backLabel}
+          <Link href={resolvedBackHref} className="text-accent-primary font-semibold hover:underline">
+            {resolvedBackLabel}
           </Link>
         </div>
       </DashboardShell>
@@ -495,20 +617,20 @@ function SoftSkillSessionContent() {
   const isLocked = proctoring.phase === "locked";
   const examActive = proctoring.phase === "active" || proctoring.phase === "fullscreen_lost";
   const showGate = stage === "proctoring" && (proctoring.phase === "consent" || proctoring.phase === "starting" || proctoring.phase === "blocked");
-  const fullBleed = stage === "taking" || stage === "proctoring" || stage === "submitting" || isLocked;
+  const fullBleed = stage === "taking" || stage === "proctoring" || stage === "submitting" || stage === "submitted" || isLocked;
   const lockedSessionId = active?.session.id ?? proctoredSessionId;
-  const resultHref = lockedSessionId !== null
+  const resultHref = lockedSessionId !== null && !isCampusDriveFlowResolved
     ? `/dashboard/soft-skills/view?sessionId=${lockedSessionId}${isCampusFlow ? `&assessment=${encodeURIComponent(assessmentSlug)}` : ""}`
     : undefined;
 
   return (
     <DashboardShell
       role="user"
-      title={isCampusFlow ? "Campus Assessment" : "Soft Skills"}
+      title={isCampusFlow ? "Campus Assessment" : isCampusDriveFlowResolved ? "Placement Drive" : "Soft Skills"}
       subtitle={stage === "intro" ? assessment.title : undefined}
-      back={stage === "intro" && isCampusFlow ? { href: backHref, label: "Campus Assessment" } : undefined}
+      back={stage === "intro" && isCampusFlow ? { href: resolvedBackHref, label: "Campus Assessment" } : undefined}
       fullBleed={fullBleed}
-      hideChrome={stage === "proctoring" || stage === "taking" || stage === "submitting" || isLocked}
+      hideChrome={stage === "proctoring" || stage === "taking" || stage === "submitting" || stage === "submitted" || isLocked}
     >
       <div className={cn(fullBleed ? "relative flex-1 min-h-0 flex flex-col overflow-hidden bg-background text-primary" : "max-w-4xl mx-auto space-y-6 pb-12")}>
         {fullBleed && <RoomBackdrop />}
@@ -525,13 +647,13 @@ function SoftSkillSessionContent() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <Link
-                href={backHref}
+                href={resolvedBackHref}
                 className="inline-flex items-center gap-2 text-xs font-semibold text-text-secondary hover:text-primary transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
-                {backLabel}
+                {resolvedBackLabel}
               </Link>
-              {completed_session_ids.length > 0 && !isCampusFlow && (
+              {completed_session_ids.length > 0 && !isCampusFlow && !isCampusDriveFlowResolved && (
                 <Link
                   href={`/dashboard/soft-skills/view?sessionId=${completed_session_ids[0]}`}
                   className="text-2xs font-bold text-accent-primary hover:underline flex items-center gap-1"
@@ -553,7 +675,7 @@ function SoftSkillSessionContent() {
                       <span className="text-3xs font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
                         {isCampusFlow
                           ? "Stage 1 · Soft Skills & Aptitude"
-                          : isCampusDriveFlow
+                          : isCampusDriveFlowResolved
                             ? "Placement Drive · Soft Skills"
                             : ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
                       </span>
@@ -576,7 +698,7 @@ function SoftSkillSessionContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className={cn("grid grid-cols-2 gap-3", isCampusDriveFlowResolved ? "sm:grid-cols-3" : "sm:grid-cols-4")}>
                 <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
                   <span className="text-2xl font-black text-primary">{assessment.question_count}</span>
                   <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">Questions</span>
@@ -585,16 +707,25 @@ function SoftSkillSessionContent() {
                   <span className="text-2xl font-black text-primary">{assessment.duration_minutes}</span>
                   <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">Minutes Total</span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
-                  <span className="text-2xl font-black text-primary">{assessment.pass_percentage}%</span>
-                  <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">To Qualify</span>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
-                  <span className="text-2xl font-black text-primary">
-                    {assessment.best_score_percent !== null ? `${Math.round(assessment.best_score_percent)}%` : "—"}
-                  </span>
-                  <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">Best Score</span>
-                </div>
+                {isCampusDriveFlowResolved ? (
+                  <div className="col-span-2 sm:col-span-1 p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
+                    <span className="text-xs font-extrabold text-primary">Drive Policy</span>
+                    <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-1">Results Withheld</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
+                      <span className="text-2xl font-black text-primary">{assessment.pass_percentage}%</span>
+                      <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">To Qualify</span>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle flex flex-col items-center justify-center text-center">
+                      <span className="text-2xl font-black text-primary">
+                        {assessment.best_score_percent !== null ? `${Math.round(assessment.best_score_percent)}%` : "—"}
+                      </span>
+                      <span className="text-3xs font-bold uppercase tracking-wider text-text-muted mt-0.5">Best Score</span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="pt-2 border-t border-border-subtle">
@@ -685,8 +816,8 @@ function SoftSkillSessionContent() {
                     <p className="text-xs font-bold text-status-warning">
                       You&apos;ve used all {assessment.max_attempts} attempt(s) for this assessment.
                     </p>
-                    <Link href={backHref} className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-primary hover:underline">
-                      <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
+                    <Link href={resolvedBackHref} className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-primary hover:underline">
+                      <ArrowLeft className="w-3.5 h-3.5" /> {resolvedBackLabel}
                     </Link>
                   </div>
                 ) : (
@@ -728,7 +859,7 @@ function SoftSkillSessionContent() {
         {showGate && (
           <ProctoringConsentGate
             activity="soft_skill"
-            badge={isCampusFlow ? "Campus Assessment · Soft Skills" : isCampusDriveFlow ? "Campus Drive · Soft Skills" : undefined}
+            badge={isCampusFlow ? "Campus Assessment · Soft Skills" : isCampusDriveFlowResolved ? "Campus Drive · Soft Skills" : undefined}
             sessionNote={
               preConsentStartRef.current
                 ? `${assessment.title} · ${preConsentStartRef.current.questions.length} questions preloaded & ready`
@@ -740,6 +871,10 @@ function SoftSkillSessionContent() {
             previewVideoRef={proctoring.previewVideoRef}
             onEnableDevices={proctoring.enableDevicePreview}
             onConsent={(photo?: string | null, descriptor?: number[] | null) => {
+              if (dualCamEnabled && !dualCam.isPhoneLive) {
+                toast.error("Please scan the QR code and connect your back-side phone camera before starting.");
+                return;
+              }
               if (photo) {
                 proctoring.setBaselineIdentity(photo, descriptor ?? null);
               }
@@ -748,7 +883,11 @@ function SoftSkillSessionContent() {
             cameraStream={proctoring.cameraStream}
             candidateName={user?.name ?? ""}
             startLabel="Begin Assessment"
-            onLeave={() => router.push(backHref)}
+            onLeave={() => router.push(resolvedBackHref)}
+            extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} subjectLabel="assessment" /> : undefined}
+            extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
+            extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
+            preloadedQuestionsCount={preloadedQuestionsCount}
           />
         )}
 
@@ -757,7 +896,7 @@ function SoftSkillSessionContent() {
           <ProctoringLockedScreen
             activity="soft_skill"
             session={proctoring.session}
-            onBack={() => router.push(backHref)}
+            onBack={() => router.push(resolvedBackHref)}
             secondary={
               resultHref
                 ? { label: "View result", onClick: () => router.push(resultHref) }
@@ -777,9 +916,103 @@ function SoftSkillSessionContent() {
               <p className="text-xs text-text-secondary leading-relaxed">
                 {isCampusFlow
                   ? "Saving your Soft Skills scorecard and preparing your next Campus Assessment round."
-                  : "Calculating your final score and category breakdown."}
+                  : isCampusDriveFlowResolved
+                    ? "Encrypting and saving your answers for this placement drive."
+                    : "Calculating your final score and category breakdown."}
               </p>
             </div>
+          </div>
+        )}
+
+        {/* ── STAGE: PLACEMENT DRIVE SUBMITTED (NO SCORE SHOWN) ─────────────── */}
+        {!isLocked && stage === "submitted" && active && (
+          <div data-testid="campus-drive-submitted-screen" className="relative z-10 flex flex-1 flex-col items-center justify-center p-6 text-center">
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-md rounded-[28px] border border-emerald-500/25 bg-surface/95 backdrop-blur-md p-8 shadow-card space-y-6"
+            >
+              <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+                <motion.span
+                  aria-hidden
+                  initial={{ scale: 0.8, opacity: 0.55 }}
+                  animate={{ scale: 1.4, opacity: 0 }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inset-0 rounded-full bg-emerald-500/25"
+                />
+                <motion.span
+                  aria-hidden
+                  initial={{ scale: 0.85, opacity: 0.4 }}
+                  animate={{ scale: 1.2, opacity: 0 }}
+                  transition={{ duration: 1.8, delay: 0.35, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inset-2 rounded-full bg-emerald-500/20"
+                />
+                <motion.div
+                  initial={{ scale: 0.35, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 260, damping: 18 }}
+                  className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-[0_18px_40px_-10px_rgba(16,185,129,0.55)] ring-4 ring-emerald-500/20"
+                >
+                  <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <motion.path
+                      d="M5 13l4 4L19 7"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.48, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </svg>
+                </motion.div>
+              </div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.18, ease: "easeOut" }}
+                className="space-y-2"
+              >
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-3 py-1 text-3xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/25">
+                  Placement Drive{driveRoundNumber ? ` · Round ${driveRoundNumber}` : ""}
+                </span>
+                <h2 className="text-2xl font-black tracking-tight text-primary">Test Submitted</h2>
+                <p className="text-xs leading-relaxed text-text-secondary">
+                  Your responses for <strong className="font-semibold text-primary">{assessment.title}</strong> have been securely recorded. Scores and shortlisting updates will be shared by your placement cell.
+                </p>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.28, ease: "easeOut" }}
+                className="grid grid-cols-2 gap-2.5 rounded-2xl border border-border-subtle bg-elevated/75 p-3.5 text-left text-2xs"
+              >
+                <div>
+                  <span className="text-text-muted block">Answered</span>
+                  <span className="font-extrabold text-primary text-sm">
+                    {submittedAnswersCount}/{active.questions.length} Questions
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Status</span>
+                  <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">Submitted</span>
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: 0.35, ease: "easeOut" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => router.push(resolvedBackHref)}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition-all hover:brightness-105 active:scale-[0.98]"
+                >
+                  <span>Back to Placement Drive</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </button>
+              </motion.div>
+            </motion.div>
           </div>
         )}
 
@@ -815,6 +1048,8 @@ function SoftSkillSessionContent() {
               candidateName={user?.name ?? "Student"}
               proctoringSession={proctoring.session}
               isCampusFlow={isCampusFlow}
+              dualCamEnabled={dualCamEnabled}
+              backCamLive={dualCam.isPhoneLive}
             />
           </>
         )}
@@ -930,6 +1165,8 @@ function TakingTest({
   candidateName,
   proctoringSession,
   isCampusFlow,
+  dualCamEnabled,
+  backCamLive,
 }: {
   active: SoftSkillActiveSession;
   answers: Record<number, number>;
@@ -948,6 +1185,8 @@ function TakingTest({
   candidateName: string;
   proctoringSession: ReturnType<typeof useInterviewProctoring>["session"];
   isCampusFlow: boolean;
+  dualCamEnabled: boolean;
+  backCamLive: boolean;
 }) {
   const { ai, graceWarning } = useIntegrityUi();
   const question: SoftSkillSessionQuestion = active.questions[currentIndex];
@@ -1043,6 +1282,20 @@ function TakingTest({
             <span>{timeLabel}</span>
           </div>
 
+          {dualCamEnabled && (
+            <span
+              className={cn(
+                "hidden sm:inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1.5 text-2xs font-bold shadow-sm",
+                backCamLive
+                  ? "border-status-success/30 bg-status-success/10 text-status-success"
+                  : "border-status-warning/40 bg-status-warning/10 text-status-warning"
+              )}
+              title="Back-side phone camera monitoring status"
+            >
+              <span className={cn("h-1.5 w-1.5 rounded-full", backCamLive ? "animate-pulse bg-status-success" : "bg-status-warning")} />
+              {backCamLive ? "Back Cam Live" : "Back Cam Offline"}
+            </span>
+          )}
           {proctoringSession && <StrikePill session={proctoringSession} />}
 
           <button
@@ -1142,15 +1395,13 @@ function TakingTest({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={question.response_id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                className="space-y-6"
-              >
+            <motion.div
+              key={question.response_id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.12, ease: "easeOut" }}
+              className="space-y-6"
+            >
                 <p className="text-base sm:text-lg font-semibold text-primary leading-relaxed select-none">
                   {question.question_text}
                 </p>
@@ -1188,7 +1439,6 @@ function TakingTest({
                   })}
                 </div>
               </motion.div>
-            </AnimatePresence>
           </div>
 
           <footer className="flex items-center justify-between px-5 sm:px-7 py-3.5 border-t border-border-subtle bg-surface/50 gap-2 flex-wrap shrink-0">

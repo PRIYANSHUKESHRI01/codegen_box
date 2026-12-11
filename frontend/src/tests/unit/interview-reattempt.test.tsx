@@ -192,4 +192,41 @@ describe("Interview Re-attempt Flow when Score < 60%", () => {
     });
     expect(screen.getByRole("button", { name: /Re-attempt Interview/i })).toBeTruthy();
   });
+
+  it("shows dual-camera placement guide and Mock AI pre-start advisory modal before starting a Mock AI interview", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/me/voice-verification/status") {
+        return Promise.resolve({ verified: true, required: false });
+      }
+      if (url === "/interviews/test-interview-slug") {
+        return Promise.resolve({
+          id: 22,
+          title: "React Senior Mock Interview",
+          slug: "test-interview-slug",
+          interview_type: "practice",
+          is_mock: true,
+          dual_camera_required: true,
+          my_session_status: null,
+          question_count: 5,
+          estimated_total_seconds: 900,
+        });
+      }
+      return Promise.reject(new Error("not found"));
+    });
+
+    render(<InterviewDetailPage />);
+
+    expect(await screen.findByText("React Senior Mock Interview")).toBeTruthy();
+    expect(screen.getByText(/How to Position Your Back-Side Phone Camera/i)).toBeTruthy();
+    expect(screen.getByText(/no re-recording/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Start Interview/i }));
+
+    const modal = await screen.findByTestId("vault-prestart-advisory-modal");
+    expect(modal.textContent).toContain("For a smooth, glitch-free Mock AI Interview");
+    expect(mockPush).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Continue to Interview/i }));
+    expect(mockPush).toHaveBeenCalledWith("/dashboard/interviews/session?slug=test-interview-slug");
+  });
 });

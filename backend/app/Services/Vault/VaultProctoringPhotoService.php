@@ -2,9 +2,11 @@
 
 namespace App\Services\Vault;
 
+use App\Models\ContestParticipant;
 use App\Models\IntegritySession;
 use App\Models\Interview;
 use App\Models\InterviewSession;
+use App\Models\SoftSkillSession;
 use App\Models\VaultPhonePairSession;
 use App\Models\VaultProctoringPhoto;
 use Carbon\CarbonInterface;
@@ -27,12 +29,17 @@ class VaultProctoringPhotoService
         return $interview !== null && ! empty($interview->practice_config['qualification_id']);
     }
 
+    public function supportsDualCameraProctoring(?Interview $interview): bool
+    {
+        return $interview !== null && $interview->requiresDualCameraProctoring();
+    }
+
     /**
      * Validate, downscale/compress, and store one JPEG photo in `vault_proctoring_photos`.
      */
     public function store(
         int $userId,
-        int $interviewId,
+        ?int $interviewId,
         ?int $interviewSessionId,
         ?int $phonePairSessionId,
         string $cameraSource,
@@ -42,6 +49,9 @@ class VaultProctoringPhotoService
         ?string $suspiciousReason = null,
         ?int $slotIndex = null,
         array $meta = [],
+        string $surface = VaultPhonePairSession::SURFACE_INTERVIEW,
+        ?int $softSkillSessionId = null,
+        ?int $contestParticipantId = null,
     ): ?VaultProctoringPhoto {
         if (! in_array($cameraSource, VaultProctoringPhoto::SOURCES, true)) {
             throw new RuntimeException('Invalid camera source.');
@@ -56,15 +66,33 @@ class VaultProctoringPhotoService
         }
 
         // Enforce per-session quotas so a broken/malicious client cannot flood the database.
+        $limit = $captureTrigger === VaultProctoringPhoto::TRIGGER_SCHEDULED
+            ? (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5)
+            : (int) config('proctoring.vault_dual_camera.max_suspicious_per_camera', 40);
+
         if ($interviewSessionId !== null) {
             $existingCount = VaultProctoringPhoto::where('interview_session_id', $interviewSessionId)
                 ->where('camera_source', $cameraSource)
                 ->where('capture_trigger', $captureTrigger)
                 ->count();
 
-            $limit = $captureTrigger === VaultProctoringPhoto::TRIGGER_SCHEDULED
-                ? (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5)
-                : (int) config('proctoring.vault_dual_camera.max_suspicious_per_camera', 40);
+            if ($existingCount >= $limit) {
+                return null;
+            }
+        } elseif ($softSkillSessionId !== null) {
+            $existingCount = VaultProctoringPhoto::where('soft_skill_session_id', $softSkillSessionId)
+                ->where('camera_source', $cameraSource)
+                ->where('capture_trigger', $captureTrigger)
+                ->count();
+
+            if ($existingCount >= $limit) {
+                return null;
+            }
+        } elseif ($contestParticipantId !== null) {
+            $existingCount = VaultProctoringPhoto::where('contest_participant_id', $contestParticipantId)
+                ->where('camera_source', $cameraSource)
+                ->where('capture_trigger', $captureTrigger)
+                ->count();
 
             if ($existingCount >= $limit) {
                 return null;
@@ -74,10 +102,6 @@ class VaultProctoringPhotoService
                 ->where('camera_source', $cameraSource)
                 ->where('capture_trigger', $captureTrigger)
                 ->count();
-
-            $limit = $captureTrigger === VaultProctoringPhoto::TRIGGER_SCHEDULED
-                ? (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5)
-                : (int) config('proctoring.vault_dual_camera.max_suspicious_per_camera', 40);
 
             if ($existingCount >= $limit) {
                 return null;
@@ -104,14 +128,31 @@ class VaultProctoringPhotoService
                     ->where('surface_id', $session->proctoringSession->id)
                     ->value('id');
             }
+        } elseif ($softSkillSessionId !== null) {
+            $session = SoftSkillSession::with('proctoringSession:id,soft_skill_session_id')->find($softSkillSessionId);
+            if ($session?->proctoringSession) {
+                $integritySessionId = IntegritySession::where('surface', IntegritySession::SURFACE_SOFT_SKILL)
+                    ->where('surface_id', $session->proctoringSession->id)
+                    ->value('id');
+            }
+        } elseif ($contestParticipantId !== null) {
+            $participant = ContestParticipant::with('proctoringSession:id,contest_participant_id')->find($contestParticipantId);
+            if ($participant?->proctoringSession) {
+                $integritySessionId = IntegritySession::where('surface', IntegritySession::SURFACE_CONTEST)
+                    ->where('surface_id', $participant->proctoringSession->id)
+                    ->value('id');
+            }
         }
 
         $retentionDays = max(1, (int) config('proctoring.vault_dual_camera.retention_days', 30));
 
         $photo = VaultProctoringPhoto::create([
             'user_id' => $userId,
+            'surface' => $surface,
             'interview_id' => $interviewId,
             'interview_session_id' => $interviewSessionId,
+            'soft_skill_session_id' => $softSkillSessionId,
+            'contest_participant_id' => $contestParticipantId,
             'integrity_session_id' => $integritySessionId,
             'phone_pair_session_id' => $phonePairSessionId,
             'camera_source' => $cameraSource,

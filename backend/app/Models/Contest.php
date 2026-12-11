@@ -224,6 +224,30 @@ class Contest extends Model
     }
 
     /**
+     * Whether this contest powers a real Placement Drive coding round (SuperAdmin Campus Drive,
+     * Staff/Company PlacementDrive, Employer Hiring, or TPO drive-linked contest).
+     */
+    public function isPlacementDriveContest(): bool
+    {
+        return $this->placement_drive_id !== null
+            || in_array($this->contest_type, [self::CONTEST_TYPE_COMPANY, self::CONTEST_TYPE_COMPANY_HIRING], true)
+            || ($this->id !== null && CampusDriveRound::where('contest_id', $this->id)->exists());
+    }
+
+    /**
+     * Dual-camera proctoring (front webcam + back-side QR phone) applies strictly to scheduled
+     * Placement Drive coding rounds — never to AptRun Daily Challenge, general practice contests,
+     * standalone TPO mock contests, or Launchpad rounds.
+     */
+    public function requiresDualCameraProctoring(): bool
+    {
+        return ! $this->isDaily()
+            && $this->isPlacementDriveContest()
+            && (bool) config('proctoring.vault_dual_camera.enabled', true)
+            && (bool) config('proctoring.vault_dual_camera.back_camera_required', true);
+    }
+
+    /**
      * The single source of truth for "can a student from college X even see
      * this contest" — general/daily contests are platform-wide, a tpo_mock
      * contest is visible only to its own owning college, and a company

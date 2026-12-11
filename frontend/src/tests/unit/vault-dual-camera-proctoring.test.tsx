@@ -330,6 +330,37 @@ describe("Vault AI Dual-Camera Proctoring", () => {
     expect(screen.getByText(/Start Interview \(Manual\)/i)).toBeTruthy();
   });
 
+  it("blocks starting the interview in InterviewLobby when extraGatePassed (back phone cam) is false", () => {
+    const onConsent = vi.fn();
+    render(
+      <InterviewLobby
+        sessionLabel="Mock AI Interview"
+        candidateName="Riya"
+        previewVideoRef={{ current: null }}
+        cameraStream={null}
+        devicePreviewReady={true}
+        onEnableDevices={vi.fn()}
+        onConsent={onConsent}
+        starting={false}
+        blocked={false}
+        startLabel="Start Proctored Interview"
+        consentError={null}
+        rules={[]}
+        disclosure={null}
+        footer="Footer"
+        requireVerificationPhoto={false}
+        extraGateSlot={<div data-testid="qr-card">Scan QR</div>}
+        extraGatePassed={false}
+        extraGatePendingText="Connect back phone cam first."
+      />
+    );
+
+    const startBtn = screen.getByRole("button", { name: "Connect back phone camera to start" }) as HTMLButtonElement;
+    expect(startBtn.disabled).toBe(true);
+    fireEvent.click(startBtn);
+    expect(onConsent).not.toHaveBeenCalled();
+  });
+
   it("disqualifies student and renders disqualified lock screen", async () => {
     apiPostMock.mockResolvedValue({ student: { id: 7, vault_ai_disqualified_at: "2026-12-05T10:00:00Z" } });
     const onDone = vi.fn();

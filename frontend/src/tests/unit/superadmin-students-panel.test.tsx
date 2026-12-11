@@ -5,10 +5,11 @@ import { StudentsPanel } from "@/components/admin/superadmin/StudentsPanel";
 import { resetBranchCatalog } from "@/lib/branches";
 
 const get = vi.fn();
+const post = vi.fn();
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-  return { ...actual, api: { get: (path: string) => get(path), post: vi.fn(), put: vi.fn(), delete: vi.fn() } };
+  return { ...actual, api: { get: (path: string) => get(path), post: (path: string, body?: unknown) => post(path, body), put: vi.fn(), delete: vi.fn() } };
 });
 
 const toast = vi.fn();
@@ -67,6 +68,7 @@ function answerWith(users: (path: string) => unknown) {
 
 beforeEach(() => {
   get.mockReset();
+  post.mockReset();
   toast.mockReset();
   resetBranchCatalog();
 });
@@ -240,5 +242,61 @@ describe("Students tab — filters", () => {
     expect(await screen.findByText("Last Person")).toBeTruthy();
     expect(screen.getByText("First0 Person")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+});
+
+describe("Students tab — branch filter & bulk shift", () => {
+  const RICH_CATALOG = {
+    departments: [
+      { code: "engineering", name: "Engineering & Technology", short: "Engineering", icon: "cpu", accent: "indigo" },
+      { code: "management", name: "Management", short: "Management", icon: "briefcase", accent: "violet" },
+    ],
+    disciplines: [
+      { code: "cse", name: "CSE / IT", short: "CSE", department: "engineering" },
+      { code: "mba", name: "MBA", short: "MBA", department: "management" },
+    ],
+    branches: [
+      { code: "cse", discipline: "cse", name: "Computer Science & Engineering", short: "CSE" },
+      { code: "mba_finance", discipline: "mba", name: "MBA (Finance)", short: "MBA-Fin" },
+    ],
+  };
+
+  it("filters by branch and bulk shifts selected students to another department and branch", async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/public/branches")) return Promise.resolve(RICH_CATALOG);
+      if (path.startsWith("/superadmin/users/facets")) return Promise.resolve(FACETS);
+      if (path.startsWith("/superadmin/users?")) return Promise.resolve(page(ALL));
+      return Promise.resolve({});
+    });
+    post.mockResolvedValue({ success: true, message: "Successfully processed 2 users." });
+
+    render(<StudentsPanel triggerToast={toast} />);
+    await screen.findByText("Asha Rao");
+
+    fireEvent.change(screen.getByLabelText("Filter by branch"), { target: { value: "cse" } });
+    await waitFor(() => expect(usersCalls().at(-1)).toContain("branch_code=cse"));
+
+    fireEvent.click(screen.getByLabelText("Select Asha Rao"));
+    fireEvent.click(screen.getByLabelText("Select Bala Iyer"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Shift Dept \/ Branch/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Shift student department and branch" });
+
+    fireEvent.change(within(dialog).getByLabelText("Target Department"), { target: { value: "management" } });
+    fireEvent.change(within(dialog).getByLabelText("Branch Handling"), { target: { value: "set" } });
+    fireEvent.change(within(dialog).getByLabelText("Target Branch"), { target: { value: "mba_finance" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Shift 2 Students/i }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/superadmin/users/bulk-action", {
+        user_ids: [1, 2],
+        action: "shift_cohort",
+        department: "management",
+        branch_mode: "set",
+        branch_code: "mba_finance",
+      })
+    );
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Successfully processed 2 users."));
   });
 });

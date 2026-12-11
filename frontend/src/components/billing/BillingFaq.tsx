@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 
-const SUPPORT_EMAIL = "support@mellowvault.com";
+const SUPPORT_EMAIL = "support@aptrun.com";
 
 /** Only things that are true of how checkout and plans actually behave — see docs/payments-payu.md and docs/payments-razorpay.md. */
 const ITEMS: { question: string; answer: React.ReactNode }[] = [

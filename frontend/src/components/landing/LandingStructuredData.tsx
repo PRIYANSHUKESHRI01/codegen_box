@@ -29,7 +29,7 @@ export function LandingStructuredData() {
         name: "Mellow Vault (Prayukti Development Private Limited)",
         url: MELLOW_VAULT_SITE,
       },
-      email: "support@mellowvault.com",
+      email: "support@aptrun.com",
       sameAs: [...BRAND_SOCIAL_URLS],
     },
     {

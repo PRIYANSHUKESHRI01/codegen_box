@@ -9,12 +9,14 @@ use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestProblem;
 use App\Models\ProblemTestCase;
+use App\Models\VaultPhonePairSession;
 use App\Services\CampusDriveService;
 use App\Services\Judge\JudgeQueue;
 use App\Services\Judge\JudgeRequest;
 use App\Services\Integrity\IntegrityService;
 use App\Services\JudgeService;
 use App\Services\ProblemCodeGenerator\StarterCodeGenerator;
+use App\Services\ProctoringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -51,7 +53,10 @@ class ContestSubmissionController extends Controller
         // suite backing a contest problem must never reach the client
         // either, and matters more here (a contest's real judging integrity
         // depends on it, not just a practice problem's).
-        return response()->json(static::formatContestProblem($contestProblem, $starterCodeGenerator));
+        return response()->json([
+            ...static::formatContestProblem($contestProblem, $starterCodeGenerator),
+            'dual_camera_required' => $contest->requiresDualCameraProctoring(),
+        ]);
     }
 
     /**
@@ -187,6 +192,25 @@ class ContestSubmissionController extends Controller
         // page (no camera, no heartbeat) cannot submit. show() stays open: the page loads the problem BEFORE the consent gate.
         if ($gate) {
             app(IntegrityService::class)->gate('contest', $participant->proctoringSession, $request->user());
+
+            if ($participant->proctoringSession !== null && $contest->requiresDualCameraProctoring()) {
+                $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+                $livePair = VaultPhonePairSession::query()
+                    ->where('user_id', $participant->user_id)
+                    ->where('surface', VaultPhonePairSession::SURFACE_CONTEST)
+                    ->where('contest_participant_id', $participant->id)
+                    ->where('status', VaultPhonePairSession::STATUS_CONNECTED)
+                    ->latest('id')
+                    ->first();
+
+                if ($livePair === null || ! $livePair->isLive($staleSeconds)) {
+                    app(ProctoringService::class)->lockForBackCameraDisconnect(
+                        $participant,
+                        'Back-side phone camera disconnected during the coding round.'
+                    );
+                    abort(403, 'Session blocked because your back-side phone camera disconnected.');
+                }
+            }
         }
     }
 

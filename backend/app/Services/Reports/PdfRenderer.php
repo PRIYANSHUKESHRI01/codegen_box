@@ -65,7 +65,7 @@ class PdfRenderer
         $canvas->line(36, $height - 38, $width - 36, $height - 38, [0.89, 0.91, 0.94], 0.6);
         $canvas->page_text(36, $height - 30, $footer, $font, 7, [0.42, 0.45, 0.5]);
         $canvas->page_text($width - 36 - 62, $height - 30, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0.42, 0.45, 0.5]);
-        $canvas->page_text(36, $height - 20, 'AptRun is a product of Mellow Vault  |  mellowvault.com  |  support@mellowvault.com', $font, 6.5, [0.62, 0.64, 0.68]);
+        $canvas->page_text(36, $height - 20, 'AptRun is a product of Mellow Vault  |  aptrun.com  |  support@aptrun.com', $font, 6.5, [0.62, 0.64, 0.68]);
     }
 
     private function workDirectory(): string

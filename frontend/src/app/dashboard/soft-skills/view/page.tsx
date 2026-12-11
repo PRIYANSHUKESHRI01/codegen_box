@@ -70,6 +70,67 @@ function SoftSkillResultContent() {
     );
   }
 
+  if (result.hide_score) {
+    return (
+      <DashboardShell
+        role="user"
+        title="Placement Drive · Round Submitted"
+        subtitle={result.assessment_title}
+        back={{ href: "/dashboard/drives", label: "Back to Upcoming Drives" }}
+      >
+        <div className="max-w-lg mx-auto py-8">
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="rounded-panel bg-surface border border-emerald-500/25 shadow-card p-8 text-center space-y-5"
+          >
+            <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
+              <motion.span
+                aria-hidden
+                initial={{ scale: 0.8, opacity: 0.55 }}
+                animate={{ scale: 1.35, opacity: 0 }}
+                transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
+                className="absolute inset-0 rounded-full bg-emerald-500/25"
+              />
+              <motion.div
+                initial={{ scale: 0.5, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 260, damping: 18 }}
+                className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/30"
+              >
+                <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <motion.path
+                    d="M5 13l4 4L19 7"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.45, delay: 0.18, ease: "easeOut" }}
+                  />
+                </svg>
+              </motion.div>
+            </div>
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-3 py-0.5 text-3xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                Placement Drive
+              </span>
+              <h2 className="text-xl font-black tracking-tight text-primary">Test Submitted</h2>
+              <p className="text-xs leading-relaxed text-text-secondary">
+                Your responses for <strong className="text-primary">{result.assessment_title}</strong> have been saved. Results are reviewed and shared by your placement cell.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/drives"
+              className="inline-flex items-center justify-center gap-2 rounded-control bg-accent-primary px-5 py-2.5 text-xs font-bold text-white hover:bg-accent-primary-hover transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Placement Drives
+            </Link>
+          </motion.div>
+        </div>
+      </DashboardShell>
+    );
+  }
+
   const endedByProctoring = result.proctoring?.terminated === true;
 
   return (

@@ -66,7 +66,7 @@ class AptBotTest extends TestCase
         $this->assertEquals('troubleshooting', $ticket->category);
 
         Mail::assertSent(SupportTicketMail::class, function ($mail) use ($ticket) {
-            return $mail->hasTo('support@mellowvault.com') &&
+            return $mail->hasTo('support@aptrun.com') &&
                    $mail->ticket->id === $ticket->id;
         });
     }

@@ -64,6 +64,7 @@ final class EventCatalog
         'phone_detected' => ['Phone visible in the camera', 'critical', 25, 1, ['web'], null],
         'prohibited_object' => ['Prohibited object or second screen visible in camera', 'critical', 25, 1, ['web'], null],
         'face_mismatch' => ['Candidate face does not match verified photo', 'critical', 30, 1, ['web'], null],
+        'back_camera_disconnected' => ['Back-side phone camera disconnected', 'critical', 40, self::STRIKE_LOCK, ['web', 'server'], null],
         'speech_detected' => ['Sustained speech', 'low', 3, 0, ['web'], null],
         'ai_unavailable' => ['Camera analysis unavailable on this device', 'info', 1, 0, ['web'], null],
                 'offline_period' => ['Browser was offline', 'info', 1, 0, ['web'], null],

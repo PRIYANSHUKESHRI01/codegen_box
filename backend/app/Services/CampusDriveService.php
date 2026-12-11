@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\NotificationType;
+use App\Jobs\SendCampusDriveMail;
 use App\Models\ActivityLog;
 use App\Models\CampusDrive;
 use App\Models\CampusDriveRegistration;
@@ -30,8 +31,10 @@ use App\Services\Mock\MockInterviewCatalog;
 use App\Services\Vault\CuratedCatalog;
 use App\Support\AcademicYear;
 use App\Support\BranchCatalog;
+use App\Support\SingleMail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,6 +47,9 @@ use Illuminate\Validation\ValidationException;
  */
 class CampusDriveService
 {
+    /** Cohorts up to this size mail via SingleMail::afterResponse so local/small drives arrive without a queue worker; larger cohorts batch cleanly. */
+    private const INLINE_MAIL_LIMIT = 25;
+
     public function __construct(
         private readonly SoftSkillQuestionSetService $softSkillSets,
         private readonly CuratedCatalog $curatedCatalog,
@@ -308,7 +314,7 @@ class CampusDriveService
             foreach (array_values($rounds) as $idx => $roundData) {
                 $roundData['round_number'] ??= ($idx + 1);
                 $roundData['publish_now'] ??= $publishNow;
-                $this->upsertRound($actor, $drive, $roundData);
+                $this->upsertRound($actor, $drive, $roundData, null, false);
             }
 
             if ($publishNow) {
@@ -325,7 +331,7 @@ class CampusDriveService
      *
      * @param  array<string, mixed>  $data
      */
-    public function upsertRound(User $actor, CampusDrive $drive, array $data, ?CampusDriveRound $existing = null): CampusDriveRound
+    public function upsertRound(User $actor, CampusDrive $drive, array $data, ?CampusDriveRound $existing = null, bool $notifyOnSchedule = true): CampusDriveRound
     {
         return DB::transaction(function () use ($actor, $drive, $data, $existing) {
             $roundNumber = $existing?->round_number ?? (int) ($data['round_number'] ?? ($drive->rounds()->max('round_number') + 1));
@@ -377,7 +383,7 @@ class CampusDriveService
 
             $this->assignCohortToRound($drive, $round);
 
-            if ($existing === null && $roundNumber > 1 && $publishRound) {
+            if ($notifyOnSchedule && $existing === null && $publishRound && $drive->status === CampusDrive::STATUS_PUBLISHED) {
                 $this->notifyRoundScheduled($drive, $round);
             }
 
@@ -399,23 +405,28 @@ class CampusDriveService
         }
 
         $when = $round->scheduled_at
-            ? 'scheduled for '.$round->scheduled_at->format('d M Y, h:i A')
+            ? 'scheduled for '.$round->scheduled_at->copy()->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST'
             : 'now open';
 
-        return app(NotificationService::class)->notifyMany(
+        $notified = app(NotificationService::class)->notifyMany(
             $userIds,
             NotificationType::DriveLive,
             "{$round->title} Scheduled — {$drive->title}",
             "Your next round ({$round->title}) is {$when}. Check Upcoming Drives for schedule and entry.",
             [
-                'url' => '/dashboard/drives',
+                'url' => '/dashboard/drives?campusDrive='.urlencode($drive->slug),
                 'group_key' => "campus-drive-round:{$drive->id}:r{$round->round_number}",
                 'data' => [
                     'campus_drive_id' => $drive->id,
+                    'campus_drive_slug' => $drive->slug,
                     'round_number' => $round->round_number,
                 ],
             ]
         );
+
+        $this->dispatchCohortEmails($drive, $userIds, SendCampusDriveMail::KIND_ROUND_SCHEDULED, $round);
+
+        return $notified;
     }
 
     public function publishDrive(CampusDrive $drive): CampusDrive
@@ -437,35 +448,40 @@ class CampusDriveService
     }
 
     /**
-     * Send in-app notification to matched cohort students when a campus placement drive is published.
+     * Send in-app notification and email to matched cohort students when a campus placement drive is published.
+     *
+     * @param  list<int>|null  $onlyUserIds
      */
-    public function notifyCohort(CampusDrive $drive): int
+    public function notifyCohort(CampusDrive $drive, ?array $onlyUserIds = null): int
     {
         $drive->loadMissing('college:id,name,short_code');
-        $userIds = CampusDriveRoundAssignment::query()
-            ->where('campus_drive_id', $drive->id)
-            ->distinct()
-            ->pluck('user_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $userIds = $onlyUserIds !== null
+            ? array_values(array_unique(array_filter(array_map('intval', $onlyUserIds), fn ($id) => $id > 0)))
+            : CampusDriveRoundAssignment::query()
+                ->where('campus_drive_id', $drive->id)
+                ->distinct()
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
 
         if ($userIds === []) {
             return 0;
         }
 
         $collegeName = $drive->college?->name ?? 'your college';
-        $regDeadline = ($drive->registration_ends_at ?? $drive->ends_at)?->format('d M Y, h:i A');
-        $body = $regDeadline
+        $regDeadlineCarbon = $drive->registration_ends_at ?? $drive->ends_at;
+        $regDeadline = $regDeadlineCarbon?->copy()->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST';
+        $body = $regDeadlineCarbon
             ? "{$collegeName} scheduled {$drive->title}. Register before {$regDeadline} in Upcoming Drives to participate."
             : "{$collegeName} scheduled {$drive->title}. Open Upcoming Drives to register and participate.";
 
-        return app(NotificationService::class)->notifyMany(
+        $notified = app(NotificationService::class)->notifyMany(
             $userIds,
             NotificationType::DriveLive,
             "New Placement Drive: {$drive->title}",
             $body,
             [
-                'url' => '/dashboard/drives',
+                'url' => '/dashboard/drives?campusDrive='.urlencode($drive->slug),
                 'group_key' => "campus-drive-live:{$drive->id}",
                 'data' => [
                     'campus_drive_id' => $drive->id,
@@ -473,6 +489,63 @@ class CampusDriveService
                 ],
             ]
         );
+
+        $this->dispatchCohortEmails($drive, $userIds, SendCampusDriveMail::KIND_DRIVE_SCHEDULED);
+
+        return $notified;
+    }
+
+    /**
+     * Dispatch scheduled drive or follow-up round emails after commit.
+     * Small cohorts use SingleMail::afterResponse so mails go out without requiring a running worker;
+     * larger cohorts fan out via a rate-limited queue batch.
+     *
+     * @param  list<int>  $userIds
+     */
+    private function dispatchCohortEmails(CampusDrive $drive, array $userIds, string $kind, ?CampusDriveRound $round = null): int
+    {
+        if ($drive->status !== CampusDrive::STATUS_PUBLISHED || $userIds === []) {
+            return 0;
+        }
+
+        $eligibleIds = User::query()
+            ->whereIn('id', $userIds)
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->where('is_blocked', false)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($eligibleIds === []) {
+            return 0;
+        }
+
+        $driveId = $drive->id;
+        $roundId = $round?->id;
+
+        DB::afterCommit(function () use ($eligibleIds, $driveId, $kind, $roundId): void {
+            try {
+                if (count($eligibleIds) <= self::INLINE_MAIL_LIMIT) {
+                    foreach ($eligibleIds as $uid) {
+                        SingleMail::afterResponse(new SendCampusDriveMail($uid, $driveId, $kind, $roundId));
+                    }
+
+                    return;
+                }
+
+                Bus::batch(array_map(
+                    fn (int $uid) => new SendCampusDriveMail($uid, $driveId, $kind, $roundId),
+                    $eligibleIds
+                ))
+                    ->name("campus-drive-{$driveId}-{$kind}-".now()->timestamp)
+                    ->dispatch();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
+        return count($eligibleIds);
     }
 
     public function setRoundPublishState(CampusDriveRound $round, bool $published): CampusDriveRound
@@ -508,13 +581,37 @@ class CampusDriveService
     }
 
     /**
-     * Re-assigns matching cohort students to every round of the drive (preserving existing progress).
+     * Re-assigns matching cohort students to every round of the drive (preserving existing progress),
+     * and notifies/emails any newly matched students when the drive is already published.
      */
     public function syncDriveAssignments(CampusDrive $drive): int
     {
+        $isPublished = $drive->status === CampusDrive::STATUS_PUBLISHED;
+        $beforeUserIds = $isPublished
+            ? CampusDriveRoundAssignment::query()
+                ->where('campus_drive_id', $drive->id)
+                ->distinct()
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
         $total = 0;
         foreach ($drive->rounds()->orderBy('round_number')->get() as $round) {
             $total += $this->assignCohortToRound($drive, $round);
+        }
+
+        if ($isPublished) {
+            $afterUserIds = CampusDriveRoundAssignment::query()
+                ->where('campus_drive_id', $drive->id)
+                ->distinct()
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $newlyAdded = array_values(array_diff($afterUserIds, $beforeUserIds));
+            if ($newlyAdded !== []) {
+                $this->notifyCohort($drive, $newlyAdded);
+            }
         }
 
         return $total;
@@ -828,6 +925,12 @@ class CampusDriveService
                 'started_at' => $assignment->started_at ?? now(),
             ])->save();
         }
+
+        \App\Models\VaultPhonePairSession::expireAllForContestParticipant(
+            $assignment->contest_participant_id,
+            $assignment->user_id,
+            $round->contest_id,
+        );
 
         $this->syncRoundAssignments($round);
 

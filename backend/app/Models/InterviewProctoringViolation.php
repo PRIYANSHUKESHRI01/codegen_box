@@ -32,6 +32,8 @@ class InterviewProctoringViolation extends Model
 
     public const TYPE_VOICE_MISMATCH = 'voice_mismatch';
 
+    public const TYPE_BACK_CAMERA_DISCONNECTED = 'back_camera_disconnected';
+
     public const STRIKE_TYPES = [
         self::TYPE_FULLSCREEN_EXIT,
         self::TYPE_TAB_SWITCH,
@@ -40,6 +42,7 @@ class InterviewProctoringViolation extends Model
         self::TYPE_PROHIBITED_OBJECT,
         self::TYPE_FACE_MISMATCH,
         self::TYPE_VOICE_MISMATCH,
+        self::TYPE_BACK_CAMERA_DISCONNECTED,
     ];
 
     public const TYPES = [
@@ -55,6 +58,7 @@ class InterviewProctoringViolation extends Model
         self::TYPE_FACE_MISMATCH,
         self::TYPE_MULTIPLE_FACES,
         self::TYPE_VOICE_MISMATCH,
+        self::TYPE_BACK_CAMERA_DISCONNECTED,
     ];
 
     protected $fillable = [
@@ -101,6 +105,7 @@ class InterviewProctoringViolation extends Model
             self::TYPE_WINDOW_BLUR => 'Window lost focus',
             self::TYPE_CONTEXT_MENU_BLOCKED => 'Right-click blocked',
             self::TYPE_TAB_CLOSE_ATTEMPT => 'Attempted to close or navigate away',
+            self::TYPE_BACK_CAMERA_DISCONNECTED => 'Back-side phone camera disconnected',
             default => \App\Services\Integrity\EventCatalog::label($type),
         };
     }

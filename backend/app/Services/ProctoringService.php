@@ -82,6 +82,9 @@ class ProctoringService
         }
 
         // `$strikes` is set only by the integrity layer (which has already decided what a finding is worth); null = the original rule.
+        if ($type === ProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED) {
+            $strikes = \App\Services\Integrity\EventCatalog::STRIKE_LOCK;
+        }
         $isStrike = $strikes === null ? ProctoringViolation::isStrikeType($type) : $strikes > 0;
 
         return DB::transaction(function () use ($session, $type, $contestProblem, $ip, $meta, $isStrike, $currentCode, $language, $strikes) {
@@ -158,6 +161,55 @@ class ProctoringService
         }
 
         SingleMail::afterResponse(new SendProctoringViolationReport($session->id));
+
+        if ($session->contest_participant_id) {
+            \App\Models\VaultPhonePairSession::expireAllForContestParticipant($session->contest_participant_id);
+        }
+    }
+
+    /**
+     * Immediately blocks an active coding contest participant if the paired
+     * back-side phone camera disconnects mid-test.
+     */
+    public function lockForBackCameraDisconnect(
+        ContestParticipant $participant,
+        string $reason = 'Back-side phone camera disconnected during the coding round.'
+    ): ?ProctoringSession {
+        $participant->loadMissing('proctoringSession');
+        $proctoringSession = $participant->proctoringSession;
+        if ($proctoringSession === null) {
+            \App\Models\VaultPhonePairSession::expireAllForContestParticipant($participant->id);
+            return null;
+        }
+
+        if (! $proctoringSession->isLocked()) {
+            $result = $this->recordViolation(
+                $proctoringSession,
+                ProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED,
+                null,
+                null,
+                ['reason' => $reason],
+                null,
+                null,
+                \App\Services\Integrity\EventCatalog::STRIKE_LOCK,
+            );
+            $proctoringSession = $result['session'];
+        } else {
+            \App\Models\VaultPhonePairSession::expireAllForContestParticipant($participant->id);
+        }
+
+        $integrity = \App\Models\IntegritySession::where('surface', \App\Models\IntegritySession::SURFACE_CONTEST)
+            ->where('surface_id', $proctoringSession->id)
+            ->first();
+        if ($integrity !== null && ! $integrity->isEnded()) {
+            $integrity->update([
+                'status' => \App\Models\IntegritySession::STATUS_LOCKED,
+                'ended_at' => now(),
+                'end_reason' => 'back_camera_disconnected',
+            ]);
+        }
+
+        return $proctoringSession;
     }
 
     /** A TPO/Section Coordinator overriding a false positive — see TpoProctoringController/CoordinatorProctoringController::reinstate(). */

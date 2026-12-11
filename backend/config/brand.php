@@ -18,7 +18,7 @@ return [
     'parent_url' => 'https://mellowvault.com',
     'legal_entity' => 'PRAYUKTI DEVELOPMENT PRIVATE LIMITED',
     'cin' => 'U62099UP2024PTC207212',
-    'support_email' => env('BRAND_SUPPORT_EMAIL', 'support@mellowvault.com'),
+    'support_email' => env('BRAND_SUPPORT_EMAIL', 'support@aptrun.com'),
     'support_phone' => '+91 93111 48660',
     'support_phone_href' => 'tel:+919311148660',
     'location' => 'Noida / New Delhi, India',

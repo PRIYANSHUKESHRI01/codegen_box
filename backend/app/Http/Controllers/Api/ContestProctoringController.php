@@ -8,6 +8,7 @@ use App\Models\ContestParticipant;
 use App\Models\ContestProblem;
 use App\Models\ProctoringSession;
 use App\Models\ProctoringViolation;
+use App\Models\VaultPhonePairSession;
 use App\Services\Integrity\IntegrityService;
 use App\Services\JudgeService;
 use App\Services\ProctoringService;
@@ -40,7 +41,30 @@ class ContestProctoringController extends Controller
         $validated = $request->validate([
             'device_info' => ['nullable', 'array'],
             'integrity' => ['nullable', 'array'],
+            'pair_token' => ['nullable', 'string', 'max:64'],
         ]);
+
+        if ($contest->requiresDualCameraProctoring()) {
+            $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+            $pairQuery = VaultPhonePairSession::where('user_id', $request->user()->id)
+                ->where('surface', VaultPhonePairSession::SURFACE_CONTEST)
+                ->where('contest_id', $contest->id);
+            if (! empty($validated['pair_token'])) {
+                $pairQuery->where('pair_token', $validated['pair_token']);
+            }
+            $pair = $pairQuery->latest('id')->first();
+
+            if ($pair === null || ! $pair->isLive($staleSeconds)) {
+                return response()->json([
+                    'message' => 'Please scan the QR code and connect your back-side phone camera before starting the coding round.',
+                    'code' => 'back_camera_required',
+                ], 428);
+            }
+
+            if ($pair->contest_participant_id === null || (int) $pair->contest_participant_id !== (int) $participant->id) {
+                $pair->update(['contest_participant_id' => $participant->id]);
+            }
+        }
 
         // Before anything is created: may this attempt begin from here, on this machine?
         $this->integrity->preflight($request->user(), 'contest', $request);

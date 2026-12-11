@@ -84,7 +84,7 @@ const SECTIONS: LegalSection[] = [
     id: "changes",
     title: "Changes and contact",
     body: [
-      "We may update these terms and will change the date above when we do. Continuing to use the platform after an update means you accept it. For questions, write to support@mellowvault.com.",
+      "We may update these terms and will change the date above when we do. Continuing to use the platform after an update means you accept it. For questions, write to support@aptrun.com.",
     ],
   },
 ];

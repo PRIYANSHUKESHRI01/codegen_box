@@ -182,7 +182,7 @@ test.describe("AptRun Landing Page E2E", () => {
   });
 
   test("footer should offer a real contact method, not a fake newsletter form", async ({ page }) => {
-    const contactLink = page.locator('a[href="mailto:support@mellowvault.com"]');
+    const contactLink = page.locator('a[href="mailto:support@aptrun.com"]');
     await expect(contactLink.first()).toBeVisible();
   });
 });

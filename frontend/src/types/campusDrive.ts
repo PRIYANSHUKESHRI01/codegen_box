@@ -140,6 +140,8 @@ export interface CampusDriveSummary {
   status: string;
   drive_ended?: boolean;
   is_active_window?: boolean;
+  registration_open?: boolean;
+  registration_status?: "open" | "upcoming" | "closed";
   passing_marks: number;
   enforce_round_sequence: boolean;
   starts_at: string | null;
@@ -280,6 +282,7 @@ export interface StudentCampusDrive {
   is_registered: boolean;
   registered_at: string | null;
   registration_open: boolean;
+  registration_status?: "open" | "upcoming" | "closed";
   can_participate: boolean;
   rounds: StudentCampusDriveRound[];
 }

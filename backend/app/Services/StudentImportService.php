@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  */
 class StudentImportService
 {
-    public function import(College $college, UploadedFile $file, ?User $uploadedBy, ?string $department = null, ?int $studyYear = null, ?string $branchCode = null): StudentImport
+    public function import(College $college, UploadedFile $file, ?User $uploadedBy, ?string $department = null, ?int $studyYear = null, ?string $branchCode = null, bool $shiftDepartment = false): StudentImport
     {
         // A college with no active subscription at all (never had one, or
         // it expired/was canceled) must be blocked outright here — without
@@ -79,13 +79,17 @@ class StudentImportService
             $attributes['branch_code'] = $branchCode;
         }
 
+        if (Schema::hasColumn('student_imports', 'shift_department')) {
+            $attributes['shift_department'] = $shiftDepartment;
+        }
+
         $studentImport = StudentImport::create($attributes);
 
         $csv !== null
             ? Storage::disk('local')->put("student-imports/{$studentImport->id}.csv", $csv)
             : $file->storeAs('student-imports', "{$studentImport->id}.csv", 'local');
 
-        ProcessStudentImportJob::dispatch($studentImport->id);
+        ProcessStudentImportJob::dispatch($studentImport->id, $shiftDepartment);
 
         return $studentImport;
     }

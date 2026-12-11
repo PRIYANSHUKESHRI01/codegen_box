@@ -43,6 +43,7 @@ enum NotificationType: string
     case DailyChallengeScheduled = 'daily.scheduled';
     case RewardWon = 'reward.won';
     case RewardSent = 'reward.sent';
+    case CertificateIssued = 'certificate.issued';
 
     case AnnouncementMessage = 'announcement.message';
 
@@ -68,9 +69,9 @@ enum NotificationType: string
             self::DriveLive, self::DriveRegistered, self::DriveStage, self::DriveUnmapped, self::DriveProposal, self::DriveProposalResponse => NotificationCategory::Drives,
             self::HackathonPublished, self::HackathonAnnouncement, self::HackathonCancelled => NotificationCategory::Hackathons,
             self::AssessmentScheduled, self::DailyChallengeScheduled, self::RewardWon, self::RewardSent => NotificationCategory::Assessments,
+            self::CertificateIssued, self::ReadinessSlip => NotificationCategory::Progress,
             self::AnnouncementMessage => NotificationCategory::Announcements,
             self::VaultActivity => NotificationCategory::Vault,
-            self::ReadinessSlip => NotificationCategory::Progress,
             self::PlanChanged, self::PaymentSucceeded, self::PaymentFailed, self::PaymentRefunded => NotificationCategory::Plan,
             self::PasswordChanged, self::CollegeProfileChanged => NotificationCategory::Account,
             self::ImportCompleted, self::LeadNew, self::PaymentReceived => NotificationCategory::Operations,
@@ -81,7 +82,7 @@ enum NotificationType: string
     public function severity(): string
     {
         return match ($this) {
-            self::DriveLive, self::PaymentSucceeded, self::PaymentReceived, self::ImportCompleted, self::RewardWon, self::RewardSent => 'success',
+            self::DriveLive, self::PaymentSucceeded, self::PaymentReceived, self::ImportCompleted, self::RewardWon, self::RewardSent, self::CertificateIssued => 'success',
             self::DriveUnmapped, self::HackathonCancelled, self::PaymentFailed, self::PasswordChanged => 'warning',
             default => 'info',
         };

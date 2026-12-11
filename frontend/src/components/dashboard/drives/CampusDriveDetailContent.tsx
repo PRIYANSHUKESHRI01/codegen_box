@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,36 +17,45 @@ import {
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
+import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { HpCard, HpEmptyState, HpPill, hpBtn } from "@/components/portal/kit";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { useCampusDrives, isCampusDrivePast } from "@/lib/studentDrives";
+import { useCampusDrives, resolveCampusDriveTiming } from "@/lib/studentDrives";
 import { api, ApiError } from "@/lib/api";
+import { warmUpEditor } from "@/lib/editorWarmup";
+import { prefetchContestProblem } from "@/lib/contestProblemPrefetch";
+import { formatIstDateTime } from "@/lib/datetime";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-
-const WHEN = new Intl.DateTimeFormat("en-IN", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
 
 export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
   const router = useRouter();
   const { status } = useAuthGuard(["user"]);
   const ready = status === "ready";
-  const { campusDrives, loading, reload } = useCampusDrives(ready);
+  const { campusDrives, loading, reload, clockOffsetMs } = useCampusDrives(ready);
   const [registering, setRegistering] = useState(false);
   const [startingRoundKey, setStartingRoundKey] = useState<string | null>(null);
+  const cd = campusDrives.find((item) => item.slug === driveSlug) ?? null;
+
+  const nowMs = Date.now() + clockOffsetMs;
+  const timing = cd ? resolveCampusDriveTiming(cd, nowMs) : null;
+  const nextTransitionMs = timing?.nextTransitionMs ?? null;
+
+  useEffect(() => {
+    if (!ready || nextTransitionMs === null) return;
+    const delayMs = nextTransitionMs - (Date.now() + clockOffsetMs) + 250;
+    if (delayMs <= 0 || delayMs > 86_400_000) return;
+    const timer = window.setTimeout(() => {
+      void reload();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [ready, nextTransitionMs, clockOffsetMs, reload]);
 
   if (!ready || (loading && campusDrives.length === 0)) {
     return <SessionLoader />;
   }
 
-  const cd = campusDrives.find((item) => item.slug === driveSlug) ?? null;
-
-  if (!cd) {
+  if (!cd || !timing) {
     return (
       <DashboardShell
         role="user"
@@ -70,7 +79,27 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
     );
   }
 
-  const past = isCampusDrivePast(cd);
+  const {
+    past,
+    regStatus,
+    nextRound: nextPendingRound,
+    driveNotStartedYet,
+    roundNotStartedYet,
+    isLive,
+    activeEndIso,
+  } = timing;
+
+  const countdownConfig: { label: string; targetIso: string; live: boolean } | null = driveNotStartedYet && cd.starts_at
+    ? { label: "Drive starts in", targetIso: cd.starts_at, live: false }
+    : roundNotStartedYet && nextPendingRound?.scheduled_at
+    ? { label: `Round ${nextPendingRound.round_number} starts in`, targetIso: nextPendingRound.scheduled_at, live: false }
+    : isLive && activeEndIso
+    ? { label: "Drive live · Ends in", targetIso: activeEndIso, live: true }
+    : !cd.is_registered && regStatus === "upcoming" && cd.registration_starts_at
+    ? { label: "Registration opens in", targetIso: cd.registration_starts_at, live: false }
+    : !cd.is_registered && regStatus === "open" && cd.registration_ends_at
+    ? { label: "Registration closes in", targetIso: cd.registration_ends_at, live: true }
+    : null;
 
   const handleRegister = async () => {
     setRegistering(true);
@@ -104,6 +133,10 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
         return;
       }
       if (res.round_type === "coding" && res.contest_slug) {
+        warmUpEditor();
+        if (res.first_problem_id) {
+          prefetchContestProblem(res.contest_slug, res.first_problem_id);
+        }
         const pid = res.first_problem_id ? `&contestProblemId=${res.first_problem_id}` : "";
         router.push(
           `/dashboard/assessments/coding?slug=${encodeURIComponent(res.contest_slug)}${pid}&campus_drive=${encodeURIComponent(cd.slug)}&round=${roundNumber}`
@@ -144,7 +177,7 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
                   )}
                   {cd.starts_at && (
                     <span className="inline-flex items-center gap-1">
-                      · <CalendarDays className="h-3.5 w-3.5" /> {WHEN.format(new Date(cd.starts_at))}
+                      · <CalendarDays className="h-3.5 w-3.5" /> {formatIstDateTime(cd.starts_at, true)}
                     </span>
                   )}
                 </div>
@@ -157,7 +190,7 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
             <div className="shrink-0">
               {cd.is_registered ? (
                 <HpPill tone="emerald" icon={CheckCircle2}>Registered</HpPill>
-              ) : cd.registration_open && !past ? (
+              ) : regStatus === "open" ? (
                 <button
                   type="button"
                   disabled={registering}
@@ -167,16 +200,94 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
                   {registering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                   Register for Drive
                 </button>
+              ) : regStatus === "upcoming" && cd.registration_starts_at ? (
+                <HpPill tone="indigo" icon={Clock}>
+                  Registration Opens {formatIstDateTime(cd.registration_starts_at, true)}
+                </HpPill>
               ) : (
                 <HpPill tone="rose" icon={XCircle}>Registration Closed</HpPill>
               )}
             </div>
           </div>
 
-          {cd.registration_ends_at && !cd.is_registered && !past && (
-            <div className="flex items-center gap-2 rounded-control border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-              <Clock className="h-4 w-4 shrink-0" />
-              <span>Register before {WHEN.format(new Date(cd.registration_ends_at))} to participate.</span>
+          {!past && (countdownConfig || (cd.is_registered && isLive) || (!cd.is_registered && regStatus === "open")) && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border-subtle bg-elevated/60 px-4 py-3">
+              {countdownConfig ? (
+                <>
+                  <div className="space-y-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-text-muted">
+                      <Clock className="h-3.5 w-3.5 text-indigo-500" aria-hidden />
+                      {countdownConfig.label}
+                    </span>
+                    <p className="text-xs text-text-secondary">
+                      {countdownConfig.live
+                        ? `Closes ${formatIstDateTime(countdownConfig.targetIso, true)}`
+                        : `Scheduled for ${formatIstDateTime(countdownConfig.targetIso, true)}`}
+                    </p>
+                  </div>
+                  <CountdownTimer
+                    targetIso={countdownConfig.targetIso}
+                    clockOffsetMs={clockOffsetMs}
+                    variant="raised"
+                    onComplete={() => void reload()}
+                  />
+                </>
+              ) : !cd.is_registered && regStatus === "open" ? (
+                <div className="flex items-center gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-300">
+                  <Sparkles className="h-4 w-4" aria-hidden />
+                  <span>Registration is open — click Register for Drive to unlock your scheduled rounds.</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                  <Sparkles className="h-4 w-4" aria-hidden />
+                  <span>Drive window is live now — you can start your active round below.</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!cd.is_registered && regStatus === "closed" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <div className="flex items-center gap-2">
+                <XCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {cd.registration_ends_at || cd.ends_at
+                    ? `Registration closed on ${formatIstDateTime((cd.registration_ends_at ?? cd.ends_at)!, true)}.`
+                    : "Registration for this placement drive has closed."}
+                  {" "}Only registered candidates can attempt drive rounds.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {!cd.is_registered && !past && regStatus === "upcoming" && cd.registration_starts_at && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 shrink-0" />
+                <span>
+                  Registration opens on {formatIstDateTime(cd.registration_starts_at, true)}
+                  {cd.registration_ends_at ? ` · closes ${formatIstDateTime(cd.registration_ends_at, true)}.` : "."}
+                </span>
+              </div>
+              {countdownConfig?.targetIso !== cd.registration_starts_at && (
+                <span className="inline-flex items-center gap-1.5 text-2xs font-bold">
+                  Opens in <CountdownTimer targetIso={cd.registration_starts_at} clockOffsetMs={clockOffsetMs} compact onComplete={() => void reload()} />
+                </span>
+              )}
+            </div>
+          )}
+
+          {cd.registration_ends_at && !cd.is_registered && !past && regStatus === "open" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 shrink-0" />
+                <span>Register before {formatIstDateTime(cd.registration_ends_at, true)} to participate.</span>
+              </div>
+              {Date.parse(cd.registration_ends_at) > nowMs && countdownConfig?.targetIso !== cd.registration_ends_at && (
+                <span className="inline-flex items-center gap-1.5 text-2xs font-bold">
+                  Closes in <CountdownTimer targetIso={cd.registration_ends_at} clockOffsetMs={clockOffsetMs} compact onComplete={() => void reload()} />
+                </span>
+              )}
             </div>
           )}
 
@@ -186,10 +297,12 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
             </h3>
             {cd.rounds.map((r) => {
               const key = `${cd.slug}:${r.round_number}`;
-              const done = r.marks_obtained !== null && !r.proctoring_locked;
+              const done = (r.status === "completed" || r.marks_obtained !== null) && !r.proctoring_locked;
               const ended = Boolean(cd.drive_ended || r.drive_ended);
               const canResumeHere = r.can_resume !== false && !ended;
               const isResume = !r.proctoring_locked && !done && r.status === "in_progress" && canResumeHere;
+              const roundOpenIso = r.scheduled_at ?? (driveNotStartedYet ? cd.starts_at : null);
+              const roundOpenFuture = Boolean(roundOpenIso && Date.parse(roundOpenIso) > nowMs);
 
               return (
                 <div
@@ -215,10 +328,10 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
                       {r.duration_minutes} min · Max {r.max_marks} marks
                       {r.scheduled_at && r.window_open === false && !ended && (
                         <span className="ml-2 font-semibold text-indigo-600 dark:text-indigo-300">
-                          · Opens {WHEN.format(new Date(r.scheduled_at))}
+                          · Opens {formatIstDateTime(r.scheduled_at, true)}
                         </span>
                       )}
-                      {done && (
+                      {done && r.round_type !== "soft_skills" && r.marks_obtained !== null && (
                         <span className="ml-2 font-bold text-primary">
                           · Scored {r.marks_obtained}/{r.max_marks}
                         </span>
@@ -250,15 +363,35 @@ export function CampusDriveDetailContent({ driveSlug }: { driveSlug: string }) {
                   ) : done ? (
                     <HpPill tone="emerald" icon={CheckCircle2}>Submitted</HpPill>
                   ) : !cd.is_registered ? (
-                    <HpPill tone="amber" icon={Lock}>Register First</HpPill>
-                  ) : r.window_open === false && r.scheduled_at ? (
-                    <HpPill tone="indigo" icon={Clock}>Scheduled ({WHEN.format(new Date(r.scheduled_at))})</HpPill>
+                    regStatus === "closed" ? (
+                      <HpPill tone="rose" icon={Lock}>Registration Closed</HpPill>
+                    ) : (
+                      <HpPill tone="amber" icon={Lock}>Register First</HpPill>
+                    )
+                  ) : r.window_open === false && roundOpenIso ? (
+                    <HpPill tone="indigo" icon={Clock}>
+                      {roundOpenFuture ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          Starts in <CountdownTimer targetIso={roundOpenIso} clockOffsetMs={clockOffsetMs} compact onComplete={() => void reload()} />
+                        </span>
+                      ) : (
+                        `Scheduled (${formatIstDateTime(roundOpenIso, true)})`
+                      )}
+                    </HpPill>
                   ) : r.locked ? (
                     <HpPill tone="slate" icon={Lock}>Locked</HpPill>
                   ) : (
                     <button
                       type="button"
                       disabled={startingRoundKey === key}
+                      onPointerEnter={() => {
+                        if (r.round_type === "coding") {
+                          warmUpEditor();
+                          router.prefetch("/dashboard/assessments/coding");
+                        } else if (r.round_type === "soft_skills") {
+                          router.prefetch("/dashboard/soft-skills/session");
+                        }
+                      }}
                       onClick={() => handleStartRound(r.round_number)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-pill px-4 py-1.5 text-xs font-bold text-white transition-colors disabled:opacity-50",

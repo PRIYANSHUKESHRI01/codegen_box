@@ -57,6 +57,26 @@ export function previewSalePrice(listPrice: number, discountPercent: number): { 
   return { discountAmount, salePrice: listPrice - discountAmount };
 }
 
+/**
+ * Extended preview supporting an optional rupee cap (e.g. "100% off up to ₹2,000").
+ * Mirrors Plan::discountFor / effectiveDiscountPercent / isDiscountCapped on the server.
+ */
+export function previewCappedPricing(
+  listPrice: number,
+  discountPercent: number,
+  maxDiscountAmount?: number | null
+): { discountAmount: number; salePrice: number; effectivePercent: number; isCapped: boolean } {
+  const percent = Math.max(0, Math.min(100, discountPercent));
+  const uncapped = percent === 0 || listPrice <= 0 ? 0 : listPrice - Math.round((listPrice * (100 - percent)) / 100);
+  const cap = maxDiscountAmount !== undefined && maxDiscountAmount !== null && maxDiscountAmount >= 0 ? maxDiscountAmount : null;
+  const discountAmount = cap !== null ? Math.min(uncapped, cap, Math.max(0, listPrice)) : uncapped;
+  const salePrice = listPrice - discountAmount;
+  const effectivePercent = listPrice > 0 && discountAmount > 0 ? Math.round((discountAmount / listPrice) * 100) : 0;
+  const isCapped = cap !== null && percent > 0 && listPrice > 0 && uncapped > cap;
+
+  return { discountAmount, salePrice, effectivePercent, isCapped };
+}
+
 /** What each plan's numeric promises read as, derived from the plan's real limits so the page can't drift from the server. */
 export function limitBullets(e: PlanEntitlements): { practice: string; interviews: string } {
   const practice =

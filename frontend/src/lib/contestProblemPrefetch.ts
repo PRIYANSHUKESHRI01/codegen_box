@@ -9,7 +9,7 @@ import type { ProblemDetail } from "@/types/problem";
  * The endpoint only READS — it never starts a clock or records an "opened" mark — so fetching early changes nothing about the contest.
  */
 
-type Payload = { problem: ProblemDetail; points: number };
+type Payload = { problem: ProblemDetail; points: number; dual_camera_required?: boolean };
 
 const TTL_MS = 30_000;
 const MAX_ENTRIES = 16;

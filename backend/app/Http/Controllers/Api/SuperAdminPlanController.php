@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -95,17 +96,20 @@ class SuperAdminPlanController extends Controller
         $validated = $request->validate([
             'list_price' => ['required', 'integer', 'min:1', 'max:'.Plan::MAX_LIST_PRICE],
             'discount_percent' => ['required', 'integer', 'min:0', 'max:'.Plan::MAX_DISCOUNT_PERCENT],
+            'max_discount_amount' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.Plan::MAX_LIST_PRICE],
+            'promo_title' => ['sometimes', 'nullable', 'string', 'max:80'],
             // Making a plan free hands it to every student with one click, so it is never done by a stray keystroke:
             // the editor sends this only after the superadmin has ticked the warning (see below).
             'confirm_free_offer' => ['nullable', 'boolean'],
             // The `version` this editor loaded (the price it started from): refuses to overwrite a
             // change another superadmin saved in the meantime, instead of silently discarding it.
-            'version' => ['nullable', 'string', 'max:40'],
+            'version' => ['nullable', 'string', 'max:64'],
         ]);
 
         $actor = $request->user();
+        $supportsCap = Schema::hasColumn('plans', 'max_discount_amount');
 
-        $plan = DB::transaction(function () use ($plan, $validated, $actor, $request) {
+        $plan = DB::transaction(function () use ($plan, $validated, $actor, $request, $supportsCap) {
             $locked = Plan::whereKey($plan->id)->lockForUpdate()->firstOrFail();
 
             if (isset($validated['version']) && $validated['version'] !== $this->version($locked)) {
@@ -114,8 +118,32 @@ class SuperAdminPlanController extends Controller
                 ]);
             }
 
-            $before = ['list_price' => $locked->listPrice(), 'discount_percent' => (int) $locked->discount_percent];
-            $after = ['list_price' => (int) $validated['list_price'], 'discount_percent' => (int) $validated['discount_percent']];
+            $nextCap = array_key_exists('max_discount_amount', $validated)
+                ? ($validated['max_discount_amount'] !== null ? (int) $validated['max_discount_amount'] : null)
+                : ($locked->max_discount_amount !== null ? (int) $locked->max_discount_amount : null);
+
+            $nextPromo = array_key_exists('promo_title', $validated)
+                ? (trim((string) $validated['promo_title']) ?: null)
+                : ($locked->promo_title ?: null);
+
+            if (! $supportsCap && $nextCap !== null) {
+                throw ValidationException::withMessages([
+                    'max_discount_amount' => ['Run database migrations before setting a max discount cap.'],
+                ]);
+            }
+
+            $before = [
+                'list_price' => $locked->listPrice(),
+                'discount_percent' => (int) $locked->discount_percent,
+                'max_discount_amount' => $locked->max_discount_amount !== null ? (int) $locked->max_discount_amount : null,
+                'promo_title' => $locked->promo_title ?: null,
+            ];
+            $after = [
+                'list_price' => (int) $validated['list_price'],
+                'discount_percent' => (int) $validated['discount_percent'],
+                'max_discount_amount' => $nextCap,
+                'promo_title' => $nextPromo,
+            ];
 
             if ($before === $after) {
                 return $locked;
@@ -123,13 +151,20 @@ class SuperAdminPlanController extends Controller
 
             $wasFree = $locked->isRedeemable();
 
-            $locked->fill($after + [
+            $fill = [
+                'list_price' => $after['list_price'],
+                'discount_percent' => $after['discount_percent'],
                 'pricing_updated_by' => $actor->id,
                 'pricing_updated_at' => now(),
-            ]);
+            ];
+            if ($supportsCap) {
+                $fill['max_discount_amount'] = $after['max_discount_amount'];
+                $fill['promo_title'] = $after['promo_title'];
+            }
+            $locked->fill($fill);
 
-            // Judged on the resulting price, not on "100": a ₹1 plan at 99% also rounds to ₹0. Only a change INTO free needs the
-            // confirmation — adjusting the list price of a plan that is already free changes nothing for anyone.
+            // Judged on the resulting price, not on "100": a ₹1 plan at 99% (or an uncapped 100% offer) rounds to ₹0.
+            // A capped 100% offer (e.g. 100% off up to ₹2,000 on a ₹4,999 plan) still has sale_price > 0 and stays paid.
             $nowFree = $locked->isRedeemable();
 
             if ($nowFree && ! $wasFree && ! $request->boolean('confirm_free_offer')) {
@@ -147,7 +182,7 @@ class SuperAdminPlanController extends Controller
                 $locked->name,
                 [
                     'plan_code' => $locked->code,
-                    'from' => $before + ['sale_price' => $before['list_price'] - Plan::discountFor($before['list_price'], $before['discount_percent'])],
+                    'from' => $before + ['sale_price' => $before['list_price'] - Plan::discountFor($before['list_price'], $before['discount_percent'], $before['max_discount_amount'])],
                     'to' => $after + ['sale_price' => $locked->salePrice()],
                 ] + ($nowFree !== $wasFree ? ['free_offer' => $nowFree ? 'turned_on' : 'turned_off'] : [])
             );
@@ -245,10 +280,18 @@ class SuperAdminPlanController extends Controller
         ];
     }
 
-    /** The token an edit must present to prove it started from the current price: the two editable numbers themselves. */
+    /** The token an edit must present to prove it started from the current price. */
     private function version(Plan $plan): string
     {
-        return $plan->listPrice().'-'.(int) $plan->discount_percent;
+        $base = $plan->listPrice().'-'.(int) $plan->discount_percent;
+        $cap = $plan->max_discount_amount !== null ? (int) $plan->max_discount_amount : null;
+        $promo = $plan->promo_title ?: null;
+
+        if ($cap === null && $promo === null) {
+            return $base;
+        }
+
+        return $base.'-'.($cap ?? 'none').'-'.substr(sha1((string) $promo), 0, 8);
     }
 
     /** @return array<string, int|bool|null> */

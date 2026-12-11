@@ -3,8 +3,10 @@
 namespace App\Services\Vault;
 
 use App\Enums\NotificationType;
+use App\Mail\VaultExtraChanceMail;
 use App\Mail\VaultProctoringDisqualificationMail;
 use App\Models\ActivityLog;
+use App\Models\Certificate;
 use App\Models\GeneratedReport;
 use App\Models\IntegritySession;
 use App\Models\Interview;
@@ -428,6 +430,19 @@ class VaultQualificationAdminService
             $this->vault->accountStateChanged($freshStudent);
             app(ScoreLedger::class)->vaultAiExact($freshStudent->id, 0.0);
 
+            // Also revoke any previously issued Vault AI certificates cleanly so a disqualified candidate holds no active badge
+            if (\Illuminate\Support\Facades\Schema::hasTable('certificates')) {
+                Certificate::query()
+                    ->where('user_id', $lockedStudent->id)
+                    ->where('category', Certificate::CATEGORY_VAULT)
+                    ->where('status', Certificate::STATUS_ACTIVE)
+                    ->update([
+                        'status' => Certificate::STATUS_REVOKED,
+                        'revoked_at' => now(),
+                        'revoked_reason' => 'Vault AI Interview Disqualification: '.$reason,
+                    ]);
+            }
+
             Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
 
             ActivityLog::record($admin, 'Disqualified student from Vault AI Interview after proctoring audit', 'Vault AI Interview', $lockedStudent->name, array_filter([
@@ -485,6 +500,169 @@ class VaultQualificationAdminService
             'email_sent' => $emailSent,
             'score' => 0,
             'disqualified_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Reinstate a disqualified or locked student and grant +1 extra Vault AI Interview access chance,
+     * notifying them via dashboard bell and sending an encouraging official re-access email.
+     *
+     * @return array<string, mixed>
+     */
+    public function grantReaccessAndExtraChance(
+        User $user,
+        User $admin,
+        string $reason,
+        ?string $stackKey = null,
+        ?string $customNote = null,
+    ): array {
+        $resolvedStackName = $stackKey ? $this->stackName($stackKey) : null;
+
+        $outcome = DB::transaction(function () use ($user, $admin, $reason, $stackKey, $customNote, &$resolvedStackName): array {
+            $lockedStudent = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $newExtraStacks = max(0, (int) ($lockedStudent->vault_ai_extra_stacks ?? 0)) + 1;
+
+            $lockedStudent->forceFill([
+                'vault_ai_disqualified_at' => null,
+                'vault_ai_disqualified_reason' => null,
+                'vault_ai_disqualified_by' => null,
+                'vault_ai_extra_stacks' => $newExtraStacks,
+                'vault_ai_unlocked_at' => $lockedStudent->vault_ai_unlocked_at ?? now(),
+                'is_blocked' => false,
+                'blocked_at' => null,
+                'blocked_by' => null,
+                'blocked_reason' => null,
+            ])->save();
+
+            // Reinstate any locked InterviewProctoringSession rows
+            $sessions = InterviewSession::where('user_id', $lockedStudent->id)->get();
+            foreach ($sessions as $sess) {
+                $ps = $sess->proctoringSession;
+                if ($ps && $ps->isLocked()) {
+                    $ps->update([
+                        'status' => InterviewProctoringSession::STATUS_ACTIVE,
+                        'locked_at' => null,
+                        'violation_count' => 0,
+                    ]);
+                }
+            }
+
+            // Reinstate locked IntegritySessions
+            IntegritySession::where('user_id', $lockedStudent->id)
+                ->where('status', IntegritySession::STATUS_LOCKED)
+                ->update([
+                    'status' => IntegritySession::STATUS_ACTIVE,
+                    'last_incident_at' => null,
+                ]);
+
+            // Reset disqualified or cooling-down qualifications so they can retry cleanly
+            $quals = VaultInterviewQualification::where('user_id', $lockedStudent->id)->lockForUpdate()->get();
+            foreach ($quals as $qual) {
+                if ($stackKey === null || $qual->stack_key === $stackKey) {
+                    $resolvedStackName ??= $this->stackName($qual->stack_key);
+                }
+
+                if ($qual->status === VaultInterviewQualification::STATUS_DISQUALIFIED
+                    || $qual->status === VaultInterviewQualification::STATUS_COOLING_DOWN
+                    || $qual->cooldown_until !== null
+                    || ($stackKey !== null && $qual->stack_key === $stackKey && ! $qual->isQualified())) {
+                    $qual->status = VaultInterviewQualification::STATUS_IN_PROGRESS;
+                    $qual->cooldown_until = null;
+                    $qual->current_attempt = 1;
+                    $qual->active_series_id = "{$qual->role_key}-{$qual->stack_key}-series-1";
+                    $qual->series_scores = [];
+                    $qual->series_average = null;
+                    $qual->attempt_offset = (int) $qual->attempt_offset + 1;
+                    $this->log($qual, $admin, 'reaccess_extra_chance', $reason, array_filter([
+                        'extra_stacks_total' => $newExtraStacks,
+                        'custom_note' => $customNote,
+                    ], fn ($v) => $v !== null));
+                    $qual->save();
+                }
+            }
+
+            // Clear disqualification stamp on VaultAiResult ledger so new attempts appear cleanly
+            VaultAiResult::where('user_id', $lockedStudent->id)
+                ->where('status', VaultInterviewQualification::STATUS_DISQUALIFIED)
+                ->update([
+                    'status' => VaultInterviewQualification::STATUS_IN_PROGRESS,
+                    'disqualified_at' => null,
+                    'disqualification_reason' => null,
+                    'disqualified_by' => null,
+                ]);
+
+            $fresh = $lockedStudent->fresh();
+            $this->vault->accountStateChanged($fresh);
+            Cache::forget("vault-ai-access:readiness:{$lockedStudent->id}");
+
+            ActivityLog::record(
+                $admin,
+                'Granted Vault AI Interview re-access and +1 extra chance',
+                'Vault AI Interview',
+                $lockedStudent->name,
+                array_filter([
+                    'user_id' => $lockedStudent->id,
+                    'stack_key' => $stackKey,
+                    'total_extra_stacks' => $newExtraStacks,
+                    'reason' => $reason,
+                    'custom_note' => $customNote,
+                ], fn ($v) => $v !== null)
+            );
+
+            return [
+                'quals' => $quals,
+                'total_extra_stacks' => $newExtraStacks,
+                'student' => $fresh,
+            ];
+        });
+
+        foreach ($outcome['quals'] as $q) {
+            $this->qualifications->refreshLedger($q);
+        }
+
+        $freshStudent = $outcome['student'];
+
+        // In-app Dashboard Bell Notification
+        try {
+            app(NotificationService::class)->notify(
+                $freshStudent,
+                NotificationType::VaultActivity,
+                'Re-Access Granted: +1 Extra Vault AI Chance',
+                'Great news! Your Vault AI Interview access is restored and +1 extra interview attempt is unlocked. Open the Vault Interviews page when you are ready.',
+                [
+                    'url' => '/dashboard/vault-interviews',
+                    'severity' => 'success',
+                    'group_key' => 'vault.extra_chance:'.$freshStudent->id.':'.now()->timestamp,
+                ]
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        // Encouraging Transactional Email
+        $emailSent = false;
+        if (! empty($freshStudent->email)) {
+            try {
+                Mail::to($freshStudent->email)->send(new VaultExtraChanceMail(
+                    user: $freshStudent,
+                    totalExtraStacks: (int) $outcome['total_extra_stacks'],
+                    stackName: $resolvedStackName,
+                    customNote: $customNote,
+                ));
+                $emailSent = true;
+            } catch (\Throwable $e) {
+                Log::warning('Failed sending Vault extra chance email: '.$e->getMessage(), [
+                    'user_id' => $freshStudent->id,
+                ]);
+            }
+        }
+
+        return [
+            'ok' => true,
+            'email_sent' => $emailSent,
+            'total_extra_stacks' => (int) $outcome['total_extra_stacks'],
+            'stack_quota' => $this->qualifications->stackQuotaSummary($freshStudent),
         ];
     }
 

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { X, LogIn } from "lucide-react";
+import { X, LogIn, Search } from "lucide-react";
 import { NAV_LINKS } from "@/data/navigation";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { LogoBadge, Wordmark } from "@/components/brand/Logo";
@@ -10,9 +10,10 @@ import { LogoBadge, Wordmark } from "@/components/brand/Logo";
 interface MobileMenuProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenSearch?: () => void;
 }
 
-export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
+export function MobileMenu({ isOpen, onClose, onOpenSearch }: MobileMenuProps) {
   // Lock body scroll when mobile menu is open
   useEffect(() => {
     if (isOpen) {
@@ -73,6 +74,19 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
 
           {/* Nav Links */}
           <nav className="mt-6 flex flex-col gap-1">
+            {onOpenSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSearch();
+                }}
+                className="flex items-center gap-2.5 min-h-[46px] px-4 py-3 text-base font-semibold text-accent-primary hover:bg-elevated rounded-control transition-colors text-left"
+              >
+                <Search className="w-4 h-4" />
+                <span>Search &amp; Verify Certificate</span>
+              </button>
+            )}
             {NAV_LINKS.map((link) => {
               const linkClassName =
                 "flex items-center justify-between min-h-[46px] px-4 py-3 text-base font-semibold text-secondary hover:text-primary hover:bg-elevated rounded-control transition-colors active:scale-[0.99] touch-manipulation";

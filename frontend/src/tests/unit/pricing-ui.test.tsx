@@ -208,7 +208,7 @@ describe("the individual pricing cards", () => {
     expect(within(card).queryByText(/₹/)).toBeNull();
     expect(within(card).getByRole("button", { name: /contact our team/i })).toBeTruthy();
     expect(within(card).queryByRole("button", { name: /upgrade|buy|renew|payments/i })).toBeNull();
-    expect(within(card).getByRole("link", { name: "support@mellowvault.com" }).getAttribute("href")).toMatch(/^mailto:support@mellowvault\.com/);
+    expect(within(card).getByRole("link", { name: "support@aptrun.com" }).getAttribute("href")).toMatch(/^mailto:support@aptrun\.com/);
     expect(within(card).getByText(/terms are explained by our team/i)).toBeTruthy();
   });
 
@@ -610,5 +610,33 @@ describe("UpgradePanel", () => {
     render(<UpgradePanel feature="project_lab" initialPlan={LAUNCH[1]} />);
 
     expect(screen.getByText("₹2,999")).toBeTruthy();
+  });
+});
+
+describe("PromoOfferPoster & capped discount display", () => {
+  it("renders a modern 100% OFF promo poster with the rupee cap and shows the capped price on the plan card", async () => {
+    const cappedExpert: PublicPlan = {
+      ...paid("expert", "Expert", 4999, 2000, E.full),
+      discount_percent: 100,
+      max_discount_amount: 2000,
+      effective_discount_percent: 40,
+      is_discount_capped: true,
+      promo_title: "Flash Launch Offer",
+      redeemable: false,
+    };
+    get.mockResolvedValue({ currency: "INR", plans: [LAUNCH[0], cappedExpert, ACADEMY] });
+    render(<PricingPlans />);
+    await flush();
+
+    const poster = screen.getByRole("region", { name: /Flash Launch Offer: 100% OFF on Expert/i });
+    expect(within(poster).getByText("100% OFF")).toBeTruthy();
+    expect(within(poster).getByText(/Up to ₹2,000 off/i)).toBeTruthy();
+    expect(within(poster).getAllByText("₹2,999").length).toBeGreaterThanOrEqual(1);
+
+    const expertCard = screen.getByRole("heading", { name: "Expert" }).closest("div.flex-col") as HTMLElement;
+    expect(within(expertCard).getByText("100% off")).toBeTruthy();
+    expect(within(expertCard).getByText("up to ₹2,000")).toBeTruthy();
+    expect(within(expertCard).getByText("₹2,999")).toBeTruthy();
+    expect(within(expertCard).getByText(/40% applied/i)).toBeTruthy();
   });
 });

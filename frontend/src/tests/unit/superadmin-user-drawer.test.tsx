@@ -28,6 +28,7 @@ vi.mock("@/lib/impersonation", async () => {
 });
 
 import { UserManageDrawer } from "@/components/admin/superadmin/UserManageDrawer";
+import { resetBranchCatalog } from "@/lib/branches";
 
 const toast = vi.fn();
 const onClose = vi.fn();
@@ -104,6 +105,7 @@ const tab = (name: RegExp) => fireEvent.click(screen.getByRole("tab", { name }))
 
 beforeEach(() => {
   [get, post, put, del, toast, onClose, onChanged, beginImpersonation].forEach((m) => m.mockReset());
+  resetBranchCatalog();
 });
 
 afterEach(cleanup);
@@ -448,5 +450,60 @@ describe("Activity tab", () => {
     await open(managed({ activity: [] }), "activity");
 
     expect(screen.getByText(/nothing has been recorded/i)).toBeTruthy();
+  });
+});
+
+describe("Overview — shifting department and branch", () => {
+  it("lets superadmin shift a student from engineering to management and pick a management branch", async () => {
+    const catalog = {
+      departments: [
+        { code: "engineering", name: "Engineering & Technology", short: "Engineering", icon: "cpu", accent: "indigo" },
+        { code: "management", name: "Management", short: "Management", icon: "briefcase", accent: "violet" },
+      ],
+      disciplines: [
+        { code: "cse", name: "CSE / IT", short: "CSE", department: "engineering" },
+        { code: "mba", name: "MBA", short: "MBA", department: "management" },
+      ],
+      branches: [
+        { code: "cse", discipline: "cse", name: "Computer Science & Engineering", short: "CSE" },
+        { code: "mba_finance", discipline: "mba", name: "MBA (Finance)", short: "MBA-Fin" },
+      ],
+    };
+
+    const student = managed();
+    student.user.department = "engineering";
+    student.user.branch_code = "cse";
+    student.user.branch = "Computer Science & Engineering";
+
+    put.mockResolvedValue({ user: { ...student.user, department: "management", branch_code: "mba_finance", branch: "MBA (Finance)" } });
+
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/public/branches")) return Promise.resolve(catalog);
+      if (path === `/superadmin/users/${student.user.id}/manage`) return Promise.resolve(student);
+      if (path === `/superadmin/users/${student.user.id}/detail`) return Promise.resolve(DETAIL);
+      return Promise.resolve({});
+    });
+
+    render(<UserManageDrawer userId={student.user.id} onClose={onClose} onChanged={onChanged} triggerToast={toast} />);
+    await screen.findByRole("heading", { name: student.user.name });
+
+    fireEvent.click(screen.getByRole("button", { name: /edit details/i }));
+    const form = await screen.findByRole("form", { name: /edit account details/i });
+
+    const deptSelect = await within(form).findByLabelText("Department");
+    fireEvent.change(deptSelect, { target: { value: "management" } });
+
+    const branchSelect = within(form).getByLabelText("Branch") as HTMLSelectElement;
+    expect(branchSelect.value).toBe("");
+    fireEvent.change(branchSelect, { target: { value: "mba_finance" } });
+
+    fireEvent.click(within(form).getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/superadmin/users/5", {
+        department: "management",
+        branch_code: "mba_finance",
+      })
+    );
   });
 });

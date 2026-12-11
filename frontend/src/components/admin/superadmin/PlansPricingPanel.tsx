@@ -7,20 +7,28 @@ import { api, ApiError } from "@/lib/api";
 import { Modal } from "@/components/ui/Modal";
 import { PlanLimitsModal } from "./PlanLimitsModal";
 import { PriceTag } from "@/components/pricing/PriceTag";
-import { formatInr, previewSalePrice } from "@/lib/pricing";
+import { formatInr, previewCappedPricing } from "@/lib/pricing";
 import { notifyPricingChanged } from "@/lib/usePublicPlans";
 import type { AdminPlan, AdminPlansResponse, PlanLimits, PlanPricing } from "@/types/pricing";
 import { type ToastTrigger } from "@/lib/toast";
 
 const DISCOUNT_PRESETS = [0, 10, 20, 30, 40, 50, 75, 100];
+const CAP_PRESETS: (number | null)[] = [null, 1000, 2000, 3000];
 
 interface Draft {
   list: string;
   discount: string;
+  maxDiscount: string;
+  promoTitle: string;
 }
 
 function toDraft(plan: AdminPlan): Draft {
-  return { list: String(plan.list_price), discount: String(plan.discount_percent) };
+  return {
+    list: String(plan.list_price),
+    discount: String(plan.discount_percent),
+    maxDiscount: plan.max_discount_amount != null ? String(plan.max_discount_amount) : "",
+    promoTitle: plan.promo_title ?? "",
+  };
 }
 
 /** A whole, non-negative number typed into a field — or null while it is empty or not one. */
@@ -107,7 +115,10 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
       const draft = drafts[plan.code] ?? toDraft(plan);
       const list = wholeNumber(draft.list);
       const discount = wholeNumber(draft.discount);
-      const errors: { list?: string; discount?: string } = {};
+      const capTrimmed = draft.maxDiscount.trim();
+      const parsedCap = capTrimmed === "" ? null : wholeNumber(capTrimmed);
+      const promoTitle = draft.promoTitle.trim() || null;
+      const errors: { list?: string; discount?: string; maxDiscount?: string } = {};
 
       if (list === null || list < 1) errors.list = "Enter a whole number of rupees, at least ₹1.";
       else if (limits && list > limits.max_list_price) errors.list = `That's more than ${formatInr(limits.max_list_price)} — check for an extra zero.`;
@@ -115,11 +126,19 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
       if (discount === null) errors.discount = "Enter a whole percentage, 0 or more.";
       else if (limits && discount > limits.max_discount_percent) errors.discount = `A discount can be at most ${limits.max_discount_percent}%.`;
 
-      const valid = !errors.list && !errors.discount && list !== null && discount !== null;
-      const preview = valid ? previewSalePrice(list, discount) : null;
-      const dirty = valid && (list !== plan.list_price || discount !== plan.discount_percent);
+      if (capTrimmed !== "" && (parsedCap === null || parsedCap < 1)) {
+        errors.maxDiscount = "Enter a whole rupee cap of at least ₹1, or leave blank for no cap.";
+      } else if (parsedCap !== null && limits && parsedCap > limits.max_list_price) {
+        errors.maxDiscount = `Cap cannot exceed ${formatInr(limits.max_list_price)}.`;
+      }
 
-      return { list, discount, errors, valid, dirty, preview };
+      const valid = !errors.list && !errors.discount && !errors.maxDiscount && list !== null && discount !== null;
+      const preview = valid ? previewCappedPricing(list, discount, parsedCap) : null;
+      const origCap = plan.max_discount_amount ?? null;
+      const origPromo = plan.promo_title ?? null;
+      const dirty = valid && (list !== plan.list_price || discount !== plan.discount_percent || parsedCap !== origCap || promoTitle !== origPromo);
+
+      return { list, discount, maxDiscount: parsedCap, promoTitle, errors, valid, dirty, preview };
     },
     [drafts, limits]
   );
@@ -135,12 +154,19 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
     const makesFree = result.preview?.salePrice === 0 && !confirming.redeemable;
     if (makesFree && !understandsFree) return;
 
+    const origCap = confirming.max_discount_amount ?? null;
+    const origPromo = confirming.promo_title ?? null;
+    const capChanged = result.maxDiscount !== origCap;
+    const promoChanged = result.promoTitle !== origPromo;
+
     setSaving(true);
     setSaveError(null);
     try {
       const res = await api.put<{ plan: AdminPlan }>(`/superadmin/plans/${confirming.code}`, {
         list_price: result.list,
         discount_percent: result.discount,
+        ...(capChanged || result.maxDiscount !== null ? { max_discount_amount: result.maxDiscount } : {}),
+        ...(promoChanged || result.promoTitle !== null ? { promo_title: result.promoTitle } : {}),
         ...(makesFree ? { confirm_free_offer: true } : {}),
         version: confirming.version,
       });
@@ -216,7 +242,11 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
         {data.plans.map((plan) => {
           const draft = drafts[plan.code] ?? toDraft(plan);
           const result = evaluate(plan);
-          const touched = draft.list !== String(plan.list_price) || draft.discount !== String(plan.discount_percent);
+          const touched =
+            draft.list !== String(plan.list_price) ||
+            draft.discount !== String(plan.discount_percent) ||
+            draft.maxDiscount !== (plan.max_discount_amount != null ? String(plan.max_discount_amount) : "") ||
+            draft.promoTitle !== (plan.promo_title ?? "");
 
           // What the card previews: the draft while it is valid, otherwise what is live right now.
           const shown: PlanPricing = result.preview
@@ -225,6 +255,10 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
                 list_price: result.list ?? plan.list_price,
                 discount_percent: result.discount ?? plan.discount_percent,
                 discount_amount: result.preview.discountAmount,
+                max_discount_amount: result.maxDiscount,
+                effective_discount_percent: result.preview.effectivePercent,
+                is_discount_capped: result.preview.isCapped,
+                promo_title: result.promoTitle,
                 sale_price: result.preview.salePrice,
                 // What the student would see with this draft: a priced plan at ₹0 is a free offer, not a ₹0 price.
                 redeemable: (result.list ?? 0) > 0 && result.preview.salePrice === 0,
@@ -263,6 +297,12 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
               <div className="mt-4 rounded-control border border-border-subtle bg-elevated/50 p-4">
                 <div className="mb-2 text-3xs font-bold uppercase tracking-wide text-text-muted">What students see</div>
                 <PriceTag plan={shown} />
+                {shown.is_discount_capped && shown.max_discount_amount != null && (
+                  <p className="mt-2 rounded bg-accent-primary/10 px-2 py-1 text-3xs font-semibold text-accent-primary">
+                    Poster shows <strong>{shown.discount_percent}% OFF</strong> (up to {formatInr(shown.max_discount_amount)}) · Student pays{" "}
+                    <strong className="font-mono">{formatInr(shown.sale_price)}</strong> ({shown.effective_discount_percent}% effective off)
+                  </p>
+                )}
               </div>
 
               {plan.is_editable && !readOnly ? (
@@ -332,6 +372,65 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor={`${plan.code}-cap`} className="text-2xs font-bold text-primary">
+                      Max discount cap (₹, optional)
+                    </label>
+                    <p className="text-3xs text-text-muted">
+                      Optional ceiling in rupees — e.g. set a 100% discount with a ₹2,000 or ₹3,000 cap so the promo banner highlights 100% while checkout charges the capped price.
+                    </p>
+                    <input
+                      id={`${plan.code}-cap`}
+                      inputMode="numeric"
+                      value={draft.maxDiscount}
+                      onChange={(e) => setDraft(plan.code, { maxDiscount: e.target.value })}
+                      placeholder="Unlimited (no rupee cap)"
+                      aria-invalid={!!result.errors.maxDiscount}
+                      aria-describedby={result.errors.maxDiscount ? `${plan.code}-cap-error` : undefined}
+                      className={cn(
+                        "mt-1.5 w-full rounded-control border bg-elevated px-3 py-2 font-mono text-sm text-primary outline-none focus:border-accent-primary",
+                        result.errors.maxDiscount ? "border-status-danger" : "border-border-subtle"
+                      )}
+                    />
+                    {result.errors.maxDiscount && (
+                      <p id={`${plan.code}-cap-error`} role="alert" className="mt-1 text-3xs font-semibold text-status-danger">
+                        {result.errors.maxDiscount}
+                      </p>
+                    )}
+                    <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick discount cap values">
+                      {CAP_PRESETS.map((capPreset) => (
+                        <button
+                          key={capPreset === null ? "uncapped" : capPreset}
+                          type="button"
+                          onClick={() => setDraft(plan.code, { maxDiscount: capPreset === null ? "" : String(capPreset) })}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-3xs font-bold transition-colors",
+                            result.maxDiscount === capPreset
+                              ? "border-accent-primary bg-accent-primary/10 text-accent-primary"
+                              : "border-border-subtle bg-elevated text-text-secondary hover:text-primary"
+                          )}
+                        >
+                          {capPreset === null ? "No cap" : `Up to ${formatInr(capPreset)}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor={`${plan.code}-promo-title`} className="text-2xs font-bold text-primary">
+                      Offer poster title (optional)
+                    </label>
+                    <input
+                      id={`${plan.code}-promo-title`}
+                      type="text"
+                      maxLength={80}
+                      value={draft.promoTitle}
+                      onChange={(e) => setDraft(plan.code, { promoTitle: e.target.value })}
+                      placeholder="e.g. Flash Launch Offer"
+                      className="mt-1.5 w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                    />
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -466,6 +565,13 @@ export function PlansPricingPanel({ triggerToast, readOnly = false }: { triggerT
           <dl className="space-y-2.5 text-xs">
             <ChangeRow label="List price" from={formatInr(confirming.list_price)} to={formatInr(confirmingResult.list ?? 0)} />
             <ChangeRow label="Discount" from={`${confirming.discount_percent}%`} to={`${confirmingResult.discount}%`} />
+            {(confirming.max_discount_amount != null || confirmingResult.maxDiscount != null) && (
+              <ChangeRow
+                label="Max discount cap"
+                from={confirming.max_discount_amount != null ? `Up to ${formatInr(confirming.max_discount_amount)}` : "No cap"}
+                to={confirmingResult.maxDiscount != null ? `Up to ${formatInr(confirmingResult.maxDiscount)}` : "No cap"}
+              />
+            )}
             <ChangeRow
               label="Students pay"
               from={confirming.redeemable ? "Free" : formatInr(confirming.sale_price)}

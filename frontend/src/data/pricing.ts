@@ -89,7 +89,7 @@ export const INDIVIDUAL_PLANS: PricingPlan[] = [
     badge: "Mellow Academy",
     contactOnly: true,
     ctaLabel: "Contact our team",
-    ctaHref: "mailto:support@mellowvault.com?subject=Mellow%20Academy%20enquiry",
+    ctaHref: "mailto:support@aptrun.com?subject=Mellow%20Academy%20enquiry",
     features: [],
   },
 ];
@@ -119,7 +119,7 @@ export const MELLOW_ACADEMY = {
   priceNote: "Fees are shared by our team after a short conversation.",
   contactLabel: "Contact our team",
   terms: "Programme details and placement terms are explained by our team before you enrol.",
-  email: "support@mellowvault.com",
+  email: "support@aptrun.com",
 } as const;
 
 /**
@@ -195,7 +195,7 @@ export const INSTITUTION_OFFERS: InstitutionOffer[] = [
 /** The shared words around the two offers: how a conversation with the team goes, and where to write instead. */
 export const INSTITUTION_CONTACT = {
   contactLabel: "Contact our team",
-  email: "support@mellowvault.com",
+  email: "support@aptrun.com",
   intro: "Every campus is different, so there is no price list. Tell us about yours and we'll shape the plan with you.",
   steps: [
     { title: "Tell us about your campus", detail: "Your size, your departments and what you want to achieve." },

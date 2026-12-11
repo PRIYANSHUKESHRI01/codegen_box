@@ -196,4 +196,29 @@ describe("Bulk import files a whole roster under a year", () => {
     URL.createObjectURL = origCreate;
     URL.revokeObjectURL = origRevoke;
   });
+
+  it("shows the 'Shift existing students' toggle only for staff/college imports and sends shift_department=1 when checked", async () => {
+    calls.postFormData.mockResolvedValue({ import: { id: 7, original_filename: "mgmt.csv", status: "pending", total_rows: 0, processed_rows: 0, successful_rows: 0, failed_rows: 0, errors: null, created_at: new Date().toISOString() } });
+
+    render(<BulkImportStudentsPanel collegeName="Test College" variant="premium" />);
+    await waitFor(() => expect(calls.get).toHaveBeenCalled());
+    expect(screen.queryByLabelText(/Shift existing students to this department/i)).toBeNull();
+
+    cleanup();
+    render(<BulkImportStudentsPanel collegeId={4} collegeName="Test College" />);
+    await waitFor(() => expect(calls.get).toHaveBeenCalled());
+
+    const toggle = screen.getByLabelText(/Shift existing students to this department/i) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(true);
+
+    const file = new File(["name,email\nAsha,asha@c.test\n"], "mgmt.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText("Choose a student Excel or CSV file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: /Upload & Import/ }));
+
+    await waitFor(() => expect(calls.postFormData).toHaveBeenCalledTimes(1));
+    const form = calls.postFormData.mock.calls[0][1] as FormData;
+    expect(form.get("shift_department")).toBe("1");
+  });
 });

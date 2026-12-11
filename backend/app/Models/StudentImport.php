@@ -24,6 +24,7 @@ class StudentImport extends Model
         'department_code',
         'study_year',
         'branch_code',
+        'shift_department',
         'uploaded_by',
         'original_filename',
         'status',
@@ -41,6 +42,7 @@ class StudentImport extends Model
         return [
             'errors' => 'array',
             'completed_at' => 'datetime',
+            'shift_department' => 'boolean',
         ];
     }
 

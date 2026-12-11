@@ -9,6 +9,7 @@ use App\Models\College;
 use App\Models\PaymentOrder;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\BranchAssignmentService;
 use App\Services\IssuedCredentialVault;
 use App\Services\SubscriptionAdminPresenter;
 use App\Services\SubscriptionPresenter;
@@ -16,6 +17,7 @@ use App\Services\UserPurgeService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -102,6 +104,8 @@ class SuperAdminAccountController extends Controller
             'handle' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_dash', Rule::unique('users', 'handle')->ignore($user->id)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'roll_number' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'department' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'branch_code' => ['sometimes', 'nullable', 'string', 'max:40'],
             'branch' => ['sometimes', 'nullable', 'string', 'max:255'],
             'section' => ['sometimes', 'nullable', 'string', 'max:50'],
             'cgpa' => ['sometimes', 'nullable', 'numeric', 'between:0,10'],
@@ -121,31 +125,66 @@ class SuperAdminAccountController extends Controller
             }
         }
 
-        $before = $user->only(array_keys($validated));
-        $user->fill(collect($validated)->except('college_id')->all());
+        $hasDept = array_key_exists('department', $validated);
+        $hasBranchCode = array_key_exists('branch_code', $validated);
+        $hasBranchLabel = array_key_exists('branch', $validated);
+        $shiftRequested = $hasDept || $hasBranchCode || ($hasBranchLabel && $user->role === User::ROLE_USER);
 
-        if (array_key_exists('college_id', $validated)) {
-            $user->college_id = $validated['college_id'];
+        $plainKeys = ['name', 'email', 'handle', 'phone', 'roll_number', 'section', 'cgpa', 'backlogs'];
+        if (! $shiftRequested && $hasBranchLabel) {
+            $plainKeys[] = 'branch';
         }
 
-        // A changed number is no longer the one that was verified by SMS — they will have to verify it again.
-        if ($user->isDirty('phone')) {
-            $user->phone_verified_at = null;
-        }
+        $changes = DB::transaction(function () use ($user, $validated, $plainKeys, $shiftRequested, $hasDept, $hasBranchCode, $hasBranchLabel, $request) {
+            $before = $user->only(array_keys($validated));
+            $user->fill(collect($validated)->only($plainKeys)->all());
 
-        $changes = [];
-        foreach ($user->getDirty() as $field => $after) {
-            if (in_array($field, ['phone_verified_at'], true)) {
-                continue;
+            if (array_key_exists('college_id', $validated)) {
+                $user->college_id = $validated['college_id'];
             }
-            $changes[$field] = ['from' => $before[$field] ?? null, 'to' => $after];
-        }
+
+            // A changed number is no longer the one that was verified by SMS — they will have to verify it again.
+            if ($user->isDirty('phone')) {
+                $user->phone_verified_at = null;
+            }
+
+            $changes = [];
+            foreach ($user->getDirty() as $field => $after) {
+                if (in_array($field, ['phone_verified_at'], true)) {
+                    continue;
+                }
+                $changes[$field] = ['from' => $before[$field] ?? null, 'to' => $after];
+            }
+
+            if ($user->isDirty()) {
+                if ($shiftRequested) {
+                    // Defer branch resolution to shiftDepartmentAndBranch below so an old branch label
+                    // doesn't override a simultaneous college/department move.
+                    $user->skipBranchResolution = true;
+                }
+                $user->save();
+            }
+
+            if ($shiftRequested) {
+                $shiftChanges = app(BranchAssignmentService::class)->shiftDepartmentAndBranch(
+                    student: $user,
+                    department: $validated['department'] ?? null,
+                    departmentExplicit: $hasDept,
+                    branchCode: $validated['branch_code'] ?? null,
+                    branchCodeExplicit: $hasBranchCode,
+                    branchLabel: $validated['branch'] ?? null,
+                    branchLabelExplicit: $hasBranchLabel,
+                    actor: $request->user(),
+                );
+                $changes = array_merge($changes, $shiftChanges);
+            }
+
+            return $changes;
+        });
 
         if ($changes === []) {
             return response()->json(['user' => $this->identity($user->fresh(['college:id,name', 'company:id,name', 'blockedBy:id,name']))]);
         }
-
-        $user->save();
 
         ActivityLog::record($request->user(), "Edited an account's details", 'User', $user->name, [
             'user_id' => $user->id,
@@ -316,6 +355,7 @@ class SuperAdminAccountController extends Controller
     {
         return [
             'id' => $user->id,
+            'aptrun_id' => $user->aptrun_id ?? null,
             'name' => $user->name,
             'email' => $user->email,
             'handle' => $user->handle,
@@ -326,7 +366,10 @@ class SuperAdminAccountController extends Controller
             'company' => $user->company ? ['id' => $user->company->id, 'name' => $user->company->name] : null,
             'section' => $user->section,
             'roll_number' => $user->roll_number,
+            'department' => $user->department,
             'branch' => $user->branch,
+            'branch_code' => $user->branch_code,
+            'discipline' => $user->discipline,
             'cgpa' => $user->cgpa,
             'backlogs' => $user->backlogs,
             'permissions' => $user->permissions,

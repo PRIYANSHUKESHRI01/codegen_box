@@ -7,6 +7,7 @@ const withBundleAnalyzer = bundleAnalyzer({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  productionBrowserSourceMaps: false,
 
   // A plain static HTML/CSS/JS build (the `out/` folder) — required for
   // BigRock shared hosting, which has no persistent Node.js process to run

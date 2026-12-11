@@ -89,6 +89,19 @@ describe("<AptBotWidget />", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("renders fully visible with Ask aptBot pill and circle on landing and all before-login public pages", () => {
+    mockUser = null;
+
+    for (const publicRoute of ["/", "/pricing", "/verify", "/colleges", "/login"]) {
+      mockPathname = publicRoute;
+      const { unmount } = render(<AptBotWidget />);
+      expect(screen.getByTestId("aptbot-docked-circle")).toBeTruthy();
+      expect(screen.getByText(/^Ask$/i)).toBeTruthy();
+      expect(screen.getByLabelText("aptBot")).toBeTruthy();
+      unmount();
+    }
+  });
+
   it("opens on click and shrinks back to the right-side blue circle when closed", async () => {
     render(<AptBotWidget />);
     fireEvent.click(screen.getByLabelText(/Open AptBot Instant Assistant/i));
@@ -201,10 +214,16 @@ describe("<AptBotWidget />", () => {
     });
   });
 
-  it("does not render when user is unauthenticated on /login", () => {
+  it("renders when user is unauthenticated on /login and hides for staff/admin users", () => {
     mockUser = null;
     mockPathname = "/login";
-    const { container } = render(<AptBotWidget />);
+    const { container, rerender } = render(<AptBotWidget />);
+    expect(container.firstChild).not.toBeNull();
+    expect(screen.getByText(/^Ask$/i)).toBeTruthy();
+
+    mockUser = { id: 1, name: "Superadmin", email: "sa@aptrun.com", role: "superadmin" };
+    mockPathname = "/superadmin";
+    rerender(<AptBotWidget />);
     expect(container.firstChild).toBeNull();
   });
 });

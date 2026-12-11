@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isBellOpen, markRead, safeInternalPath, subscribeToArrivals, subscribeToBellOpen, type AppNotification } from "@/lib/notifications";
+import { isBellOpen, markRead, resolveNotificationPath, subscribeToArrivals, subscribeToBellOpen, type AppNotification } from "@/lib/notifications";
 import { NotificationIcon, SEVERITY_STYLE } from "./notificationUi";
 
 const MAX_TOASTS = 3;
@@ -66,7 +66,7 @@ export function NotificationToaster() {
       return;
     }
     void markRead(n.id);
-    const path = safeInternalPath(n.url);
+    const path = resolveNotificationPath(n);
     if (path) router.push(path);
   };
 

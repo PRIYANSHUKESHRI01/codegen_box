@@ -44,7 +44,7 @@ test.describe("Footer and public content pages", () => {
     await page.goto("/");
     const footer = page.locator("footer");
     expect(await footer.locator('a[href="#"]').count()).toBe(0);
-    await expect(footer.locator('a[href="mailto:support@mellowvault.com"]').first()).toBeVisible();
+    await expect(footer.locator('a[href="mailto:support@aptrun.com"]').first()).toBeVisible();
   });
 
   test("a feature page offers the right call to action and related pages", async ({ page }) => {

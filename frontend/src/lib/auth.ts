@@ -37,6 +37,7 @@ export interface AuthCompany {
 
 export interface AuthUser {
   id: number;
+  aptrun_id?: string | null;
   name: string;
   email: string;
   role: Role;

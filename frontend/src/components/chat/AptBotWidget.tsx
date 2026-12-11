@@ -436,14 +436,12 @@ export function AptBotWidget() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen]);
 
-  // Only show AptBot after login for student users, and hide it on proctored assessments,
-  // coding workbenches, admin/staff consoles, and auth pages so it never distracts or blocks UI controls.
-  const isStudentUser = Boolean(user && user.role === "user");
+  // Show AptBot on the landing page and all pre-login/public pages, plus student dashboard pages after login.
+  // Hide it for staff/admin users, on admin/staff consoles, on proctored assessments/coding workbenches,
+  // and on /dashboard* routes while signed out.
   const p = pathname ?? "";
+  const isStaffOrAdminUser = Boolean(user && user.role !== "user");
   const isHiddenRoute =
-    p === "/" ||
-    p.startsWith("/login") ||
-    p.startsWith("/signup") ||
     p.startsWith("/aptrun-staff") ||
     p.startsWith("/mellow-internal") ||
     p.startsWith("/admin") ||
@@ -456,11 +454,15 @@ export function AptBotWidget() {
     p.startsWith("/dashboard/practice/view") ||
     p.startsWith("/dashboard/contests/problem") ||
     p.startsWith("/dashboard/contests/view") ||
-    p.startsWith("/dashboard/projects/workspace");
+    p.startsWith("/dashboard/projects/workspace") ||
+    (p.startsWith("/dashboard") && !user);
 
-  if (!isStudentUser || isHiddenRoute) {
+  if (isStaffOrAdminUser || isHiddenRoute) {
     return null;
   }
+
+  const isPublicPage = !user || !p.startsWith("/dashboard");
+  const showLauncherPill = isPublicPage || isHovered;
 
   /**
    * Select a Topic:
@@ -648,15 +650,18 @@ export function AptBotWidget() {
           <motion.div
             key="aptbot-dock-launcher"
             initial={{ opacity: 0, x: 40, scale: 0.75 }}
-            animate={{ opacity: 1, x: isHovered ? -16 : 14, scale: 1 }}
+            animate={{ opacity: 1, x: isPublicPage ? 0 : isHovered ? -16 : 14, scale: 1 }}
             exit={{ opacity: 0, x: 40, scale: 0.7 }}
             transition={{ type: "spring", stiffness: 380, damping: 28 }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
-            className="fixed bottom-7 right-0 z-40 flex items-center gap-2.5"
+            className={cn(
+              "fixed z-40 flex items-center gap-2.5",
+              isPublicPage ? "bottom-6 right-5" : "bottom-7 right-0"
+            )}
           >
             <AnimatePresence>
-              {isHovered && (
+              {showLauncherPill && (
                 <motion.button
                   key="aptbot-hover-pill"
                   type="button"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import type { OnMount } from "@monaco-editor/react";
@@ -111,7 +111,7 @@ interface CodeEditorPanelProps {
   disableCopyPaste?: boolean;
 }
 
-export function CodeEditorPanel({
+export const CodeEditorPanel = memo(function CodeEditorPanel({
   language,
   availableLanguages,
   onLanguageChange,
@@ -131,6 +131,44 @@ export function CodeEditorPanel({
   const submitRef = useRef(onSubmit);
   runRef.current = onRun;
   submitRef.current = onSubmit;
+
+  const editorOptions = useMemo(
+    () => ({
+      fontSize,
+      minimap: { enabled: false },
+      automaticLayout: true,
+      scrollBeyondLastLine: false,
+      smoothScrolling: true,
+      // Allow page / parent containers to scroll smoothly when the editor has no vertical overflow or reaches top/bottom.
+      scrollbar: {
+        alwaysConsumeMouseWheel: false,
+        vertical: "auto" as const,
+        horizontal: "auto" as const,
+      },
+      tabSize: language === "javascript" ? 2 : 4,
+      // gofmt's style (and the Go starter code) is tabs; every other language here is spaces.
+      insertSpaces: language !== "go",
+      // Without this Monaco guesses the indentation from whatever code is loaded (the previous
+      // language's starter, or a pasted snippet) and ignores the two options above.
+      detectIndentation: false,
+      padding: { top: 14 },
+      renderLineHighlight: "gutter" as const,
+      fontLigatures: true,
+      // Monaco renders its text as real DOM spans (not canvas), so it
+      // reads var(--font-mono) exactly like any other element —
+      // meaning the editor is the one place in the app that was
+      // hardcoding its own mono stack rather than using the site's.
+      // 'SF Mono' listed first meant every Mac visitor saw the code
+      // editor in a visibly different typeface from every other
+      // monospace value on the page (ratings, timestamps, table
+      // figures), which is the exact cross-page drift this pass
+      // fixes elsewhere via the shared type scale.
+      fontFamily: "var(--font-mono), 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace",
+      cursorBlinking: "smooth" as const,
+      ...(restrictClipboard || disableCopyPaste ? { contextmenu: false, dropIntoEditor: { enabled: false } } : {}),
+    }),
+    [fontSize, language, restrictClipboard, disableCopyPaste]
+  );
 
   const handleMount: OnMount = (editorInstance, monaco) => {
     attachDragAutoScroll(editorInstance);
@@ -188,49 +226,23 @@ export function CodeEditorPanel({
       </div>
 
       <div
-        className="flex-1 min-h-0"
+        className="flex-1 min-h-0 relative overflow-hidden"
         {...(restrictClipboard || disableCopyPaste ? EDITOR_CLIPBOARD_SOURCE_PROPS : {})}
         onCopy={disableCopyPaste ? (e) => e.preventDefault() : undefined}
         onCut={disableCopyPaste ? (e) => e.preventDefault() : undefined}
         onPaste={disableCopyPaste ? (e) => e.preventDefault() : undefined}
       >
         <MonacoEditor
+          height="100%"
           language={monacoLanguageFor(language)}
           value={code}
           onChange={(value) => onCodeChange(value ?? "")}
           onMount={handleMount}
           theme="vs-dark"
           loading={<EditorBootPlaceholder />}
-          options={{
-            fontSize,
-            minimap: { enabled: false },
-            automaticLayout: true,
-            scrollBeyondLastLine: false,
-            smoothScrolling: true,
-            tabSize: language === "javascript" ? 2 : 4,
-            // gofmt's style (and the Go starter code) is tabs; every other language here is spaces.
-            insertSpaces: language !== "go",
-            // Without this Monaco guesses the indentation from whatever code is loaded (the previous
-            // language's starter, or a pasted snippet) and ignores the two options above.
-            detectIndentation: false,
-            padding: { top: 14 },
-            renderLineHighlight: "gutter",
-            fontLigatures: true,
-            // Monaco renders its text as real DOM spans (not canvas), so it
-            // reads var(--font-mono) exactly like any other element —
-            // meaning the editor is the one place in the app that was
-            // hardcoding its own mono stack rather than using the site's.
-            // 'SF Mono' listed first meant every Mac visitor saw the code
-            // editor in a visibly different typeface from every other
-            // monospace value on the page (ratings, timestamps, table
-            // figures), which is the exact cross-page drift this pass
-            // fixes elsewhere via the shared type scale.
-            fontFamily: "var(--font-mono), 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace",
-            cursorBlinking: "smooth",
-            ...(restrictClipboard || disableCopyPaste ? { contextmenu: false, dropIntoEditor: { enabled: false } } : {}),
-          }}
+          options={editorOptions}
         />
       </div>
     </div>
   );
-}
+});

@@ -10,7 +10,7 @@ import { FEATURE_PAGES, FOOTER_FEATURE_GROUPS, featureHref } from "@/data/featur
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const SUPPORT_EMAIL = "support@mellowvault.com";
+const SUPPORT_EMAIL = "support@aptrun.com";
 const SUPPORT_PHONE_DISPLAY = "+91 93111 48660";
 const SUPPORT_PHONE_HREF = "tel:+919311148660";
 const LOCATION = "Noida / New Delhi, India";
@@ -112,6 +112,7 @@ const COLUMNS: FooterColumn[] = [
     icon: Building2,
     links: [
       { label: "About", href: "/about" },
+      { label: "Verify Certificate", href: "/verify" },
       { label: "Blog", href: "/blog" },
       { label: "Pricing", href: "/pricing" },
       { label: "Rewards", href: "/rewards" },

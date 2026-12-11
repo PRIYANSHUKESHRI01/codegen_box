@@ -9,6 +9,7 @@ export type PlatformRole = "superadmin" | "admin_internal" | "admin_tpo" | "admi
 /** A user of ANY role, as returned by the superadmin-only /superadmin/users cross-role directory. */
 export interface ApiPlatformUser {
   id: number;
+  aptrun_id?: string | null;
   name: string;
   email: string;
   handle: string | null;

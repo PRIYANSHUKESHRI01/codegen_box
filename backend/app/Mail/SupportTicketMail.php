@@ -17,7 +17,7 @@ class SupportTicketMail extends Mailable
 
     public function build(): self
     {
-        $fromAddress = config('mail.from.address', 'support@mellowvault.com');
+        $fromAddress = config('mail.from.address', 'support@aptrun.com');
         $fromName = config('mail.from.name', 'AptRun Support');
 
         return $this->subject("[AptBot Support] Ticket #{$this->ticket->ticket_number} — {$this->ticket->subject}")

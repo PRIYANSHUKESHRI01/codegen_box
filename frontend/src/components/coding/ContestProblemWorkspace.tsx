@@ -3,6 +3,7 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { motion } from "framer-motion";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import {
   GripVertical,
@@ -34,6 +35,8 @@ import { useAuthGuard } from "@/lib/useAuthGuard";
 import { pickInitialLanguage, recallLastLanguage, rememberLastLanguage } from "@/lib/studentPreferences";
 import { cn } from "@/lib/utils";
 import { useProctoring } from "@/lib/proctoring/useProctoring";
+import { useVaultDualCamera } from "@/lib/vaultProctoring/useVaultDualCamera";
+import { VaultBackCameraCard } from "@/components/proctoring/VaultBackCameraCard";
 import { ProctoringConsentGate } from "@/components/proctoring/ProctoringConsentGate";
 import { contestProblemHref } from "@/components/contests/ContestProblemRow";
 import { loadContestProblem, peekContestProblem, prefetchContestProblem, seedContestProblems } from "@/lib/contestProblemPrefetch";
@@ -111,6 +114,10 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   const [solvedProblemIds, setSolvedProblemIds] = useState<Set<string>>(() => new Set());
   const [savedDraftProblemIds, setSavedDraftProblemIds] = useState<Set<string>>(() => new Set());
   const [questionsPreloaded, setQuestionsPreloaded] = useState(false);
+  const [dualCameraRequired, setDualCameraRequired] = useState(false);
+  const [estimatedDurationSeconds, setEstimatedDurationSeconds] = useState<number>(3600);
+  const [contestTitle, setContestTitle] = useState<string>("");
+  const [campusSubmitted, setCampusSubmitted] = useState(false);
   const [finishingCampusRound, setFinishingCampusRound] = useState(false);
   const [advancingNextStage, setAdvancingNextStage] = useState(false);
   const [autoAdvanceCountdown, setAutoAdvanceCountdown] = useState<number | null>(null);
@@ -139,8 +146,38 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   }, [code, language]);
   const getCurrentCode = useCallback(() => codeRef.current, []);
 
+  const draftSaveTimerRef = useRef<number | null>(null);
+  const flushDraftSave = useCallback(
+    (targetProblemId?: string | number, targetLang?: string, targetCode?: string) => {
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+      if (typeof window === "undefined" || !slug) return;
+      const pid = String(targetProblemId ?? contestProblemId ?? "");
+      if (!pid) return;
+      const lang = targetLang ?? codeRef.current.language;
+      const val = targetCode ?? codeRef.current.code;
+      window.localStorage.setItem(draftKey(slug, pid, lang), val);
+    },
+    [slug, contestProblemId]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const dualCamStartExtrasRef = useRef<() => Record<string, unknown> | null>(() => null);
+  const dualCamSuspiciousRef = useRef<(type: string, data?: Record<string, unknown>) => void>(() => undefined);
+
   const proctoringReady =
     status === "ready" &&
+    !campusSubmitted &&
     Boolean(slug && contestProblemId) &&
     loadState !== "not_found" &&
     loadState !== "forbidden" &&
@@ -154,7 +191,70 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     requireChromium: isCampusFlow,
     enabled: proctoringReady,
     getCurrentCode,
+    getStartExtras: () => dualCamStartExtrasRef.current(),
+    onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
+
+  const dualCamEnabled = Boolean(
+    proctoringReady &&
+      dualCameraRequired &&
+      proctoring.phase !== "locked" &&
+      proctoring.phase !== "completed"
+  );
+
+  const dualCam = useVaultDualCamera({
+    enabled: dualCamEnabled,
+    surface: "contest",
+    contestSlug: slug,
+    interviewLive: proctoring.phase === "active" || proctoring.phase === "fullscreen_lost",
+    interviewEnded: campusSubmitted || proctoring.phase === "locked" || proctoring.phase === "completed",
+    frontCameraStream: proctoring.cameraStream,
+    estimatedDurationSeconds,
+  });
+
+  useEffect(() => {
+    dualCamStartExtrasRef.current = () => (dualCam.pairToken ? { pair_token: dualCam.pairToken } : null);
+  }, [dualCam.pairToken]);
+
+  useEffect(() => {
+    dualCamSuspiciousRef.current = (type, data) => {
+      if (dualCamEnabled) dualCam.triggerSuspiciousCapture(type, data);
+    };
+  }, [dualCamEnabled, dualCam]);
+
+  const prevPhoneLiveRef = useRef(false);
+  const backCamBlockedRef = useRef(false);
+  useEffect(() => {
+    if (!dualCamEnabled) return;
+    if (dualCam.isPhoneLive) {
+      prevPhoneLiveRef.current = true;
+    }
+    const isLiveRoom = proctoring.phase === "active" || proctoring.phase === "fullscreen_lost";
+    const disconnectedInRoom =
+      isLiveRoom &&
+      !campusSubmitted &&
+      !backCamBlockedRef.current &&
+      (Boolean(dualCam.phoneLocked) ||
+        dualCam.phoneStatus === "disconnected" ||
+        (prevPhoneLiveRef.current && !dualCam.isPhoneLive));
+
+    if (disconnectedInRoom) {
+      backCamBlockedRef.current = true;
+      const reason =
+        dualCam.phoneLockReason ||
+        "Your coding round has been blocked because your back-side phone camera disconnected during the test.";
+      dualCam.triggerSuspiciousCapture("back_camera_disconnected");
+      void api
+        .post(`${proctoringBasePath}/proctoring/violations`, {
+          type: "back_camera_disconnected",
+          meta: { reason },
+          current_code: codeRef.current.code,
+          language: codeRef.current.language,
+        })
+        .catch(() => undefined);
+      proctoring.lockSession(reason);
+    }
+  }, [dualCamEnabled, dualCam, proctoring, campusSubmitted, proctoringBasePath]);
 
   const problemHref = useCallback(
     (targetId: number | string) => {
@@ -176,9 +276,12 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   );
 
   const applyLoadedProblem = useCallback(
-    (res: { problem: ProblemDetail; points: number }) => {
+    (res: { problem: ProblemDetail; points: number; dual_camera_required?: boolean }) => {
       setProblem(res.problem);
       setPoints(res.points);
+      if (typeof res.dual_camera_required === "boolean") {
+        setDualCameraRequired(res.dual_camera_required);
+      }
       setRevealedHints(0);
       setActiveExample(0);
       setConsoleTab("testcase");
@@ -195,7 +298,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
       // Persist the active question's current buffer synchronously before toggling so no code progress is ever lost.
       if (problem && contestProblemId && typeof window !== "undefined") {
-        window.localStorage.setItem(draftKey(slug, String(contestProblemId), language), code);
+        flushDraftSave(contestProblemId, language, code);
         if (code !== (problem.starter_code[language] ?? "")) {
           setSavedDraftProblemIds((prev) => new Set(prev).add(String(contestProblemId)));
         }
@@ -225,10 +328,13 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     if (isCampusFlow) {
       router.prefetch("/dashboard/interviews/session");
     }
-    if (!slug || !contestProblemId) {
-      setLoadState("not_found");
-      return;
-    }
+      if (!slug) {
+        setLoadState("not_found");
+        return;
+      }
+      if (!contestProblemId) {
+        return;
+      }
 
     const cached = peekContestProblem(slug, contestProblemId);
     if (cached) {
@@ -271,16 +377,33 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       .get<ContestDetail>(`/contests/${slug}?include_details=1`)
       .then((res) => {
         if (cancelled) return;
+        if (res.title) setContestTitle(res.title);
+        if (typeof res.dual_camera_required === "boolean") {
+          setDualCameraRequired(res.dual_camera_required);
+        }
+        if (res.start_at && res.end_at) {
+          const secs = Math.round((Date.parse(res.end_at) - Date.parse(res.start_at)) / 1000);
+          if (Number.isFinite(secs) && secs > 60) {
+            setEstimatedDurationSeconds(Math.min(14400, secs));
+          }
+        }
         if (!res.problems || res.problems.length === 0) {
           if (isCampusFlow && !peekContestProblem(slug, contestProblemId)) {
             setLoadState("forbidden");
+          } else if (!contestProblemId) {
+            setLoadState("not_found");
           }
           return;
         }
-        let hydratedActive = Boolean(peekContestProblem(slug, contestProblemId));
+        const resolvedProblemId = contestProblemId || String(res.problems[0].id);
+        if (!contestProblemId && resolvedProblemId) {
+          setActiveProblemId(resolvedProblemId);
+          setProctoringAnchorId((prev) => prev || resolvedProblemId);
+        }
+        let hydratedActive = Boolean(peekContestProblem(slug, resolvedProblemId));
         if (res.problem_details) {
           seedContestProblems(slug, res.problem_details);
-          const match = res.problem_details.find((item) => String(item.id) === String(contestProblemId));
+          const match = res.problem_details.find((item) => String(item.id) === String(resolvedProblemId));
           if (match) {
             applyLoadedProblem({ problem: match.problem, points: match.points });
             hydratedActive = true;
@@ -290,13 +413,13 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
         const solvedFromServer = new Set<string>();
         res.problems.forEach((cp) => {
           if (cp.solved) solvedFromServer.add(String(cp.id));
-          if (!res.problem_details && String(cp.id) !== String(contestProblemId)) {
+          if (!res.problem_details && String(cp.id) !== String(resolvedProblemId)) {
             prefetchContestProblem(slug, cp.id);
           }
         });
         // Fallback single fetch only if bulk response did not hydrate the active problem
-        if (isCampusFlow && !hydratedActive && contestProblemId) {
-          loadContestProblem(slug, contestProblemId)
+        if ((isCampusFlow || !contestProblemId) && !hydratedActive && resolvedProblemId) {
+          loadContestProblem(slug, resolvedProblemId)
             .then((single) => {
               if (!cancelled) applyLoadedProblem(single);
             })
@@ -354,10 +477,16 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   const handleFinishCampusDriveRound = useCallback(async () => {
     if (finishingCampusRound) return;
     if (typeof window !== "undefined" && problem && contestProblemId) {
-      window.localStorage.setItem(draftKey(slug, String(contestProblemId), language), code);
+      flushDraftSave(contestProblemId, language, code);
     }
     setFinishingCampusRound(true);
     try {
+      if (dualCamEnabled) {
+        await Promise.race([
+          dualCam.captureFinalScheduledIfNeeded(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
       if (campusDriveSlug) {
         await api.post(
           `/campus-drives/${encodeURIComponent(campusDriveSlug)}/rounds/${encodeURIComponent(campusRoundNum || "2")}/finish`,
@@ -365,13 +494,15 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
         );
       }
       proctoring.endSession();
-      toast.success("Coding round submitted! Returning to your drive.");
-      nav.go(backHref);
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+      setCampusSubmitted(true);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not finalize coding round. Please try again.");
       setFinishingCampusRound(false);
     }
-  }, [finishingCampusRound, problem, contestProblemId, slug, language, code, campusDriveSlug, campusRoundNum, proctoring, nav, backHref]);
+  }, [finishingCampusRound, problem, contestProblemId, flushDraftSave, language, code, dualCamEnabled, dualCam, campusDriveSlug, campusRoundNum, proctoring]);
 
   const handleAdvanceToInterview = useCallback(async () => {
     if (isCampusDrive) {
@@ -432,31 +563,50 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problem, language, contestProblemId]);
 
-  const handleLanguageChange = (next: string) => {
-    setLanguage(next);
-    rememberLastLanguage(user?.id, next);
-  };
+  const handleLanguageChange = useCallback(
+    (next: string) => {
+      flushDraftSave();
+      setLanguage(next);
+      rememberLastLanguage(user?.id, next);
+    },
+    [flushDraftSave, user?.id]
+  );
 
-  const handleCodeChange = (value: string) => {
-    setCode(value);
-    if (!problem) return;
-    window.localStorage.setItem(draftKey(slug, contestProblemId, language), value);
-    setSavedDraftProblemIds((prev) => {
-      if (prev.has(String(contestProblemId))) return prev;
-      const next = new Set(prev);
-      next.add(String(contestProblemId));
-      return next;
-    });
-    setSavedAt(Date.now());
-  };
+  const handleCodeChange = useCallback(
+    (value: string) => {
+      setCode(value);
+      if (!problem) return;
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+      }
+      const targetId = String(contestProblemId);
+      const targetLang = language;
+      draftSaveTimerRef.current = window.setTimeout(() => {
+        draftSaveTimerRef.current = null;
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(draftKey(slug, targetId, targetLang), value);
+        }
+      }, 250);
+      setSavedDraftProblemIds((prev) => {
+        if (prev.has(targetId)) return prev;
+        const next = new Set(prev);
+        next.add(targetId);
+        return next;
+      });
+      setSavedAt(Date.now());
+    },
+    [problem, contestProblemId, language, slug]
+  );
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     if (!problem) return;
     const starter = problem.starter_code[language] ?? "";
     setCode(starter);
-    window.localStorage.setItem(draftKey(slug, contestProblemId, language), starter);
+    flushDraftSave(contestProblemId, language, starter);
     setSavedAt(Date.now());
-  };
+  }, [problem, language, flushDraftSave, contestProblemId]);
+
+  const handleRevealNextHint = useCallback(() => setRevealedHints((n) => n + 1), []);
 
   const ensureConsoleVisible = () => {
     const panel = consolePanel.current;
@@ -507,8 +657,21 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   });
   const { state: runState, lastAction, result: runResult, error: runError, progress, startedAt, resultKey, execute: executeCode } = judge;
 
-  const handleRun = () => void executeCode("run");
-  const handleSubmit = () => void executeCode("submit");
+  const handleRun = useCallback(() => {
+    flushDraftSave();
+    void executeCode("run");
+  }, [flushDraftSave, executeCode]);
+  const handleSubmit = useCallback(() => {
+    flushDraftSave();
+    void executeCode("submit");
+  }, [flushDraftSave, executeCode]);
+  const handleRetry = useCallback(() => {
+    if (lastAction) void executeCode(lastAction);
+  }, [lastAction, executeCode]);
+  const availableLanguages = useMemo(
+    () => (problem ? Object.keys(problem.starter_code) : []),
+    [problem]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -533,10 +696,102 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       title={isCampusDrive ? "Placement Drive · Coding Round" : isCampusFlow ? "Launchpad Coding Round" : "Contest Arena"}
       fullBleed
       defaultSidebarCollapsed
-      hideChrome={isCampusFlow || proctoring.phase === "active" || proctoring.phase === "fullscreen_lost"}
+      hideChrome={isCampusFlow || campusSubmitted || proctoring.phase === "active" || proctoring.phase === "fullscreen_lost"}
     >
       <div className="flex flex-col flex-1 min-h-0">
-        {loadState === "not_found" && (
+        {campusSubmitted && (
+          <div data-testid="campus-drive-coding-submitted-screen" className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-background p-6 text-center">
+            <RoomBackdrop />
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full max-w-md rounded-[28px] border border-emerald-500/25 bg-surface/95 backdrop-blur-md p-8 shadow-card space-y-6"
+            >
+              <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+                <motion.span
+                  aria-hidden
+                  initial={{ scale: 0.8, opacity: 0.55 }}
+                  animate={{ scale: 1.4, opacity: 0 }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inset-0 rounded-full bg-emerald-500/25"
+                />
+                <motion.span
+                  aria-hidden
+                  initial={{ scale: 0.85, opacity: 0.4 }}
+                  animate={{ scale: 1.2, opacity: 0 }}
+                  transition={{ duration: 1.8, delay: 0.35, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inset-2 rounded-full bg-emerald-500/20"
+                />
+                <motion.div
+                  initial={{ scale: 0.35, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 260, damping: 18 }}
+                  className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-[0_18px_40px_-10px_rgba(16,185,129,0.55)] ring-4 ring-emerald-500/20"
+                >
+                  <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <motion.path
+                      d="M5 13l4 4L19 7"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.48, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </svg>
+                </motion.div>
+              </div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.18, ease: "easeOut" }}
+                className="space-y-2"
+              >
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-3 py-1 text-3xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/25">
+                  Placement Drive{campusRoundNum ? ` · Round ${campusRoundNum}` : ""}
+                </span>
+                <h2 className="text-2xl font-black tracking-tight text-primary">Coding Round Submitted</h2>
+                <p className="text-xs leading-relaxed text-text-secondary">
+                  Your solutions for <strong className="font-semibold text-primary">{contestTitle || "this coding assessment"}</strong> have been securely saved and submitted. Updates will be shared by your placement cell.
+                </p>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.28, ease: "easeOut" }}
+                className="grid grid-cols-2 gap-2.5 rounded-2xl border border-border-subtle bg-elevated/75 p-3.5 text-left text-2xs"
+              >
+                <div>
+                  <span className="text-text-muted block">Submitted</span>
+                  <span className="font-extrabold text-primary text-sm">
+                    {Math.max(submittedProblemIds.size, solvedProblemIds.size)}/{Math.max(1, contestProblems.length)} Questions
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Status</span>
+                  <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">Submitted</span>
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: 0.35, ease: "easeOut" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => nav.go(backHref)}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition-all hover:brightness-105 active:scale-[0.98]"
+                >
+                  <span>Back to Placement Drive</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </button>
+              </motion.div>
+            </motion.div>
+          </div>
+        )}
+
+        {!campusSubmitted && loadState === "not_found" && (
           <CenteredNotice
             heading="Problem not found"
             body={isCampusFlow ? "This coding assessment question doesn't exist." : "This contest problem doesn't exist."}
@@ -545,7 +800,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
           />
         )}
 
-        {loadState === "forbidden" && (
+        {!campusSubmitted && loadState === "forbidden" && (
           <CenteredNotice
             heading={forbiddenMessage?.toLowerCase().includes("suspicious") || forbiddenMessage?.toLowerCase().includes("locked out") ? "Blocked · Suspicious Activity" : "Not available yet"}
             body={
@@ -559,11 +814,11 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
           />
         )}
 
-        {loadState === "error" && (
+        {!campusSubmitted && loadState === "error" && (
           <CenteredNotice heading="Couldn't load this problem" body="Something went wrong talking to the server. Please try again." retry />
         )}
 
-        {(loadState === "loading" || loadState === "ready") && proctoring.phase === "idle" && (
+        {!campusSubmitted && (loadState === "loading" || loadState === "ready") && proctoring.phase === "idle" && (
           <ProctoringScreenFrame testId="proctoring-preparing">
             <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-background p-6 text-center">
               <RoomBackdrop />
@@ -582,7 +837,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
           </ProctoringScreenFrame>
         )}
 
-        {(loadState === "loading" || loadState === "ready") &&
+        {!campusSubmitted &&
+          (loadState === "loading" || loadState === "ready") &&
           (proctoring.phase === "consent" || proctoring.phase === "starting" || proctoring.phase === "blocked") && (
             <ProctoringConsentGate
               phase={proctoring.phase}
@@ -593,6 +849,10 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               onConsent={(photo, descriptor) => {
                 if (loadState !== "ready" || !problem) {
                   toast.info("Still finishing loading all coding questions — please wait a moment.");
+                  return;
+                }
+                if (dualCamEnabled && !dualCam.isPhoneLive) {
+                  toast.error("Please scan the QR code and connect your back-side phone camera before starting.");
                   return;
                 }
                 if (photo) proctoring.setBaselineIdentity?.(photo, descriptor);
@@ -617,14 +877,18 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               cameraStream={proctoring.cameraStream}
               candidateName={user?.name ?? ""}
               onLeave={() => nav.go(backHref)}
+              extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} subjectLabel="coding round" /> : undefined}
+              extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
+              extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
+              preloadedQuestionsCount={contestProblems.length > 0 ? contestProblems.length : (problem ? 1 : 0)}
             />
           )}
 
-        {loadState === "ready" && problem && proctoring.phase === "locked" && (
+        {!campusSubmitted && loadState === "ready" && problem && proctoring.phase === "locked" && (
           <ProctoringLockedScreen session={proctoring.session} onBack={() => nav.go(backHref)} />
         )}
 
-        {loadState === "ready" && problem && (proctoring.phase === "active" || proctoring.phase === "fullscreen_lost") && (
+        {!campusSubmitted && loadState === "ready" && problem && (proctoring.phase === "active" || proctoring.phase === "fullscreen_lost") && (
           <>
             <ProctoringOverlay
               phase={proctoring.phase}
@@ -645,7 +909,27 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               running={runState === "running"}
               activeAction={runState === "running" ? lastAction : null}
               backLabel={backLabel}
-              statusSlot={proctoring.session ? <ProctoringStatusPill session={proctoring.session} /> : undefined}
+              statusSlot={
+                (dualCamEnabled || proctoring.session) ? (
+                  <div className="flex items-center gap-2">
+                    {dualCamEnabled && (
+                      <span
+                        className={cn(
+                          "hidden sm:inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-2xs font-bold",
+                          dualCam.isPhoneLive
+                            ? "border-status-success/30 bg-status-success/10 text-status-success"
+                            : "border-status-warning/40 bg-status-warning/10 text-status-warning"
+                        )}
+                        title="Back-side phone camera monitoring status"
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", dualCam.isPhoneLive ? "animate-pulse bg-status-success" : "bg-status-warning")} />
+                        {dualCam.isPhoneLive ? "Back Cam Live" : "Back Cam Offline"}
+                      </span>
+                    )}
+                    {proctoring.session ? <ProctoringStatusPill session={proctoring.session} /> : null}
+                  </div>
+                ) : undefined
+              }
               rightSlot={
                 isCampusDrive ? (
                   <button
@@ -882,7 +1166,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     <ProblemDescriptionPanel
                       problem={problem}
                       revealedHints={revealedHints}
-                      onRevealNextHint={() => setRevealedHints((n) => n + 1)}
+                      onRevealNextHint={handleRevealNextHint}
                       preventCopy
                     />
                   </div>
@@ -893,7 +1177,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     <Panel defaultSize="68" minSize="30">
                       <CodeEditorPanel
                         language={language}
-                        availableLanguages={Object.keys(problem.starter_code)}
+                        availableLanguages={availableLanguages}
                         onLanguageChange={handleLanguageChange}
                         code={code}
                         onCodeChange={handleCodeChange}
@@ -924,7 +1208,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
                         onSubmit={handleSubmit}
-                        onRetry={() => lastAction && void executeCode(lastAction)}
+                        onRetry={handleRetry}
                       />
                     </Panel>
                   </Group>
@@ -989,7 +1273,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                   <ProblemDescriptionPanel
                     problem={problem}
                     revealedHints={revealedHints}
-                    onRevealNextHint={() => setRevealedHints((n) => n + 1)}
+                    onRevealNextHint={handleRevealNextHint}
                     preventCopy
                   />
                 ) : (
@@ -997,7 +1281,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     <div className="flex-1 min-h-0">
                       <CodeEditorPanel
                         language={language}
-                        availableLanguages={Object.keys(problem.starter_code)}
+                        availableLanguages={availableLanguages}
                         onLanguageChange={handleLanguageChange}
                         code={code}
                         onCodeChange={handleCodeChange}
@@ -1027,7 +1311,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
                         onSubmit={handleSubmit}
-                        onRetry={() => lastAction && void executeCode(lastAction)}
+                        onRetry={handleRetry}
                       />
                     </div>
                   </div>

@@ -56,7 +56,7 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
   const showContests = codes && caps.contests;
 
   const { drives, access: driveAccess, loading: drivesLoading } = useStudentDrives(ready);
-  const { campusDrives, loading: campusLoading } = useCampusDrives(ready);
+  const { campusDrives, loading: campusLoading, reload: reloadCampusDrives, clockOffsetMs } = useCampusDrives(ready);
   const { contests, loading: contestsLoading } = useContestList(ready && showContests);
   const { stats, loading: statsLoading } = useMyStats(ready, user?.weekly_pace ?? "");
 
@@ -141,6 +141,8 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
           contest={upNextIsContest ? nextContest : null}
           drive={!upNextIsContest && !nextCampusDrive ? nextDrive : null}
           campusDrive={!upNextIsContest ? nextCampusDrive : null}
+          clockOffsetMs={clockOffsetMs}
+          onCampusRefresh={() => void reloadCampusDrives()}
         />
       )}
 
@@ -171,6 +173,7 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
           <ComingUp
             drives={drives}
             campusDrives={campusDrives}
+            clockOffsetMs={clockOffsetMs}
             contests={contests}
             loading={drivesLoading || campusLoading || (showContests && contestsLoading)}
             driveAccess={driveAccess}

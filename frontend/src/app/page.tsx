@@ -6,6 +6,7 @@ import { ProofBand } from "@/components/landing/ProofBand";
 import { AudienceShowcase } from "@/components/landing/AudienceShowcase";
 import { StudentPayoff } from "@/components/landing/StudentPayoff";
 import { TrustStrip } from "@/components/landing/TrustStrip";
+import { LandingVerifySection } from "@/components/landing/LandingVerifySection";
 import { LandingPricing } from "@/components/landing/LandingPricing";
 import { LandingFaq } from "@/components/landing/LandingFaq";
 import { LandingCta } from "@/components/landing/LandingCta";
@@ -35,6 +36,7 @@ export default function Home() {
         <AudienceShowcase />
         <StudentPayoff />
         <TrustStrip />
+        <LandingVerifySection />
         <LandingPricing />
         <LandingFaq />
         <LandingCta />

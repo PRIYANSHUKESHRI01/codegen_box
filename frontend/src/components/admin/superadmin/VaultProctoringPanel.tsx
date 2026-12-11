@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   Ban,
   Camera,
   CheckCircle2,
@@ -13,9 +14,12 @@ import {
   Loader2,
   Mail,
   Monitor,
+  RotateCcw,
   Search,
+  Send,
   ShieldAlert,
   Smartphone,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -57,6 +61,12 @@ interface SessionRow {
     college: string | null;
     vault_ai_disqualified_at?: string | null;
     vault_ai_disqualified_reason?: string | null;
+    vault_ai_extra_stacks?: number;
+    vault_certificate?: {
+      certificate_code: string;
+      status: string;
+      issued_at: string | null;
+    } | null;
   } | null;
   interview: {
     id: number | null;
@@ -203,7 +213,7 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-extrabold text-primary flex items-center gap-2">
-              <Camera className="h-4 w-4 text-accent-primary" /> Vault AI Dual-Camera Proctoring
+              <Camera className="h-4 w-4 text-accent-primary" /> Vault &amp; Mock AI Dual-Camera Proctoring
             </h2>
             <p className="mt-0.5 text-xs text-text-muted">
               Compressed snapshots from the candidate&apos;s laptop webcam (5 random) &amp; QR-paired back phone camera (5 random) plus instant captures on every suspicious event. Auto-purged from DB after {summary?.retention_days ?? 30} days.
@@ -345,7 +355,7 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
             <thead>
               <tr className="border-b border-border-subtle bg-elevated/50 text-left text-3xs font-bold uppercase tracking-wider text-text-muted">
                 <th className="py-2.5 pl-4 pr-3">Student</th>
-                <th className="py-2.5 pr-3">Vault Set</th>
+                <th className="py-2.5 pr-3">Interview / Set</th>
                 <th className="py-2.5 pr-3">Back Phone</th>
                 <th className="py-2.5 pr-3">Front Cam Photos</th>
                 <th className="py-2.5 pr-3">Back Phone Photos</th>
@@ -366,13 +376,18 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
                             <Ban className="h-2.5 w-2.5" /> Disqualified (Score 0%)
                           </span>
                         )}
+                        {!row.student?.vault_ai_disqualified_at && row.student?.vault_certificate?.status === "verified" && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-600 dark:text-emerald-300">
+                            <Award className="h-2.5 w-2.5" /> Cert · {row.student.vault_certificate.certificate_code}
+                          </span>
+                        )}
                       </div>
                       <div className="text-2xs text-text-muted">
                         {[row.student?.roll_number, row.student?.college, row.student?.email].filter(Boolean).join(" · ")}
                       </div>
                     </td>
                     <td className="py-3 pr-3">
-                      <div className="font-semibold text-primary line-clamp-1">{row.interview.title ?? "Vault Interview"}</div>
+                      <div className="font-semibold text-primary line-clamp-1">{row.interview.title ?? "AI Interview"}</div>
                       <div className="text-3xs text-text-muted">
                         {row.interview.series_number ? `Series ${row.interview.series_number} · Set ${row.interview.set_number}` : row.status} · {fmtDateTime(row.started_at)}
                       </div>
@@ -808,6 +823,12 @@ function SessionInspectionDrawer({
   const [disqualifying, setDisqualifying] = useState(false);
   const [disqualifyError, setDisqualifyError] = useState<string | null>(null);
   const [disqualifiedDone, setDisqualifiedDone] = useState<string | null>(null);
+  const [sendingCert, setSendingCert] = useState(false);
+  const [sentCertNotice, setSentCertNotice] = useState<string | null>(null);
+  const [showExtraChanceForm, setShowExtraChanceForm] = useState(false);
+  const [extraChanceNote, setExtraChanceNote] = useState("");
+  const [grantingChance, setGrantingChance] = useState(false);
+  const [extraChanceNotice, setExtraChanceNotice] = useState<string | null>(null);
   const [deletingPhotoId, setDeletingPhotoId] = useState<number | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -837,6 +858,91 @@ function SessionInspectionDrawer({
       setError(err instanceof ApiError ? err.message : "Could not delete session photos.");
     } finally {
       setDeletingAll(false);
+    }
+  };
+
+  const handleSendCertificate = async () => {
+    const student = detail?.session.student;
+    if (!student || sendingCert) return;
+    setSendingCert(true);
+    setDisqualifyError(null);
+    setSentCertNotice(null);
+    try {
+      const res = await api.post<{ message: string; certificate: { certificate_code: string; status: string; issued_at: string | null } }>(
+        `/superadmin/vault-ai/students/${student.id}/send-certificate`,
+        {
+          interview_session_id: detail.session.interview_session_id,
+          stack_key: detail.session.interview.stack_key ?? undefined,
+          score_percent: detail.session.score_percent ?? undefined,
+        }
+      );
+      setSentCertNotice(res.message);
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              session: {
+                ...prev.session,
+                student: prev.session.student
+                  ? { ...prev.session.student, vault_certificate: res.certificate }
+                  : null,
+              },
+            }
+          : prev
+      );
+      onPhotosChanged?.(res.message);
+    } catch (err) {
+      setDisqualifyError(err instanceof ApiError ? err.message : "Could not send certificate.");
+    } finally {
+      setSendingCert(false);
+    }
+  };
+
+  const handleGrantExtraChance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const student = detail?.session.student;
+    if (!student || grantingChance) return;
+    setGrantingChance(true);
+    setDisqualifyError(null);
+    try {
+      const res = await api.post<{ extra_chance_meta?: { email_sent: boolean; total_extra_stacks: number } }>(
+        `/superadmin/vault-ai/students/${student.id}/grant-extra-chance`,
+        {
+          stack_key: detail.session.interview.stack_key ?? undefined,
+          reason: "Approved re-access & +1 extra Vault AI Interview chance from proctoring review",
+          ...(extraChanceNote.trim() ? { custom_note: extraChanceNote.trim() } : {}),
+        }
+      );
+      setDisqualifiedDone(null);
+      setShowExtraChanceForm(false);
+      setExtraChanceNote("");
+      const emailPart = res.extra_chance_meta?.email_sent ? " & motivational email sent" : "";
+      const msg = `${student.name} reinstated with +1 extra Vault AI Interview chance${emailPart}!`;
+      setExtraChanceNotice(msg);
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              session: {
+                ...prev.session,
+                locked: false,
+                student: prev.session.student
+                  ? {
+                      ...prev.session.student,
+                      vault_ai_disqualified_at: null,
+                      vault_ai_disqualified_reason: null,
+                      vault_ai_extra_stacks: (prev.session.student.vault_ai_extra_stacks ?? 0) + 1,
+                    }
+                  : null,
+              },
+            }
+          : prev
+      );
+      onPhotosChanged?.(msg);
+    } catch (err) {
+      setDisqualifyError(err instanceof ApiError ? err.message : "Could not grant extra chance.");
+    } finally {
+      setGrantingChance(false);
     }
   };
 
@@ -927,13 +1033,24 @@ function SessionInspectionDrawer({
           </div>
           <div className="flex items-center gap-2">
             {detail?.session.student && !detail.session.student.vault_ai_disqualified_at && !disqualifiedDone && (
-              <button
-                type="button"
-                onClick={() => setShowDisqualifyForm(true)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/45 bg-status-danger/10 px-3 py-1.5 text-2xs font-extrabold text-status-danger hover:bg-status-danger/20"
-              >
-                <Ban className="h-3.5 w-3.5" /> Disqualify (Score → 0)
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={sendingCert}
+                  onClick={() => void handleSendCertificate()}
+                  className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3 py-1.5 text-2xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {sendingCert ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {detail.session.student.vault_certificate?.status === "verified" ? "Resend Certificate" : "Send Certificate"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDisqualifyForm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/45 bg-status-danger/10 px-3 py-1.5 text-2xs font-extrabold text-status-danger hover:bg-status-danger/20"
+                >
+                  <Ban className="h-3.5 w-3.5" /> Disqualify (Score → 0)
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -989,28 +1106,121 @@ function SessionInspectionDrawer({
 
             {detail.session.student && (
               <div className="rounded-panel border border-border-subtle bg-surface p-3.5 space-y-2.5">
+                {sentCertNotice && (
+                  <div className="flex items-center justify-between gap-2 rounded-control border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-2xs font-bold text-emerald-700 dark:text-emerald-300">
+                    <span>{sentCertNotice}</span>
+                    {detail.session.student.vault_certificate && (
+                      <a
+                        href={`/verify?id=${encodeURIComponent(detail.session.student.vault_certificate.certificate_code)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline"
+                      >
+                        View Certificate
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {extraChanceNotice && (
+                  <div className="rounded-control border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-2xs font-bold text-emerald-700 dark:text-emerald-300">
+                    {extraChanceNotice}
+                  </div>
+                )}
+
                 {detail.session.student.vault_ai_disqualified_at || disqualifiedDone ? (
-                  <div className="flex items-start gap-2.5 text-xs text-status-danger">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                    <div>
-                      <p className="font-extrabold">Student Disqualified · Vault AI Score Set to 0% (Email Dispatched)</p>
-                      <p className="mt-0.5 text-text-secondary">
-                        <strong>Reason:</strong> {disqualifiedDone ?? detail.session.student.vault_ai_disqualified_reason}
-                      </p>
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 text-xs text-status-danger">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div>
+                          <p className="font-extrabold">Student Disqualified · Vault AI Score Set to 0% (Email Dispatched)</p>
+                          <p className="mt-0.5 text-text-secondary">
+                            <strong>Reason:</strong> {disqualifiedDone ?? detail.session.student.vault_ai_disqualified_reason}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowExtraChanceForm((v) => !v)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-emerald-600 px-3.5 py-2 text-2xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Grant Re-Access &amp; +1 Extra Chance
+                      </button>
                     </div>
+
+                    {showExtraChanceForm && (
+                      <form onSubmit={handleGrantExtraChance} className="space-y-2.5 rounded-control border border-emerald-500/35 bg-emerald-500/[0.06] p-3">
+                        <p className="text-2xs font-bold text-primary flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                          Restore interview access, grant +1 bonus attempt slot, and send encouraging email to {detail.session.student.name}
+                        </p>
+                        <textarea
+                          rows={2}
+                          maxLength={1500}
+                          value={extraChanceNote}
+                          onChange={(e) => setExtraChanceNote(e.target.value)}
+                          placeholder="Optional personal note to include in their extra-chance email (e.g. Verified room photo — please ensure your phone camera stays unobstructed next time)…"
+                          className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-emerald-500"
+                        />
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowExtraChanceForm(false)}
+                            className="rounded-control border border-border-subtle bg-surface px-3 py-1.5 text-2xs font-semibold text-text-muted hover:text-primary"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={grantingChance}
+                            className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3.5 py-1.5 text-2xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {grantingChance ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mail className="h-3 w-3" />}
+                            Confirm Re-Access (+1 Chance) &amp; Email
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-text-secondary">
-                      Found cheating, another person, secondary screens, or unfair means in these photos?
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowDisqualifyForm((v) => !v)}
-                      className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-status-danger/10 px-3 py-1.5 text-2xs font-bold text-status-danger hover:bg-status-danger/20"
-                    >
-                      <Ban className="h-3.5 w-3.5" /> Disqualify (Set Score 0 &amp; Email)
-                    </button>
+                    <div className="text-xs text-text-secondary">
+                      {detail.session.student.vault_certificate?.status === "verified" ? (
+                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-300">
+                          <Award className="h-4 w-4" /> Verified Certificate Issued:{" "}
+                          <a
+                            href={`/verify?id=${encodeURIComponent(detail.session.student.vault_certificate.certificate_code)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono underline"
+                          >
+                            {detail.session.student.vault_certificate.certificate_code}
+                          </a>
+                        </span>
+                      ) : (
+                        <span>Photos look clean? Issue their verified Vault AI certificate directly, or disqualify if misconduct is found.</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={sendingCert}
+                        onClick={() => void handleSendCertificate()}
+                        className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3 py-1.5 text-2xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {sendingCert ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Award className="h-3.5 w-3.5" />}
+                        {detail.session.student.vault_certificate?.status === "verified" ? "Resend Certificate" : "Send Certificate"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowDisqualifyForm((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-control border border-status-danger/40 bg-status-danger/10 px-3 py-1.5 text-2xs font-bold text-status-danger hover:bg-status-danger/20"
+                      >
+                        <Ban className="h-3.5 w-3.5" /> Disqualify (Set Score 0 &amp; Email)
+                      </button>
+                    </div>
                   </div>
                 )}
 

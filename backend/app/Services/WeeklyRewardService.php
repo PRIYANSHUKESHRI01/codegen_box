@@ -443,6 +443,10 @@ class WeeklyRewardService
             if ($winner->notified_at === null) {
                 $this->tellWinner($winner);
             }
+
+            if ((int) $winner->rank === 1 && $user !== null) {
+                app(CertificateMilestoneService::class)->awardWeeklyContestChampion($winner, $user);
+            }
         }
 
         return $created;
@@ -534,6 +538,10 @@ class WeeklyRewardService
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('[WeeklyRewardService] Failed to send voucher email: '.$e->getMessage());
             }
+        }
+
+        if ((int) $winner->rank === 1) {
+            app(CertificateMilestoneService::class)->awardWeeklyContestChampion($winner, $user);
         }
 
         ActivityLog::record(

@@ -8,10 +8,23 @@ import { LogoBadge, Wordmark } from "@/components/brand/Logo";
 import { DesktopNav } from "@/components/navigation/DesktopNav";
 import { MobileNav } from "@/components/navigation/MobileNav";
 import { MobileMenu } from "@/components/navigation/MobileMenu";
+import { GlobalSearchModal } from "@/components/navigation/GlobalSearchModal";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Subtle elevation once the page scrolls past the announcement bar — a
   // small "the header is a real surface" cue rather than a flat line
@@ -48,16 +61,19 @@ export function Navbar() {
             </Link>
 
             {/* Desktop Navigation */}
-            <DesktopNav />
+            <DesktopNav onOpenSearch={() => setSearchOpen(true)} />
 
             {/* Mobile Navigation Controls */}
-            <MobileNav onToggleMenu={() => setMobileMenuOpen(true)} />
+            <MobileNav onToggleMenu={() => setMobileMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
           </div>
         </Container>
       </header>
 
       {/* Mobile Drawer Menu */}
-      <MobileMenu isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
+      <MobileMenu isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} onOpenSearch={() => setSearchOpen(true)} />
+
+      {/* Global Search & Certificate Verification Modal */}
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }

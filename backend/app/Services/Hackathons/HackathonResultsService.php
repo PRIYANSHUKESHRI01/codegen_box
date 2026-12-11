@@ -165,6 +165,11 @@ class HackathonResultsService
 
             $hackathon->update(['results_published_at' => $hackathon->results_published_at ?? now()]);
 
+            $hackathonId = $hackathon->id;
+            DB::afterCommit(static function () use ($hackathonId) {
+                app(\App\Services\CertificateMilestoneService::class)->awardHackathonPlacings($hackathonId);
+            });
+
             return [
                 'ranked' => $ranked->count(),
                 'disqualified' => $entries->where('is_disqualified', true)->count(),

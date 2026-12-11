@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Camera, ClipboardX, Maximize, Mic } from "lucide-react";
+import type { ReactNode } from "react";
+import { AlertTriangle, Camera, ClipboardX, Maximize, Mic, Smartphone } from "lucide-react";
 import { InterviewLobby, type LobbyRule } from "@/components/dashboard/interviews/room/InterviewLobby";
 import { useIntegrityUi } from "@/lib/integrity/store";
 import type { ProctoringPhase } from "@/lib/proctoring/types";
@@ -44,6 +45,10 @@ export function ProctoringConsentGate({
   badge,
   sessionNote,
   requireVerificationPhoto,
+  extraGateSlot,
+  extraGatePassed = true,
+  extraGatePendingText,
+  preloadedQuestionsCount,
 }: {
   phase: ProctoringPhase;
   consentError: string | null;
@@ -67,6 +72,14 @@ export function ProctoringConsentGate({
   sessionNote?: string;
   /** Override whether a baseline verification photo step is required before starting. */
   requireVerificationPhoto?: boolean;
+  /** Optional extra gate card (e.g. back-side phone camera QR pairing). */
+  extraGateSlot?: ReactNode;
+  /** Whether the extra gate check is satisfied (defaults to true when omitted). */
+  extraGatePassed?: boolean;
+  /** Message shown in the bottom bar when `extraGatePassed` is false. */
+  extraGatePendingText?: string;
+  /** Number of questions already preloaded while on the proctoring lobby. */
+  preloadedQuestionsCount?: number;
 }) {
   const copy = CONSENT_COPY[activity];
   const integrity = useIntegrityUi().policy !== null;
@@ -74,6 +87,14 @@ export function ProctoringConsentGate({
 
   const rules: LobbyRule[] = [
     { icon: Maximize, text: "Your screen will switch to fullscreen for the duration of your attempt. Exiting it is logged as a violation." },
+    ...(extraGateSlot
+      ? [
+          {
+            icon: Smartphone,
+            text: "Your back-side phone camera stays positioned behind you so your screen is visible. Random compressed photos from both cameras and instant alert snapshots are stored for 30 days.",
+          },
+        ]
+      : []),
     ...(activity === "soft_skill"
       ? [
           {
@@ -116,6 +137,10 @@ export function ProctoringConsentGate({
         footer={integrity ? copy.footer.replace(" Video stays in your browser.", "") : copy.footer}
         onLeave={onLeave}
         requireVerificationPhoto={needsPhoto}
+        extraGateSlot={extraGateSlot}
+        extraGatePassed={extraGatePassed}
+        extraGatePendingText={extraGatePendingText}
+        preloadedQuestionsCount={preloadedQuestionsCount}
       />
     </ProctoringScreenFrame>
   );

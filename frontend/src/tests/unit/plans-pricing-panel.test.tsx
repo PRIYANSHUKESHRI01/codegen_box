@@ -395,4 +395,44 @@ describe("Superadmin → Plans & Pricing", () => {
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(await screen.findByRole("heading", { name: "Expert" })).toBeTruthy();
   });
+
+  it("supports setting 100% off capped at ₹2,000 without triggering the free-offer alarm", async () => {
+    await mount();
+    put.mockResolvedValue({
+      plan: plan("expert", "Expert", 4999, 100, {
+        discount_amount: 2000,
+        sale_price: 2999,
+        max_discount_amount: 2000,
+        effective_discount_percent: 40,
+        is_discount_capped: true,
+        promo_title: "Flash Launch Offer",
+      }),
+    });
+
+    const expert = card("Expert");
+    type(/list price/i, "4999", expert);
+    type(/discount \(%\)/i, "100", expert);
+    fireEvent.click(within(expert).getByRole("button", { name: /up to ₹2,000/i }));
+    fireEvent.change(within(expert).getByLabelText(/offer poster title/i), { target: { value: "Flash Launch Offer" } });
+
+    expect(within(expert).getAllByText("₹2,999").length).toBeGreaterThanOrEqual(1);
+    expect(within(expert).getByText(/40% effective off/i)).toBeTruthy();
+
+    fireEvent.click(within(expert).getByRole("button", { name: /review & save/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    expect(within(dialog).getByText("Up to ₹2,000")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /save & go live/i }));
+    await flush();
+    await flush();
+
+    expect(put).toHaveBeenCalledWith("/superadmin/plans/expert", {
+      list_price: 4999,
+      discount_percent: 100,
+      max_discount_amount: 2000,
+      promo_title: "Flash Launch Offer",
+      version: "1999-40",
+    });
+  });
 });

@@ -59,8 +59,8 @@ return [
     // (a locked Core TEST is final — that is a separate rule). Raise it to add a waiting period.
     'study_lock_cooldown_minutes' => (int) env('PROCTORING_STUDY_COOLDOWN', 0),
 
-    // Vault AI Interview Dual-Camera Proctoring (front laptop webcam + back-side phone camera paired via QR code).
-    // Applies ONLY to Vault AI Interview qualification sets — never to Mock AI Interviews or other surfaces.
+    // Dual-Camera Proctoring (front laptop webcam + back-side phone camera paired via QR code).
+    // Applies to Vault AI and proctored Mock AI Interviews (excluded only for study mode and Launchpad assessments).
     'vault_dual_camera' => [
         'enabled' => (bool) env('VAULT_DUAL_CAMERA_ENABLED', true),
         'back_camera_required' => (bool) env('VAULT_BACK_CAMERA_REQUIRED', true),

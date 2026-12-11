@@ -9,6 +9,18 @@ use Illuminate\Support\Facades\Cache;
 
 class VaultPhonePairSession extends Model
 {
+    public const SURFACE_INTERVIEW = 'interview';
+
+    public const SURFACE_SOFT_SKILL = 'soft_skill';
+
+    public const SURFACE_CONTEST = 'contest';
+
+    public const SURFACES = [
+        self::SURFACE_INTERVIEW,
+        self::SURFACE_SOFT_SKILL,
+        self::SURFACE_CONTEST,
+    ];
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_CONNECTED = 'connected';
@@ -29,8 +41,13 @@ class VaultPhonePairSession extends Model
 
     protected $fillable = [
         'user_id',
+        'surface',
         'interview_id',
         'interview_session_id',
+        'soft_skill_assessment_id',
+        'soft_skill_session_id',
+        'contest_id',
+        'contest_participant_id',
         'pair_token',
         'pair_code',
         'status',
@@ -72,6 +89,26 @@ class VaultPhonePairSession extends Model
         return $this->belongsTo(InterviewSession::class);
     }
 
+    public function softSkillAssessment(): BelongsTo
+    {
+        return $this->belongsTo(SoftSkillAssessment::class);
+    }
+
+    public function softSkillSession(): BelongsTo
+    {
+        return $this->belongsTo(SoftSkillSession::class);
+    }
+
+    public function contest(): BelongsTo
+    {
+        return $this->belongsTo(Contest::class);
+    }
+
+    public function contestParticipant(): BelongsTo
+    {
+        return $this->belongsTo(ContestParticipant::class);
+    }
+
     public function photos(): HasMany
     {
         return $this->hasMany(VaultProctoringPhoto::class, 'phone_pair_session_id');
@@ -90,12 +127,52 @@ class VaultPhonePairSession extends Model
     }
 
     /**
-     * Whether the linked Vault interview session has completed, been forfeited, or been proctoring-locked.
+     * Whether the linked exam/interview session has completed or been proctoring-locked.
      */
     public function linkedSessionHasEnded(): bool
     {
+        if ($this->surface === self::SURFACE_SOFT_SKILL) {
+            $session = $this->softSkillSession()->with('proctoringSession')->first();
+            if ($session === null && $this->soft_skill_assessment_id) {
+                $session = SoftSkillSession::with('proctoringSession')
+                    ->where('soft_skill_assessment_id', $this->soft_skill_assessment_id)
+                    ->where('user_id', $this->user_id)
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($session === null) {
+                return false;
+            }
+
+            return $session->isCompleted()
+                || ($session->proctoringSession !== null && $session->proctoringSession->isLocked());
+        }
+
+        if ($this->surface === self::SURFACE_CONTEST) {
+            $participant = $this->contestParticipant()->with('proctoringSession')->first();
+            if ($participant === null && $this->contest_id) {
+                $participant = ContestParticipant::with('proctoringSession')
+                    ->where('contest_id', $this->contest_id)
+                    ->where('user_id', $this->user_id)
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($participant === null) {
+                return false;
+            }
+
+            $contestEnded = $participant->contest?->hasEnded() ?? false;
+
+            return $contestEnded
+                || ($participant->proctoringSession !== null
+                    && ($participant->proctoringSession->isLocked()
+                        || $participant->proctoringSession->status === ProctoringSession::STATUS_COMPLETED));
+        }
+
         $session = $this->interviewSession()->with('proctoringSession')->first();
-        if ($session === null) {
+        if ($session === null && $this->interview_id) {
             $session = InterviewSession::with('proctoringSession')
                 ->where('interview_id', $this->interview_id)
                 ->where('user_id', $this->user_id)
@@ -112,7 +189,7 @@ class VaultPhonePairSession extends Model
     }
 
     /**
-     * Immediately expire all active/pending QR pairing sessions for an interview session and clear transient cache keys.
+     * Immediately expire all active/pending QR pairing sessions matching an interview session or user+interview pair.
      */
     public static function expireAllForInterview(
         ?int $interviewSessionId = null,
@@ -134,12 +211,68 @@ class VaultPhonePairSession extends Model
                         $inner->where('user_id', $userId)->where('interview_id', $interviewId);
                     });
                 }
-            })
-            ->whereIn('status', [
-                self::STATUS_PENDING,
-                self::STATUS_CONNECTED,
-                self::STATUS_DISCONNECTED,
-            ]);
+            });
+
+        return self::expireMatchingPairs($query);
+    }
+
+    public static function expireAllForSoftSkillSession(
+        ?int $softSkillSessionId = null,
+        ?int $userId = null,
+        ?int $assessmentId = null,
+    ): int {
+        if ($softSkillSessionId === null && ($userId === null || $assessmentId === null)) {
+            return 0;
+        }
+
+        $query = self::query()
+            ->where(function ($q) use ($softSkillSessionId, $userId, $assessmentId): void {
+                if ($softSkillSessionId !== null) {
+                    $q->where('soft_skill_session_id', $softSkillSessionId);
+                }
+                if ($userId !== null && $assessmentId !== null) {
+                    $method = $softSkillSessionId !== null ? 'orWhere' : 'where';
+                    $q->{$method}(function ($inner) use ($userId, $assessmentId): void {
+                        $inner->where('user_id', $userId)->where('soft_skill_assessment_id', $assessmentId);
+                    });
+                }
+            });
+
+        return self::expireMatchingPairs($query);
+    }
+
+    public static function expireAllForContestParticipant(
+        ?int $contestParticipantId = null,
+        ?int $userId = null,
+        ?int $contestId = null,
+    ): int {
+        if ($contestParticipantId === null && ($userId === null || $contestId === null)) {
+            return 0;
+        }
+
+        $query = self::query()
+            ->where(function ($q) use ($contestParticipantId, $userId, $contestId): void {
+                if ($contestParticipantId !== null) {
+                    $q->where('contest_participant_id', $contestParticipantId);
+                }
+                if ($userId !== null && $contestId !== null) {
+                    $method = $contestParticipantId !== null ? 'orWhere' : 'where';
+                    $q->{$method}(function ($inner) use ($userId, $contestId): void {
+                        $inner->where('user_id', $userId)->where('contest_id', $contestId);
+                    });
+                }
+            });
+
+        return self::expireMatchingPairs($query);
+    }
+
+    private static function expireMatchingPairs($query): int
+    {
+        $query->whereIn('status', [
+            self::STATUS_PENDING,
+            self::STATUS_CONNECTED,
+            self::STATUS_DISCONNECTED,
+        ]);
 
         $pairs = (clone $query)->get(['id', 'pair_token']);
         if ($pairs->isEmpty()) {

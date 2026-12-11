@@ -56,6 +56,10 @@ export interface InterviewLobbyProps {
   extraGatePassed?: boolean;
   /** Message shown in the bottom bar when `extraGatePassed` is false. */
   extraGatePendingText?: string;
+  /** Number of interview questions already preloaded while on the proctoring lobby. */
+  preloadedQuestionsCount?: number;
+  /** True once question voice clips have finished preloading. */
+  preloadedAudioReady?: boolean;
 }
 
 const PRIMARY =
@@ -96,6 +100,8 @@ export function InterviewLobby(props: InterviewLobbyProps) {
     extraGateSlot,
     extraGatePassed = true,
     extraGatePendingText = "Connect your back-side phone camera to start.",
+    preloadedQuestionsCount,
+    preloadedAudioReady = false,
   } = props;
 
   const ui = useIntegrityUi();
@@ -121,10 +127,19 @@ export function InterviewLobby(props: InterviewLobbyProps) {
 
   // Preload ONLY the lightweight FaceLandmarker singleton as soon as camera preview opens,
   // so clicking "Take Verification Photo" is near-instant (<150ms) even on AWS.
+  // Once verification photo is captured, quietly warm object detection too so entering the room has zero lag.
   useEffect(() => {
     if (!devicePreviewReady) return;
     void loadVision("/integrity", "CPU", { includeObjects: false }).catch(() => undefined);
   }, [devicePreviewReady]);
+
+  useEffect(() => {
+    if (!devicePreviewReady || !verifiedPhoto) return;
+    const t = window.setTimeout(() => {
+      void loadVision("/integrity", "CPU", { includeObjects: true }).catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [devicePreviewReady, verifiedPhoto]);
 
   const integrity = ui.policy !== null;
   const ready = !integrity || checksPass(ui.checks);
@@ -139,9 +154,15 @@ export function InterviewLobby(props: InterviewLobbyProps) {
       { key: "devices", label: "Camera & Mic", done: devicePreviewReady, auto: true, blocked: blocked || !devicePreviewReady },
       ...(extraGateSlot ? [{ key: "phone", label: "Back Phone QR", done: extraGatePassed, auto: true, blocked: devicePreviewReady && !extraGatePassed }] : []),
       ...(requireVerificationPhoto ? [{ key: "photo", label: "Take Photo (Manual)", done: photoCaptured, auto: false, blocked: false }] : []),
-      { key: "start", label: "Start Interview (Manual)", done: false, auto: false, blocked: false },
+      {
+        key: "start",
+        label: startLabel.toLowerCase().includes("interview") ? "Start Interview (Manual)" : "Start Test (Manual)",
+        done: false,
+        auto: false,
+        blocked: false,
+      },
     ],
-    [blocked, devicePreviewReady, extraGatePassed, extraGateSlot, missing.length, photoCaptured, ready, requireVerificationPhoto]
+    [blocked, devicePreviewReady, extraGatePassed, extraGateSlot, missing.length, photoCaptured, ready, requireVerificationPhoto, startLabel]
   );
 
   const handleCapturePhoto = async () => {
@@ -199,6 +220,9 @@ export function InterviewLobby(props: InterviewLobbyProps) {
   };
 
   const handleConsentClick = () => {
+    if (!extraGatePassed) {
+      return;
+    }
     if (requireVerificationPhoto && !verifiedPhoto) {
       setPhotoError("Please capture your verification photo before starting the interview.");
       return;
@@ -264,6 +288,12 @@ export function InterviewLobby(props: InterviewLobbyProps) {
                 {idx < setupSteps.length - 1 && <span aria-hidden className="text-text-muted">→</span>}
               </div>
             ))}
+            {typeof preloadedQuestionsCount === "number" && preloadedQuestionsCount > 0 && (
+              <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-indigo-500/12 px-2.5 py-0.5 font-bold text-indigo-600 dark:text-indigo-300">
+                <CheckCircle2 className="h-3 w-3" aria-hidden />
+                {preloadedQuestionsCount} Questions Preloaded{preloadedAudioReady ? " · Voice Ready" : ""}
+              </span>
+            )}
           </div>
         </div>
         <div className={cn("mx-auto grid w-full max-w-6xl gap-10 px-5 py-6 sm:px-8 lg:py-8", integrity ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16" : "max-w-2xl")}>

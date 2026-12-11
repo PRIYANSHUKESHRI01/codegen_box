@@ -115,6 +115,23 @@ class PlacementDrive extends Model
     }
 
     /**
+     * Whether a college's TPO may attach assessments/contests/interviews to this drive:
+     * true when the college created it, the drive is open to all, or the college has an active approved mapping.
+     */
+    public function isAccessibleToCollege(int $collegeId): bool
+    {
+        if ((int) $this->owning_college_id === $collegeId || $this->is_open_to_all) {
+            return true;
+        }
+
+        return $this->collegeMappings()
+            ->where('college_id', $collegeId)
+            ->where('status', DriveCollegeMapping::STATUS_APPROVED)
+            ->where('is_active', true)
+            ->exists();
+    }
+
+    /**
      * The drive's own baseline eligibility, before any college-specific
      * override from a DriveCollegeMapping is applied on top.
      */

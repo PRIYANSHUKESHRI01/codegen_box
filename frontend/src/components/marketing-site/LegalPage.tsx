@@ -69,7 +69,7 @@ export function LegalPage({ eyebrow, title, updated, intro, sections }: LegalPag
 
               <div className="mt-12 pt-6 border-t border-border-subtle text-sm text-text-secondary">
                 Questions about this page? <Link href="/contact" className="font-bold text-accent-primary hover:underline">Contact us</Link> or write to{" "}
-                <a href="mailto:support@mellowvault.com" className="font-bold text-accent-primary hover:underline">support@mellowvault.com</a>.
+                <a href="mailto:support@aptrun.com" className="font-bold text-accent-primary hover:underline">support@aptrun.com</a>.
               </div>
             </article>
           </div>

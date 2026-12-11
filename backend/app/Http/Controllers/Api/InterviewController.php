@@ -322,6 +322,27 @@ class InterviewController extends Controller
 
         $this->assertNotLocked($session);
 
+        // Enforce live back-side phone camera throughout dual-camera AI interviews: if the phone disconnected mid-interview, block immediately.
+        if ($interview->requiresDualCameraProctoring()
+            && $session->proctoringSession !== null
+            && config('proctoring.vault_dual_camera.enabled', true)
+            && config('proctoring.vault_dual_camera.back_camera_required', true)) {
+            $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+            $pair = \App\Models\VaultPhonePairSession::where('user_id', $request->user()->id)
+                ->where('interview_id', $interview->id)
+                ->where(fn ($q) => $q->where('interview_session_id', $session->id)->orWhereNull('interview_session_id'))
+                ->latest('id')
+                ->first();
+
+            if ($pair === null || $pair->status === \App\Models\VaultPhonePairSession::STATUS_DISCONNECTED || ! $pair->isLive($staleSeconds)) {
+                app(\App\Services\InterviewProctoringService::class)->lockForBackCameraDisconnect(
+                    $session,
+                    'Your interview has been blocked because your back-side phone camera disconnected during the interview.'
+                );
+                abort(403, 'Your interview has been blocked because your back-side phone camera disconnected during the interview.');
+            }
+        }
+
         // Proctoring gating: verify live proctoring signal when active.
         // If a transient signal timeout (423) or unattached proctoring session (428) occurs,
         // log an integrity notice but DO NOT abort/discard the student's legitimate spoken answer!
@@ -512,7 +533,7 @@ class InterviewController extends Controller
         });
 
         if ($result['complete'] ?? false) {
-            if ($this->isQualificationInterview($interview)) {
+            if ($interview->requiresDualCameraProctoring()) {
                 \App\Models\VaultPhonePairSession::expireAllForInterview($session->id, $request->user()->id, $interview->id);
             }
             if ($result['dispatch_scoring'] ?? false) {
@@ -935,6 +956,7 @@ class InterviewController extends Controller
             // A Vault AI Interview qualification set is sat in the Vault AI Interview's own pages, not the Mock AI Interview's: these
             // tell the page which one this is and where in the series it sits.
             'is_qualification' => $this->isQualificationInterview($interview),
+            'dual_camera_required' => $interview->requiresDualCameraProctoring(),
             'qualification' => $this->isQualificationInterview($interview) ? [
                 'stack_key' => $interview->practice_config['stack_key'] ?? null,
                 'role_key' => $interview->practice_config['role_key'] ?? null,
@@ -964,6 +986,7 @@ class InterviewController extends Controller
             'question' => $currentQuestion ? $this->questionPayload($currentQuestion, $session->current_question_order, $totalQuestions) : null,
             // Preload the entire ordered question list upfront while the candidate is on the proctoring screen.
             'questions' => $questions->values()->map(fn (InterviewQuestion $iq, int $idx) => $this->questionPayload($iq, $idx, $totalQuestions))->all(),
+            'dual_camera_required' => $interview->requiresDualCameraProctoring(),
             // Whether the interviewer has a real voice (the page then asks for the audio of each question), and what it says besides questions.
             'speech' => $this->speechInfo(),
         ];

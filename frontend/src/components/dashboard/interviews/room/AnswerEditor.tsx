@@ -203,8 +203,8 @@ export function AnswerEditor({
           <div className="rounded-xl border border-dashed border-border-strong bg-elevated/40 px-4 py-3 text-sm italic text-text-muted">
             {placeholder ||
               (audioUrl
-                ? "Your spoken audio recording is attached — click Submit answer to finalize transcription, or Re-record."
-                : "No speech detected in this recording. Click Re-record to answer again.")}
+                ? "Your spoken audio recording is attached — click Submit answer to finalize transcription and continue."
+                : "No speech was captured in this recording. Click Submit answer to continue.")}
           </div>
         ) : null}
       </div>

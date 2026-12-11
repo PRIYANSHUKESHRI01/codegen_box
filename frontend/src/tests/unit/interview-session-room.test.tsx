@@ -17,7 +17,17 @@ const voice = vi.hoisted(() => ({
   cancel: vi.fn(),
 }));
 const net = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postFormData: vi.fn(), getFile: vi.fn() }));
-const proctor = vi.hoisted(() => ({ endSession: vi.fn() }));
+const proctor = vi.hoisted(() => ({ endSession: vi.fn(), grantConsentAndStart: vi.fn(), lockSession: vi.fn() }));
+const proctorOptsSpy = vi.hoisted(() => vi.fn());
+const consentGateSpy = vi.hoisted(() => vi.fn());
+const dualCamHookSpy = vi.hoisted(() => vi.fn());
+const dualCamState = vi.hoisted(() => ({
+  forceLive: null as boolean | null,
+  phoneStatus: "connected" as "pending" | "connected" | "disconnected",
+  phoneLocked: false,
+  phoneLockReason: null as string | null,
+  triggerSuspiciousCapture: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -52,7 +62,8 @@ vi.mock("@/lib/voice/browserVoiceEngine", () => ({
 vi.mock("@/lib/proctoring/useInterviewProctoring", async () => {
   const React = await import("react");
   return {
-    useInterviewProctoring: () => {
+    useInterviewProctoring: (opts: Record<string, unknown>) => {
+      proctorOptsSpy(opts);
       const [phase, setPhase] = React.useState("consent");
       React.useEffect(() => {
         const timer = setTimeout(() => setPhase("active"), 30);
@@ -67,9 +78,10 @@ vi.mock("@/lib/proctoring/useInterviewProctoring", async () => {
         devicePreviewReady: true,
         cameraStream: null,
         enableDevicePreview: vi.fn(),
-        grantConsentAndStart: vi.fn(),
+        grantConsentAndStart: proctor.grantConsentAndStart,
         resumeFullscreen: vi.fn(),
         endSession: proctor.endSession,
+        lockSession: proctor.lockSession,
       };
     },
   };
@@ -82,8 +94,36 @@ vi.mock("@/components/proctoring/InterviewSessionHud", () => ({
     </span>
   ),
 }));
-vi.mock("@/components/proctoring/InterviewProctoringConsentGate", () => ({ InterviewProctoringConsentGate: () => null }));
+vi.mock("@/components/proctoring/InterviewProctoringConsentGate", () => ({
+  InterviewProctoringConsentGate: (props: Record<string, unknown>) => {
+    consentGateSpy(props);
+    return null;
+  },
+}));
 vi.mock("@/components/proctoring/InterviewProctoringLockedScreen", () => ({ InterviewProctoringLockedScreen: () => null }));
+vi.mock("@/lib/vaultProctoring/useVaultDualCamera", () => ({
+  useVaultDualCamera: (opts: Record<string, unknown>) => {
+    dualCamHookSpy(opts);
+    return {
+      pairToken: "MOCKPAIR",
+      pairCode: "123456",
+      qrUrl: "https://aptrun.ai/phone-proctor/MOCKPAIR",
+      phoneStatus: dualCamState.phoneStatus,
+      isPhoneLive: dualCamState.forceLive !== null ? dualCamState.forceLive : Boolean(opts.enabled),
+      phoneLocked: dualCamState.phoneLocked,
+      phoneLockReason: dualCamState.phoneLockReason,
+      lastFrameAt: null,
+      liveFrameUrl: null,
+      phoneConnectedAt: null,
+      phoneCameraLabel: null,
+      webrtcStatus: "connected",
+      error: null,
+      regenerateQr: vi.fn(),
+      triggerSuspiciousCapture: dualCamState.triggerSuspiciousCapture,
+      captureFinalScheduledIfNeeded: vi.fn().mockResolvedValue(undefined),
+    };
+  },
+}));
 
 import { InterviewSessionView } from "@/components/dashboard/interviews/InterviewSessionView";
 
@@ -117,6 +157,16 @@ beforeEach(() => {
   net.postFormData.mockReset();
   net.getFile.mockReset().mockRejectedValue(new Error("no voice clips in this test"));
   proctor.endSession.mockReset();
+  proctor.grantConsentAndStart.mockReset();
+  proctor.lockSession.mockReset();
+  proctorOptsSpy.mockReset();
+  consentGateSpy.mockReset();
+  dualCamHookSpy.mockReset();
+  dualCamState.forceLive = null;
+  dualCamState.phoneStatus = "connected";
+  dualCamState.phoneLocked = false;
+  dualCamState.phoneLockReason = null;
+  dualCamState.triggerSuspiciousCapture.mockReset();
   // jsdom has no canvas, no object URLs and no layout observers; the room must cope without them.
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   URL.createObjectURL = vi.fn(() => "blob:answer");
@@ -168,7 +218,7 @@ describe("the live interview room", () => {
     expect(within(reviewCard).getByText("I built a chat app")).toBeTruthy();
     expect(document.querySelector("textarea")).toBeNull();
     expect(await screen.findByText("Review your answer")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Re-record/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Re-record/i })).toBeNull();
     expect(screen.getByRole("button", { name: /Submit answer/i })).toBeTruthy();
   });
 
@@ -196,36 +246,38 @@ describe("the live interview room", () => {
     expect((screen.getByRole("button", { name: /Submit answer/i }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("clears the prior attempt and lets the candidate Re-record immediately", async () => {
-    const speech = controlSpeech();
-    voice.stopListening
-      .mockResolvedValueOnce({
-        transcript: "First attempt draft",
-        audioBlob: new Blob([new Uint8Array(2048)]),
-        voicedMs: 2500,
-      })
-      .mockResolvedValueOnce({
-        transcript: "Second clean answer",
-        audioBlob: new Blob(["x"]),
-        voicedMs: 3000,
+  it("does not allow Re-record in Mock or Vault interviews and submits the first recording directly", async () => {
+    for (const variant of ["mock", "vault"] as const) {
+      cleanup();
+      voice.speak.mockReset();
+      voice.startListening.mockReset().mockResolvedValue(undefined);
+      voice.stopListening.mockReset().mockResolvedValue({
+        transcript: `First and final ${variant} answer`,
+        audioBlob: new Blob([new Uint8Array(1024)]),
+        voicedMs: 2800,
       });
+      net.postFormData.mockReset().mockResolvedValue({ complete: true });
 
-    render(<InterviewSessionView variant="mock" />);
-    await begin();
-    await waitFor(() => expect(voice.speak).toHaveBeenCalled());
-    speech.finish();
+      const speech = controlSpeech();
+      render(<InterviewSessionView variant={variant} />);
+      await begin();
+      await waitFor(() => expect(voice.speak).toHaveBeenCalled());
+      speech.finish();
 
-    fireEvent.click(await screen.findByRole("button", { name: /Start now/i }));
-    await screen.findByText("Listening…");
-    fireEvent.click(screen.getByRole("button", { name: /Stop & review/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /Start now/i }));
+      await screen.findByText("Listening…");
+      fireEvent.click(screen.getByRole("button", { name: /Stop & review/i }));
 
-    fireEvent.click(await screen.findByRole("button", { name: /Re-record/i }));
-    expect(await screen.findByText("Listening…")).toBeTruthy();
+      const reviewCard = await screen.findByLabelText("Your spoken answer");
+      expect(within(reviewCard).getByText(`First and final ${variant} answer`)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Re-record/i })).toBeNull();
+      expect(screen.queryByText(/or re-record/i)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Stop & review/i }));
-    const reviewCard = await screen.findByLabelText("Your spoken answer");
-    expect(within(reviewCard).getByText("Second clean answer")).toBeTruthy();
-    expect(within(reviewCard).queryByText("First attempt draft")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Submit answer/i }));
+      await waitFor(() => expect(net.postFormData).toHaveBeenCalledTimes(1));
+      const [, form] = net.postFormData.mock.calls[0] as [string, FormData];
+      expect(form.get("transcript_text")).toBe(`First and final ${variant} answer`);
+    }
   });
 
   it("submits the answer, files it into the transcript history and moves on to the next question", async () => {
@@ -448,5 +500,101 @@ describe("the live interview room", () => {
 
     expect(await screen.findByText("Series 2 · Set 1 of 3")).toBeTruthy();
     expect(screen.getByText("Vault AI Interview")).toBeTruthy();
+  });
+
+  it("enables dual-phone proctoring and preloads all questions and audio clips on the proctoring lobby for Mock AI when dual_camera_required is true", async () => {
+    controlSpeech();
+    net.get.mockResolvedValue({ estimated_total_seconds: 600, dual_camera_required: true });
+    net.getFile.mockResolvedValue(new Blob(["audio"], { type: "audio/wav" }));
+    net.post.mockResolvedValue({
+      session: { id: 1, status: "in_progress", current_question_order: 0 },
+      total_questions: 2,
+      answered_count: 0,
+      complete: false,
+      dual_camera_required: true,
+      question: q1,
+      questions: [q1, q2],
+      speech: { enabled: true, lines: { greeting: "Hi!", welcome_back: "Welcome back." } },
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    const { unmount } = render(<InterviewSessionView variant="mock" />);
+
+    await waitFor(() => {
+      const lastDualCamCall = dualCamHookSpy.mock.calls.at(-1)?.[0];
+      expect(lastDualCamCall?.enabled).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(net.getFile).toHaveBeenCalledWith("/interviews-speech/lines/greeting");
+      expect(net.getFile).toHaveBeenCalledWith("/interviews/backend-1/questions/11/speech");
+      expect(net.getFile).toHaveBeenCalledWith("/interviews/backend-1/questions/12/speech");
+    });
+
+    await waitFor(() => {
+      const lastGateCall = consentGateSpy.mock.calls.at(-1)?.[0];
+      expect(lastGateCall?.extraGateSlot).toBeTruthy();
+      expect(lastGateCall?.preloadedQuestionsCount).toBe(2);
+    });
+
+    expect(await screen.findByText("Back Cam Live")).toBeTruthy();
+
+    const lastProctorOpts = proctorOptsSpy.mock.calls.at(-1)?.[0] as { getStartExtras: () => unknown; getContext: () => Record<string, unknown> };
+    expect(lastProctorOpts.getStartExtras()).toEqual({ pair_token: "MOCKPAIR" });
+    expect(lastProctorOpts.getContext()).toMatchObject({ dualCam: true });
+
+    unmount();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/interviews/backend-1/abandon"),
+      expect.objectContaining({ method: "POST", keepalive: true })
+    );
+    fetchSpy.mockRestore();
+  });
+
+  it("refuses to start without a connected back phone camera and locks immediately if disconnected mid-interview in Mock & Vault AI", async () => {
+    controlSpeech();
+    dualCamState.forceLive = false;
+    dualCamState.phoneStatus = "pending";
+    net.get.mockResolvedValue({ estimated_total_seconds: 600, dual_camera_required: true });
+    net.post.mockResolvedValue({
+      session: { id: 1, status: "in_progress", current_question_order: 0 },
+      total_questions: 2,
+      answered_count: 0,
+      complete: false,
+      dual_camera_required: true,
+      question: q1,
+    });
+
+    const { rerender } = render(<InterviewSessionView variant="mock" />);
+
+    await waitFor(() => {
+      const lastGateCall = consentGateSpy.mock.calls.at(-1)?.[0] as { extraGatePassed?: boolean; onConsent?: () => void };
+      expect(lastGateCall?.extraGatePassed).toBe(false);
+    });
+
+    const gateCall = consentGateSpy.mock.calls.at(-1)?.[0] as { onConsent: () => void };
+    act(() => gateCall.onConsent());
+    expect(proctor.grantConsentAndStart).not.toHaveBeenCalled();
+
+    // Now simulate phone paired -> active interview -> phone disconnects mid-interview.
+    dualCamState.forceLive = true;
+    dualCamState.phoneStatus = "connected";
+    rerender(<InterviewSessionView variant="mock" />);
+    await begin();
+
+    dualCamState.forceLive = false;
+    dualCamState.phoneStatus = "disconnected";
+    rerender(<InterviewSessionView variant="mock" />);
+
+    await waitFor(() => {
+      expect(dualCamState.triggerSuspiciousCapture).toHaveBeenCalledWith("back_camera_disconnected");
+      expect(net.post).toHaveBeenCalledWith(
+        "/interviews/backend-1/proctoring/violation",
+        expect.objectContaining({ type: "back_camera_disconnected" })
+      );
+      expect(proctor.lockSession).toHaveBeenCalledWith(
+        expect.stringContaining("back-side phone camera disconnected")
+      );
+    });
   });
 });

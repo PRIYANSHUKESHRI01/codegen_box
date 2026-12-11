@@ -51,7 +51,10 @@ class AdminSoftSkillController extends Controller
             'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ] + $this->questionSetCreationRules());
+
+        $placementDriveId = isset($validated['placement_drive_id']) ? (int) $validated['placement_drive_id'] : null;
 
         $assessment = $this->createAssessment($request, [
             'title' => $validated['title'],
@@ -59,9 +62,12 @@ class AdminSoftSkillController extends Controller
             'description' => $validated['description'] ?? null,
             'status' => SoftSkillAssessment::STATUS_DRAFT,
             'assessment_type' => SoftSkillAssessment::TYPE_GENERAL,
+            'placement_drive_id' => $placementDriveId,
             'duration_minutes' => $validated['duration_minutes'] ?? 45,
             'pass_percentage' => $validated['pass_percentage'] ?? 60,
-            'max_attempts' => $validated['max_attempts'] ?? null,
+            'max_attempts' => array_key_exists('max_attempts', $validated)
+                ? $validated['max_attempts']
+                : ($placementDriveId !== null ? 1 : null),
             'created_by' => $request->user()->id,
             'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
         ], $validated);
@@ -81,6 +87,7 @@ class AdminSoftSkillController extends Controller
             'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
             // Lists this (Mellow-written) test in the AptRun question-set library, or takes it out again.
             'is_question_set' => ['sometimes', 'boolean'],
         ]);
@@ -88,6 +95,12 @@ class AdminSoftSkillController extends Controller
         $this->assertCanPublish($softSkillAssessment, $validated);
 
         if (array_key_exists('is_question_set', $validated)) {
+            $nextDriveId = array_key_exists('placement_drive_id', $validated)
+                ? $validated['placement_drive_id']
+                : $softSkillAssessment->placement_drive_id;
+            if ((bool) $validated['is_question_set'] && $nextDriveId !== null) {
+                throw ValidationException::withMessages(['is_question_set' => ['Placement drive assessments cannot be listed as practice library question sets.']]);
+            }
             $validated += $this->libraryChange($softSkillAssessment, (bool) $validated['is_question_set']);
         }
 

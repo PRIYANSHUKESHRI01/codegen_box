@@ -6,7 +6,7 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { HpCard, HpEmptyState, HpIconTile, HpPill, HpSectionHeader, HpSkeleton, hpBtn, type HpTone } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
-import { isCampusDrivePast, type DriveCard } from "@/lib/studentDrives";
+import { isCampusDrivePast, resolveCampusDriveTiming, type DriveCard } from "@/lib/studentDrives";
 import type { StudentCampusDrive } from "@/types/campusDrive";
 import type { ContestSummary } from "@/types/liveContest";
 import { SectionLink } from "./homeKit";
@@ -19,41 +19,60 @@ interface Row {
   title: string;
   sub: string;
   minutes: number;
+  targetIso?: string | null;
+  statusLabel?: string;
   live: boolean;
   chip?: { text: string; tone: HpTone };
   drive?: DriveCard;
 }
 
-function rowsFrom(drives: DriveCard[], contests: ContestSummary[], campusDrives: StudentCampusDrive[] = []): Row[] {
-  const now = Date.now();
+function rowsFrom(
+  drives: DriveCard[],
+  contests: ContestSummary[],
+  campusDrives: StudentCampusDrive[] = [],
+  clockOffsetMs = 0
+): Row[] {
+  const now = Date.now() + clockOffsetMs;
 
   const campusRows = campusDrives
-    .filter((cd) => !isCampusDrivePast(cd))
+    .filter((cd) => !isCampusDrivePast(cd, now))
     .map<Row>((cd) => {
-      const nextRound = cd.rounds.find((r) => r.marks_obtained === null || r.proctoring_locked) ?? cd.rounds[0];
-      const scheduledMs = nextRound?.scheduled_at
-        ? new Date(nextRound.scheduled_at).getTime()
-        : cd.starts_at
-          ? new Date(cd.starts_at).getTime()
-          : now;
-      const isLiveNow = (nextRound?.window_open ?? true) && cd.drive_active !== false;
+      const timing = resolveCampusDriveTiming(cd, now);
+      const { regStatus, nextRound, isLive, nextStartIso } = timing;
+      const targetIso =
+        !cd.is_registered && regStatus === "upcoming" && cd.registration_starts_at
+          ? cd.registration_starts_at
+          : !cd.is_registered && regStatus === "open" && cd.registration_ends_at && (!nextStartIso || Date.parse(cd.registration_ends_at) <= Date.parse(nextStartIso))
+            ? cd.registration_ends_at
+            : nextStartIso;
+      const statusLabel =
+        !cd.is_registered && regStatus === "upcoming" && cd.registration_starts_at
+          ? "Opens in"
+          : !cd.is_registered && regStatus === "open" && cd.registration_ends_at && targetIso === cd.registration_ends_at
+            ? "Reg closes"
+            : "Starts in";
+      const scheduledMs = targetIso ? Date.parse(targetIso) : now;
       const minutes = Math.max(0, Math.round((scheduledMs - now) / 60000));
       const roundLabel = nextRound ? `Round ${nextRound.round_number} · ${nextRound.title}` : "Placement drive";
 
       return {
         key: `campus-${cd.id}`,
-        at: isLiveNow ? now : scheduledMs,
+        at: isLive && !targetIso ? now : scheduledMs,
         href: "/dashboard/drives?campusDrive=" + encodeURIComponent(cd.slug),
         kind: "campus_drive",
         title: cd.title,
         sub: roundLabel,
         minutes,
-        live: isLiveNow,
+        targetIso,
+        statusLabel,
+        live: isLive && !targetIso,
         chip: cd.is_registered
           ? { text: "Registered", tone: "emerald" }
-          : cd.registration_open
+          : regStatus === "open"
             ? { text: "Register", tone: "sky" }
-            : { text: "Scheduled", tone: "indigo" },
+            : regStatus === "upcoming"
+              ? { text: "Opens soon", tone: "indigo" }
+              : { text: "Closed", tone: "rose" },
       };
     });
 
@@ -103,6 +122,7 @@ function rowsFrom(drives: DriveCard[], contests: ContestSummary[], campusDrives:
 export function ComingUp({
   drives,
   campusDrives = [],
+  clockOffsetMs = 0,
   contests,
   loading,
   driveAccess,
@@ -111,6 +131,7 @@ export function ComingUp({
 }: {
   drives: DriveCard[];
   campusDrives?: StudentCampusDrive[];
+  clockOffsetMs?: number;
   contests: ContestSummary[];
   loading: boolean;
   /** False when the plan (or a missing college) means the server sent no drives on purpose. */
@@ -118,7 +139,7 @@ export function ComingUp({
   showContests: boolean;
   limit?: number;
 }) {
-  const rows = rowsFrom(drives, showContests ? contests : [], campusDrives);
+  const rows = rowsFrom(drives, showContests ? contests : [], campusDrives, clockOffsetMs);
   const shown = rows.slice(0, limit);
   const more = rows.length - shown.length;
 
@@ -183,8 +204,14 @@ export function ComingUp({
                     <HpPill tone="emerald" size="sm">Open Now</HpPill>
                   ) : (
                     <>
-                      <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">{r.live ? "Ends in" : "Starts in"}</span>
-                      <CountdownTimer minutesFromNow={r.minutes} compact className={cn("text-xs font-bold", r.live ? "text-rose-600 dark:text-rose-300" : "text-indigo-600 dark:text-indigo-300")} />
+                      <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">{r.statusLabel ?? (r.live ? "Ends in" : "Starts in")}</span>
+                      <CountdownTimer
+                        minutesFromNow={r.minutes}
+                        targetIso={r.targetIso}
+                        clockOffsetMs={r.kind === "campus_drive" ? clockOffsetMs : 0}
+                        compact
+                        className={cn("text-xs font-bold", r.live ? "text-rose-600 dark:text-rose-300" : "text-indigo-600 dark:text-indigo-300")}
+                      />
                     </>
                   )}
                 </span>

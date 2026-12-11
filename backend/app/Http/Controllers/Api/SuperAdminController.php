@@ -107,6 +107,14 @@ class SuperAdminController extends Controller
             $this->applyDepartment($query, $department);
         }
 
+        // Narrow to one canonical branch (or `none` for unassigned/unmapped students).
+        if (($branchCode = $request->query('branch_code')) && is_string($branchCode)) {
+            $query->where('role', User::ROLE_USER);
+            $branchCode === 'none'
+                ? $query->whereNull('users.branch_code')
+                : $query->where('users.branch_code', $branchCode);
+        }
+
         // The plan a student holds THEMSELVES (not their college's): a plan code, `paid` for any
         // paid one, `free` for Coder, or `none` for no running plan at all. This is the filter the
         // "who is on what" question needs — a college-covered student's own plan is what lapses
@@ -212,12 +220,16 @@ class SuperAdminController extends Controller
     private function applySearch(Builder $query, Request $request): void
     {
         if ($search = trim((string) $request->query('search'))) {
-            $query->where(function ($q) use ($search) {
+            $hasAptrunId = User::hasAptrunIdColumn();
+            $query->where(function ($q) use ($search, $hasAptrunId) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('handle', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
                     ->orWhere('roll_number', 'like', "%{$search}%");
+                if ($hasAptrunId) {
+                    $q->orWhere('aptrun_id', 'like', "%{$search}%");
+                }
             });
         }
     }
@@ -2056,11 +2068,15 @@ class SuperAdminController extends Controller
         $validated = $request->validate([
             'user_ids' => ['required', 'array', 'min:1', 'max:500'],
             'user_ids.*' => ['integer', 'exists:users,id'],
-            'action' => ['required', 'string', 'in:revoke_sessions,toggle_block,send_credentials,grant_plan,delete_users,assign_marketing'],
+            'action' => ['required', 'string', 'in:revoke_sessions,toggle_block,send_credentials,grant_plan,delete_users,assign_marketing,shift_cohort'],
             'reason' => ['nullable', 'string', 'max:255'],
             'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'duration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'marketing_id' => ['nullable', 'integer', 'exists:users,id'],
+            'department' => ['nullable', 'string', 'max:30'],
+            'branch_code' => ['nullable', 'string', 'max:40'],
+            'branch' => ['nullable', 'string', 'max:255'],
+            'branch_mode' => ['nullable', 'string', 'in:keep,set,clear'],
         ]);
 
         $caller = $request->user();
@@ -2172,6 +2188,53 @@ class SuperAdminController extends Controller
                     ['url' => '/marketing', 'actor' => $caller]
                 );
                 ActivityLog::record($caller, "Bulk assigned {$processedCount} users to marketing employee {$employee->name}", 'User', $employee->name);
+                break;
+
+            case 'shift_cohort':
+                $hasDept = array_key_exists('department', $validated) && $validated['department'] !== null && trim((string) $validated['department']) !== '';
+                $branchMode = $validated['branch_mode'] ?? 'keep';
+                $branchCode = $validated['branch_code'] ?? null;
+                $branchLabel = $validated['branch'] ?? null;
+                $hasBranchCode = $branchMode === 'set' && is_string($branchCode) && trim($branchCode) !== '';
+                $hasBranchLabel = $branchMode === 'set' && ! $hasBranchCode && is_string($branchLabel) && trim($branchLabel) !== '';
+
+                if (! $hasDept && $branchMode === 'keep') {
+                    throw ValidationException::withMessages(['department' => ['Choose a target department or branch to shift students into.']]);
+                }
+                if ($branchMode === 'set' && ! $hasBranchCode && ! $hasBranchLabel) {
+                    throw ValidationException::withMessages(['branch_code' => ['Choose a target branch or enter a custom branch label.']]);
+                }
+
+                $assignments = app(\App\Services\BranchAssignmentService::class);
+
+                DB::transaction(function () use ($targetUsers, $assignments, $validated, $hasDept, $branchCode, $hasBranchCode, $branchLabel, $hasBranchLabel, $branchMode, $caller, &$processedCount, &$skippedCount) {
+                    foreach ($targetUsers as $user) {
+                        if ($user->role !== User::ROLE_USER) {
+                            $skippedCount++;
+                            continue;
+                        }
+
+                        $assignments->shiftDepartmentAndBranch(
+                            student: $user,
+                            department: $validated['department'] ?? null,
+                            departmentExplicit: $hasDept,
+                            branchCode: $branchCode,
+                            branchCodeExplicit: $hasBranchCode,
+                            branchLabel: $branchLabel,
+                            branchLabelExplicit: $hasBranchLabel,
+                            actor: $caller,
+                            branchMode: $branchMode,
+                        );
+                        $processedCount++;
+                    }
+                });
+
+                ActivityLog::record($caller, "Bulk shifted {$processedCount} student(s) department/branch", 'User', "Bulk: {$processedCount} students", [
+                    'department' => $validated['department'] ?? null,
+                    'branch_code' => $hasBranchCode ? $branchCode : null,
+                    'branch' => $hasBranchLabel ? $branchLabel : null,
+                    'branch_mode' => $branchMode,
+                ]);
                 break;
         }
 

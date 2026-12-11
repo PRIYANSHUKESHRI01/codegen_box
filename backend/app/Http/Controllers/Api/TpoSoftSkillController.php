@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ManagesSoftSkillQuestions;
 use App\Http\Controllers\Controller;
+use App\Models\PlacementDrive;
 use App\Models\SoftSkillAssessment;
 use App\Support\BranchAudience;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,7 +41,10 @@ class TpoSoftSkillController extends Controller
             'description' => ['nullable', 'string'],
             'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ] + $this->questionSetCreationRules());
+
+        $placementDriveId = $this->resolveAuthorizedPlacementDriveId($collegeId, $validated['placement_drive_id'] ?? null);
 
         $assessment = $this->createAssessment($request, [
             'title' => $validated['title'],
@@ -49,11 +53,11 @@ class TpoSoftSkillController extends Controller
             'status' => SoftSkillAssessment::STATUS_DRAFT,
             'assessment_type' => SoftSkillAssessment::TYPE_TPO_MOCK,
             'owning_college_id' => $collegeId,
+            'placement_drive_id' => $placementDriveId,
             'duration_minutes' => $validated['duration_minutes'] ?? 45,
             'pass_percentage' => $validated['pass_percentage'] ?? 60,
-            // Practice-oriented by nature — unlimited attempts unless the
-            // TPO explicitly tightens it via update().
-            'max_attempts' => null,
+            // Placement drives default to a single attempt; practice-oriented TPO mocks allow unlimited retries unless tightened.
+            'max_attempts' => $placementDriveId !== null ? 1 : null,
             'created_by' => $request->user()->id,
             'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
         ], $validated);
@@ -73,9 +77,17 @@ class TpoSoftSkillController extends Controller
             'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ]);
 
         $this->assertCanPublish($softSkillAssessment, $validated);
+
+        if (array_key_exists('placement_drive_id', $validated)) {
+            $validated['placement_drive_id'] = $this->resolveAuthorizedPlacementDriveId(
+                (int) $request->user()->college_id,
+                $validated['placement_drive_id']
+            );
+        }
 
         if (array_key_exists('branch_audience', $validated)) {
             $validated['branch_audience'] = BranchAudience::normalize($validated['branch_audience']);
@@ -118,5 +130,17 @@ class TpoSoftSkillController extends Controller
                 && $softSkillAssessment->owning_college_id === $request->user()->college_id,
             403
         );
+    }
+
+    private function resolveAuthorizedPlacementDriveId(int $collegeId, mixed $driveId): ?int
+    {
+        if ($driveId === null || $driveId === '') {
+            return null;
+        }
+
+        $drive = PlacementDrive::findOrFail((int) $driveId);
+        abort_unless($drive->isAccessibleToCollege($collegeId), 403, 'You can only link placement drives accessible to your college.');
+
+        return $drive->id;
     }
 }

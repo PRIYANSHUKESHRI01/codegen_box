@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\CampusDrive;
+use App\Models\CampusDriveRound;
+use App\Models\CampusDriveRoundAssignment;
 use App\Models\College;
 use App\Models\Company;
 use App\Models\Contest;
@@ -18,6 +21,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\VaultInquiry;
 use App\Models\VaultProfile;
+use App\Services\CampusDriveService;
 use App\Services\DrivePipelineService;
 use App\Services\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -502,5 +506,52 @@ class NotificationEventsTest extends TestCase
 
         $inquiry->update(['status' => VaultInquiry::STATUS_DECLINED_BY_CANDIDATE, 'responded_at' => now()]);
         $this->assertSame(["{$student->name} declined your interview invite"], $this->titlesFor($hr, 'vault.activity'));
+    }
+
+    public function test_campus_drive_studio_notifications_deep_link_directly_to_that_drive(): void
+    {
+        $college = $this->college('CDS');
+        $student = $this->studentAt($college);
+        $admin = User::factory()->create(['role' => User::ROLE_SUPERADMIN]);
+
+        $drive = CampusDrive::create([
+            'slug' => 'apex-winter-drive',
+            'title' => 'Apex Winter Drive',
+            'college_id' => $college->id,
+            'status' => CampusDrive::STATUS_PUBLISHED,
+            'starts_at' => now()->addHour(),
+            'created_by' => $admin->id,
+        ]);
+
+        $round1 = CampusDriveRound::create([
+            'campus_drive_id' => $drive->id,
+            'round_number' => 1,
+            'title' => 'Round 1 · Soft Skills',
+            'round_type' => CampusDriveRound::TYPE_SOFT_SKILLS,
+            'status' => CampusDriveRound::STATUS_PUBLISHED,
+        ]);
+
+        CampusDriveRoundAssignment::create([
+            'campus_drive_id' => $drive->id,
+            'campus_drive_round_id' => $round1->id,
+            'user_id' => $student->id,
+            'college_id' => $college->id,
+            'rotation_index' => 0,
+            'status' => CampusDriveRoundAssignment::STATUS_ASSIGNED,
+        ]);
+
+        $service = app(CampusDriveService::class);
+        $service->notifyCohort($drive);
+        $service->notifyRoundScheduled($drive, $round1);
+
+        $urls = UserNotification::where('user_id', $student->id)
+            ->orderBy('id')
+            ->pluck('url')
+            ->all();
+
+        $this->assertSame([
+            '/dashboard/drives?campusDrive=apex-winter-drive',
+            '/dashboard/drives?campusDrive=apex-winter-drive',
+        ], $urls);
     }
 }

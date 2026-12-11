@@ -90,21 +90,34 @@ class CampusDrive extends Model
         return $this->hasMany(CampusDriveRegistration::class);
     }
 
-    public function isRegistrationOpen(): bool
+    public const REGISTRATION_OPEN = 'open';
+
+    public const REGISTRATION_UPCOMING = 'upcoming';
+
+    public const REGISTRATION_CLOSED = 'closed';
+
+    public function registrationStatus(): string
     {
-        if ($this->status !== self::STATUS_PUBLISHED) {
-            return false;
-        }
-        $now = now();
-        if ($this->registration_starts_at !== null && $now->lt($this->registration_starts_at)) {
-            return false;
-        }
-        $deadline = $this->registration_ends_at ?? $this->ends_at;
-        if ($deadline !== null && $now->gt($deadline)) {
-            return false;
+        if ($this->status !== self::STATUS_PUBLISHED || $this->hasEnded()) {
+            return self::REGISTRATION_CLOSED;
         }
 
-        return true;
+        $now = now();
+        $deadline = $this->registration_ends_at ?? $this->ends_at;
+        if ($deadline !== null && $now->gte($deadline)) {
+            return self::REGISTRATION_CLOSED;
+        }
+
+        if ($this->registration_starts_at !== null && $now->lt($this->registration_starts_at)) {
+            return self::REGISTRATION_UPCOMING;
+        }
+
+        return self::REGISTRATION_OPEN;
+    }
+
+    public function isRegistrationOpen(): bool
+    {
+        return $this->registrationStatus() === self::REGISTRATION_OPEN;
     }
 
     public function isPublished(): bool
@@ -118,7 +131,7 @@ class CampusDrive extends Model
             return true;
         }
 
-        return $this->ends_at !== null && now()->gt($this->ends_at);
+        return $this->ends_at !== null && now()->gte($this->ends_at);
     }
 
     public function isActiveWindow(): bool

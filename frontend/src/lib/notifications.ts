@@ -114,6 +114,26 @@ export function safeInternalPath(url: string | null | undefined): string | null 
   return url.startsWith("/") && !url.startsWith("//") && !url.includes("\\") ? url : null;
 }
 
+/**
+ * Resolves the safe in-app route for a notification, upgrading generic `/dashboard/drives` links
+ * to the specific Campus Drive or Placement Drive page when its slug/id is present in `data`.
+ */
+export function resolveNotificationPath(n: Pick<AppNotification, "url" | "data" | "type">): string | null {
+  const path = safeInternalPath(n.url);
+  if (!path) return null;
+  if (path === "/dashboard/drives") {
+    const slug = typeof n.data?.campus_drive_slug === "string" ? n.data.campus_drive_slug.trim() : "";
+    if (slug) {
+      return `/dashboard/drives?campusDrive=${encodeURIComponent(slug)}`;
+    }
+    const driveId = n.data?.drive_id;
+    if (n.type !== "drive.unmapped" && (typeof driveId === "number" || (typeof driveId === "string" && /^\d+$/.test(driveId)))) {
+      return `/dashboard/drives?driveId=${encodeURIComponent(String(driveId))}`;
+    }
+  }
+  return path;
+}
+
 // ───────────────────────────── polling ─────────────────────────────
 
 function schedule() {

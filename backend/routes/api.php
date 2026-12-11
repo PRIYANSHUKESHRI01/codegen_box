@@ -95,7 +95,10 @@ use App\Http\Controllers\Api\AdminCoreTaxonomyController;
 use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\CollegeDepartmentController;
 use App\Http\Controllers\Api\PublicPlanController;
+use App\Http\Controllers\Api\PublicVerifyController;
+use App\Http\Controllers\Api\StudentCertificateController;
 use App\Http\Controllers\Api\SuperAdminBranchController;
+use App\Http\Controllers\Api\SuperAdminCertificateController;
 use App\Http\Controllers\Api\SuperAdminDepartmentController;
 use App\Http\Controllers\Api\TpoBranchController;
 use App\Http\Controllers\Api\TpoCalendarController;
@@ -256,6 +259,11 @@ Route::get('/public/plans', [PublicPlanController::class, 'index'])->middleware(
 // one request, but a campus lab shares an address. See LandingDataService for what is exposed (aggregates only).
 Route::get('/public/landing', [PublicLandingController::class, 'show'])->middleware('throttle:public-landing');
 
+// Public certificate & credential verification + global search (HR / employers verify APTCERT... or APTUSR... IDs).
+Route::get('/public/verify', [PublicVerifyController::class, 'verify'])->middleware('throttle:public-verify');
+Route::get('/public/search', [PublicVerifyController::class, 'search'])->middleware('throttle:public-verify');
+Route::get('/public/certificates/{code}/download', [PublicVerifyController::class, 'download'])->middleware('throttle:public-verify');
+
 // Razorpay → us: payments, failures and refunds, whether or not the student's browser is still open.
 // Unauthenticated by design; the HMAC signature over the raw body is the credential (see
 // RazorpayWebhookController). Outside the throttled `public` group: a bursty sender must not be
@@ -333,6 +341,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     Route::delete('/me/avatar', [AuthController::class, 'deleteAvatar']);
     Route::get('/me/sessions', [AuthController::class, 'sessions']);
     Route::delete('/me/sessions/{tokenId}', [AuthController::class, 'revokeSession']);
+    Route::get('/me/certificates', [StudentCertificateController::class, 'index']);
 
     // The recruiter-ready profile extension (bio/links/skills/resume) —
     // student-only, see StudentProfileController's docblock on why this is
@@ -1024,6 +1033,17 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/office-networks/test-ip', [SuperAdminEmployeeManagementController::class, 'testIp']);
             Route::get('/employee-access-logs', [SuperAdminEmployeeManagementController::class, 'accessLogs']);
 
+            // Verifiable Certificates (issue single/batch, inspect, edit, resend, revoke, reinstate, delete)
+            Route::get('/certificates', [SuperAdminCertificateController::class, 'index']);
+            Route::post('/certificates', [SuperAdminCertificateController::class, 'store']);
+            Route::post('/certificates/bulk-delete', [SuperAdminCertificateController::class, 'bulkDestroy']);
+            Route::get('/certificates/{certificate}', [SuperAdminCertificateController::class, 'show']);
+            Route::put('/certificates/{certificate}', [SuperAdminCertificateController::class, 'update']);
+            Route::delete('/certificates/{certificate}', [SuperAdminCertificateController::class, 'destroy']);
+            Route::post('/certificates/{certificate}/resend', [SuperAdminCertificateController::class, 'resend']);
+            Route::post('/certificates/{certificate}/revoke', [SuperAdminCertificateController::class, 'revoke']);
+            Route::post('/certificates/{certificate}/reinstate', [SuperAdminCertificateController::class, 'reinstate']);
+
             // Subscriptions: grant, extend and cancel.
             Route::post('/users/{user}/subscription', [SuperAdminSubscriptionController::class, 'grant'])
                 ->middleware('throttle:superadmin-subscriptions');
@@ -1076,6 +1096,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/vault-ai/students/{user}/reinstate-proctoring', [SuperAdminVaultAiController::class, 'reinstateProctoring'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/disqualify', [SuperAdminVaultAiController::class, 'disqualify'])
+                ->middleware('throttle:superadmin-subscriptions');
+            Route::post('/vault-ai/students/{user}/send-certificate', [SuperAdminVaultAiController::class, 'sendCertificate'])
+                ->middleware('throttle:superadmin-subscriptions');
+            Route::post('/vault-ai/students/{user}/grant-extra-chance', [SuperAdminVaultAiController::class, 'grantExtraChance'])
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/mellow-vault/sync-profiles', [VaultProfileSyncController::class, 'adminSync']);
 
@@ -1880,11 +1904,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/interviews/{interview}/proctoring/violations', [InterviewProctoringController::class, 'reportViolation'])->middleware('capability:ai_interviews')->middleware('throttle:proctoring-event');
 
             // Vault AI Interview dual-camera QR pairing & front-webcam compressed photo evidence (Vault AI only, never Mock AI).
-            Route::post('/vault-proctoring/pair-session', [VaultPhoneProctorController::class, 'createPairSession'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
-            Route::get('/vault-proctoring/pair-session/{pairToken}/status', [VaultPhoneProctorController::class, 'pairStatus'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
-            Route::get('/vault-proctoring/pair-session/{pairToken}/live-frame', [VaultPhoneProctorController::class, 'streamLivePreviewFrame'])->middleware(['capability:ai_interviews', 'throttle:vault-proctor-live']);
-            Route::post('/vault-proctoring/pair-session/{pairToken}/signal', [VaultPhoneProctorController::class, 'signalDesktop'])->middleware(['capability:ai_interviews', 'throttle:integrity-beat']);
-            Route::post('/vault-proctoring/photos', [VaultPhoneProctorController::class, 'uploadFrontPhoto'])->middleware(['capability:ai_interviews', 'throttle:vault-proctor-photo']);
+            Route::post('/vault-proctoring/pair-session', [VaultPhoneProctorController::class, 'createPairSession'])->middleware(['capability:ai_interviews,soft_skills,coding_practice', 'throttle:integrity-beat']);
+            Route::get('/vault-proctoring/pair-session/{pairToken}/status', [VaultPhoneProctorController::class, 'pairStatus'])->middleware(['capability:ai_interviews,soft_skills,coding_practice', 'throttle:integrity-beat']);
+            Route::get('/vault-proctoring/pair-session/{pairToken}/live-frame', [VaultPhoneProctorController::class, 'streamLivePreviewFrame'])->middleware(['capability:ai_interviews,soft_skills,coding_practice', 'throttle:vault-proctor-live']);
+            Route::post('/vault-proctoring/pair-session/{pairToken}/signal', [VaultPhoneProctorController::class, 'signalDesktop'])->middleware(['capability:ai_interviews,soft_skills,coding_practice', 'throttle:integrity-beat']);
+            Route::post('/vault-proctoring/photos', [VaultPhoneProctorController::class, 'uploadFrontPhoto'])->middleware(['capability:ai_interviews,soft_skills,coding_practice', 'throttle:vault-proctor-photo']);
 
             // Soft Skills — the option-based third pillar alongside
             // Contests/AI Interviews above (see SoftSkillAssessment's

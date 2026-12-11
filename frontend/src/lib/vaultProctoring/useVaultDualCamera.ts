@@ -10,16 +10,22 @@ import {
   type ScheduledSlot,
 } from "./captureHelpers";
 
+export type DualCameraSurface = "interview" | "soft_skill" | "contest";
+
 export interface UseVaultDualCameraOptions {
   enabled: boolean;
-  interviewSlug: string;
-  /** True once the candidate has passed the lobby and entered the live Vault AI interview room. */
+  /** Proctored surface type (defaults to `"interview"` for Vault & Mock AI Interviews). */
+  surface?: DualCameraSurface;
+  interviewSlug?: string;
+  softSkillSlug?: string;
+  contestSlug?: string;
+  /** True once the candidate has passed the lobby and entered the live room / test / coding round. */
   interviewLive: boolean;
-  /** True once the interview is completed or locked. */
+  /** True once the session is completed or locked. */
   interviewEnded: boolean;
   /** Laptop webcam MediaStream from proctoring. */
   frontCameraStream: MediaStream | null;
-  /** Expected interview duration in seconds (default 900s / 15m). */
+  /** Expected session duration in seconds (default 900s / 15m). */
   estimatedDurationSeconds?: number | null;
 }
 
@@ -32,6 +38,8 @@ export interface UseVaultDualCameraResult {
   qrImageDataUrl: string | null;
   phoneStatus: "pending" | "connected" | "disconnected";
   isPhoneLive: boolean;
+  phoneLocked?: boolean;
+  phoneLockReason?: string | null;
   cameraLabel: string | null;
   remoteStream: MediaStream | null;
   previewDataUrl: string | null;
@@ -62,6 +70,8 @@ interface PairStatusResponse {
   pair_token: string;
   status: "pending" | "connected" | "disconnected" | "expired" | "completed";
   is_live: boolean;
+  locked?: boolean;
+  lock_reason?: string | null;
   camera_label: string | null;
   scheduled_count: number;
   suspicious_count: number;
@@ -78,12 +88,21 @@ interface PairStatusResponse {
  */
 export function useVaultDualCamera({
   enabled,
+  surface = "interview",
   interviewSlug,
+  softSkillSlug,
+  contestSlug,
   interviewLive,
   interviewEnded,
   frontCameraStream,
   estimatedDurationSeconds,
 }: UseVaultDualCameraOptions): UseVaultDualCameraResult {
+  const targetSlug =
+    surface === "soft_skill"
+      ? (softSkillSlug ?? "")
+      : surface === "contest"
+        ? (contestSlug ?? "")
+        : (interviewSlug ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pairToken, setPairToken] = useState<string | null>(null);
@@ -92,6 +111,8 @@ export function useVaultDualCamera({
   const [qrImageDataUrl, setQrImageDataUrl] = useState<string | null>(null);
   const [phoneStatus, setPhoneStatus] = useState<"pending" | "connected" | "disconnected">("pending");
   const [isPhoneLive, setIsPhoneLive] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
+  const [phoneLockReason, setPhoneLockReason] = useState<string | null>(null);
   const [cameraLabel, setCameraLabel] = useState<string | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
@@ -181,12 +202,19 @@ export function useVaultDualCamera({
   }, []);
 
   const createOrFetchPair = useCallback(async () => {
-    if (!enabled || !interviewSlug) return;
+    if (!enabled || !targetSlug) return;
     setLoading(true);
     setError(null);
     try {
+      const slugPayload =
+        surface === "soft_skill"
+          ? { soft_skill_slug: targetSlug }
+          : surface === "contest"
+            ? { contest_slug: targetSlug }
+            : { interview_slug: targetSlug };
       const res = await api.post<PairCreateResponse>("/vault-proctoring/pair-session", {
-        interview_slug: interviewSlug,
+        surface,
+        ...slugPayload,
       });
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -198,8 +226,8 @@ export function useVaultDualCamera({
 
       setPairToken(res.pair_token);
       setPairCode(res.pair_code);
-      setPhoneStatus(res.status);
-      setIsPhoneLive(res.is_live);
+      setPhoneStatus(res.status ?? "pending");
+      setIsPhoneLive(Boolean(res.is_live));
       setQrUrl(fullQrUrl);
 
       if (fullQrUrl) {
@@ -221,18 +249,19 @@ export function useVaultDualCamera({
     } finally {
       setLoading(false);
     }
-  }, [enabled, interviewSlug]);
-
+  }, [enabled, surface, targetSlug]);
 
   useEffect(() => {
-    if (!enabled || !interviewSlug) return;
+    if (!enabled || !targetSlug) return;
+    scheduleStartedRef.current = false;
+    scheduledFrontRef.current = 0;
     void createOrFetchPair();
     return () => {
       closeRtc();
       slotTimersRef.current.forEach((id) => window.clearTimeout(id));
       slotTimersRef.current = [];
     };
-  }, [enabled, interviewSlug, createOrFetchPair, closeRtc]);
+  }, [enabled, targetSlug, createOrFetchPair, closeRtc]);
 
   // Initiate WebRTC offer from desktop once the phone connects (best-effort; previewDataUrl fallback always works).
   const startRtcOffer = useCallback(
@@ -343,7 +372,11 @@ export function useVaultDualCamera({
               ? "disconnected"
               : "pending";
         setPhoneStatus(mappedStatus);
-        setIsPhoneLive(res.is_live);
+        setIsPhoneLive(Boolean(res.is_live));
+        if (res.locked) {
+          setPhoneLocked(true);
+          if (res.lock_reason) setPhoneLockReason(res.lock_reason);
+        }
         setCameraLabel(res.camera_label);
         setScheduledBackCount(res.scheduled_count);
         if (res.preview_data_url) setPreviewDataUrl(res.preview_data_url);
@@ -380,7 +413,7 @@ export function useVaultDualCamera({
     };
 
     void poll();
-    const ms = interviewLive ? 7000 : remoteStream ? 2500 : 500;
+    const ms = interviewLive ? 3500 : remoteStream ? 2500 : 500;
     const interval = window.setInterval(() => void poll(), ms);
     return () => {
       cancelled = true;
@@ -473,7 +506,7 @@ export function useVaultDualCamera({
       trigger: "scheduled" | "suspicious",
       opts: { reason?: string; slotIndex?: number; meta?: Record<string, unknown> } = {}
     ) => {
-      if (!enabled || !interviewSlug) return;
+      if (!enabled || !targetSlug) return;
       const video = frontVideoRef.current;
       if (!video) return;
 
@@ -482,7 +515,10 @@ export function useVaultDualCamera({
 
       const form = new FormData();
       form.append("image", still.blob, "front-webcam.jpg");
-      form.append("interview_slug", interviewSlug);
+      form.append("surface", surface);
+      if (surface === "soft_skill") form.append("soft_skill_slug", targetSlug);
+      else if (surface === "contest") form.append("contest_slug", targetSlug);
+      else form.append("interview_slug", targetSlug);
       form.append("capture_trigger", trigger);
       form.append("captured_at", String(Date.now()));
       if (pairTokenRef.current) form.append("pair_token", pairTokenRef.current);
@@ -511,7 +547,7 @@ export function useVaultDualCamera({
         /* non-fatal */
       }
     },
-    [enabled, interviewSlug]
+    [enabled, surface, targetSlug]
   );
 
   // Schedule 5 stratified random front-webcam photos across the Vault interview duration.
@@ -578,6 +614,8 @@ export function useVaultDualCamera({
     qrImageDataUrl,
     phoneStatus,
     isPhoneLive,
+    phoneLocked,
+    phoneLockReason,
     cameraLabel,
     remoteStream,
     previewDataUrl: livePreviewUrl ?? previewDataUrl,

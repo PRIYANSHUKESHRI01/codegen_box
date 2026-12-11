@@ -64,6 +64,7 @@ import { api, ApiError } from "@/lib/api";
 import { MySubscriptionResponse, SubscriptionCoverage } from "@/types/subscription";
 import { BranchTrackSection } from "@/components/settings/BranchTrackSection";
 import { CollegeDepartmentsSection } from "@/components/settings/CollegeDepartmentsSection";
+import { MyCertificatesSection } from "@/components/settings/MyCertificatesSection";
 import { branchName, useBranchCatalog } from "@/lib/branches";
 import { useToast, type ToastTrigger } from "@/lib/toast";
 
@@ -763,6 +764,8 @@ export default function SettingsPage() {
       {/* ---------------- Profile ---------------- */}
       {tab === "profile" && (
         <div className="space-y-6">
+          <MyCertificatesSection aptrunId={user.aptrun_id} />
+
           <section className="p-5 sm:p-6 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-5">
             <div>
               <h3 className="text-sm font-bold text-primary">Personal Information</h3>

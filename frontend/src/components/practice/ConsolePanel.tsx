@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Loader2, RefreshCw, Terminal, TriangleAlert } from "lucide-react";
 import { ProblemExample, RunResponse } from "@/types/problem";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ interface ConsolePanelProps {
   onRetry?: () => void;
 }
 
-export function ConsolePanel({
+export const ConsolePanel = memo(function ConsolePanel({
   examples,
   activeExample,
   onSelectExample,
@@ -146,7 +146,7 @@ export function ConsolePanel({
       </div>
     </div>
   );
-}
+});
 
 function ResultTab({
   runState,

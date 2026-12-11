@@ -76,24 +76,33 @@ final class StudentImportSheets
      * platform recognises, and a Branches sheet listing them by family.
      *
      * `$department` (name) and `$sample` ([branch, roll number]) make the workbook the department's own: a Commerce roster
-     * is handed the Commerce branch list and a Commerce example row, never the engineering ones.
+     * is handed the Commerce branch list and a Commerce example row, never the engineering ones. When `$includeDepartment`
+     * is true (mixed-department white-glove sheets), an optional `department` column is appended.
      *
      * @param  list<array{name: string, discipline: string}>  $branches
      * @param  array{0: string, 1: string}|null  $sample
      */
-    public static function template(array $branches, ?string $department = null, ?array $sample = null, string $sampleYear = '3rd year'): string
+    public static function template(array $branches, ?string $department = null, ?array $sample = null, string $sampleYear = '3rd year', bool $includeDepartment = false, string $sampleDepartment = 'Engineering & Technology'): string
     {
         [$sampleBranch, $sampleRoll] = $sample ?? ['Mechanical Engineering', '21ME1042'];
+
+        $header = self::HEADER;
+        $rowValues = ['Alex Chen', 'alex.chen@student.example.edu', $sampleRoll, $sampleBranch, 'A', 8.4, 0, '+91-9876543210', '+91-9876500000', $sampleYear, 91.2, 88.5];
+        if ($includeDepartment) {
+            $header[] = 'department';
+            $rowValues[] = $sampleDepartment;
+        }
 
         $book = new Spreadsheet;
         $students = $book->getActiveSheet()->setTitle('Students');
         $students->fromArray([
-            self::HEADER,
-            ['Alex Chen', 'alex.chen@student.example.edu', $sampleRoll, $sampleBranch, 'A', 8.4, 0, '+91-9876543210', '+91-9876500000', $sampleYear, 91.2, 88.5],
+            $header,
+            $rowValues,
         ], null, 'A1');
 
-        $students->getStyle('A1:L1')->getFont()->setBold(true);
-        foreach (range('A', 'L') as $col) {
+        $lastCol = $includeDepartment ? 'M' : 'L';
+        $students->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
+        foreach (range('A', $lastCol) as $col) {
             $students->getColumnDimension($col)->setAutoSize(true);
         }
         // Roll numbers and phones are text: Excel must not turn 0123 into 123 or 9876543210 into 9.87E+9.

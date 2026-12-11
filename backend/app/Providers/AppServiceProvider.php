@@ -256,6 +256,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('integrity-evidence', function (Request $request) {
             return Limit::perMinute(40)->by('integrity-evidence:'.($request->user()?->id ?? $request->ip()));
         });
+
+        RateLimiter::for('public-verify', function (Request $request) {
+            return Limit::perMinute(60)->by('public-verify:'.$request->ip());
+        });
         // Dual-camera QR proctoring (2,000+ concurrent interviews behind shared college NATs):
         // always keyed by pairToken / user id, never by IP alone.
         RateLimiter::for('vault-proctor-cam', function (Request $request) {

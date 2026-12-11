@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { NAV_LINKS } from "@/data/navigation";
 import { ThemeSwitch } from "./ThemeSwitch";
 
@@ -11,7 +12,7 @@ import { ThemeSwitch } from "./ThemeSwitch";
  * It returns TWO grid cells, not one block — the links, and the actions — so the header (a three-column grid at `xl`: logo | links |
  * actions, see Navbar) can keep the links on the exact centre of the page however wide the logo or the actions are.
  */
-export function DesktopNav() {
+export function DesktopNav({ onOpenSearch }: { onOpenSearch?: () => void }) {
   return (
     <>
       <nav className="hidden items-center justify-center gap-0.5 xl:flex" aria-label="Main Navigation">
@@ -42,6 +43,17 @@ export function DesktopNav() {
       </nav>
 
       <div className="hidden items-center justify-end gap-2 xl:flex">
+        {onOpenSearch && (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Global search and certificate verification"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-control border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-primary"
+          >
+            <Search className="h-3.5 w-3.5 text-text-muted" />
+            <span>Search / Verify</span>
+          </button>
+        )}
         <ThemeSwitch />
         <Link
           href="/login"

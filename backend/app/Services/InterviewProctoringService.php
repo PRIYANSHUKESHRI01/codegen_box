@@ -74,7 +74,13 @@ class InterviewProctoringService
         }
 
         // `$strikes` is set only by the integrity layer; null = the original rule.
-        if ($strikes === null && $type === InterviewProctoringViolation::TYPE_MULTIPLE_FACES && ! empty($meta['grace_period_exceeded'])) {
+        if (
+            $strikes === null
+            && (
+                ($type === InterviewProctoringViolation::TYPE_MULTIPLE_FACES && ! empty($meta['grace_period_exceeded']))
+                || $type === InterviewProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED
+            )
+        ) {
             $strikes = \App\Services\Integrity\EventCatalog::STRIKE_LOCK;
         }
         $isStrike = $strikes === null ? InterviewProctoringViolation::isStrikeType($type) : $strikes > 0;
@@ -128,6 +134,47 @@ class InterviewProctoringService
     public function reinstate(InterviewProctoringSession $session, User $actor): void
     {
         $session->update(['status' => InterviewProctoringSession::STATUS_ACTIVE, 'locked_at' => null]);
+    }
+
+    /**
+     * Immediately blocks an in-progress AI interview session if the paired back-side phone camera disconnects mid-interview.
+     */
+    public function lockForBackCameraDisconnect(
+        InterviewSession $session,
+        string $reason = 'Back-side phone camera disconnected during the live interview.'
+    ): ?InterviewProctoringSession {
+        $session->loadMissing('proctoringSession');
+        $proctoringSession = $session->proctoringSession;
+        if ($proctoringSession === null) {
+            return null;
+        }
+
+        if (! $proctoringSession->isLocked()) {
+            $result = $this->recordViolation(
+                $proctoringSession,
+                InterviewProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED,
+                null,
+                null,
+                ['reason' => $reason],
+                \App\Services\Integrity\EventCatalog::STRIKE_LOCK,
+            );
+            $proctoringSession = $result['session'];
+        } else {
+            \App\Models\VaultPhonePairSession::expireAllForInterview($session->id);
+        }
+
+        $integrity = \App\Models\IntegritySession::where('surface', \App\Models\IntegritySession::SURFACE_INTERVIEW)
+            ->where('surface_id', $proctoringSession->id)
+            ->first();
+        if ($integrity !== null && ! $integrity->isEnded()) {
+            $integrity->update([
+                'status' => \App\Models\IntegritySession::STATUS_LOCKED,
+                'ended_at' => now(),
+                'end_reason' => 'back_camera_disconnected',
+            ]);
+        }
+
+        return $proctoringSession;
     }
 
     /**

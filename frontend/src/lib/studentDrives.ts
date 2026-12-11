@@ -129,12 +129,133 @@ export function useStudentDrives(enabled: boolean): StudentDrivesState {
 }
 
 /** True when a Campus Drive has ended or all of its scheduled rounds have been submitted. */
-export function isCampusDrivePast(cd: StudentCampusDrive): boolean {
+export function isCampusDrivePast(cd: StudentCampusDrive, nowMs: number = Date.now()): boolean {
   if (cd.drive_ended) return true;
+  if (cd.ends_at) {
+    const endsMs = Date.parse(cd.ends_at);
+    if (!Number.isNaN(endsMs) && nowMs >= endsMs) return true;
+  }
   if (cd.rounds.length > 0 && cd.rounds.every((r) => r.marks_obtained !== null && !r.proctoring_locked)) {
     return true;
   }
   return false;
+}
+
+/**
+ * Resolves exact registration state ("open" | "upcoming" | "closed") using server-synced
+ * timestamps first when available, falling back to `registration_status` / `registration_open`.
+ */
+export function resolveCampusRegistrationStatus(
+  cd: Pick<
+    StudentCampusDrive,
+    "registration_open" | "registration_status" | "registration_starts_at" | "registration_ends_at" | "ends_at"
+  >,
+  past: boolean,
+  nowMs: number = Date.now()
+): "open" | "upcoming" | "closed" {
+  if (past) return "closed";
+
+  const deadlineIso = cd.registration_ends_at ?? cd.ends_at ?? null;
+  if (deadlineIso) {
+    const deadlineMs = Date.parse(deadlineIso);
+    if (!Number.isNaN(deadlineMs) && nowMs >= deadlineMs) {
+      return "closed";
+    }
+  }
+
+  if (cd.registration_starts_at) {
+    const startsMs = Date.parse(cd.registration_starts_at);
+    if (!Number.isNaN(startsMs)) {
+      if (nowMs < startsMs) return "upcoming";
+      // `registration_starts_at` has passed and `deadlineIso` has not; keep open unless server explicitly closed.
+      if (cd.registration_status === "closed" && !deadlineIso) return "closed";
+      return "open";
+    }
+  }
+
+  if (cd.registration_status) return cd.registration_status;
+  if (cd.registration_open) return "open";
+  return "closed";
+}
+
+/**
+ * Shared timing summary for a Campus Drive across Overview cards, Upcoming Drives tiles,
+ * and the Campus Drive detail page so all views match backend timing identically.
+ */
+export function resolveCampusDriveTiming(cd: StudentCampusDrive, nowMs: number = Date.now()) {
+  const past = isCampusDrivePast(cd, nowMs);
+  const regStatus = resolveCampusRegistrationStatus(cd, past, nowMs);
+
+  const nextRound =
+    cd.rounds.find((r) => r.proctoring_locked && !r.drive_ended) ??
+    cd.rounds.find((r) => r.status === "in_progress" && !r.proctoring_locked && !r.drive_ended && r.can_resume !== false) ??
+    cd.rounds.find((r) => r.marks_obtained === null && !r.proctoring_locked && !r.drive_ended) ??
+    cd.rounds[cd.rounds.length - 1] ??
+    null;
+
+  const startsAtMs = cd.starts_at ? Date.parse(cd.starts_at) : NaN;
+  const driveNotStartedYet = !past && !Number.isNaN(startsAtMs) && startsAtMs > nowMs;
+
+  const nextRoundScheduledMs = nextRound?.scheduled_at ? Date.parse(nextRound.scheduled_at) : NaN;
+  const roundNotStartedYet =
+    !past &&
+    !driveNotStartedYet &&
+    nextRound !== null &&
+    !Number.isNaN(nextRoundScheduledMs) &&
+    nextRoundScheduledMs > nowMs;
+
+  const nextRoundEndsMs = nextRound?.ends_at ? Date.parse(nextRound.ends_at) : NaN;
+  const driveEndsMs = cd.ends_at ? Date.parse(cd.ends_at) : NaN;
+
+  const isLive =
+    !past &&
+    !driveNotStartedYet &&
+    !roundNotStartedYet &&
+    (cd.starts_at ? !Number.isNaN(startsAtMs) && startsAtMs <= nowMs : cd.drive_active !== false) &&
+    (nextRound
+      ? nextRound.window_open !== false || (!Number.isNaN(nextRoundScheduledMs) && nextRoundScheduledMs <= nowMs)
+      : true);
+
+  const nextStartIso = driveNotStartedYet
+    ? cd.starts_at
+    : roundNotStartedYet
+      ? (nextRound?.scheduled_at ?? null)
+      : null;
+
+  const activeEndIso =
+    !past && isLive
+      ? (!Number.isNaN(nextRoundEndsMs) && nextRoundEndsMs > nowMs
+          ? nextRound?.ends_at ?? null
+          : !Number.isNaN(driveEndsMs) && driveEndsMs > nowMs
+            ? cd.ends_at
+            : null)
+      : null;
+
+  const transitionCandidates = [
+    cd.registration_starts_at,
+    cd.registration_ends_at,
+    cd.starts_at,
+    cd.ends_at,
+    nextRound?.scheduled_at,
+    nextRound?.ends_at,
+  ]
+    .filter((iso): iso is string => Boolean(iso))
+    .map((iso) => Date.parse(iso))
+    .filter((ms) => !Number.isNaN(ms) && ms > nowMs);
+
+  const nextTransitionMs = transitionCandidates.length > 0 ? Math.min(...transitionCandidates) : null;
+
+  return {
+    past,
+    regStatus,
+    nextRound,
+    driveNotStartedYet,
+    roundNotStartedYet,
+    isLive,
+    nextStartIso,
+    activeEndIso,
+    nextTransitionMs,
+  };
 }
 
 /**
@@ -144,12 +265,19 @@ export function isCampusDrivePast(cd: StudentCampusDrive): boolean {
 export function useCampusDrives(enabled: boolean) {
   const [campusDrives, setCampusDrives] = useState<StudentCampusDrive[]>([]);
   const [loading, setLoading] = useState(false);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     try {
-      const res = await api.get<{ campus_drives: StudentCampusDrive[] }>("/campus-drives");
+      const res = await api.get<{ server_now?: string; campus_drives: StudentCampusDrive[] }>("/campus-drives");
+      if (res.server_now) {
+        const serverMs = Date.parse(res.server_now);
+        if (!Number.isNaN(serverMs)) {
+          setClockOffsetMs(serverMs - Date.now());
+        }
+      }
       setCampusDrives(res.campus_drives ?? []);
     } catch {
       setCampusDrives([]);
@@ -171,5 +299,5 @@ export function useCampusDrives(enabled: boolean) {
     });
   }, [enabled, reload]);
 
-  return { campusDrives, loading, reload };
+  return { campusDrives, loading, reload, clockOffsetMs };
 }

@@ -141,6 +141,13 @@ class VaultService
             app(LifecycleMailService::class)->vaultDelisted($user, $score, (array) ($breakdown['next_steps'] ?? []));
         }
 
+        if ($score >= $line['enter']) {
+            $threshold = $line['enter'];
+            DB::afterCommit(static function () use ($user, $score, $threshold) {
+                app(\App\Services\CertificateMilestoneService::class)->awardReadinessMilestone($user, $score, $threshold);
+            });
+        }
+
         return $profile;
     }
 
@@ -153,7 +160,7 @@ class VaultService
      */
     public function applyAiInterviewQualification(User $user, string $stackKey, string $roleKey, float $average, array $scores, int $attempt, bool $override = false): VaultProfile
     {
-        return $this->mutate($this->profileFor($user), function (VaultProfile $p) use ($stackKey, $roleKey, $average, $scores, $attempt, $override) {
+        $profile = $this->mutate($this->profileFor($user), function (VaultProfile $p) use ($stackKey, $roleKey, $average, $scores, $attempt, $override) {
             if (! $p->is_eligible) {
                 $p->is_eligible = true;
                 $p->eligible_since = now();
@@ -179,6 +186,10 @@ class VaultService
             $p->ai_interview_attempt = $attempt;
             $p->ai_interview_qualified_at = now();
         });
+
+        // Note: Vault AI Interview certificates are sent manually by Superadmin after dual-camera
+        // proctoring photo review rather than auto-issued immediately on interview completion.
+        return $profile;
     }
 
     /**

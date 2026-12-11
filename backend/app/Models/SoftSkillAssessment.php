@@ -49,6 +49,7 @@ class SoftSkillAssessment extends Model
         'question_set_number',
         'owning_college_id',
         'owning_company_id',
+        'placement_drive_id',
         'duration_minutes',
         'pass_percentage',
         'max_attempts',
@@ -134,6 +135,55 @@ class SoftSkillAssessment extends Model
         return $this->belongsTo(Company::class, 'owning_company_id');
     }
 
+    public function placementDrive(): BelongsTo
+    {
+        return $this->belongsTo(PlacementDrive::class, 'placement_drive_id');
+    }
+
+    /**
+     * Whether this Soft Skills assessment belongs to a real Placement Drive
+     * (CampusDrive Studio round, Staff/Employer PlacementDrive, or TPO drive-linked test)
+     * rather than standalone student practice.
+     */
+    public function isPlacementDriveAssessment(?User $user = null): bool
+    {
+        if ($this->is_question_set) {
+            return false;
+        }
+
+        if ($this->placement_drive_id !== null || $this->assessment_type === self::TYPE_COMPANY) {
+            return true;
+        }
+
+        if ($this->id === null) {
+            return false;
+        }
+
+        if (CampusDriveRound::where('soft_skill_assessment_id', $this->id)->exists()) {
+            return true;
+        }
+
+        $assignmentQuery = CampusDriveRoundAssignment::query()
+            ->where('soft_skill_assessment_id', $this->id);
+
+        if ($user !== null) {
+            $assignmentQuery->where('user_id', $user->id);
+        }
+
+        return $assignmentQuery->exists();
+    }
+
+    /**
+     * Dual-camera proctoring (front webcam + back-side QR phone) is enforced strictly on
+     * placement-drive assessments, never when students practice from the Soft Skills section.
+     */
+    public function requiresDualCameraProctoring(?User $user = null): bool
+    {
+        return $this->isPlacementDriveAssessment($user)
+            && (bool) config('proctoring.vault_dual_camera.enabled', true)
+            && (bool) config('proctoring.vault_dual_camera.back_camera_required', true);
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -197,9 +247,20 @@ class SoftSkillAssessment extends Model
             self::TYPE_COMPANY => $user->college_id !== null && DriveCollegeMapping::where('college_id', $user->college_id)
                 ->where('status', DriveCollegeMapping::STATUS_APPROVED)
                 ->where('is_active', true)
-                ->whereHas('placementDrive', fn ($q) => $q->where('company_id', $this->owning_company_id))
+                ->when(
+                    $this->placement_drive_id !== null,
+                    fn ($q) => $q->where('placement_drive_id', $this->placement_drive_id),
+                    fn ($q) => $q->whereHas('placementDrive', fn ($dq) => $dq->where('company_id', $this->owning_company_id))
+                )
                 ->exists(),
-            default => true,
+            default => $this->placement_drive_id === null
+                ? true
+                : ($this->placementDrive?->is_open_to_all
+                    || ($user->college_id !== null && DriveCollegeMapping::where('placement_drive_id', $this->placement_drive_id)
+                        ->where('college_id', $user->college_id)
+                        ->where('status', DriveCollegeMapping::STATUS_APPROVED)
+                        ->where('is_active', true)
+                        ->exists())),
         };
     }
 

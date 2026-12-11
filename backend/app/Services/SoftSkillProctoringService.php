@@ -92,6 +92,9 @@ class SoftSkillProctoringService
         }
 
         // `$strikes` is set only by the integrity layer; null = the original rule.
+        if ($type === \App\Models\ProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED) {
+            $strikes = \App\Services\Integrity\EventCatalog::STRIKE_LOCK;
+        }
         $isStrike = $strikes === null ? SoftSkillProctoringViolation::isStrikeType($type) : $strikes > 0;
 
         return DB::transaction(function () use ($session, $type, $ip, $meta, $isStrike, $strikes) {
@@ -113,11 +116,54 @@ class SoftSkillProctoringService
             if ($locked->violation_count >= $threshold) {
                 $locked->update(['status' => SoftSkillProctoringSession::STATUS_LOCKED, 'locked_at' => now()]);
                 $this->grader->finalize($locked->softSkillSession, terminatedByProctoring: true);
+                \App\Models\VaultPhonePairSession::expireAllForSoftSkillSession($locked->soft_skill_session_id);
                 $justLocked = true;
             }
 
             return ['session' => $locked->fresh(), 'locked' => $justLocked, 'already_locked' => false];
         });
+    }
+
+    /**
+     * Immediately blocks an in-progress Soft Skills session if the paired
+     * back-side phone camera disconnects mid-test.
+     */
+    public function lockForBackCameraDisconnect(
+        SoftSkillSession $session,
+        string $reason = 'Back-side phone camera disconnected during the assessment.'
+    ): ?SoftSkillProctoringSession {
+        $session->loadMissing('proctoringSession');
+        $proctoringSession = $session->proctoringSession;
+        if ($proctoringSession === null) {
+            \App\Models\VaultPhonePairSession::expireAllForSoftSkillSession($session->id);
+            return null;
+        }
+
+        if (! $proctoringSession->isLocked()) {
+            $result = $this->recordViolation(
+                $proctoringSession,
+                \App\Models\ProctoringViolation::TYPE_BACK_CAMERA_DISCONNECTED,
+                null,
+                ['reason' => $reason],
+                \App\Services\Integrity\EventCatalog::STRIKE_LOCK,
+            );
+            $proctoringSession = $result['session'];
+        } else {
+            \App\Models\VaultPhonePairSession::expireAllForSoftSkillSession($session->id);
+        }
+
+        $integrity = \App\Models\IntegritySession::where('surface', \App\Models\IntegritySession::SURFACE_SOFT_SKILL)
+            ->where('surface_id', $proctoringSession->id)
+            ->first();
+        if ($integrity !== null && ! $integrity->isEnded()) {
+            $integrity->update([
+                'status' => \App\Models\IntegritySession::STATUS_LOCKED,
+                'ended_at' => now(),
+                'end_reason' => 'back_camera_disconnected',
+            ]);
+        }
+
+        return $proctoringSession;
     }
 
     private function logViolation(SoftSkillProctoringSession $session, string $type, ?string $ip, array $meta, bool $countedTowardLock): void

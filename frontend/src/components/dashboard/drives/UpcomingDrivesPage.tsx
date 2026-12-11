@@ -10,7 +10,8 @@ import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { OverviewStats, type OverviewStat } from "@/components/dashboard/home/OverviewStats";
 import { HpCard, HpEmptyState, HpPill, HpSearch, HpSkeleton, HpSkeletonCards, HpTabs, hpBtn, type HpTone } from "@/components/portal/kit";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { groupDrives, isCampusDrivePast, useCampusDrives, useStudentDrives, type DriveCard } from "@/lib/studentDrives";
+import { groupDrives, isCampusDrivePast, resolveCampusDriveTiming, useCampusDrives, useStudentDrives, type DriveCard } from "@/lib/studentDrives";
+import { formatIstDateTime, istDateTileParts } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import type { StudentCampusDrive } from "@/types/campusDrive";
 
@@ -22,9 +23,6 @@ const FITS = [
   { id: "eligible", label: "Eligible" },
   { id: "not_eligible", label: "Not eligible" },
 ] as const;
-
-const MONTH = new Intl.DateTimeFormat("en-IN", { month: "short" });
-const WHEN = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Does the free-text search match this drive (company, role, or the drive's own title)? Case-insensitive, every word must match. */
 export function matchesQuery(drive: Pick<DriveCard, "company" | "roleTitle" | "title">, query: string): boolean {
@@ -49,6 +47,7 @@ function stageTone(stage: string): HpTone {
 
 function DriveTile({ drive, past }: { drive: DriveCard; past: boolean }) {
   const date = new Date(drive.driveDate);
+  const tileParts = istDateTileParts(date);
   const elig = drive.studentEligibility;
   const reason = elig.status === "not_eligible" ? elig.reasons[0] : null;
 
@@ -72,8 +71,8 @@ function DriveTile({ drive, past }: { drive: DriveCard; past: boolean }) {
 
             {/* The date as a tile - the thing a student scans a list of drives for. */}
             <span className="flex w-12 shrink-0 flex-col items-center overflow-hidden rounded-xl border border-border-subtle bg-elevated/70 text-center shadow-sm" aria-hidden>
-              <span className="w-full bg-gradient-to-b from-indigo-500 to-violet-600 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">{MONTH.format(date)}</span>
-              <span className="py-1 text-base font-black leading-none text-primary">{date.getDate()}</span>
+              <span className="w-full bg-gradient-to-b from-indigo-500 to-violet-600 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">{tileParts.month}</span>
+              <span className="py-1 text-base font-black leading-none text-primary">{tileParts.day}</span>
             </span>
           </div>
 
@@ -105,7 +104,7 @@ function DriveTile({ drive, past }: { drive: DriveCard; past: boolean }) {
           <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-text-muted">
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-              {WHEN.format(date)}
+              {formatIstDateTime(date, true)}
             </span>
             {drive.durationMinutes ? (
               <span className="inline-flex items-center gap-1">
@@ -142,31 +141,43 @@ function DriveTile({ drive, past }: { drive: DriveCard; past: boolean }) {
   );
 }
 
-function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }) {
-  const nextRound =
-    cd.rounds.find((r) => r.proctoring_locked && !r.drive_ended) ??
-    cd.rounds.find((r) => r.status === "in_progress" && !r.proctoring_locked && !r.drive_ended && r.can_resume !== false) ??
-    cd.rounds.find((r) => r.marks_obtained === null && !r.drive_ended) ??
-    cd.rounds[cd.rounds.length - 1] ??
-    null;
+function CampusDriveTile({
+  cd,
+  past,
+  clockOffsetMs = 0,
+  onRefresh,
+}: {
+  cd: StudentCampusDrive;
+  past: boolean;
+  clockOffsetMs?: number;
+  onRefresh?: () => void;
+}) {
+  const nowMs = Date.now() + clockOffsetMs;
+  const timing = resolveCampusDriveTiming(cd, nowMs);
+  const { regStatus, nextRound, nextStartIso } = timing;
 
-  const targetIso =
-    nextRound?.scheduled_at ??
-    cd.starts_at ??
+  const startTargetIso = nextStartIso ?? nextRound?.scheduled_at ?? cd.starts_at ?? null;
+  const badgeTargetIso =
+    startTargetIso ??
+    cd.registration_starts_at ??
     cd.registration_ends_at ??
     cd.ends_at ??
     cd.registered_at ??
     null;
 
-  const { date, minutesFromNow } = useMemo(() => {
-    if (!targetIso) return { date: null as Date | null, minutesFromNow: 0 };
-    const parsed = new Date(targetIso);
-    if (Number.isNaN(parsed.getTime())) return { date: null as Date | null, minutesFromNow: 0 };
+  const { date, startsInFuture, regOpensInFuture, regEndsInFuture } = useMemo(() => {
+    const parsedBadge = badgeTargetIso ? new Date(badgeTargetIso) : null;
+    const validBadge = parsedBadge && !Number.isNaN(parsedBadge.getTime()) ? parsedBadge : null;
+    const startMs = startTargetIso ? Date.parse(startTargetIso) : NaN;
+    const regStartMs = cd.registration_starts_at ? Date.parse(cd.registration_starts_at) : NaN;
+    const regEndMs = cd.registration_ends_at ? Date.parse(cd.registration_ends_at) : NaN;
     return {
-      date: parsed,
-      minutesFromNow: Math.ceil((parsed.getTime() - Date.now()) / 60000),
+      date: validBadge,
+      startsInFuture: !Number.isNaN(startMs) && startMs > nowMs,
+      regOpensInFuture: !Number.isNaN(regStartMs) && regStartMs > nowMs,
+      regEndsInFuture: !Number.isNaN(regEndMs) && regEndMs > nowMs,
     };
-  }, [targetIso]);
+  }, [badgeTargetIso, startTargetIso, cd.registration_starts_at, cd.registration_ends_at, nowMs]);
 
   const blocked = !past && cd.rounds.some((r) => r.proctoring_locked && !r.drive_ended);
   const canResume =
@@ -221,9 +232,9 @@ function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }
             {date && (
               <span className="flex w-12 shrink-0 flex-col items-center overflow-hidden rounded-xl border border-border-subtle bg-elevated/70 text-center shadow-sm" aria-hidden>
                 <span className="w-full bg-gradient-to-b from-indigo-500 to-violet-600 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
-                  {MONTH.format(date)}
+                  {istDateTileParts(date).month}
                 </span>
-                <span className="py-1 text-base font-black leading-none text-primary">{date.getDate()}</span>
+                <span className="py-1 text-base font-black leading-none text-primary">{istDateTileParts(date).day}</span>
               </span>
             )}
           </div>
@@ -237,9 +248,13 @@ function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }
               <HpPill tone="sky" icon={CheckCircle2}>
                 Registered
               </HpPill>
-            ) : cd.registration_open && !past ? (
+            ) : regStatus === "open" && !past ? (
               <HpPill tone="emerald" icon={CheckCircle2}>
                 Eligible · Open for Registration
+              </HpPill>
+            ) : !past && regStatus === "upcoming" && cd.registration_starts_at ? (
+              <HpPill tone="indigo" icon={Clock}>
+                Opens {formatIstDateTime(cd.registration_starts_at, true)}
               </HpPill>
             ) : (
               <HpPill tone="rose" icon={XCircle}>
@@ -253,7 +268,7 @@ function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }
             {date && (
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                {WHEN.format(date)}
+                {formatIstDateTime(date, true)}
               </span>
             )}
             {nextRound?.duration_minutes ? (
@@ -268,10 +283,42 @@ function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }
           <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-4">
             {past ? (
               <span className="text-2xs font-semibold text-text-muted">Drive concluded</span>
-            ) : minutesFromNow > 0 ? (
+            ) : !cd.is_registered && regStatus === "upcoming" && regOpensInFuture && cd.registration_starts_at ? (
+              <span className="flex flex-col">
+                <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">Reg opens in</span>
+                <CountdownTimer
+                  targetIso={cd.registration_starts_at}
+                  clockOffsetMs={clockOffsetMs}
+                  compact
+                  onComplete={() => onRefresh?.()}
+                  className="text-sm font-bold text-indigo-600 dark:text-indigo-300"
+                />
+              </span>
+            ) : !cd.is_registered && regStatus === "open" && regEndsInFuture && cd.registration_ends_at && (!startsInFuture || Date.parse(cd.registration_ends_at) <= Date.parse(startTargetIso!)) ? (
+              <span className="flex flex-col">
+                <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-amber-600 dark:text-amber-300">Reg closes in</span>
+                <CountdownTimer
+                  targetIso={cd.registration_ends_at}
+                  clockOffsetMs={clockOffsetMs}
+                  compact
+                  onComplete={() => onRefresh?.()}
+                  className="text-sm font-bold text-amber-600 dark:text-amber-300"
+                />
+              </span>
+            ) : !cd.is_registered && regStatus === "closed" ? (
+              <span className="text-2xs font-semibold text-rose-600 dark:text-rose-300">
+                {cd.registration_ends_at ? `Closed ${formatIstDateTime(cd.registration_ends_at)}` : "Deadline passed"}
+              </span>
+            ) : startsInFuture && startTargetIso ? (
               <span className="flex flex-col">
                 <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-text-muted">Starts in</span>
-                <CountdownTimer minutesFromNow={minutesFromNow} compact className="text-sm font-bold text-indigo-600 dark:text-indigo-300" />
+                <CountdownTimer
+                  targetIso={startTargetIso}
+                  clockOffsetMs={clockOffsetMs}
+                  compact
+                  onComplete={() => onRefresh?.()}
+                  className="text-sm font-bold text-indigo-600 dark:text-indigo-300"
+                />
               </span>
             ) : (
               <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">Open now</span>
@@ -283,7 +330,7 @@ function CampusDriveTile({ cd, past }: { cd: StudentCampusDrive; past: boolean }
                 ? "Resume Test"
                 : cd.is_registered
                 ? "Open Drive"
-                : cd.registration_open
+                : regStatus === "open"
                 ? "Register for Drive"
                 : "View details"}
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
@@ -407,7 +454,7 @@ export function UpcomingDrivesPage() {
   const { user, status } = useAuthGuard(["user"]);
   const ready = status === "ready";
   const { drives, access, loading, failed, reload } = useStudentDrives(ready);
-  const { campusDrives, loading: loadingCampusDrives } = useCampusDrives(ready);
+  const { campusDrives, loading: loadingCampusDrives, reload: reloadCampusDrives, clockOffsetMs } = useCampusDrives(ready);
 
   const [tab, setTab] = useState<Tab>("upcoming");
   const [fit, setFit] = useState<Fit>("all");
@@ -559,7 +606,13 @@ export function UpcomingDrivesPage() {
                 ) : (
                   <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {visibleCampusDrives.map((cd) => (
-                      <CampusDriveTile key={`cd-${cd.id}`} cd={cd} past={tab === "past" || isCampusDrivePast(cd)} />
+                      <CampusDriveTile
+                        key={`cd-${cd.id}`}
+                        cd={cd}
+                        past={tab === "past" || isCampusDrivePast(cd, Date.now() + clockOffsetMs)}
+                        clockOffsetMs={clockOffsetMs}
+                        onRefresh={() => void reloadCampusDrives()}
+                      />
                     ))}
                     {visible.map((d) => (
                       <DriveTile key={d.id} drive={d} past={tab === "past" || d.minutesFromNow <= 0} />

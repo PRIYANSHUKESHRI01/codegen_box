@@ -117,7 +117,7 @@ describe("the college / university pricing page", () => {
     expect(screen.getByText("Tell us about your campus")).toBeTruthy();
     expect(screen.getByText("We shape the plan with you")).toBeTruthy();
     expect(screen.getByText("Your students get started")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "support@mellowvault.com" }).getAttribute("href")).toMatch(/^mailto:support@mellowvault\.com/);
+    expect(screen.getByRole("link", { name: "support@aptrun.com" }).getAttribute("href")).toMatch(/^mailto:support@aptrun\.com/);
   });
 });
 

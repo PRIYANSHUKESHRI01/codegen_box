@@ -24,6 +24,7 @@ vi.mock("@/lib/dialogs", () => ({
 }));
 
 import { CampusDriveStudioPanel } from "@/components/admin/superadmin/CampusDriveStudioPanel";
+import { formatIstDateTime, istDatetimeInputToUtcIso } from "@/lib/datetime";
 
 const options = {
   colleges: [
@@ -397,5 +398,60 @@ describe("Campus Drive Studio", () => {
     expect(screen.getByText("Drive Ended")).toBeTruthy();
     const disabledResumeBtn = screen.getByRole("button", { name: /^Resume Test$/i }) as HTMLButtonElement;
     expect(disabledResumeBtn.disabled).toBe(true);
+  });
+
+  it("converts studio datetime inputs as exact IST (+05:30) and rejects inverted registration windows", async () => {
+    expect(istDatetimeInputToUtcIso("2026-12-08T15:22")).toBe("2026-12-08T09:52:00.000Z");
+    expect(formatIstDateTime("2026-12-08T09:52:00.000Z", true)).toContain("3:22 pm IST");
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-08T09:40:00Z")); // 3:10 pm IST
+
+    try {
+      const toastFn = vi.fn();
+      render(<CampusDriveStudioPanel triggerToast={toastFn} />);
+
+      fireEvent.click(await screen.findByRole("button", { name: /Conduct New Drive/i }));
+      await screen.findByText("CS001");
+
+      fireEvent.change(screen.getByPlaceholderText(/B\.Tech 4th Year Campus Drive/i), {
+        target: { value: "Mellow Vault Winter Drive" },
+      });
+
+      const regOpensInput = screen.getByLabelText(/Registration Opens At \(IST/i);
+      const regEndsInput = screen.getByLabelText(/Registration Deadline \(IST/i);
+      const startsInput = screen.getByLabelText(/Drive Window Starts At \(IST/i);
+
+      // First verify inverted window (deadline before opens at) is blocked
+      fireEvent.change(regOpensInput, { target: { value: "2026-12-08T15:25" } });
+      fireEvent.change(regEndsInput, { target: { value: "2026-12-08T15:22" } });
+      fireEvent.click(screen.getByRole("button", { name: /Schedule & Publish Drive/i }));
+
+      expect(toastFn).toHaveBeenCalledWith(
+        expect.stringMatching(/Registration Deadline \(IST\) must be after Registration Opens At/i),
+        "error"
+      );
+      expect(post).not.toHaveBeenCalledWith("/superadmin/campus-drives", expect.anything());
+
+      // Now set valid IST window: opens 15:15, deadline 15:22, drive starts 15:24
+      fireEvent.change(regOpensInput, { target: { value: "2026-12-08T15:15" } });
+      fireEvent.change(regEndsInput, { target: { value: "2026-12-08T15:22" } });
+      fireEvent.change(startsInput, { target: { value: "2026-12-08T15:24" } });
+      fireEvent.click(screen.getByRole("button", { name: /Schedule & Publish Drive/i }));
+
+      await waitFor(() =>
+        expect(post).toHaveBeenCalledWith(
+          "/superadmin/campus-drives",
+          expect.objectContaining({
+            title: "Mellow Vault Winter Drive",
+            registration_starts_at: "2026-12-08T09:45:00.000Z",
+            registration_ends_at: "2026-12-08T09:52:00.000Z",
+            starts_at: "2026-12-08T09:54:00.000Z",
+          })
+        )
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

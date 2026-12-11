@@ -9,9 +9,11 @@ use App\Models\CampusDriveRound;
 use App\Models\CampusDriveRoundAssignment;
 use App\Services\CampusDriveService;
 use App\Support\AcademicYear;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SuperAdminCampusDriveController extends Controller
@@ -85,6 +87,8 @@ class SuperAdminCampusDriveController extends Controller
                     'status' => $d->status,
                     'drive_ended' => $d->hasEnded(),
                     'is_active_window' => $d->isActiveWindow(),
+                    'registration_open' => $d->isRegistrationOpen(),
+                    'registration_status' => $d->registrationStatus(),
                     'passing_marks' => (float) $d->passing_marks,
                     'enforce_round_sequence' => (bool) $d->enforce_round_sequence,
                     'starts_at' => $d->starts_at?->toIso8601String(),
@@ -159,6 +163,44 @@ class SuperAdminCampusDriveController extends Controller
             'rounds.*.config' => ['sometimes', 'array'],
         ]);
 
+        if (! empty($validated['registration_starts_at']) && ! empty($validated['registration_ends_at'])) {
+            if (Carbon::parse($validated['registration_ends_at'])->lte(Carbon::parse($validated['registration_starts_at']))) {
+                throw ValidationException::withMessages([
+                    'registration_ends_at' => ['Registration Deadline must be after Registration Opens At.'],
+                ]);
+            }
+        }
+        if (! empty($validated['starts_at']) && ! empty($validated['ends_at'])) {
+            if (Carbon::parse($validated['ends_at'])->lte(Carbon::parse($validated['starts_at']))) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['Drive Window Ends At must be after Drive Window Starts At.'],
+                ]);
+            }
+        }
+        if (! empty($validated['registration_ends_at']) && ! empty($validated['ends_at'])) {
+            if (Carbon::parse($validated['registration_ends_at'])->gt(Carbon::parse($validated['ends_at']))) {
+                throw ValidationException::withMessages([
+                    'registration_ends_at' => ['Registration Deadline cannot be after Drive Window Ends At.'],
+                ]);
+            }
+        }
+        foreach ($validated['rounds'] as $idx => $round) {
+            if (! empty($round['scheduled_at']) && ! empty($round['ends_at'])) {
+                if (Carbon::parse($round['ends_at'])->lte(Carbon::parse($round['scheduled_at']))) {
+                    throw ValidationException::withMessages([
+                        "rounds.{$idx}.ends_at" => ['Round Closes At must be after Scheduled Opens At.'],
+                    ]);
+                }
+            }
+            if (! empty($round['ends_at']) && ! empty($validated['ends_at'])) {
+                if (Carbon::parse($round['ends_at'])->gt(Carbon::parse($validated['ends_at']))) {
+                    throw ValidationException::withMessages([
+                        "rounds.{$idx}.ends_at" => ['Round Closes At cannot be after Drive Window Ends At.'],
+                    ]);
+                }
+            }
+        }
+
         $drive = $this->service->createDrive($request->user(), $validated);
 
         return response()->json([
@@ -184,6 +226,21 @@ class SuperAdminCampusDriveController extends Controller
             'publish_now' => ['sometimes', 'boolean'],
             'config' => ['sometimes', 'array'],
         ]);
+
+        if (! empty($validated['scheduled_at']) && ! empty($validated['ends_at'])) {
+            if (Carbon::parse($validated['ends_at'])->lte(Carbon::parse($validated['scheduled_at']))) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['Round Closes At must be after Scheduled Opens At.'],
+                ]);
+            }
+        }
+        if (! empty($validated['ends_at']) && $campusDrive->ends_at !== null) {
+            if (Carbon::parse($validated['ends_at'])->gt($campusDrive->ends_at)) {
+                throw ValidationException::withMessages([
+                    'ends_at' => ['Round Closes At cannot be after Drive Window Ends At.'],
+                ]);
+            }
+        }
 
         $round = $this->service->upsertRound($request->user(), $campusDrive, $validated);
 

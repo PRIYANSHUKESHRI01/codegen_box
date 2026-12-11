@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 interface CountdownTimerProps {
-  /** Minutes from first render until the event starts. */
-  minutesFromNow: number;
+  /** Minutes from first render until the event starts (ignored when `targetIso` is provided). */
+  minutesFromNow?: number;
+  /** Exact ISO timestamp to count down to, giving second-level accuracy. */
+  targetIso?: string | null;
+  /** Server-client clock delta (`serverNowMs - clientNowMs`) so countdowns match server time. */
+  clockOffsetMs?: number;
+  /** Invoked once when an active countdown reaches zero. */
+  onComplete?: () => void;
   className?: string;
   compact?: boolean;
   /**
@@ -20,8 +26,23 @@ function pad(n: number) {
   return n.toString().padStart(2, "0");
 }
 
+function resolveTargetMs(
+  minutesFromNow: number | undefined,
+  targetIso: string | null | undefined,
+  nowMs: number
+): number {
+  if (targetIso) {
+    const parsed = Date.parse(targetIso);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return nowMs + (minutesFromNow ?? 0) * 60 * 1000;
+}
+
 export function CountdownTimer({
   minutesFromNow,
+  targetIso,
+  clockOffsetMs = 0,
+  onComplete,
   className,
   compact = false,
   variant = "default",
@@ -29,21 +50,60 @@ export function CountdownTimer({
   // Resolve the target once on mount so the ticking is stable across renders
   // (and never runs during SSR, avoiding hydration mismatch).
   const [target, setTarget] = useState<number | null>(null);
-  const [remaining, setRemaining] = useState(minutesFromNow * 60);
+  const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil((minutesFromNow ?? 0) * 60)));
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const firedRef = useRef(false);
 
   useEffect(() => {
-    const t = Date.now() + minutesFromNow * 60 * 1000;
+    firedRef.current = false;
+    const nowMs = Date.now() + clockOffsetMs;
+    const t = resolveTargetMs(minutesFromNow, targetIso, nowMs);
     setTarget(t);
-    setRemaining(Math.max(0, Math.floor((t - Date.now()) / 1000)));
-  }, [minutesFromNow]);
+    setRemaining(Math.max(0, Math.ceil((t - nowMs) / 1000)));
+  }, [minutesFromNow, targetIso, clockOffsetMs]);
 
   useEffect(() => {
     if (target === null) return;
+    const nowMs = Date.now() + clockOffsetMs;
+    const diffMs = target - nowMs;
+    if (diffMs <= 0) {
+      setRemaining(0);
+      return;
+    }
+
+    const complete = () => {
+      setRemaining(0);
+      if (!firedRef.current) {
+        firedRef.current = true;
+        onCompleteRef.current?.();
+      }
+    };
+
     const id = window.setInterval(() => {
-      setRemaining(Math.max(0, Math.floor((target - Date.now()) / 1000)));
+      const leftMs = target - (Date.now() + clockOffsetMs);
+      if (leftMs <= 0) {
+        window.clearInterval(id);
+        complete();
+      } else {
+        setRemaining(Math.ceil(leftMs / 1000));
+      }
     }, 1000);
-    return () => window.clearInterval(id);
-  }, [target]);
+
+    // Fire slightly after `target` passes so an immediate API reload observes the new server state.
+    const completionTimer =
+      diffMs <= 86_400_000
+        ? window.setTimeout(() => {
+            window.clearInterval(id);
+            complete();
+          }, diffMs + 200)
+        : null;
+
+    return () => {
+      window.clearInterval(id);
+      if (completionTimer !== null) window.clearTimeout(completionTimer);
+    };
+  }, [target, clockOffsetMs]);
 
   const days = Math.floor(remaining / 86400);
   const hours = Math.floor((remaining % 86400) / 3600);

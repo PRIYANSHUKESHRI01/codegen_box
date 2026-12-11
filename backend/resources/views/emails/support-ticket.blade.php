@@ -80,5 +80,5 @@
                     </tr>
 @include('emails.partials.footer', [
     'note' => 'This inquiry was submitted via AptBot interactive support. Reply-To is set directly to '.$ticket->name.' <'.$ticket->email.'>.',
-    'reason' => 'You are receiving this operational alert as an administrator of support@mellowvault.com.',
+    'reason' => 'You are receiving this operational alert as an administrator of support@aptrun.com.',
 ])

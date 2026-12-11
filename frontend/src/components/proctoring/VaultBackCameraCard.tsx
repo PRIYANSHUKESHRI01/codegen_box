@@ -21,11 +21,17 @@ import type { UseVaultDualCameraResult } from "@/lib/vaultProctoring/useVaultDua
 import { VaultPlacementGuide } from "./VaultPlacementGuide";
 
 /**
- * Lobby card for Vault AI Interviews ONLY:
+ * Lobby card for Vault AI and proctored Mock AI Interviews:
  * Displays a modern QR pairing experience + 6-digit fallback code, 3 visual camera-placement examples,
  * and a live alignment preview once paired.
  */
-export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraResult }) {
+export function VaultBackCameraCard({
+  dualCam,
+  subjectLabel = "interview",
+}: {
+  dualCam: UseVaultDualCameraResult;
+  subjectLabel?: string;
+}) {
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hasCanvasStream, setHasCanvasStream] = useState(false);
@@ -228,7 +234,7 @@ export function VaultBackCameraCard({ dualCam }: { dualCam: UseVaultDualCameraRe
               Adjust your phone behind &amp; beside your shoulder until your <strong className="text-primary">entire laptop screen, keyboard, and hands</strong> appear clearly inside the green alignment brackets.
             </p>
             <p className="text-[11px] text-text-muted">
-              Dual-camera monitoring stays active during your interview. Keep your phone plugged in and unobstructed.
+              Dual-camera monitoring stays active during your {subjectLabel}. Keep your phone plugged in and unobstructed.
             </p>
           </div>
         </div>

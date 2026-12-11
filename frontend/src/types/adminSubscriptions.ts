@@ -89,6 +89,7 @@ export interface SubscriptionChangeResponse {
 
 export interface ManagedUser {
   id: number;
+  aptrun_id?: string | null;
   name: string;
   email: string;
   handle: string | null;
@@ -99,7 +100,10 @@ export interface ManagedUser {
   company: { id: number; name: string } | null;
   section: string | null;
   roll_number: string | null;
+  department?: string | null;
   branch: string | null;
+  branch_code?: string | null;
+  discipline?: string | null;
   cgpa: string | null;
   backlogs: number | null;
   permissions: string[] | null;

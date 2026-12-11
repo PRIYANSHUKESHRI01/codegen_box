@@ -14,6 +14,7 @@ import { useCheckout } from "@/lib/useCheckout";
 import type { CheckoutOutcome } from "@/lib/checkout";
 import { refreshPlans, usePublicPlans } from "@/lib/usePublicPlans";
 import { PriceTag } from "@/components/pricing/PriceTag";
+import { PromoOfferPoster } from "@/components/pricing/PromoOfferPoster";
 import { AcademyCard } from "@/components/pricing/AcademyCard";
 import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
 import { CheckoutOverlay } from "@/components/billing/CheckoutOverlay";
@@ -292,6 +293,16 @@ export function PricingPlans({ coverage, onSubscribed, checkout }: PricingPlansP
             </div>
           )}
 
+          <PromoOfferPoster
+            plans={live.plans}
+            onSelectPlan={(promoPlan) => {
+              const cardEl = document.getElementById(`pricing-card-${promoPlan.code}`);
+              if (cardEl && typeof cardEl.scrollIntoView === "function") {
+                cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+              }
+            }}
+          />
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-7 items-start">
           {plans.map((plan) => {
             const Icon = ICON_MAP[plan.icon] ?? Terminal;
@@ -343,6 +354,7 @@ export function PricingPlans({ coverage, onSubscribed, checkout }: PricingPlansP
 
             return (
               <div
+                id={`pricing-card-${plan.id}`}
                 key={plan.id}
                 className={cn(
                   "relative rounded-panel border transition-all duration-200 flex flex-col h-full",

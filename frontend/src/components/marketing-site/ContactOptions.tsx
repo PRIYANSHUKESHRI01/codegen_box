@@ -114,10 +114,10 @@ export function ContactOptions() {
             </div>
           </div>
           <a
-            href="mailto:support@mellowvault.com"
+            href="mailto:support@aptrun.com"
             className="shrink-0 text-base font-bold text-accent-primary hover:underline underline-offset-4"
           >
-            support@mellowvault.com
+            support@aptrun.com
           </a>
         </div>
       </Container>

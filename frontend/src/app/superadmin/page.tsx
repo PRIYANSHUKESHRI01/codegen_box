@@ -63,8 +63,9 @@ const CampusDriveStudioPanel = lazyPanel(() => import("@/components/admin/supera
 const SuperadminsPanel = lazyPanel(() => import("@/components/admin/superadmin/SuperadminsPanel").then((m) => m.SuperadminsPanel));
 const EmployeeManagementPanel = lazyPanel(() => import("@/components/admin/superadmin/EmployeeManagementPanel").then((m) => m.EmployeeManagementPanel));
 const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPanel").then((m) => m.BlogStudioPanel));
+const CertificatesPanel = lazyPanel(() => import("@/components/admin/superadmin/CertificatesPanel").then((m) => m.CertificatesPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "certificates" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -87,6 +88,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "colleges", label: "Colleges & TPOs", icon: Building2 },
   { id: "departments", label: "Departments", icon: Layers },
   { id: "merchant_navy", label: "Merchant Navy", icon: Anchor },
+  { id: "certificates", label: "Certificates", icon: Award },
   { id: "weekly_rewards", label: "Contest Rewards", icon: Gift },
   { id: "plans", label: "Plans & Pricing", icon: Wallet },
   { id: "subscriptions", label: "Subscriptions", icon: BadgeCheck },
@@ -217,6 +219,7 @@ function SuperAdminPageContent() {
       {activeTab === "colleges" && <PartnerCollegesPanel triggerToast={triggerToast} canDeleteColleges canManageDetails />}
       {activeTab === "departments" && <DepartmentsPanel triggerToast={triggerToast} />}
       {activeTab === "merchant_navy" && <MerchantNavyPanel triggerToast={triggerToast} />}
+      {activeTab === "certificates" && <CertificatesPanel triggerToast={triggerToast} />}
       {activeTab === "weekly_rewards" && <WeeklyRewardsPanel triggerToast={triggerToast} />}
       {activeTab === "plans" && <PlansPricingPanel triggerToast={triggerToast} />}
       {activeTab === "subscriptions" && <SubscriptionsPanel triggerToast={triggerToast} />}

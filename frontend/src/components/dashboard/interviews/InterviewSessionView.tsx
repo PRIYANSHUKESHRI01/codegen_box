@@ -88,7 +88,7 @@ interface AnsweredQuestion {
   answer: string;
 }
 
-/** Runs a one-per-second countdown while `active`, firing `onExpire` exactly once when it reaches 0. Resets to `totalSeconds` every time `active` flips back to true — a fresh attempt (re-record) always gets a full new window. */
+/** Runs a one-per-second countdown while `active`, firing `onExpire` exactly once when it reaches 0. Resets to `totalSeconds` whenever `active` becomes true for the next question. */
 function useCountdown(totalSeconds: number, active: boolean, onExpire: () => void) {
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
   const onExpireRef = useRef(onExpire);
@@ -138,8 +138,6 @@ function QuestionChips({ category, difficulty }: { category: QuestionCategory; d
 
 const PRIMARY_BUTTON =
   "inline-flex items-center gap-2 rounded-full bg-accent-primary px-6 py-3 text-sm font-bold text-white shadow-lg shadow-accent-primary/30 transition-colors hover:bg-accent-primary-hover disabled:pointer-events-none disabled:opacity-50";
-const SECONDARY_BUTTON =
-  "inline-flex items-center gap-2 rounded-full border border-border-strong bg-surface/90 px-5 py-3 text-sm font-bold text-primary shadow-sm transition-colors hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-50";
 const STOP_BUTTON =
   "inline-flex items-center gap-2 rounded-full bg-status-danger px-6 py-3 text-sm font-bold text-white shadow-lg shadow-status-danger/30 transition-colors hover:brightness-110 disabled:pointer-events-none disabled:opacity-50";
 
@@ -259,6 +257,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   const [estimatedSeconds, setEstimatedSeconds] = useState<number | null>(null);
   /** A study interview (the Merchant Navy sets): no AI scoring; after each answer the model answer and the match are shown. */
   const [studyMode, setStudyMode] = useState(false);
+  const [dualCameraRequired, setDualCameraRequired] = useState<boolean | null>(null);
+  const [preloadedQuestionsCount, setPreloadedQuestionsCount] = useState(0);
+  const [preloadedAudioReady, setPreloadedAudioReady] = useState(false);
   const [feedback, setFeedback] = useState<StudyFeedback | null>(null);
   /** What "Next question" does: the question to ask next, or null when the answer just given was the last one. */
   const [pendingNext, setPendingNext] = useState<TakeQuestionPayload | null>(null);
@@ -343,6 +344,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         if (!alive) return;
         if (vault) setSetInfo(summary.qualification ?? null);
         setEstimatedSeconds(summary.estimated_total_seconds ?? null);
+        if (typeof summary.dual_camera_required === "boolean") {
+          setDualCameraRequired(summary.dual_camera_required);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -386,6 +390,13 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
   const isCampusFlow = Boolean(assessmentSlug);
+  const dualCamEnabled = Boolean(
+    status === "ready" &&
+      interviewSessionReady &&
+      !studyMode &&
+      !isCampusFlow &&
+      (dualCameraRequired ?? vault)
+  );
   const dualCamStartExtrasRef = useRef<() => Record<string, unknown> | null>(() => null);
   const dualCamSuspiciousRef = useRef<(type: string, data?: Record<string, unknown>) => void>(() => undefined);
 
@@ -395,14 +406,14 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     requireScreenShare: isCampusFlow,
     requireChromium: isCampusFlow,
     enabled: status === "ready" && interviewSessionReady,
-    getContext: () => ({ phase, questionId: question?.interview_question_id, vault, answeredCount }),
+    getContext: () => ({ phase, questionId: question?.interview_question_id, vault, dualCam: dualCamEnabled, answeredCount }),
     getStartExtras: () => dualCamStartExtrasRef.current(),
     onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
 
-  // Dual-camera QR pairing & 30-day photo capture is ONLY active for Vault AI Interviews (never Mock AI).
+  // Dual-camera QR pairing & 30-day photo capture is active for Vault AI and Mock AI interviews (never study mode or campus assessments).
   const dualCam = useVaultDualCamera({
-    enabled: vault && status === "ready" && interviewSessionReady,
+    enabled: dualCamEnabled,
     interviewSlug: slug,
     interviewLive: proctoring.phase === "active" || proctoring.phase === "fullscreen_lost",
     interviewEnded: phase === "complete" || proctoring.phase === "locked" || proctoring.phase === "completed",
@@ -416,20 +427,43 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
 
   useEffect(() => {
     dualCamSuspiciousRef.current = (type, data) => {
-      if (vault) dualCam.triggerSuspiciousCapture(type, data);
+      if (dualCamEnabled) dualCam.triggerSuspiciousCapture(type, data);
     };
-  }, [vault, dualCam]);
+  }, [dualCamEnabled, dualCam]);
 
-  // If the paired back-side phone camera disconnects mid-interview, capture an instant front snapshot.
+  // If the paired back-side phone camera disconnects mid-interview, immediately capture evidence, report violation, and block the session.
   const prevPhoneLiveRef = useRef(false);
+  const backCamBlockedRef = useRef(false);
   useEffect(() => {
-    if (!vault) return;
-    const isLiveRoom = proctoring.phase === "active" || proctoring.phase === "fullscreen_lost";
-    if (prevPhoneLiveRef.current && !dualCam.isPhoneLive && isLiveRoom && phase !== "complete") {
-      dualCam.triggerSuspiciousCapture("back_camera_disconnected");
+    if (!dualCamEnabled) return;
+    if (dualCam.isPhoneLive) {
+      prevPhoneLiveRef.current = true;
     }
-    prevPhoneLiveRef.current = dualCam.isPhoneLive;
-  }, [vault, dualCam, proctoring.phase, phase]);
+    const isLiveRoom = proctoring.phase === "active" || proctoring.phase === "fullscreen_lost";
+    const disconnectedInRoom =
+      isLiveRoom &&
+      phase !== "complete" &&
+      !backCamBlockedRef.current &&
+      (Boolean(dualCam.phoneLocked) ||
+        dualCam.phoneStatus === "disconnected" ||
+        (prevPhoneLiveRef.current && !dualCam.isPhoneLive));
+
+    if (disconnectedInRoom) {
+      backCamBlockedRef.current = true;
+      const reason =
+        dualCam.phoneLockReason ||
+        "Your interview has been blocked because your back-side phone camera disconnected during the interview.";
+      dualCam.triggerSuspiciousCapture("back_camera_disconnected");
+      engineRef.current.cancel();
+      void api
+        .post(`${basePath}/proctoring/violation`, {
+          type: "back_camera_disconnected",
+          meta: { reason },
+        })
+        .catch(() => undefined);
+      proctoring.lockSession(reason);
+    }
+  }, [dualCamEnabled, dualCam, proctoring, phase, basePath]);
 
   useEffect(() => {
     if (proctoring.cameraStream) {
@@ -449,8 +483,8 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     }
   }, [phase]);
 
-  const sendVaultAbandon = useCallback(() => {
-    if (!vault || !hasEnteredLiveExamRef.current || completedRef.current || abandonSentRef.current) return;
+  const sendSessionAbandon = useCallback(() => {
+    if ((!vault && !dualCamEnabled) || !hasEnteredLiveExamRef.current || completedRef.current || abandonSentRef.current) return;
     abandonSentRef.current = true;
     const token = getToken?.() ?? null;
     try {
@@ -469,19 +503,21 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     } catch {
       /* ignore network errors during page unload */
     }
-  }, [vault, basePath]);
+  }, [vault, dualCamEnabled, basePath]);
 
   useEffect(() => {
-    if (!vault || typeof window === "undefined") return;
+    if ((!vault && !dualCamEnabled) || typeof window === "undefined") return;
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (hasEnteredLiveExamRef.current && !completedRef.current) {
         e.preventDefault();
-        e.returnValue = "Exiting this Vault AI Interview before completion will waste your current attempt.";
+        e.returnValue = vault
+          ? "Exiting this Vault AI Interview before completion will waste your current attempt."
+          : "Exiting this proctored Mock AI Interview mid-session will disconnect your cameras.";
       }
     };
     const handlePageHide = () => {
-      sendVaultAbandon();
+      sendSessionAbandon();
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -489,9 +525,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handlePageHide);
-      sendVaultAbandon();
+      sendSessionAbandon();
     };
-  }, [vault, sendVaultAbandon]);
+  }, [vault, dualCamEnabled, sendSessionAbandon]);
 
   useEffect(() => {
     // (Reset on every mount: React's dev double-mount runs the cleanup once before the page is really used.)
@@ -641,8 +677,13 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
           ? [res.question]
           : [];
       preloadedQuestionsRef.current = allPreloaded;
+      setPreloadedQuestionsCount(allPreloaded.length);
+      setPreloadedAudioReady(false);
       setSpeechInfo(res.speech ?? null);
       setStudyMode(res.study === true);
+      if (typeof res.dual_camera_required === "boolean") {
+        setDualCameraRequired(res.dual_camera_required);
+      }
       setTotalQuestions(res.total_questions);
       setAnsweredCount(res.answered_count);
       if (res.complete || !res.question) {
@@ -651,13 +692,19 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       } else {
         setInterviewSessionReady(true);
         setPhase("loading");
-        // Pre-warm all 5 question TTS audio clips immediately while candidate completes proctoring checks on the lobby screen.
+        // Pre-warm greeting + all remaining question TTS audio clips while the candidate completes proctoring checks on the lobby screen.
         if (res.speech?.enabled) {
           const line = res.answered_count > 0 ? "welcome_back" : "greeting";
-          voiceCache.prefetch(`line:${line}`, `/interviews-speech/lines/${line}`);
-          for (const pq of allPreloaded.slice(Math.max(0, res.answered_count))) {
-            voiceCache.prefetch(`q:${pq.interview_question_id}`, `${basePath}/questions/${pq.interview_question_id}/speech`);
-          }
+          const clips: Array<{ key: string; path: string }> = [
+            { key: `line:${line}`, path: `/interviews-speech/lines/${line}` },
+            ...allPreloaded.slice(Math.max(0, res.answered_count)).map((pq) => ({
+              key: `q:${pq.interview_question_id}`,
+              path: `${basePath}/questions/${pq.interview_question_id}/speech`,
+            })),
+          ];
+          void voiceCache.prefetchAll(clips, 3).then(() => {
+            setPreloadedAudioReady(true);
+          });
         }
       }
     } catch (err) {
@@ -795,24 +842,6 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     setPhase("reviewing_answer");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioUrl]);
-
-  const handleReRecord = () => {
-    setErrorMessage(null);
-    setMicErrorMessage(null);
-    setTimedOut(false);
-    setTranscriptDraft("");
-    setAudioBlob(null);
-    setRecordedDurationSec(0);
-    if (audioUrl) {
-      URL.revokeObjectURL(audioUrl);
-      setAudioUrl(null);
-    }
-    if (sttSupported) {
-      handleStartAnswering();
-    } else {
-      setPhase("text_fallback");
-    }
-  };
 
   const responseSeconds = question?.expected_duration_seconds ?? DEFAULT_ANSWER_SECONDS;
   const prepSecondsLeft = useCountdown(PREP_SECONDS, phase === "prep", handleStartAnswering);
@@ -1154,7 +1183,9 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
         return {
           key: "reviewing",
           title: timedOut ? "Time's up" : "Review your answer",
-          detail: timedOut ? "Here is your recorded spoken transcript. Submit your answer, or re-record." : "Review your spoken transcript below, then submit your answer.",
+          detail: timedOut
+            ? "Here is your recorded spoken answer. Submit it to continue."
+            : "Review your spoken answer below, then submit it to continue.",
         };
       case "submitting":
         return { key: "submitting", title: "Sending your answer…", tone: "busy" };
@@ -1214,30 +1245,24 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       case "reviewing_answer":
       case "submitting":
         return (
-          <>
-            <motion.button whileTap={{ scale: 0.96 }} onClick={handleReRecord} disabled={phase === "submitting"} title="Re-record your answer" className={SECONDARY_BUTTON}>
-              <RotateCcw className="h-4 w-4" aria-hidden />
-              Re-record
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              onClick={handleSubmitAnswer}
-              disabled={phase === "submitting" || (!transcriptDraft.trim() && !audioBlob)}
-              className={PRIMARY_BUTTON}
-            >
-              {phase === "submitting" ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  Submitting...
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" aria-hidden />
-                  Submit answer
-                </>
-              )}
-            </motion.button>
-          </>
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            onClick={handleSubmitAnswer}
+            disabled={phase === "submitting" || (!transcriptDraft.trim() && !audioBlob)}
+            className={PRIMARY_BUTTON}
+          >
+            {phase === "submitting" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Submitting...
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" aria-hidden />
+                Submit answer
+              </>
+            )}
+          </motion.button>
         );
       default:
         return null;
@@ -1382,6 +1407,10 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             previewVideoRef={proctoring.previewVideoRef}
             onEnableDevices={proctoring.enableDevicePreview}
             onConsent={(photo?: string | null, descriptor?: number[] | null) => {
+              if (dualCamEnabled && !dualCam.isPhoneLive) {
+                toast.error("Please scan the QR code and connect your back-side phone camera before starting.");
+                return;
+              }
               if (photo) {
                 proctoring.setBaselineIdentity(photo, descriptor ?? null);
               }
@@ -1392,9 +1421,11 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             sessionLabel={sessionLabel}
             sessionNote={sessionNote}
             onLeave={() => router.push(home)}
-            extraGateSlot={vault ? <VaultBackCameraCard dualCam={dualCam} /> : undefined}
-            extraGatePassed={!vault || dualCam.isPhoneLive}
+            extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} /> : undefined}
+            extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
             extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
+            preloadedQuestionsCount={preloadedQuestionsCount}
+            preloadedAudioReady={preloadedAudioReady}
           />
         )}
 
@@ -1424,7 +1455,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
                 elapsedSeconds={elapsedSeconds}
                 strikes={
                   <div className="flex items-center gap-2">
-                    {vault && (
+                    {dualCamEnabled && (
                       <span
                         className={cn(
                           "hidden sm:inline-flex items-center gap-1.5 rounded-control border px-2.5 py-1.5 text-2xs font-bold shadow-card",

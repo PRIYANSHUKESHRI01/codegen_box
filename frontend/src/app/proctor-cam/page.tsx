@@ -29,6 +29,7 @@ import {
 
 interface ResolvedPair {
   valid: boolean;
+  surface?: "interview" | "soft_skill" | "contest";
   pair_token: string;
   pair_code: string;
   status: string;
@@ -101,6 +102,7 @@ function ProctorCamContent() {
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const previewRequestedRef = useRef<boolean>(true);
   const interviewActiveRef = useRef<boolean>(false);
+  const isFlippingRef = useRef<boolean>(false);
 
   useEffect(() => {
     interviewActiveRef.current = interviewActive;
@@ -408,6 +410,19 @@ function ProctorCamContent() {
         }
 
         const track = stream.getVideoTracks()[0];
+        if (track) {
+          track.addEventListener("ended", () => {
+            if (isFlippingRef.current) return;
+            const token = pairTokenRef.current;
+            if (token && interviewActiveRef.current) {
+              try {
+                navigator.sendBeacon?.(`${apiBase}/proctor-cam/${encodeURIComponent(token)}/disconnect`);
+              } catch {
+                /* ignore */
+              }
+            }
+          });
+        }
         const settings = track?.getSettings();
         const res = await fetch(`${apiBase}/proctor-cam/${encodeURIComponent(pair.pair_token)}/connect`, {
           method: "POST",
@@ -588,9 +603,14 @@ function ProctorCamContent() {
 
   const handleFlipCamera = () => {
     const next = facingMode === "environment" ? "user" : "environment";
+    isFlippingRef.current = true;
     setFacingMode(next);
     if (phase === "connected") {
-      void startCameraAndConnect(next);
+      void startCameraAndConnect(next).finally(() => {
+        isFlippingRef.current = false;
+      });
+    } else {
+      isFlippingRef.current = false;
     }
   };
 
@@ -622,7 +642,12 @@ function ProctorCamContent() {
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3 backdrop-blur-md">
         <Wordmark className="text-lg text-white" />
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-bold text-indigo-200 shadow-sm">
-          <ShieldCheck className="h-3.5 w-3.5 text-indigo-300" /> Vault Back Camera
+          <ShieldCheck className="h-3.5 w-3.5 text-indigo-300" />
+          {pair?.surface === "soft_skill"
+            ? "Assessment Back Camera"
+            : pair?.surface === "contest"
+              ? "Coding Round Back Camera"
+              : "Vault Back Camera"}
         </span>
       </header>
 
@@ -693,7 +718,12 @@ function ProctorCamContent() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-                    <Sparkles className="h-3 w-3" /> {pair.candidate_first_name} · Vault AI Proctoring
+                    <Sparkles className="h-3 w-3" /> {pair.candidate_first_name} ·{" "}
+                    {pair.surface === "soft_skill"
+                      ? "Dual-Camera Assessment Proctoring"
+                      : pair.surface === "contest"
+                        ? "Dual-Camera Coding Proctoring"
+                        : "Vault AI Proctoring"}
                   </p>
                   <h1 className="mt-1 text-sm font-extrabold text-white line-clamp-2">{pair.interview_title}</h1>
                 </div>
@@ -819,7 +849,7 @@ function ProctorCamContent() {
                 {confirmDisconnect && (
                   <div className="rounded-2xl border border-amber-400/40 bg-amber-950/40 p-3.5 text-center text-xs text-amber-100 space-y-2.5">
                     <p className="font-semibold">
-                      Your laptop interview still appears active. Disconnecting early will flag your proctoring timeline. Finish disconnecting?
+                      Your laptop {pair.surface === "soft_skill" ? "assessment" : pair.surface === "contest" ? "coding round" : "interview"} still appears active. Disconnecting early will flag your proctoring timeline. Finish disconnecting?
                     </p>
                     <div className="flex items-center justify-center gap-2">
                       <button

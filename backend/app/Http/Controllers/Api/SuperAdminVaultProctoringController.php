@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Certificate;
 use App\Models\IntegritySession;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewSession;
@@ -26,8 +27,11 @@ class SuperAdminVaultProctoringController extends Controller
     private const PHOTO_COLUMNS = [
         'id',
         'user_id',
+        'surface',
         'interview_id',
         'interview_session_id',
+        'soft_skill_session_id',
+        'contest_participant_id',
         'integrity_session_id',
         'phone_pair_session_id',
         'camera_source',
@@ -62,10 +66,22 @@ class SuperAdminVaultProctoringController extends Controller
 
         $query = InterviewSession::query()
             ->whereHas('interview', function ($q) use ($validated) {
-                $q->whereNotNull('practice_config->qualification_id');
                 if (! empty($validated['stack'])) {
                     $q->where('practice_config->stack_key', $validated['stack']);
                 }
+            })
+            ->where(function ($q) {
+                $q->whereHas('interview', fn ($iq) => $iq->whereNotNull('practice_config->qualification_id'))
+                    ->orWhereExists(function ($sub) {
+                        $sub->selectRaw('1')
+                            ->from('vault_proctoring_photos')
+                            ->whereColumn('vault_proctoring_photos.interview_session_id', 'interview_sessions.id');
+                    })
+                    ->orWhereExists(function ($sub) {
+                        $sub->selectRaw('1')
+                            ->from('vault_phone_pair_sessions')
+                            ->whereColumn('vault_phone_pair_sessions.interview_session_id', 'interview_sessions.id');
+                    });
             })
             ->where(function ($q) {
                 $q->whereHas('proctoringSession')
@@ -81,7 +97,7 @@ class SuperAdminVaultProctoringController extends Controller
                     });
             })
             ->with([
-                'user:id,name,email,roll_number,college_id,vault_ai_disqualified_at,vault_ai_disqualified_reason',
+                'user:id,name,email,roll_number,college_id,vault_ai_disqualified_at,vault_ai_disqualified_reason,vault_ai_extra_stacks',
                 'user.college:id,name',
                 'interview:id,title,slug,practice_config',
                 'proctoringSession',
@@ -136,7 +152,18 @@ class SuperAdminVaultProctoringController extends Controller
             ->get(['id', 'uuid', 'surface_id', 'risk_level', 'risk_score', 'status'])
             ->keyBy('surface_id');
 
-        $rows = $sessions->map(function (InterviewSession $s) use ($photoStats, $pairsBySession, $integrityByProctor, $staleSeconds) {
+        $studentIds = $sessions->pluck('user_id')->filter()->unique()->values()->all();
+        $vaultCertsByUser = \Illuminate\Support\Facades\Schema::hasTable('certificates') && $studentIds !== []
+            ? Certificate::query()
+                ->whereIn('user_id', $studentIds)
+                ->where('category', Certificate::CATEGORY_VAULT)
+                ->latest('id')
+                ->get(['id', 'user_id', 'certificate_code', 'status', 'issued_at'])
+                ->unique('user_id')
+                ->keyBy('user_id')
+            : collect();
+
+        $rows = $sessions->map(function (InterviewSession $s) use ($photoStats, $pairsBySession, $integrityByProctor, $vaultCertsByUser, $staleSeconds) {
             $stats = $photoStats->get($s->id, collect());
             $count = fn (string $source, ?string $trigger = null) => (int) $stats
                 ->filter(fn ($r) => $r->camera_source === $source && ($trigger === null || $r->capture_trigger === $trigger))
@@ -147,6 +174,7 @@ class SuperAdminVaultProctoringController extends Controller
             $ps = $s->proctoringSession;
             $integrity = $ps ? $integrityByProctor->get($ps->id) : null;
             $pc = $s->interview?->practice_config ?? [];
+            $vaultCert = $s->user_id ? $vaultCertsByUser->get($s->user_id) : null;
 
             return [
                 'interview_session_id' => $s->id,
@@ -162,6 +190,12 @@ class SuperAdminVaultProctoringController extends Controller
                     'college' => $s->user->college?->name,
                     'vault_ai_disqualified_at' => $s->user->vault_ai_disqualified_at?->toIso8601String(),
                     'vault_ai_disqualified_reason' => $s->user->vault_ai_disqualified_reason,
+                    'vault_ai_extra_stacks' => (int) ($s->user->vault_ai_extra_stacks ?? 0),
+                    'vault_certificate' => $vaultCert ? [
+                        'certificate_code' => $vaultCert->certificate_code,
+                        'status' => $vaultCert->effectiveStatus(),
+                        'issued_at' => $vaultCert->issued_at?->toDateString(),
+                    ] : null,
                 ] : null,
                 'interview' => [
                     'id' => $s->interview?->id,
@@ -227,13 +261,16 @@ class SuperAdminVaultProctoringController extends Controller
     public function showSession(InterviewSession $interviewSession): JsonResponse
     {
         $interviewSession->loadMissing([
-            'user:id,name,email,roll_number,college_id,vault_ai_disqualified_at,vault_ai_disqualified_reason',
+            'user:id,name,email,roll_number,college_id,vault_ai_disqualified_at,vault_ai_disqualified_reason,vault_ai_extra_stacks',
             'user.college:id,name',
             'interview:id,title,slug,practice_config',
             'proctoringSession',
         ]);
 
-        abort_unless($interviewSession->interview !== null && ! empty($interviewSession->interview->practice_config['qualification_id']), 404);
+        $hasDualCam = ! empty($interviewSession->interview?->practice_config['qualification_id'])
+            || VaultProctoringPhoto::where('interview_session_id', $interviewSession->id)->exists()
+            || VaultPhonePairSession::where('interview_session_id', $interviewSession->id)->exists();
+        abort_unless($interviewSession->interview !== null && $hasDualCam, 404);
 
         $photos = VaultProctoringPhoto::query()
             ->select(self::PHOTO_COLUMNS)
@@ -265,6 +302,13 @@ class SuperAdminVaultProctoringController extends Controller
         }
 
         $pc = $interviewSession->interview->practice_config ?? [];
+        $vaultCert = \Illuminate\Support\Facades\Schema::hasTable('certificates') && $interviewSession->user
+            ? Certificate::query()
+                ->where('user_id', $interviewSession->user->id)
+                ->where('category', Certificate::CATEGORY_VAULT)
+                ->latest('id')
+                ->first(['id', 'certificate_code', 'status', 'issued_at'])
+            : null;
 
         return response()->json([
             'session' => [
@@ -283,6 +327,12 @@ class SuperAdminVaultProctoringController extends Controller
                     'college' => $interviewSession->user->college?->name,
                     'vault_ai_disqualified_at' => $interviewSession->user->vault_ai_disqualified_at?->toIso8601String(),
                     'vault_ai_disqualified_reason' => $interviewSession->user->vault_ai_disqualified_reason,
+                    'vault_ai_extra_stacks' => (int) ($interviewSession->user->vault_ai_extra_stacks ?? 0),
+                    'vault_certificate' => $vaultCert ? [
+                        'certificate_code' => $vaultCert->certificate_code,
+                        'status' => $vaultCert->effectiveStatus(),
+                        'issued_at' => $vaultCert->issued_at?->toDateString(),
+                    ] : null,
                 ] : null,
                 'interview' => [
                     'id' => $interviewSession->interview->id,
@@ -311,7 +361,11 @@ class SuperAdminVaultProctoringController extends Controller
     {
         $photos = VaultProctoringPhoto::query()
             ->select(self::PHOTO_COLUMNS)
-            ->with('interview:id,title,practice_config')
+            ->with([
+                'interview:id,title,practice_config',
+                'softSkillSession.assessment:id,title',
+                'contestParticipant.contest:id,title',
+            ])
             ->where('user_id', $user->id)
             ->where('expires_at', '>', now())
             ->orderByDesc('captured_at')
@@ -319,9 +373,13 @@ class SuperAdminVaultProctoringController extends Controller
             ->get()
             ->map(function (VaultProctoringPhoto $p) {
                 $pc = $p->interview?->practice_config ?? [];
+                $title = $p->interview?->title
+                    ?? $p->softSkillSession?->assessment?->title
+                    ?? $p->contestParticipant?->contest?->title;
 
                 return $this->presentPhoto($p) + [
-                    'interview_title' => $p->interview?->title,
+                    'surface' => $p->surface ?? 'interview',
+                    'interview_title' => $title,
                     'stack_key' => $pc['stack_key'] ?? null,
                     'series_number' => isset($pc['series_number']) ? (int) $pc['series_number'] : null,
                     'set_number' => isset($pc['set_number']) ? (int) $pc['set_number'] : null,

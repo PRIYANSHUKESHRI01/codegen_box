@@ -249,8 +249,8 @@ export function TalkToTeamModal({ open, onClose, defaultAudience = "institution"
 
                 <p className="text-center text-2xs text-text-muted">
                   Prefer email? Write to us at{" "}
-                  <a href="mailto:support@mellowvault.com" className="text-accent-primary hover:underline">
-                    support@mellowvault.com
+                  <a href="mailto:support@aptrun.com" className="text-accent-primary hover:underline">
+                    support@aptrun.com
                   </a>
                 </p>
               </form>

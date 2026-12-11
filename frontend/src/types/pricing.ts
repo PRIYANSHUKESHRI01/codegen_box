@@ -24,6 +24,14 @@ export interface PlanPricing {
   list_price: number;
   discount_percent: number;
   discount_amount: number;
+  /** Optional rupee cap on the discount (e.g. 2000 for "100% off up to ₹2,000"). Null/undefined = uncapped. */
+  max_discount_amount?: number | null;
+  /** Actual % saved after applying any rupee cap (e.g. 40 when ₹2,000 is taken off ₹4,999). */
+  effective_discount_percent?: number;
+  /** True when max_discount_amount actually limits the headline percentage. */
+  is_discount_capped?: boolean;
+  /** Optional short headline shown on the promotional offer poster (e.g. "Flash Launch Offer"). */
+  promo_title?: string | null;
   sale_price: number;
   /** Length of one billing term in days (365 for the yearly plans); null = the plan never expires (free). */
   term_days: number | null;

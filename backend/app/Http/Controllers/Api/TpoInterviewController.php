@@ -9,6 +9,7 @@ use App\Models\InterviewQuestionBank;
 use App\Models\InterviewResponse;
 use App\Models\InterviewSession;
 use App\Models\MockInterviewBlueprint;
+use App\Models\PlacementDrive;
 use App\Services\InterviewProctoringService;
 use App\Services\InterviewTrackAdvancementService;
 use App\Services\Interviews\CollegeInterviewForm;
@@ -91,7 +92,15 @@ class TpoInterviewController extends Controller
             'question_ids.*' => ['integer', 'exists:interview_question_banks,id'],
             'publish_now' => ['sometimes', 'boolean'],
             'announce' => ['sometimes', 'boolean'],
+            'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
         ]);
+
+        $placementDriveId = null;
+        if (! empty($validated['placement_drive_id'])) {
+            $drive = PlacementDrive::findOrFail((int) $validated['placement_drive_id']);
+            abort_unless($drive->isAccessibleToCollege($collegeId), 403, 'You can only link placement drives accessible to your college.');
+            $placementDriveId = $drive->id;
+        }
 
         $questionIds = array_values(array_unique(array_map('intval', $validated['question_ids'] ?? [])));
         $publishNow = (bool) ($validated['publish_now'] ?? false);
@@ -118,6 +127,7 @@ class TpoInterviewController extends Controller
                 'status' => $publishNow ? Interview::STATUS_PUBLISHED : Interview::STATUS_DRAFT,
                 'interview_type' => Interview::INTERVIEW_TYPE_TPO_MOCK,
                 'owning_college_id' => $collegeId,
+                'placement_drive_id' => $placementDriveId,
                 'created_by' => $request->user()->id,
                 'branch_audience' => $branchAudience,
             ] + $scheduleAttrs);

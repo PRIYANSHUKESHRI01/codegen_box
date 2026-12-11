@@ -43,7 +43,7 @@ export interface InterviewRoomProps {
   mode: OrbMode;
   signal: RoomSignal;
   status: RoomStatus;
-  /** Primary controls under the orb: Start now / Stop / Re-record / Submit. */
+  /** Primary controls under the orb: Start now / Stop / Submit. */
   actions: ReactNode;
   /** A transient notice under the controls — "Didn't catch that", a send error. */
   notice?: ReactNode;

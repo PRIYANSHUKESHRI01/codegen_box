@@ -50,6 +50,22 @@ export class SpeechAudioCache {
     );
   }
 
+  /** Prefetches an ordered list of clips with bounded concurrency so all interview questions warm smoothly on the lobby screen. */
+  async prefetchAll(items: Array<{ key: string; path: string }>, concurrency = 3): Promise<void> {
+    if (items.length === 0) return;
+    let cursor = 0;
+    const workerCount = Math.max(1, Math.min(concurrency, items.length));
+    const runWorker = async () => {
+      while (cursor < items.length) {
+        const next = items[cursor++];
+        if (!next) break;
+        this.prefetch(next.key, next.path);
+        await this.clips.get(next.key);
+      }
+    };
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  }
+
   /** Starts the download if it hasn't started, then waits for it. */
   get(key: string, path: string, timeoutMs: number = SPEECH_FETCH_TIMEOUT_MS): Promise<string | null> {
     this.prefetch(key, path);

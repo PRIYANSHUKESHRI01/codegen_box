@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SoftSkillProctoringSession;
 use App\Models\SoftSkillProctoringViolation;
 use App\Models\SoftSkillSession;
+use App\Models\VaultPhonePairSession;
 use App\Services\Integrity\IntegrityService;
 use App\Services\SoftSkillProctoringService;
 use Illuminate\Http\Request;
@@ -36,7 +37,32 @@ class SoftSkillProctoringController extends Controller
         $validated = $request->validate([
             'device_info' => ['nullable', 'array'],
             'integrity' => ['nullable', 'array'],
+            'pair_token' => ['nullable', 'string', 'max:64'],
         ]);
+
+        $softSkillSession->loadMissing('assessment');
+
+        if ($softSkillSession->assessment?->requiresDualCameraProctoring($request->user()) === true) {
+            $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+            $pairQuery = VaultPhonePairSession::where('user_id', $request->user()->id)
+                ->where('surface', VaultPhonePairSession::SURFACE_SOFT_SKILL)
+                ->where('soft_skill_assessment_id', $softSkillSession->soft_skill_assessment_id);
+            if (! empty($validated['pair_token'])) {
+                $pairQuery->where('pair_token', $validated['pair_token']);
+            }
+            $pair = $pairQuery->latest('id')->first();
+
+            if ($pair === null || ! $pair->isLive($staleSeconds)) {
+                return response()->json([
+                    'message' => 'Please scan the QR code and connect your back-side phone camera before starting the assessment.',
+                    'code' => 'back_camera_required',
+                ], 428);
+            }
+
+            if ($pair->soft_skill_session_id === null || (int) $pair->soft_skill_session_id !== (int) $softSkillSession->id) {
+                $pair->update(['soft_skill_session_id' => $softSkillSession->id]);
+            }
+        }
 
         // Before anything is created (this call restarts the attempt's clock): may it begin from here, on this machine?
         $this->integrity->preflight($request->user(), 'soft_skill', $request);

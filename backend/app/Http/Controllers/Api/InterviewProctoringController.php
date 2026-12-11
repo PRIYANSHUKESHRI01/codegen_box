@@ -44,10 +44,8 @@ class InterviewProctoringController extends Controller
             'pair_token' => ['nullable', 'string', 'max:64'],
         ]);
 
-        // Vault AI Interviews require a live QR-paired back-side phone camera (when enabled).
-        $isVaultQualification = ! empty($interview->practice_config['qualification_id']);
-        if ($isVaultQualification
-            && config('integrity.enabled', true)
+        // Vault AI & Mock AI Interviews require a live QR-paired back-side phone camera before starting.
+        if ($interview->requiresDualCameraProctoring()
             && config('proctoring.vault_dual_camera.enabled', true)
             && config('proctoring.vault_dual_camera.back_camera_required', true)) {
             $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
@@ -60,7 +58,7 @@ class InterviewProctoringController extends Controller
 
             if ($pair === null || ! $pair->isLive($staleSeconds)) {
                 return response()->json([
-                    'message' => 'Please scan the QR code and connect your back-side phone camera before starting your Vault AI Interview.',
+                    'message' => 'Please scan the QR code and connect your back-side phone camera before starting your AI Interview.',
                     'code' => 'back_camera_required',
                 ], 428);
             }

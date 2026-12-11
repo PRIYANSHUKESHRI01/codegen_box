@@ -19,6 +19,7 @@ import {
   BookOpen,
   LineChart,
   Megaphone,
+  Award,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/navigation/ThemeToggle";
 import { BackButton } from "@/components/navigation/BackButton";
@@ -300,16 +301,43 @@ export function DashboardHeader({
       roles: ["user", "admin_internal", "admin_tpo", "superadmin"],
       action: () => router.push("/dashboard/leaderboard"),
     },
+    {
+      id: "verify_certificates",
+      title: "Verify Certificate / AptRun ID",
+      subtext: "Open public credential and user ID verification portal",
+      icon: Award,
+      category: "Credentials",
+      roles: ["user", "admin_internal", "admin_tpo", "admin_marketing", "superadmin", "admin_company"],
+      action: () => router.push("/verify"),
+    },
   ];
 
   const commandItems = allCommandItems.filter((item) => item.roles.includes(role));
 
-  const filteredCommands = commandItems.filter(
+  const trimmedLookup = searchQuery.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  const looksLikeVerifyId = trimmedLookup.startsWith("APTCERT") || trimmedLookup.startsWith("APTUSR");
+
+  const baseFilteredCommands = commandItems.filter(
     (item) =>
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.subtext.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const filteredCommands = looksLikeVerifyId
+    ? [
+        {
+          id: "verify-lookup-direct",
+          title: `Verify ${trimmedLookup}`,
+          subtext: "Open public AptRun verification record for this ID",
+          icon: Award,
+          category: "Verify",
+          roles: [role],
+          action: () => router.push(`/verify?id=${encodeURIComponent(trimmedLookup)}`),
+        },
+        ...baseFilteredCommands,
+      ]
+    : baseFilteredCommands;
 
   return (
     <>

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\BranchAssignmentService;
 use App\Services\CollegeDepartmentService;
 use App\Services\IssuedCredentialVault;
 use App\Services\Vault\MellowVaultUserSyncService;
@@ -39,7 +40,7 @@ class ProcessStudentImportJob implements ShouldQueue
 
     public int $timeout = 1800; // 30 minutes - generous headroom for a very large roster
 
-    public function __construct(public int $studentImportId) {}
+    public function __construct(public int $studentImportId, public bool $shiftDepartment = false) {}
 
     public function handle(): void
     {
@@ -131,13 +132,26 @@ class ProcessStudentImportJob implements ShouldQueue
         // The department this whole roster belongs to (null on an import queued before departments existed: then nothing is enforced
         // and each student's department follows their branch, falling back to engineering).
         $departments = app(CollegeDepartmentService::class);
+        $assignments = app(BranchAssignmentService::class);
         $catalog = BranchCatalog::instance();
         $department = $import->department_code;
         $departmentName = $department !== null ? ($catalog->department($department)['name'] ?? $department) : null;
+        $allowShift = $this->shiftDepartment || (bool) ($import->shift_department ?? false);
 
         // Optional branch selected for the whole file (Step 3 of bulk import).
         $fileBranchCode = $import->branch_code ?: null;
         $fileBranchLabel = $fileBranchCode !== null ? ($catalog->labelOf($fileBranchCode) ?? $fileBranchCode) : null;
+
+        // Optional per-row department column (`department`, `dept`, etc.) — used in auto-detect mixed rosters or verified against fixed-department rosters.
+        $departmentColumn = null;
+        foreach (['department', 'dept', 'department_code', 'stream', 'faculty'] as $candidate) {
+            if (in_array($candidate, $header, true)) {
+                $departmentColumn = $candidate;
+                break;
+            }
+        }
+        $enabledForCollege = [];
+        $fallbackDepartment = (string) config('departments.fallback', 'engineering');
 
         // The year of study. The whole file may be for one year (chosen at upload), each row may name its own (a `year` column), or both:
         // a row that names a different year from the file's is a mistake worth stopping at the door, not a quiet override.
@@ -234,10 +248,27 @@ class ProcessStudentImportJob implements ShouldQueue
             }
 
             $rowBranchRaw = $col('branch', 'programme', 'program', 'course', 'specialization', 'specialisation');
+            $rowDeptRaw = $departmentColumn !== null ? $col($departmentColumn) : '';
+            $rowDept = null;
+            if ($rowDeptRaw !== '') {
+                $rowDept = $departments->resolveCode($rowDeptRaw);
+                if ($rowDept === null) {
+                    $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "Department \"{$rowDeptRaw}\" isn't recognised (use Engineering, Management, Commerce, or Arts)."];
+
+                    continue;
+                }
+            }
+
+            if ($department !== null && $rowDept !== null && $rowDept !== $department) {
+                $rowDeptName = $catalog->department($rowDept)['name'] ?? $rowDept;
+                $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "This row says {$rowDeptName} but this file is being imported for {$departmentName}."];
+
+                continue;
+            }
 
             if ($fileBranchCode !== null) {
                 if ($rowBranchRaw !== '') {
-                    $resolvedRowBranch = $catalog->resolve($rowBranchRaw, $import->college_id, $department);
+                    $resolvedRowBranch = $catalog->resolve($rowBranchRaw, $import->college_id, $department ?? $rowDept);
                     if ($resolvedRowBranch !== null && $resolvedRowBranch !== $fileBranchCode) {
                         $rowBranchName = $catalog->labelOf($resolvedRowBranch) ?? $resolvedRowBranch;
                         $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "This row says \"{$rowBranchRaw}\" ({$rowBranchName}) but this file is being imported for {$fileBranchLabel}."];
@@ -262,37 +293,84 @@ class ProcessStudentImportJob implements ShouldQueue
                 'parent_phone' => $col('parent_phone', 'parent_mobile', 'parent_contact', 'guardian_phone', 'father_phone') ?: null,
             ];
 
-            if ($department !== null && $college !== null) {
+            $effectiveRowDept = $department;
+            if ($effectiveRowDept === null && $college !== null) {
+                if ($rowDept !== null) {
+                    $effectiveRowDept = $rowDept;
+                } elseif ($fileBranchCode !== null) {
+                    $effectiveRowDept = $catalog->departmentOf($fileBranchCode) ?? $fallbackDepartment;
+                } elseif ($academicFields['branch'] !== null) {
+                    $inferredBranch = $catalog->resolve($academicFields['branch'], $import->college_id);
+                    $effectiveRowDept = ($inferredBranch !== null ? $catalog->departmentOf($inferredBranch) : null) ?? $fallbackDepartment;
+                } else {
+                    $effectiveRowDept = $fallbackDepartment;
+                }
+            }
+
+            if ($effectiveRowDept !== null && $college !== null) {
                 // A branch that clearly names another department's programme is a mistake worth stopping at the door.
-                if (($conflict = $departments->labelConflict($college, $academicFields['branch'], $department)) !== null) {
+                if (($conflict = $departments->labelConflict($college, $academicFields['branch'], $effectiveRowDept)) !== null) {
                     $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => $conflict];
 
                     continue;
                 }
 
-                if ($existing && $existing->department !== null && $existing->department !== $department) {
+                if ($department !== null && $existing && $existing->department !== null && $existing->department !== $effectiveRowDept && ! $allowShift) {
                     $theirs = $catalog->department($existing->department)['name'] ?? $existing->department;
                     $errors[] = ['row' => $rowNumber, 'email' => $email, 'error' => "This student is already registered in the {$theirs} department; it cannot be re-imported under {$departmentName}."];
 
                     continue;
+                }
+
+                if ($department === null && ! isset($enabledForCollege[$effectiveRowDept])) {
+                    $departments->ensureEnabled($college, $effectiveRowDept, $import->uploadedBy);
+                    $enabledForCollege[$effectiveRowDept] = true;
                 }
             }
 
             if ($existing) {
                 // Idempotent re-upload: refresh their academic data, but never
                 // touch their password or re-send the welcome email.
-                $existing->departmentHint = $department;
-                $existing->fill(array_filter([
+                $scalarUpdates = array_filter([
                     'name' => $name,
                     'college_id' => $import->college_id,
-                    ...array_filter($academicFields, fn ($v) => $v !== null),
-                ], fn ($v) => $v !== null));
+                    ...array_filter(collect($academicFields)->except('branch')->all(), fn ($v) => $v !== null),
+                ], fn ($v) => $v !== null);
+
+                $existing->fill($scalarUpdates);
                 // Re-importing a student under a year moves them to it (a correction, or a promotion); no year in the file leaves theirs alone.
                 // Not mass-assignable on purpose: only a roster the college's staff upload may say which year someone is in.
                 if ($graduationYear !== null) {
                     $existing->forceFill(['graduation_year' => $graduationYear]);
                 }
-                $existing->save();
+
+                $isShiftingDept = $effectiveRowDept !== null
+                    && $existing->department !== $effectiveRowDept
+                    && ($allowShift || ($department === null && ($rowDept !== null || $academicFields['branch'] !== null)));
+
+                if ($isShiftingDept) {
+                    $assignments->shiftDepartmentAndBranch(
+                        student: $existing,
+                        department: $effectiveRowDept,
+                        departmentExplicit: true,
+                        branchCode: $fileBranchCode,
+                        branchCodeExplicit: $fileBranchCode !== null,
+                        branchLabel: $academicFields['branch'],
+                        branchLabelExplicit: $fileBranchCode === null && $academicFields['branch'] !== null,
+                        actor: $import->uploadedBy,
+                        branchMode: ($fileBranchCode !== null || $academicFields['branch'] !== null) ? 'set' : 'keep',
+                    );
+                } else {
+                    $existing->departmentHint = $effectiveRowDept;
+                    if ($academicFields['branch'] !== null) {
+                        $existing->branch = $academicFields['branch'];
+                        if (! $existing->isDirty('branch') && $existing->branch_code === null) {
+                            $existing->resolveBranchFromLabel();
+                        }
+                    }
+                    $existing->save();
+                }
+
                 $successCount++;
             } else {
                 if ($subscriptionExpired) {
@@ -320,7 +398,7 @@ class ProcessStudentImportJob implements ShouldQueue
                     ...$academicFields,
                 ]);
                 // Not an attribute: tells the saving hook which department this row is being filed under.
-                $user->departmentHint = $department;
+                $user->departmentHint = $effectiveRowDept;
                 if ($graduationYear !== null) {
                     $user->forceFill(['graduation_year' => $graduationYear]);
                 }

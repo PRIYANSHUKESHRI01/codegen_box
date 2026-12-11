@@ -135,10 +135,20 @@ class StudentReportService
      * same "only a real result" posture interviewHistory() applies via
      * hasScoreAvailable().
      */
-    public function softSkillHistory(User $student): Collection
+    public function softSkillHistory(User $student, bool $excludeCampusDrives = false): Collection
     {
+        $hiddenAssessmentIds = $excludeCampusDrives
+            ? \App\Models\CampusDriveRoundAssignment::query()
+                ->where('user_id', $student->id)
+                ->whereNotNull('soft_skill_assessment_id')
+                ->pluck('soft_skill_assessment_id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
         return SoftSkillSession::where('user_id', $student->id)
             ->where('status', SoftSkillSession::STATUS_COMPLETED)
+            ->when($hiddenAssessmentIds !== [], fn ($q) => $q->whereNotIn('soft_skill_assessment_id', $hiddenAssessmentIds))
             ->with('assessment:id,title,slug,assessment_type')
             ->orderByDesc('completed_at')
             ->get()

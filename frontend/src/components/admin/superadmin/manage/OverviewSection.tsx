@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Award, CheckCircle2, Clock, ExternalLink, GraduationCap, Laptop, Loader2, Mic, Pencil, ShieldCheck, Target, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { departmentName, disciplinesOfDepartment, useBranchCatalog } from "@/lib/branches";
 import type { ManagedUser } from "@/types/adminSubscriptions";
 import { formatDate, formatDateTime, type ApiCollege } from "../types";
 import { span } from "../activity/format";
@@ -63,7 +64,9 @@ const TIER_STYLE: Record<string, string> = {
   "Needs Training": "bg-status-warning/10 border-status-warning/25",
 };
 
-type EditableKey = "name" | "email" | "handle" | "phone" | "roll_number" | "branch" | "section" | "cgpa" | "backlogs" | "college_id";
+type EditableKey = "name" | "email" | "handle" | "phone" | "roll_number" | "department" | "branch_code" | "branch" | "section" | "cgpa" | "backlogs" | "college_id";
+
+const CUSTOM_BRANCH = "__custom__";
 
 const FIELD_LABEL: Record<EditableKey, string> = {
   name: "Full name",
@@ -71,6 +74,8 @@ const FIELD_LABEL: Record<EditableKey, string> = {
   handle: "Handle",
   phone: "Phone",
   roll_number: "Roll number",
+  department: "Department",
+  branch_code: "Branch",
   branch: "Branch",
   section: "Section",
   cgpa: "CGPA",
@@ -79,12 +84,15 @@ const FIELD_LABEL: Record<EditableKey, string> = {
 };
 
 function toDraft(user: ManagedUser): Record<EditableKey, string> {
+  const hasCustomBranch = !user.branch_code && Boolean(user.branch?.trim());
   return {
     name: user.name,
     email: user.email,
     handle: user.handle ?? "",
     phone: user.phone ?? "",
     roll_number: user.roll_number ?? "",
+    department: user.department ?? "",
+    branch_code: user.branch_code ?? (hasCustomBranch ? CUSTOM_BRANCH : ""),
     branch: user.branch ?? "",
     section: user.section ?? "",
     cgpa: user.cgpa ?? "",
@@ -113,6 +121,16 @@ export function OverviewSection({
   // Student/coordinator fields: a TPO or staff account has no roll number, branch or CGPA to correct.
   const academic = isStudent || user.role === "section_coordinator";
   const movable = isStudent && user.college !== null;
+  const catalog = useBranchCatalog();
+  const hasDepartmentCatalog = isStudent && Boolean(catalog?.departments && catalog.departments.length > 0);
+
+  const departmentBranches = useMemo(() => {
+    if (!catalog) return [];
+    const dept = draft.department || user.department || "engineering";
+    const discCodes = new Set(disciplinesOfDepartment(catalog, dept).map((d) => d.code));
+    const filtered = catalog.branches.filter((b) => discCodes.has(b.discipline));
+    return filtered.length > 0 ? filtered : catalog.branches;
+  }, [catalog, draft.department, user.department]);
 
   useEffect(() => {
     if (!editing) setDraft(toDraft(user));
@@ -140,9 +158,50 @@ export function OverviewSection({
     "email",
     "handle",
     "phone",
-    ...(academic ? (["roll_number", "branch", "section", "cgpa", "backlogs"] as EditableKey[]) : []),
+    ...(academic
+      ? ([
+          "roll_number",
+          ...(hasDepartmentCatalog ? (["department", "branch_code"] as EditableKey[]) : (["branch"] as EditableKey[])),
+          "section",
+          "cgpa",
+          "backlogs",
+        ] as EditableKey[])
+      : []),
     ...(movable ? (["college_id"] as EditableKey[]) : []),
   ];
+
+  const handleDepartmentChange = (nextDept: string) => {
+    setDraft((prev) => {
+      if (!catalog || !prev.branch_code || prev.branch_code === CUSTOM_BRANCH) {
+        return { ...prev, department: nextDept };
+      }
+      const allowedDiscs = new Set(disciplinesOfDepartment(catalog, nextDept).map((d) => d.code));
+      const selected = catalog.branches.find((b) => b.code === prev.branch_code);
+      if (selected && !allowedDiscs.has(selected.discipline)) {
+        return { ...prev, department: nextDept, branch_code: "", branch: "" };
+      }
+      return { ...prev, department: nextDept };
+    });
+  };
+
+  const handleBranchCodeChange = (nextCode: string) => {
+    setDraft((prev) => {
+      if (nextCode === CUSTOM_BRANCH) {
+        return { ...prev, branch_code: CUSTOM_BRANCH, branch: prev.branch_code === CUSTOM_BRANCH ? prev.branch : "" };
+      }
+      if (nextCode === "") {
+        return { ...prev, branch_code: "", branch: "" };
+      }
+      const found = catalog?.branches.find((b) => b.code === nextCode);
+      const branchDept = found && catalog ? catalog.disciplines.find((d) => d.code === found.discipline)?.department ?? prev.department : prev.department;
+      return {
+        ...prev,
+        department: branchDept || prev.department,
+        branch_code: nextCode,
+        branch: found?.name ?? prev.branch,
+      };
+    });
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,12 +214,24 @@ export function OverviewSection({
     // Only what changed: an untouched field is never rewritten. An emptied optional field is sent as null.
     const body: Record<string, string | number | null> = {};
     for (const key of changes) {
+      if (hasDepartmentCatalog && (key === "branch_code" || key === "branch")) continue;
       const value = draft[key].trim();
       if (key === "college_id") body[key] = Number(value);
       else if (key === "backlogs") body[key] = value === "" ? null : Number(value);
       else if (key === "cgpa") body[key] = value === "" ? null : Number(value);
       else if (key === "name" || key === "email") body[key] = value;
       else body[key] = value === "" ? null : value;
+    }
+
+    if (hasDepartmentCatalog && (changes.includes("branch_code") || changes.includes("branch"))) {
+      if (draft.branch_code === CUSTOM_BRANCH) {
+        body.branch_code = null;
+        body.branch = draft.branch.trim() === "" ? null : draft.branch.trim();
+      } else if (draft.branch_code === "") {
+        body.branch_code = null;
+      } else {
+        body.branch_code = draft.branch_code;
+      }
     }
 
     try {
@@ -394,6 +465,55 @@ export function OverviewSection({
                         </option>
                       ))}
                     </select>
+                  ) : key === "department" ? (
+                    <>
+                      <select
+                        id={id}
+                        value={draft.department}
+                        onChange={(e) => handleDepartmentChange(e.target.value)}
+                        aria-invalid={!!fieldErrors.department}
+                        className={cn(inputClass, fieldErrors.department && "border-status-danger")}
+                      >
+                        {!draft.department && <option value="">Select department…</option>}
+                        {(catalog?.departments ?? []).map((d) => (
+                          <option key={d.code} value={d.code}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                      {draft.department !== (user.department ?? "") && (
+                        <p className="mt-1 text-3xs text-text-muted">
+                          Shifting department updates which prep modules and campus drives this student sees, and enables it on their college automatically.
+                        </p>
+                      )}
+                    </>
+                  ) : key === "branch_code" ? (
+                    <div className="space-y-2">
+                      <select
+                        id={id}
+                        value={draft.branch_code}
+                        onChange={(e) => handleBranchCodeChange(e.target.value)}
+                        aria-invalid={!!fieldErrors.branch_code || !!fieldErrors.branch}
+                        className={cn(inputClass, (fieldErrors.branch_code || fieldErrors.branch) && "border-status-danger")}
+                      >
+                        <option value="">— Unassigned / None —</option>
+                        {departmentBranches.map((b) => (
+                          <option key={b.code} value={b.code}>
+                            {b.name}
+                          </option>
+                        ))}
+                        <option value={CUSTOM_BRANCH}>Custom / Other branch label…</option>
+                      </select>
+                      {draft.branch_code === CUSTOM_BRANCH && (
+                        <input
+                          aria-label="Custom branch label"
+                          value={draft.branch}
+                          onChange={(e) => setDraft((d) => ({ ...d, branch: e.target.value }))}
+                          placeholder="Type branch or programme name…"
+                          className={cn(inputClass, fieldErrors.branch && "border-status-danger")}
+                        />
+                      )}
+                    </div>
                   ) : (
                     <input
                       id={id}
@@ -405,9 +525,9 @@ export function OverviewSection({
                       className={cn(inputClass, fieldErrors[key] && "border-status-danger")}
                     />
                   )}
-                  {fieldErrors[key] && (
+                  {(fieldErrors[key] || (key === "branch_code" && fieldErrors.branch)) && (
                     <p role="alert" className="mt-1 text-3xs font-semibold text-status-danger">
-                      {fieldErrors[key]}
+                      {fieldErrors[key] || fieldErrors.branch}
                     </p>
                   )}
                   {key === "email" && draft.email.trim() !== user.email && <p className="mt-1 text-3xs text-text-muted">This is their login — they will sign in with the new address from now on.</p>}
@@ -452,6 +572,7 @@ export function OverviewSection({
         ) : (
           <Card>
             <dl>
+              {user.aptrun_id && <Row label="AptRun ID" mono>{user.aptrun_id}</Row>}
               <Row label="Email">{user.email}</Row>
               <Row label="Handle">{user.handle ? `@${user.handle}` : "—"}</Row>
               <Row label="Phone">
@@ -465,6 +586,9 @@ export function OverviewSection({
                   <Row label="Roll number" mono>
                     {user.roll_number ?? "—"}
                   </Row>
+                  {isStudent && (
+                    <Row label="Department">{departmentName(catalog, user.department ?? "engineering")}</Row>
+                  )}
                   <Row label="Branch">{user.branch ?? "—"}</Row>
                   <Row label="Section">{user.section ?? "—"}</Row>
                   <Row label="CGPA" mono>

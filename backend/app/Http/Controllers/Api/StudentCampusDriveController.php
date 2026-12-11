@@ -95,6 +95,7 @@ class StudentCampusDriveController extends Controller
                 'is_registered' => $reg !== null,
                 'registered_at' => $reg?->registered_at?->toIso8601String(),
                 'registration_open' => $drive->isRegistrationOpen(),
+                'registration_status' => $drive->registrationStatus(),
                 'can_participate' => $reg !== null && $drive->isActiveWindow(),
                 'rounds' => $fresh->map(function (CampusDriveRoundAssignment $a) use ($drive, &$prevCompleted, $reg) {
                     $round = $a->round;
@@ -121,7 +122,7 @@ class StudentCampusDriveController extends Controller
                         'title' => $round->title,
                         'round_type' => $round->round_type,
                         'max_marks' => (float) $round->max_marks,
-                        'pass_marks' => (float) $round->pass_marks,
+                        'pass_marks' => $round->round_type === CampusDriveRound::TYPE_SOFT_SKILLS ? null : (float) $round->pass_marks,
                         'duration_minutes' => (int) $round->duration_minutes,
                         'scheduled_at' => $opensAt?->toIso8601String(),
                         'ends_at' => $closesAt?->toIso8601String(),
@@ -132,9 +133,14 @@ class StudentCampusDriveController extends Controller
                         'assigned_set_number' => $a->assigned_set_number,
                         'status' => $a->status,
                         'proctoring_locked' => $proctoringLocked,
-                        'marks_obtained' => $a->marks_obtained !== null ? (float) $a->marks_obtained : null,
-                        'score_percent' => $a->score_percent !== null ? (float) $a->score_percent : null,
-                        'passed' => $a->passed,
+                        'score_hidden' => $round->round_type === CampusDriveRound::TYPE_SOFT_SKILLS,
+                        'marks_obtained' => $round->round_type === CampusDriveRound::TYPE_SOFT_SKILLS
+                            ? null
+                            : ($a->marks_obtained !== null ? (float) $a->marks_obtained : null),
+                        'score_percent' => $round->round_type === CampusDriveRound::TYPE_SOFT_SKILLS
+                            ? null
+                            : ($a->score_percent !== null ? (float) $a->score_percent : null),
+                        'passed' => $round->round_type === CampusDriveRound::TYPE_SOFT_SKILLS ? null : $a->passed,
                         'locked' => $locked,
                         'soft_skill_slug' => $a->softSkillAssessment?->slug,
                         'contest_slug' => $round->contest?->slug,
@@ -144,7 +150,10 @@ class StudentCampusDriveController extends Controller
             ];
         })->values();
 
-        return response()->json(['campus_drives' => $byDrive]);
+        return response()->json([
+            'server_now' => now()->toIso8601String(),
+            'campus_drives' => $byDrive,
+        ]);
     }
 
     public function register(Request $request, CampusDrive $campusDrive): JsonResponse
@@ -159,7 +168,15 @@ class StudentCampusDriveController extends Controller
             ->exists();
 
         abort_unless($eligible, 403, 'You are not in the eligible cohort for this placement drive.');
-        abort_unless($campusDrive->isRegistrationOpen(), 403, 'The registration window for this placement drive has closed or has not started yet.');
+
+        $regStatus = $campusDrive->registrationStatus();
+        if ($regStatus === CampusDrive::REGISTRATION_UPCOMING) {
+            $opensLabel = $campusDrive->registration_starts_at
+                ? $campusDrive->registration_starts_at->copy()->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST'
+                : 'shortly';
+            abort(403, "Registration for this placement drive opens on {$opensLabel}.");
+        }
+        abort_unless($regStatus === CampusDrive::REGISTRATION_OPEN, 403, 'The registration window for this placement drive has closed.');
 
         $reg = CampusDriveRegistration::firstOrCreate(
             [
@@ -177,8 +194,12 @@ class StudentCampusDriveController extends Controller
             "Registered: {$campusDrive->title}",
             'You are registered. Open Upcoming Drives to participate in scheduled rounds during the drive window.',
             [
-                'url' => '/dashboard/drives',
+                'url' => '/dashboard/drives?campusDrive='.urlencode($campusDrive->slug),
                 'group_key' => "campus-drive-reg:{$campusDrive->id}:{$user->id}",
+                'data' => [
+                    'campus_drive_id' => $campusDrive->id,
+                    'campus_drive_slug' => $campusDrive->slug,
+                ],
             ]
         );
 
@@ -209,7 +230,7 @@ class StudentCampusDriveController extends Controller
             ->firstOrFail();
 
         if ($round->scheduled_at && $now->lt($round->scheduled_at)) {
-            abort(403, "Round {$roundNumber} opens on ".$round->scheduled_at->format('d M Y, h:i A').'.');
+            abort(403, "Round {$roundNumber} opens on ".$round->scheduled_at->copy()->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST.');
         }
         if ($round->ends_at && $now->gte($round->ends_at)) {
             abort(403, "Round {$roundNumber} window has ended.");

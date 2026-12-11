@@ -33,6 +33,8 @@ export function InterviewProctoringConsentGate({
   extraGateSlot,
   extraGatePassed = true,
   extraGatePendingText,
+  preloadedQuestionsCount,
+  preloadedAudioReady = false,
 }: {
   phase: ProctoringPhase;
   consentError: string | null;
@@ -48,6 +50,8 @@ export function InterviewProctoringConsentGate({
   extraGateSlot?: ReactNode;
   extraGatePassed?: boolean;
   extraGatePendingText?: string;
+  preloadedQuestionsCount?: number;
+  preloadedAudioReady?: boolean;
 }) {
   const integrity = useIntegrityUi().policy !== null;
 
@@ -65,7 +69,7 @@ export function InterviewProctoringConsentGate({
       ? { icon: Camera, text: "Your camera stays on and visible in a small preview the whole time, like a video call." }
       : { icon: Camera, text: "Your camera stays on and visible in a small preview the whole time, like a video call — it's never uploaded or stored anywhere." },
     ...(!integrity ? [{ icon: Mic, text: "Your microphone records alongside the camera, separate from the answer recording you submit per question." }] : []),
-    { icon: Clock3, text: "Each question gives you a moment to prepare, then a set time to answer — a countdown keeps you on pace, same as a real interview." },
+    { icon: Clock3, text: "Each question gives you a moment to prepare, then a set time to answer — you must submit your first recorded answer directly (no re-recording)." },
     {
       icon: AlertTriangle,
       tone: "warn" as const,
@@ -94,6 +98,8 @@ export function InterviewProctoringConsentGate({
       extraGateSlot={extraGateSlot}
       extraGatePassed={extraGatePassed}
       extraGatePendingText={extraGatePendingText}
+      preloadedQuestionsCount={preloadedQuestionsCount}
+      preloadedAudioReady={preloadedAudioReady}
     />
   );
 }

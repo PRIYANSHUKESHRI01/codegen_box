@@ -7,7 +7,7 @@ import { Reveal } from "@/components/landing/Reveal";
 import { buildFaqs } from "@/data/landing";
 import { useLandingFacts } from "@/lib/useLandingData";
 
-const SUPPORT_EMAIL = "support@mellowvault.com";
+const SUPPORT_EMAIL = "support@aptrun.com";
 
 /**
  * The questions a college or a student asks before saying yes, six of them. Native <details>, so it works without scripting and is

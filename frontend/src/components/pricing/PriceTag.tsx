@@ -80,6 +80,10 @@ export function PriceTag({ plan, size = "card", className }: PriceTagProps) {
 
   const onSale = hasDiscount(plan);
   const perMonth = monthlyEquivalent(plan);
+  const capped = Boolean(plan.is_discount_capped && plan.max_discount_amount);
+  const effectivePct =
+    plan.effective_discount_percent ??
+    (plan.list_price > 0 ? Math.round((plan.discount_amount / plan.list_price) * 100) : plan.discount_percent);
 
   return (
     <div className={className}>
@@ -92,6 +96,11 @@ export function PriceTag({ plan, size = "card", className }: PriceTagProps) {
           <span className="rounded-full border border-status-success/30 bg-status-success/15 px-2 py-0.5 text-3xs font-bold uppercase tracking-wide text-status-success">
             {plan.discount_percent}% off
           </span>
+          {capped && plan.max_discount_amount && (
+            <span className="rounded-full border border-accent-primary/25 bg-accent-primary/10 px-2 py-0.5 text-3xs font-bold text-accent-primary">
+              up to {formatInr(plan.max_discount_amount)}
+            </span>
+          )}
         </div>
       )}
 
@@ -111,7 +120,16 @@ export function PriceTag({ plan, size = "card", className }: PriceTagProps) {
 
       {perMonth !== null && !compact && (
         <p className="mt-1.5 text-xs text-text-muted">
-          That&apos;s just <strong className="font-mono text-text-secondary">{formatInr(perMonth)}</strong> a month, billed once a year
+          {capped ? (
+            <>
+              That&apos;s just <strong className="font-mono text-text-secondary">{formatInr(perMonth)}</strong> a month · Save{" "}
+              <strong className="font-mono text-status-success">{formatInr(plan.discount_amount)}</strong> ({effectivePct}% applied)
+            </>
+          ) : (
+            <>
+              That&apos;s just <strong className="font-mono text-text-secondary">{formatInr(perMonth)}</strong> a month, billed once a year
+            </>
+          )}
         </p>
       )}
     </div>

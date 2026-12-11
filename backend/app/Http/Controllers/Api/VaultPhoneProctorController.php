@@ -3,10 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Contest;
+use App\Models\ContestParticipant;
 use App\Models\Interview;
 use App\Models\InterviewSession;
+use App\Models\SoftSkillAssessment;
+use App\Models\SoftSkillSession;
 use App\Models\VaultPhonePairSession;
 use App\Models\VaultProctoringPhoto;
+use App\Services\InterviewProctoringService;
+use App\Services\ProctoringService;
+use App\Services\SoftSkillProctoringService;
 use App\Services\Vault\VaultProctoringPhotoService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -18,13 +25,13 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Dual-Camera QR Pairing & Compressed Photo Capture for Vault AI Interviews ONLY.
+ * Dual-Camera QR Pairing & Compressed Photo Capture for Vault AI and proctored Mock AI Interviews.
  *
  * Designed for 2,000+ concurrent interviews on AWS:
  *  - Transient WebRTC signaling, live lobby alignment previews, and instant capture commands live in Cache/Redis
  *    with short TTLs so MySQL never churns on signaling frames.
  *  - Persistent compressed photos (~15-25 KB JPEG) are stored in `vault_proctoring_photos` with `expires_at = +30 days`.
- *  - Mock AI Interviews are explicitly rejected — this controller only operates on Vault AI qualification sets.
+ *  - Study sets (Merchant Navy orals) and Launchpad college assessments are excluded via Interview::requiresDualCameraProctoring().
  */
 class VaultPhoneProctorController extends Controller
 {
@@ -40,51 +47,149 @@ class VaultPhoneProctorController extends Controller
     public function createPairSession(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'interview_slug' => ['required', 'string', 'max:190'],
+            'surface' => ['nullable', 'string', 'in:interview,soft_skill,contest'],
+            'interview_slug' => ['nullable', 'string', 'max:190'],
+            'soft_skill_slug' => ['nullable', 'string', 'max:190'],
+            'contest_slug' => ['nullable', 'string', 'max:190'],
         ]);
 
-        $interview = Interview::where('slug', $validated['interview_slug'])->firstOrFail();
-        abort_unless($interview->isVisibleToUser($request->user()), 404);
-        abort_unless($this->photos->isVaultQualificationInterview($interview), 422, 'Dual-camera proctoring applies only to Vault AI Interviews.');
-
+        $surface = $validated['surface'] ?? VaultPhonePairSession::SURFACE_INTERVIEW;
         $user = $request->user();
-        $session = InterviewSession::with('proctoringSession')
-            ->where('interview_id', $interview->id)
-            ->where('user_id', $user->id)
-            ->first();
-
-        if ($session !== null && ($session->status === InterviewSession::STATUS_COMPLETED || $session->proctoringSession?->isLocked())) {
-            VaultPhonePairSession::expireAllForInterview($session->id, $user->id, $interview->id);
-
-            return response()->json([
-                'message' => 'This Vault AI Interview has already ended or been locked. QR pairing is no longer available.',
-                'code' => 'interview_ended',
-            ], 410);
-        }
 
         $ttlMinutes = max(15, (int) config('proctoring.vault_dual_camera.pair_ttl_minutes', 90));
         $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
 
-        $pair = VaultPhonePairSession::where('user_id', $user->id)
-            ->where('interview_id', $interview->id)
-            ->whereIn('status', [VaultPhonePairSession::STATUS_PENDING, VaultPhonePairSession::STATUS_CONNECTED])
-            ->where('expires_at', '>', now())
-            ->latest('id')
-            ->first();
+        $pair = null;
+        if ($surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+            abort_if(empty($validated['soft_skill_slug']), 422, 'soft_skill_slug is required.');
+            $assessment = SoftSkillAssessment::where('slug', $validated['soft_skill_slug'])->firstOrFail();
+            abort_unless($assessment->isPublished() && $assessment->isVisibleToUser($user), 404);
+            abort_unless($assessment->requiresDualCameraProctoring($user), 422, 'Dual-camera proctoring applies only to scheduled placement drive assessments.');
 
-        if ($pair === null) {
-            VaultPhonePairSession::expireAllForInterview($session?->id, $user->id, $interview->id);
-            $pair = VaultPhonePairSession::create([
-                'user_id' => $user->id,
-                'interview_id' => $interview->id,
-                'interview_session_id' => $session?->id,
-                'pair_token' => Str::random(48),
-                'pair_code' => $this->generateUniqueCode(),
-                'status' => VaultPhonePairSession::STATUS_PENDING,
-                'expires_at' => now()->addMinutes($ttlMinutes),
-            ]);
-        } elseif ($session !== null && $pair->interview_session_id === null) {
-            $pair->update(['interview_session_id' => $session->id]);
+            $session = SoftSkillSession::with('proctoringSession')
+                ->where('soft_skill_assessment_id', $assessment->id)
+                ->where('user_id', $user->id)
+                ->where('status', SoftSkillSession::STATUS_IN_PROGRESS)
+                ->latest('id')
+                ->first();
+
+            if ($session !== null && $session->proctoringSession?->isLocked()) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($session->id, $user->id, $assessment->id);
+
+                return response()->json([
+                    'message' => 'This assessment has already ended or been locked. QR pairing is no longer available.',
+                    'code' => 'session_ended',
+                ], 410);
+            }
+
+            $pair = VaultPhonePairSession::where('user_id', $user->id)
+                ->where('surface', VaultPhonePairSession::SURFACE_SOFT_SKILL)
+                ->where('soft_skill_assessment_id', $assessment->id)
+                ->whereIn('status', [VaultPhonePairSession::STATUS_PENDING, VaultPhonePairSession::STATUS_CONNECTED])
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->first();
+
+            if ($pair === null) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($session?->id, $user->id, $assessment->id);
+                $pair = VaultPhonePairSession::create([
+                    'user_id' => $user->id,
+                    'surface' => VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                    'soft_skill_assessment_id' => $assessment->id,
+                    'soft_skill_session_id' => $session?->id,
+                    'pair_token' => Str::random(48),
+                    'pair_code' => $this->generateUniqueCode(),
+                    'status' => VaultPhonePairSession::STATUS_PENDING,
+                    'expires_at' => now()->addMinutes($ttlMinutes),
+                ]);
+            } elseif ($session !== null && $pair->soft_skill_session_id === null) {
+                $pair->update(['soft_skill_session_id' => $session->id]);
+            }
+        } elseif ($surface === VaultPhonePairSession::SURFACE_CONTEST) {
+            abort_if(empty($validated['contest_slug']), 422, 'contest_slug is required.');
+            $contest = Contest::where('slug', $validated['contest_slug'])->firstOrFail();
+            abort_unless($contest->status === Contest::STATUS_PUBLISHED && $contest->isVisibleToUser($user), 404);
+            abort_unless($contest->requiresDualCameraProctoring(), 422, 'Dual-camera proctoring applies only to scheduled placement drive coding rounds.');
+
+            $participant = ContestParticipant::with('proctoringSession')
+                ->where('contest_id', $contest->id)
+                ->where('user_id', $user->id)
+                ->first();
+
+            if ($contest->hasEnded() || $participant?->proctoringSession?->isLocked()) {
+                VaultPhonePairSession::expireAllForContestParticipant($participant?->id, $user->id, $contest->id);
+
+                return response()->json([
+                    'message' => 'This coding round has already ended or been locked. QR pairing is no longer available.',
+                    'code' => 'contest_ended',
+                ], 410);
+            }
+
+            $pair = VaultPhonePairSession::where('user_id', $user->id)
+                ->where('surface', VaultPhonePairSession::SURFACE_CONTEST)
+                ->where('contest_id', $contest->id)
+                ->whereIn('status', [VaultPhonePairSession::STATUS_PENDING, VaultPhonePairSession::STATUS_CONNECTED])
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->first();
+
+            if ($pair === null) {
+                VaultPhonePairSession::expireAllForContestParticipant($participant?->id, $user->id, $contest->id);
+                $pair = VaultPhonePairSession::create([
+                    'user_id' => $user->id,
+                    'surface' => VaultPhonePairSession::SURFACE_CONTEST,
+                    'contest_id' => $contest->id,
+                    'contest_participant_id' => $participant?->id,
+                    'pair_token' => Str::random(48),
+                    'pair_code' => $this->generateUniqueCode(),
+                    'status' => VaultPhonePairSession::STATUS_PENDING,
+                    'expires_at' => now()->addMinutes($ttlMinutes),
+                ]);
+            } elseif ($participant !== null && $pair->contest_participant_id === null) {
+                $pair->update(['contest_participant_id' => $participant->id]);
+            }
+        } else {
+            abort_if(empty($validated['interview_slug']), 422, 'interview_slug is required.');
+            $interview = Interview::where('slug', $validated['interview_slug'])->firstOrFail();
+            abort_unless($interview->isVisibleToUser($user), 404);
+            abort_unless($this->photos->supportsDualCameraProctoring($interview), 422, 'Dual-camera proctoring applies only to Vault AI and Mock AI Interviews.');
+
+            $session = InterviewSession::with('proctoringSession')
+                ->where('interview_id', $interview->id)
+                ->where('user_id', $user->id)
+                ->first();
+
+            if ($session !== null && ($session->status === InterviewSession::STATUS_COMPLETED || $session->proctoringSession?->isLocked())) {
+                VaultPhonePairSession::expireAllForInterview($session->id, $user->id, $interview->id);
+
+                return response()->json([
+                    'message' => 'This AI Interview has already ended or been locked. QR pairing is no longer available.',
+                    'code' => 'interview_ended',
+                ], 410);
+            }
+
+            $pair = VaultPhonePairSession::where('user_id', $user->id)
+                ->where('interview_id', $interview->id)
+                ->whereIn('status', [VaultPhonePairSession::STATUS_PENDING, VaultPhonePairSession::STATUS_CONNECTED])
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->first();
+
+            if ($pair === null) {
+                VaultPhonePairSession::expireAllForInterview($session?->id, $user->id, $interview->id);
+                $pair = VaultPhonePairSession::create([
+                    'user_id' => $user->id,
+                    'surface' => VaultPhonePairSession::SURFACE_INTERVIEW,
+                    'interview_id' => $interview->id,
+                    'interview_session_id' => $session?->id,
+                    'pair_token' => Str::random(48),
+                    'pair_code' => $this->generateUniqueCode(),
+                    'status' => VaultPhonePairSession::STATUS_PENDING,
+                    'expires_at' => now()->addMinutes($ttlMinutes),
+                ]);
+            } elseif ($session !== null && $pair->interview_session_id === null) {
+                $pair->update(['interview_session_id' => $session->id]);
+            }
         }
 
         $frontendBase = rtrim((string) (config('app.frontend_url') ?: config('brand.site_url', 'https://aptrun.com')), '/');
@@ -115,11 +220,44 @@ class VaultPhoneProctorController extends Controller
         $pair = $this->ownPair($request, $pairToken);
         $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
         $isLive = $pair->isLive($staleSeconds);
+        $livePhase = (bool) Cache::get("vault_cam_live_phase:{$pairToken}", false);
 
-        // If the phone used to be connected and went quiet past stale_seconds, surface disconnected cleanly.
+        // If the phone used to be connected and went quiet past stale_seconds, surface disconnected cleanly
+        // and block the active interview session if live proctoring had already begun.
         $effectiveStatus = $pair->status;
         if ($pair->status === VaultPhonePairSession::STATUS_CONNECTED && ! $isLive) {
             $effectiveStatus = VaultPhonePairSession::STATUS_DISCONNECTED;
+            $pair->update(['status' => VaultPhonePairSession::STATUS_DISCONNECTED]);
+        }
+
+        $lockReason = null;
+        $isLocked = false;
+        if ($livePhase && ($effectiveStatus === VaultPhonePairSession::STATUS_DISCONNECTED || ! $isLive)) {
+            $surfaceWord = match ($pair->surface) {
+                VaultPhonePairSession::SURFACE_SOFT_SKILL => 'assessment',
+                VaultPhonePairSession::SURFACE_CONTEST => 'coding round',
+                default => 'interview',
+            };
+            $lockReason = "Your {$surfaceWord} has been blocked because your back-side phone camera disconnected during the {$surfaceWord}.";
+            $isLocked = $this->lockSessionIfLiveDisconnect($pair, $lockReason);
+        } elseif ($pair->surface === VaultPhonePairSession::SURFACE_SOFT_SKILL && $pair->soft_skill_session_id !== null) {
+            $linkedPs = \App\Models\SoftSkillProctoringSession::where('soft_skill_session_id', $pair->soft_skill_session_id)->first();
+            if ($linkedPs?->isLocked()) {
+                $isLocked = true;
+                $lockReason = 'This assessment session was locked due to a proctoring policy violation.';
+            }
+        } elseif ($pair->surface === VaultPhonePairSession::SURFACE_CONTEST && $pair->contest_participant_id !== null) {
+            $linkedPs = \App\Models\ProctoringSession::where('contest_participant_id', $pair->contest_participant_id)->first();
+            if ($linkedPs?->isLocked()) {
+                $isLocked = true;
+                $lockReason = 'This coding round session was locked due to a proctoring policy violation.';
+            }
+        } elseif ($pair->interview_session_id !== null) {
+            $linkedPs = \App\Models\InterviewProctoringSession::where('interview_session_id', $pair->interview_session_id)->first();
+            if ($linkedPs?->isLocked()) {
+                $isLocked = true;
+                $lockReason = 'This interview session was locked due to a proctoring policy violation.';
+            }
         }
 
         $includePreview = $request->boolean('preview', true);
@@ -130,6 +268,8 @@ class VaultPhoneProctorController extends Controller
             'pair_token' => $pair->pair_token,
             'status' => $effectiveStatus,
             'is_live' => $isLive,
+            'locked' => $isLocked,
+            'lock_reason' => $lockReason,
             'camera_label' => $pair->camera_label,
             'device_meta' => $pair->device_meta,
             'connected_at' => $pair->connected_at?->toIso8601String(),
@@ -214,7 +354,10 @@ class VaultPhoneProctorController extends Controller
     {
         $validated = $request->validate([
             'image' => ['required', 'file', 'max:'.max(1, intdiv((int) config('proctoring.vault_dual_camera.max_upload_bytes', 512 * 1024), 1024))],
-            'interview_slug' => ['required', 'string', 'max:190'],
+            'surface' => ['nullable', 'string', 'in:interview,soft_skill,contest'],
+            'interview_slug' => ['nullable', 'string', 'max:190'],
+            'soft_skill_slug' => ['nullable', 'string', 'max:190'],
+            'contest_slug' => ['nullable', 'string', 'max:190'],
             'capture_trigger' => ['required', 'string', 'in:scheduled,suspicious'],
             'suspicious_reason' => ['nullable', 'string', 'max:64'],
             'slot_index' => ['nullable', 'integer', 'min:1', 'max:10'],
@@ -223,27 +366,76 @@ class VaultPhoneProctorController extends Controller
             'meta' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $interview = Interview::where('slug', $validated['interview_slug'])->firstOrFail();
-        abort_unless($interview->isVisibleToUser($request->user()), 404);
-        abort_unless($this->photos->isVaultQualificationInterview($interview), 422, 'Dual-camera photo storage applies only to Vault AI Interviews.');
-
+        $surface = $validated['surface'] ?? VaultPhonePairSession::SURFACE_INTERVIEW;
         $user = $request->user();
-        $session = InterviewSession::where('interview_id', $interview->id)
-            ->where('user_id', $user->id)
-            ->first();
-        abort_unless($session !== null, 403, 'Interview session not started.');
-
+        $interviewId = null;
+        $interviewSessionId = null;
+        $softSkillSessionId = null;
+        $contestParticipantId = null;
         $pair = null;
+
         if (! empty($validated['pair_token'])) {
             $pair = VaultPhonePairSession::where('pair_token', $validated['pair_token'])
                 ->where('user_id', $user->id)
                 ->first();
-        } else {
-            $pair = VaultPhonePairSession::where('user_id', $user->id)
-                ->where('interview_id', $interview->id)
-                ->whereIn('status', [VaultPhonePairSession::STATUS_CONNECTED, VaultPhonePairSession::STATUS_DISCONNECTED])
+        }
+
+        if ($surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+            abort_if(empty($validated['soft_skill_slug']), 422, 'soft_skill_slug is required.');
+            $assessment = SoftSkillAssessment::where('slug', $validated['soft_skill_slug'])->firstOrFail();
+            abort_unless($assessment->isPublished() && $assessment->isVisibleToUser($user), 404);
+            abort_unless($assessment->requiresDualCameraProctoring($user), 422, 'Dual-camera proctoring applies only to scheduled placement drive assessments.');
+            $session = SoftSkillSession::where('soft_skill_assessment_id', $assessment->id)
+                ->where('user_id', $user->id)
                 ->latest('id')
                 ->first();
+            abort_unless($session !== null, 403, 'Soft skills session not started.');
+            $softSkillSessionId = $session->id;
+            if ($pair === null) {
+                $pair = VaultPhonePairSession::where('user_id', $user->id)
+                    ->where('surface', VaultPhonePairSession::SURFACE_SOFT_SKILL)
+                    ->where('soft_skill_assessment_id', $assessment->id)
+                    ->whereIn('status', [VaultPhonePairSession::STATUS_CONNECTED, VaultPhonePairSession::STATUS_DISCONNECTED])
+                    ->latest('id')
+                    ->first();
+            }
+        } elseif ($surface === VaultPhonePairSession::SURFACE_CONTEST) {
+            abort_if(empty($validated['contest_slug']), 422, 'contest_slug is required.');
+            $contest = Contest::where('slug', $validated['contest_slug'])->firstOrFail();
+            abort_unless($contest->status === Contest::STATUS_PUBLISHED && $contest->isVisibleToUser($user), 404);
+            abort_unless($contest->requiresDualCameraProctoring(), 422, 'Dual-camera proctoring applies only to scheduled placement drive coding rounds.');
+            $participant = ContestParticipant::where('contest_id', $contest->id)
+                ->where('user_id', $user->id)
+                ->first();
+            abort_unless($participant !== null, 403, 'Contest participant not registered.');
+            $contestParticipantId = $participant->id;
+            if ($pair === null) {
+                $pair = VaultPhonePairSession::where('user_id', $user->id)
+                    ->where('surface', VaultPhonePairSession::SURFACE_CONTEST)
+                    ->where('contest_id', $contest->id)
+                    ->whereIn('status', [VaultPhonePairSession::STATUS_CONNECTED, VaultPhonePairSession::STATUS_DISCONNECTED])
+                    ->latest('id')
+                    ->first();
+            }
+        } else {
+            abort_if(empty($validated['interview_slug']), 422, 'interview_slug is required.');
+            $interview = Interview::where('slug', $validated['interview_slug'])->firstOrFail();
+            abort_unless($interview->isVisibleToUser($user), 404);
+            abort_unless($this->photos->supportsDualCameraProctoring($interview), 422, 'Dual-camera photo storage applies only to Vault AI and Mock AI Interviews.');
+
+            $session = InterviewSession::where('interview_id', $interview->id)
+                ->where('user_id', $user->id)
+                ->first();
+            abort_unless($session !== null, 403, 'Interview session not started.');
+            $interviewId = $interview->id;
+            $interviewSessionId = $session->id;
+            if ($pair === null) {
+                $pair = VaultPhonePairSession::where('user_id', $user->id)
+                    ->where('interview_id', $interview->id)
+                    ->whereIn('status', [VaultPhonePairSession::STATUS_CONNECTED, VaultPhonePairSession::STATUS_DISCONNECTED])
+                    ->latest('id')
+                    ->first();
+            }
         }
 
         $meta = [];
@@ -260,8 +452,8 @@ class VaultPhoneProctorController extends Controller
         try {
             $photo = $this->photos->store(
                 userId: $user->id,
-                interviewId: $interview->id,
-                interviewSessionId: $session->id,
+                interviewId: $interviewId,
+                interviewSessionId: $interviewSessionId,
                 phonePairSessionId: $pair?->id,
                 cameraSource: VaultProctoringPhoto::SOURCE_FRONT_WEBCAM,
                 captureTrigger: $validated['capture_trigger'],
@@ -270,6 +462,9 @@ class VaultPhoneProctorController extends Controller
                 suspiciousReason: $validated['suspicious_reason'] ?? null,
                 slotIndex: isset($validated['slot_index']) ? (int) $validated['slot_index'] : null,
                 meta: $meta,
+                surface: $surface,
+                softSkillSessionId: $softSkillSessionId,
+                contestParticipantId: $contestParticipantId,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage(), 'code' => 'bad_image'], 422);
@@ -304,13 +499,14 @@ class VaultPhoneProctorController extends Controller
         $token = trim((string) $request->query('t', ''));
         $code = preg_replace('/\D+/', '', (string) $request->query('code', ''));
 
+        $with = ['user:id,name', 'interview:id,title,practice_config', 'softSkillAssessment:id,title,duration_minutes', 'contest:id,title,start_at,end_at'];
         $pair = null;
         if ($token !== '') {
-            $pair = VaultPhonePairSession::with(['user:id,name', 'interview:id,title,practice_config'])
+            $pair = VaultPhonePairSession::with($with)
                 ->where('pair_token', $token)
                 ->first();
         } elseif ($code !== '') {
-            $pair = VaultPhonePairSession::with(['user:id,name', 'interview:id,title,practice_config'])
+            $pair = VaultPhonePairSession::with($with)
                 ->where('pair_code', $code)
                 ->whereIn('status', [VaultPhonePairSession::STATUS_PENDING, VaultPhonePairSession::STATUS_CONNECTED, VaultPhonePairSession::STATUS_DISCONNECTED])
                 ->latest('id')
@@ -322,22 +518,40 @@ class VaultPhoneProctorController extends Controller
         }
 
         if ($pair->status === VaultPhonePairSession::STATUS_COMPLETED || $pair->linkedSessionHasEnded()) {
-            VaultPhonePairSession::expireAllForInterview($pair->interview_session_id, $pair->user_id, $pair->interview_id);
+            if ($pair->surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($pair->soft_skill_session_id, $pair->user_id, $pair->soft_skill_assessment_id);
+            } elseif ($pair->surface === VaultPhonePairSession::SURFACE_CONTEST) {
+                VaultPhonePairSession::expireAllForContestParticipant($pair->contest_participant_id, $pair->user_id, $pair->contest_id);
+            } else {
+                VaultPhonePairSession::expireAllForInterview($pair->interview_session_id, $pair->user_id, $pair->interview_id);
+            }
 
-            return response()->json(['message' => 'This Vault AI Interview has already ended. This QR code has expired.', 'code' => 'interview_completed'], 410);
+            return response()->json(['message' => 'This session has already ended. This QR code has expired.', 'code' => 'interview_completed'], 410);
         }
 
         $firstName = explode(' ', trim((string) ($pair->user?->name ?? 'Candidate')))[0] ?: 'Candidate';
-        $durationMinutes = (int) ($pair->interview?->practice_config['duration_minutes'] ?? 15);
+        $targetTitle = match ($pair->surface) {
+            VaultPhonePairSession::SURFACE_SOFT_SKILL => $pair->softSkillAssessment?->title ?? 'Soft Skills Assessment',
+            VaultPhonePairSession::SURFACE_CONTEST => $pair->contest?->title ?? 'Coding Round',
+            default => $pair->interview?->title ?? 'AI Interview',
+        };
+        $durationMinutes = match ($pair->surface) {
+            VaultPhonePairSession::SURFACE_SOFT_SKILL => (int) ($pair->softSkillAssessment?->duration_minutes ?? 30),
+            VaultPhonePairSession::SURFACE_CONTEST => ($pair->contest && $pair->contest->start_at && $pair->contest->end_at)
+                ? max(15, (int) $pair->contest->start_at->diffInMinutes($pair->contest->end_at))
+                : 60,
+            default => (int) ($pair->interview?->practice_config['duration_minutes'] ?? 15),
+        };
 
         return response()->json([
             'valid' => true,
+            'surface' => $pair->surface ?? VaultPhonePairSession::SURFACE_INTERVIEW,
             'pair_token' => $pair->pair_token,
             'pair_code' => $pair->pair_code,
             'status' => $pair->status,
             'candidate_first_name' => $firstName,
-            'interview_title' => $pair->interview?->title ?? 'Vault AI Interview',
-            'duration_seconds' => max(300, min(1800, $durationMinutes * 60)),
+            'interview_title' => $targetTitle,
+            'duration_seconds' => max(300, min(7200, $durationMinutes * 60)),
             'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
             'stun_servers' => $this->iceServersList(),
@@ -427,13 +641,9 @@ class VaultPhoneProctorController extends Controller
         }
 
         $interviewActive = (bool) Cache::get("vault_cam_live_phase:{$pairToken}", false);
-        $interviewEnded = $pair->status === VaultPhonePairSession::STATUS_COMPLETED;
-        if ($pair->interview_session_id !== null) {
-            $sessionStatus = InterviewSession::whereKey($pair->interview_session_id)->value('status');
-            if ($sessionStatus === InterviewSession::STATUS_COMPLETED) {
-                $interviewEnded = true;
-                $pair->update(['status' => VaultPhonePairSession::STATUS_COMPLETED]);
-            }
+        $interviewEnded = $pair->status === VaultPhonePairSession::STATUS_COMPLETED || $pair->linkedSessionHasEnded();
+        if ($interviewEnded && $pair->status !== VaultPhonePairSession::STATUS_COMPLETED) {
+            $pair->update(['status' => VaultPhonePairSession::STATUS_COMPLETED]);
         }
 
         Cache::put("vault_cam_owner:{$pairToken}", (int) $pair->user_id, 5400);
@@ -549,15 +759,41 @@ class VaultPhoneProctorController extends Controller
             'meta' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        // Ensure interview_session_id is resolved if the interview started after pairing.
+        // Ensure the linked exam/interview session id is resolved if the round started after pairing.
+        $surface = $pair->surface ?? VaultPhonePairSession::SURFACE_INTERVIEW;
         $interviewSessionId = $pair->interview_session_id;
-        if ($interviewSessionId === null) {
-            $interviewSessionId = InterviewSession::where('interview_id', $pair->interview_id)
-                ->where('user_id', $pair->user_id)
-                ->latest('id')
-                ->value('id');
-            if ($interviewSessionId !== null) {
-                $pair->update(['interview_session_id' => $interviewSessionId]);
+        $softSkillSessionId = $pair->soft_skill_session_id;
+        $contestParticipantId = $pair->contest_participant_id;
+
+        if ($surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+            if ($softSkillSessionId === null && $pair->soft_skill_assessment_id !== null) {
+                $softSkillSessionId = SoftSkillSession::where('soft_skill_assessment_id', $pair->soft_skill_assessment_id)
+                    ->where('user_id', $pair->user_id)
+                    ->latest('id')
+                    ->value('id');
+                if ($softSkillSessionId !== null) {
+                    $pair->update(['soft_skill_session_id' => $softSkillSessionId]);
+                }
+            }
+        } elseif ($surface === VaultPhonePairSession::SURFACE_CONTEST) {
+            if ($contestParticipantId === null && $pair->contest_id !== null) {
+                $contestParticipantId = ContestParticipant::where('contest_id', $pair->contest_id)
+                    ->where('user_id', $pair->user_id)
+                    ->latest('id')
+                    ->value('id');
+                if ($contestParticipantId !== null) {
+                    $pair->update(['contest_participant_id' => $contestParticipantId]);
+                }
+            }
+        } else {
+            if ($interviewSessionId === null && $pair->interview_id !== null) {
+                $interviewSessionId = InterviewSession::where('interview_id', $pair->interview_id)
+                    ->where('user_id', $pair->user_id)
+                    ->latest('id')
+                    ->value('id');
+                if ($interviewSessionId !== null) {
+                    $pair->update(['interview_session_id' => $interviewSessionId]);
+                }
             }
         }
 
@@ -585,6 +821,9 @@ class VaultPhoneProctorController extends Controller
                 suspiciousReason: $validated['suspicious_reason'] ?? null,
                 slotIndex: isset($validated['slot_index']) ? (int) $validated['slot_index'] : null,
                 meta: $meta,
+                surface: $surface,
+                softSkillSessionId: $softSkillSessionId,
+                contestParticipantId: $contestParticipantId,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage(), 'code' => 'bad_image'], 422);
@@ -608,10 +847,86 @@ class VaultPhoneProctorController extends Controller
         $pair = VaultPhonePairSession::where('pair_token', $pairToken)->first();
         if ($pair && ! in_array($pair->status, [VaultPhonePairSession::STATUS_COMPLETED, VaultPhonePairSession::STATUS_EXPIRED], true)) {
             $pair->update(['status' => VaultPhonePairSession::STATUS_DISCONNECTED]);
+
+            if ((bool) Cache::get("vault_cam_live_phase:{$pairToken}", false)) {
+                $surfaceWord = match ($pair->surface) {
+                    VaultPhonePairSession::SURFACE_SOFT_SKILL => 'assessment',
+                    VaultPhonePairSession::SURFACE_CONTEST => 'coding round',
+                    default => 'interview',
+                };
+                $this->lockSessionIfLiveDisconnect(
+                    $pair,
+                    "Your {$surfaceWord} has been blocked because your back-side phone camera was disconnected during the {$surfaceWord}."
+                );
+            }
         }
         Cache::forget("vault_cam_preview:{$pairToken}");
 
         return response()->json(['ok' => true]);
+    }
+
+    private function lockSessionIfLiveDisconnect(VaultPhonePairSession $pair, string $reason): bool
+    {
+        if ($pair->surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+            $session = $pair->softSkillSession()->with('proctoringSession')->first();
+            if ($session === null && $pair->soft_skill_assessment_id !== null) {
+                $session = SoftSkillSession::with('proctoringSession')
+                    ->where('soft_skill_assessment_id', $pair->soft_skill_assessment_id)
+                    ->where('user_id', $pair->user_id)
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($session === null || $session->isCompleted() || $session->proctoringSession === null) {
+                return false;
+            }
+
+            $ps = app(SoftSkillProctoringService::class)->lockForBackCameraDisconnect($session, $reason);
+
+            return $ps?->isLocked() ?? false;
+        }
+
+        if ($pair->surface === VaultPhonePairSession::SURFACE_CONTEST) {
+            $participant = $pair->contestParticipant()->with(['contest', 'proctoringSession'])->first();
+            if ($participant === null && $pair->contest_id !== null) {
+                $participant = ContestParticipant::with(['contest', 'proctoringSession'])
+                    ->where('contest_id', $pair->contest_id)
+                    ->where('user_id', $pair->user_id)
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($participant === null || ($participant->contest?->hasEnded() ?? false) || $participant->proctoringSession === null) {
+                return false;
+            }
+
+            $ps = app(ProctoringService::class)->lockForBackCameraDisconnect($participant, $reason);
+
+            return $ps?->isLocked() ?? false;
+        }
+
+        $session = $pair->interviewSession()->with(['interview', 'proctoringSession'])->first();
+        if ($session === null) {
+            $session = InterviewSession::with(['interview', 'proctoringSession'])
+                ->where('interview_id', $pair->interview_id)
+                ->where('user_id', $pair->user_id)
+                ->latest('id')
+                ->first();
+        }
+
+        if ($session === null || $session->status === InterviewSession::STATUS_COMPLETED) {
+            return false;
+        }
+        if ($session->interview && ! $session->interview->requiresDualCameraProctoring()) {
+            return false;
+        }
+        if ($session->proctoringSession === null) {
+            return false;
+        }
+
+        $ps = app(InterviewProctoringService::class)->lockForBackCameraDisconnect($session, $reason);
+
+        return $ps?->isLocked() ?? false;
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -669,8 +984,14 @@ class VaultPhoneProctorController extends Controller
         }
 
         if ($pair->status === VaultPhonePairSession::STATUS_COMPLETED || $pair->linkedSessionHasEnded()) {
-            VaultPhonePairSession::expireAllForInterview($pair->interview_session_id, $pair->user_id, $pair->interview_id);
-            abort(410, 'Interview already ended. Pairing QR expired.');
+            if ($pair->surface === VaultPhonePairSession::SURFACE_SOFT_SKILL) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($pair->soft_skill_session_id, $pair->user_id, $pair->soft_skill_assessment_id);
+            } elseif ($pair->surface === VaultPhonePairSession::SURFACE_CONTEST) {
+                VaultPhonePairSession::expireAllForContestParticipant($pair->contest_participant_id, $pair->user_id, $pair->contest_id);
+            } else {
+                VaultPhonePairSession::expireAllForInterview($pair->interview_session_id, $pair->user_id, $pair->interview_id);
+            }
+            abort(410, 'Session already ended. Pairing QR expired.');
         }
 
         return $pair;

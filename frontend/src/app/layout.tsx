@@ -6,6 +6,7 @@ import { AuthProvider } from "@/lib/AuthContext";
 import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { NotificationRuntime } from "@/components/notifications/NotificationRuntime";
 import { ActivityRuntime } from "@/components/system/ActivityRuntime";
+import { InspectGuard } from "@/components/system/InspectGuard";
 import { RouteSyncGuard } from "@/components/navigation/RouteSyncGuard";
 import { Toaster } from "@/components/ui/Toaster";
 import { DialogHost } from "@/components/ui/DialogHost";
@@ -143,6 +144,7 @@ export default function RootLayout({
         <NextTopLoader color="#4F46E5" height={3} showSpinner={false} shadow="0 0 10px #4F46E5,0 0 5px #4F46E5" />
         {/* If Back / Forward ever leaves the address bar on one page and the screen on another, repair it (see the component). */}
         <RouteSyncGuard />
+        <InspectGuard />
         <AuthProvider>
           {children}
           {/* Present on every page while a superadmin is looking at the product as someone else. */}

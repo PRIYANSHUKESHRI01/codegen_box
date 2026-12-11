@@ -164,4 +164,91 @@ class CollegeDepartmentService
             CollegeDepartment::query()->firstOrCreate(['college_id' => $college->id, 'department_code' => $code], ['enabled_by' => $actor->id]);
         }
     }
+
+    /**
+     * Ensure a department is enabled on a college when a superadmin/staff member imports or shifts students into it.
+     * Preserves the implicit fallback department first when a legacy college has zero rows in `college_departments`.
+     */
+    public function ensureEnabled(College $college, string $code, ?User $actor = null): void
+    {
+        $known = array_column($this->catalog->departments(activeOnly: false), 'code');
+        if (! in_array($code, $known, true)) {
+            return;
+        }
+
+        if ($college->runsDepartment($code)) {
+            return;
+        }
+
+        $fallback = (string) config('departments.fallback', Department::ENGINEERING);
+
+        DB::transaction(function () use ($college, $code, $fallback, $actor) {
+            if (! CollegeDepartment::query()->where('college_id', $college->id)->exists() && $code !== $fallback) {
+                CollegeDepartment::query()->firstOrCreate(
+                    ['college_id' => $college->id, 'department_code' => $fallback],
+                    ['enabled_by' => $actor?->id],
+                );
+            }
+
+            CollegeDepartment::query()->firstOrCreate(
+                ['college_id' => $college->id, 'department_code' => $code],
+                ['enabled_by' => $actor?->id],
+            );
+        });
+    }
+
+    /**
+     * Resolve a free-text department label from a spreadsheet ("Management", "mgmt", "Engineering & Technology", "B.Com")
+     * into a canonical department code, or null when unrecognised.
+     */
+    public function resolveCode(?string $raw): ?string
+    {
+        $trimmed = trim((string) $raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $needle = mb_strtolower($trimmed);
+        $aliases = [
+            'eng' => Department::ENGINEERING,
+            'engg' => Department::ENGINEERING,
+            'engineering' => Department::ENGINEERING,
+            'btech' => Department::ENGINEERING,
+            'b.tech' => Department::ENGINEERING,
+            'be' => Department::ENGINEERING,
+            'b.e' => Department::ENGINEERING,
+            'mgmt' => Department::MANAGEMENT,
+            'mba' => Department::MANAGEMENT,
+            'bba' => Department::MANAGEMENT,
+            'management' => Department::MANAGEMENT,
+            'comm' => Department::COMMERCE,
+            'bcom' => Department::COMMERCE,
+            'b.com' => Department::COMMERCE,
+            'mcom' => Department::COMMERCE,
+            'commerce' => Department::COMMERCE,
+            'arts' => Department::ARTS,
+            'ba' => Department::ARTS,
+            'b.a' => Department::ARTS,
+            'humanities' => Department::ARTS,
+        ];
+
+        if (isset($aliases[$needle])) {
+            $candidate = $aliases[$needle];
+            if ($this->catalog->department($candidate) !== null) {
+                return $candidate;
+            }
+        }
+
+        foreach ($this->catalog->departments(activeOnly: false) as $dept) {
+            if (
+                mb_strtolower((string) $dept['code']) === $needle
+                || mb_strtolower((string) $dept['name']) === $needle
+                || mb_strtolower((string) $dept['short']) === $needle
+            ) {
+                return $dept['code'];
+            }
+        }
+
+        return null;
+    }
 }

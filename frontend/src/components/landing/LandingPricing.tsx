@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { PriceTag } from "@/components/pricing/PriceTag";
+import { PromoOfferPoster } from "@/components/pricing/PromoOfferPoster";
 import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
 import { Reveal } from "@/components/landing/Reveal";
 import { TONES } from "@/components/ui/tones";
@@ -71,7 +72,9 @@ export function LandingPricing() {
               </div>
 
               {status === "ready" && plans && plans.length > 0 ? (
-                <ul className="relative flex-1 space-y-3">
+                <>
+                  <PromoOfferPoster plans={plans} variant="compact" />
+                  <ul className="relative flex-1 space-y-3">
                   {plans.map((plan) => {
                     const featured = plan.code === "expert";
                     const adds = unlocks(plan);
@@ -104,7 +107,8 @@ export function LandingPricing() {
                       </li>
                     );
                   })}
-                </ul>
+                  </ul>
+                </>
               ) : status === "loading" ? (
                 <div className="relative flex-1 space-y-3" aria-hidden="true">
                   {[0, 1, 2].map((i) => (

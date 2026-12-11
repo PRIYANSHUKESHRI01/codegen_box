@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, Ban, CheckCircle2, RefreshCw, AlertTriangle, Download, UserX, KeyRound, FileSpreadsheet } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Search, Ban, CheckCircle2, RefreshCw, AlertTriangle, Download, KeyRound, FileSpreadsheet, ArrowRightLeft, X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { downloadApiFile } from "@/lib/download";
@@ -10,7 +10,7 @@ import { ReadinessReportModal } from "./ReadinessReportModal";
 import { formatDateTime, type ApiPage, type ApiPlatformUser } from "./types";
 import { MvProfileBadge } from "./MvProfileBadge";
 import { UniversityPicker, useDirectoryFacets } from "./DirectoryFilters";
-import { departmentShort, useBranchCatalog } from "@/lib/branches";
+import { departmentShort, disciplinesOfDepartment, useBranchCatalog } from "@/lib/branches";
 import { type ToastTrigger } from "@/lib/toast";
 
 const TIER_BADGE_CLASS: Record<string, string> = {
@@ -51,11 +51,27 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
   // Superadmin sees every department; narrowing to one is a filter, never a restriction.
   const catalog = useBranchCatalog();
   const [department, setDepartment] = useState("");
+  const [branchCode, setBranchCode] = useState("");
+  const [facetsRefreshKey, setFacetsRefreshKey] = useState(0);
+  const [showShiftModal, setShowShiftModal] = useState(false);
   const [readinessFilter, setReadinessFilter] = useState<string>("");
   const [sortOrder, setSortOrder] = useState<string>("");
   const [mvSource, setMvSource] = useState<"" | "mellow_vault" | "aptrun_only">("");
   const [syncingMv, setSyncingMv] = useState(false);
   const [showReadinessModal, setShowReadinessModal] = useState(false);
+
+  const filterBranches = useMemo(() => {
+    if (!catalog) return [];
+    if (!department) return catalog.branches;
+    const discCodes = new Set(disciplinesOfDepartment(catalog, department).map((d) => d.code));
+    return catalog.branches.filter((b) => discCodes.has(b.discipline));
+  }, [catalog, department]);
+
+  useEffect(() => {
+    if (branchCode && branchCode !== "none" && filterBranches.length > 0 && !filterBranches.some((b) => b.code === branchCode)) {
+      setBranchCode("");
+    }
+  }, [branchCode, filterBranches]);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search), 350);
@@ -70,6 +86,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
     department,
     hasCollege: affiliation === "all" ? undefined : affiliation === "college",
     search: searchDebounced,
+    refreshKey: facetsRefreshKey,
   });
 
   const buildParams = useCallback((extra: Record<string, string> = {}) => {
@@ -79,6 +96,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
     if (searchDebounced) params.set("search", searchDebounced);
     if (collegeId) params.set("college_id", collegeId);
     if (department) params.set("department", department);
+    if (branchCode) params.set("branch_code", branchCode);
     if (readinessFilter === "above_75") params.set("min_readiness", "75");
     else if (readinessFilter === "above_60") params.set("min_readiness", "60");
     else if (readinessFilter === "above_50") params.set("min_readiness", "50");
@@ -89,7 +107,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
     if (sortOrder) params.set("sort", sortOrder);
     if (mvSource) params.set("mv_source", mvSource);
     return params;
-  }, [affiliation, searchDebounced, collegeId, department, readinessFilter, sortOrder, mvSource]);
+  }, [affiliation, searchDebounced, collegeId, department, branchCode, readinessFilter, sortOrder, mvSource]);
 
   const handleDownloadReport = async () => {
     setDownloading(true);
@@ -111,7 +129,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
 
   const load = useCallback(() => {
     const ticket = ++latest.current;
-    const askedFiltered = Boolean(searchDebounced || collegeId || department || affiliation !== "all" || readinessFilter || mvSource);
+    const askedFiltered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || mvSource);
     setFetching(true);
     setError(null);
 
@@ -135,7 +153,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
       .finally(() => {
         if (ticket === latest.current) setFetching(false);
       });
-  }, [buildParams, searchDebounced, collegeId, department, triggerToast]);
+  }, [buildParams, searchDebounced, collegeId, department, branchCode, triggerToast]);
 
   useEffect(() => {
     load();
@@ -167,12 +185,13 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
       .finally(() => setLoadingMore(false));
   };
 
-  const filtered = Boolean(searchDebounced || collegeId || department || affiliation !== "all" || readinessFilter || sortOrder || mvSource);
+  const filtered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || sortOrder || mvSource);
   const clearFilters = () => {
     setSearch("");
     setSearchDebounced("");
     setCollegeId("");
     setDepartment("");
+    setBranchCode("");
     setAffiliation("all");
     setReadinessFilter("");
     setSortOrder("");
@@ -309,6 +328,20 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
             })}
           </select>
           <select
+            aria-label="Filter by branch"
+            value={branchCode}
+            onChange={(e) => setBranchCode(e.target.value)}
+            className="rounded-control border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-primary outline-none focus:border-accent-primary"
+          >
+            <option value="">All branches</option>
+            {filterBranches.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.name}
+              </option>
+            ))}
+            <option value="none">Unassigned / Unmapped</option>
+          </select>
+          <select
             aria-label="Filter by readiness score"
             value={readinessFilter}
             onChange={(e) => setReadinessFilter(e.target.value)}
@@ -362,7 +395,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
               aria-label="Search students"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, handle, email..."
+              placeholder="Search name, AptRun ID, email..."
               className="pl-8 pr-3 py-1.5 text-xs rounded-control bg-surface border border-border-subtle text-primary placeholder-text-muted outline-none focus:border-accent-primary"
             />
           </div>
@@ -469,7 +502,14 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
                       />
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-bold text-primary">{s.name}</div>
+                      <div className="font-bold text-primary flex items-center gap-1.5 flex-wrap">
+                        <span>{s.name}</span>
+                        {s.aptrun_id && (
+                          <span className="rounded bg-elevated border border-border-subtle px-1.5 py-0.5 font-mono text-3xs font-semibold text-accent-primary">
+                            {s.aptrun_id}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-3xs font-mono text-text-muted">{s.email}</div>
                     </td>
                     <td className="px-4 py-3 text-text-secondary font-medium">
@@ -578,6 +618,18 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
 
           <div className="h-4 w-px bg-border-subtle" />
 
+          {/* Shift Department / Branch */}
+          <button
+            type="button"
+            onClick={() => setShowShiftModal(true)}
+            disabled={bulkProcessing}
+            title="Shift selected students to another department or branch"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control text-xs font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 disabled:opacity-50 transition-all"
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <span>Shift Dept / Branch</span>
+          </button>
+
           {/* Credentials Dispatch */}
           <button
             type="button"
@@ -632,8 +684,27 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
         <UserManageDrawer
           userId={activeStudentId}
           onClose={() => setActiveStudentId(null)}
-          onChanged={load}
+          onChanged={() => {
+            setFacetsRefreshKey((k) => k + 1);
+            load();
+          }}
           triggerToast={triggerToast}
+        />
+      )}
+
+      {showShiftModal && selectedIds.size > 0 && (
+        <BulkShiftCohortModal
+          selectedCount={selectedIds.size}
+          userIds={Array.from(selectedIds)}
+          initialDepartment={department}
+          onClose={() => setShowShiftModal(false)}
+          onShifted={(message) => {
+            setShowShiftModal(false);
+            setSelectedIds(new Set());
+            setFacetsRefreshKey((k) => k + 1);
+            triggerToast(message);
+            load();
+          }}
         />
       )}
 
@@ -646,6 +717,203 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
           triggerToast={triggerToast}
         />
       )}
+    </div>
+  );
+}
+
+function BulkShiftCohortModal({
+  selectedCount,
+  userIds,
+  initialDepartment,
+  onClose,
+  onShifted,
+}: {
+  selectedCount: number;
+  userIds: number[];
+  initialDepartment: string;
+  onClose: () => void;
+  onShifted: (message: string) => void;
+}) {
+  const catalog = useBranchCatalog();
+  const [targetDept, setTargetDept] = useState(initialDepartment);
+  const [branchMode, setBranchMode] = useState<"keep" | "set" | "clear">("keep");
+  const [targetBranchCode, setTargetBranchCode] = useState("");
+  const [customBranch, setCustomBranch] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const availableBranches = useMemo(() => {
+    if (!catalog) return [];
+    if (!targetDept) return catalog.branches;
+    const discCodes = new Set(disciplinesOfDepartment(catalog, targetDept).map((d) => d.code));
+    return catalog.branches.filter((b) => discCodes.has(b.discipline));
+  }, [catalog, targetDept]);
+
+  useEffect(() => {
+    if (targetBranchCode && targetBranchCode !== "__custom__" && availableBranches.length > 0 && !availableBranches.some((b) => b.code === targetBranchCode)) {
+      setTargetBranchCode("");
+    }
+  }, [targetBranchCode, availableBranches]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!targetDept && branchMode === "keep") {
+      setError("Pick a target department or choose a branch action.");
+      return;
+    }
+    if (branchMode === "set" && !targetBranchCode) {
+      setError("Pick a branch or switch branch handling to keep/clear.");
+      return;
+    }
+    if (branchMode === "set" && targetBranchCode === "__custom__" && !customBranch.trim()) {
+      setError("Enter the custom branch label.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        user_ids: userIds,
+        action: "shift_cohort",
+        branch_mode: branchMode,
+      };
+      if (targetDept) payload.department = targetDept;
+      if (branchMode === "set") {
+        if (targetBranchCode === "__custom__") {
+          payload.branch = customBranch.trim();
+        } else {
+          payload.branch_code = targetBranchCode;
+        }
+      }
+      const res = await api.post<{ success: boolean; message: string }>("/superadmin/users/bulk-action", payload);
+      onShifted(res.message || `Shifted ${selectedCount} student(s).`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to shift selected students.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !saving && onClose()} aria-hidden />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shift student department and branch"
+        className="relative z-10 w-full max-w-md rounded-panel border border-border-strong bg-surface p-5 shadow-2xl space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-extrabold text-primary">Shift Department &amp; Branch</h3>
+            <p className="mt-0.5 text-2xs text-text-muted">
+              Update {selectedCount} selected student{selectedCount === 1 ? "" : "s"} in one step. Enables the target department on each college automatically.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => !saving && onClose()}
+            aria-label="Close"
+            className="rounded-control p-1 text-text-muted hover:bg-surface-hover hover:text-primary"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div>
+            <label htmlFor="bulk-shift-department" className="mb-1 block text-2xs font-semibold text-text-secondary">
+              Target Department
+            </label>
+            <select
+              id="bulk-shift-department"
+              value={targetDept}
+              onChange={(e) => setTargetDept(e.target.value)}
+              className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+            >
+              <option value="">Keep current department (branch change only)</option>
+              {(catalog?.departments ?? []).map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="bulk-shift-branch-mode" className="mb-1 block text-2xs font-semibold text-text-secondary">
+              Branch Handling
+            </label>
+            <select
+              id="bulk-shift-branch-mode"
+              value={branchMode}
+              onChange={(e) => setBranchMode(e.target.value as "keep" | "set" | "clear")}
+              className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+            >
+              <option value="keep">Keep existing branch (auto-clear if incompatible with new dept)</option>
+              <option value="set">Assign a specific branch to all selected</option>
+              <option value="clear">Clear branch (set unassigned)</option>
+            </select>
+          </div>
+
+          {branchMode === "set" && (
+            <div className="space-y-2">
+              <label htmlFor="bulk-shift-branch" className="mb-1 block text-2xs font-semibold text-text-secondary">
+                Target Branch
+              </label>
+              <select
+                id="bulk-shift-branch"
+                value={targetBranchCode}
+                onChange={(e) => setTargetBranchCode(e.target.value)}
+                className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+              >
+                <option value="">Choose branch…</option>
+                {availableBranches.map((b) => (
+                  <option key={b.code} value={b.code}>
+                    {b.name}
+                  </option>
+                ))}
+                <option value="__custom__">Custom / Other branch label…</option>
+              </select>
+              {targetBranchCode === "__custom__" && (
+                <input
+                  aria-label="Custom target branch"
+                  value={customBranch}
+                  onChange={(e) => setCustomBranch(e.target.value)}
+                  placeholder="Type branch or programme name…"
+                  className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              )}
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-control border border-status-danger/30 bg-status-danger/10 p-2.5 text-2xs font-semibold text-status-danger">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-control border border-border-subtle bg-elevated px-3 py-1.5 text-xs font-bold text-text-secondary hover:text-primary disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-1.5 text-xs font-bold text-white hover:bg-accent-primary/90 disabled:opacity-50"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Shift {selectedCount} Student{selectedCount === 1 ? "" : "s"}</span>
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

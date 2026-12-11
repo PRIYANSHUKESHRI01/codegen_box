@@ -27,8 +27,11 @@ class VaultProctoringPhoto extends Model
 
     protected $fillable = [
         'user_id',
+        'surface',
         'interview_id',
         'interview_session_id',
+        'soft_skill_session_id',
+        'contest_participant_id',
         'integrity_session_id',
         'phone_pair_session_id',
         'camera_source',
@@ -75,6 +78,16 @@ class VaultProctoringPhoto extends Model
     public function interviewSession(): BelongsTo
     {
         return $this->belongsTo(InterviewSession::class);
+    }
+
+    public function softSkillSession(): BelongsTo
+    {
+        return $this->belongsTo(SoftSkillSession::class);
+    }
+
+    public function contestParticipant(): BelongsTo
+    {
+        return $this->belongsTo(ContestParticipant::class);
     }
 
     public function integritySession(): BelongsTo

@@ -74,6 +74,7 @@ interface ApiStudentImport {
   study_year?: number | null;
   /** The branch code the whole file was imported under; null when each row named its own. */
   branch_code?: string | null;
+  shift_department?: boolean;
   status: ImportStatus;
   total_rows: number;
   processed_rows: number;
@@ -138,19 +139,39 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
   // Rosters are imported department -> year -> branch: the template, the branch list and the checks all follow what is chosen.
   const { departments } = useCollegeDepartments(collegeId);
   const [chosenDepartment, setChosenDepartment] = useState<string>("");
-  const department = departments.length === 1 ? departments[0].code : chosenDepartment;
+  const staffDepartmentOptions = useMemo(() => {
+    if (!collegeId || !catalog?.departments?.length) return departments;
+    const byCode = new Map(departments.map((d) => [d.code, d]));
+    const allDepts = catalog.departments.map((d) => byCode.get(d.code) ?? { ...d, enabled: true, students: 0 });
+    return [
+      ...allDepts,
+      {
+        code: "auto",
+        name: "Auto-detect from file",
+        short: "From file",
+        icon: "graduation-cap",
+        accent: "sky",
+        enabled: true,
+        students: 0,
+      },
+    ];
+  }, [collegeId, catalog, departments]);
+  const department = chosenDepartment || (departments.length === 1 ? departments[0].code : "");
   const needsDepartment = departments.length > 1;
   // The year of study the whole file is for. Blank = the file names each student's year itself (a `year` column).
   const [year, setYear] = useState<string>("");
   // The branch code the whole file is for. Blank = the file names each student's branch itself (a `branch` column).
   const [branch, setBranch] = useState<string>("");
+  // Staff-only: allow re-uploading a department CSV to shift existing students over from another department.
+  const [shiftDepartment, setShiftDepartment] = useState(false);
 
-  const effectiveDepartment = department || DEFAULT_DEPARTMENT;
+  const effectiveDepartment = department && department !== "auto" ? department : DEFAULT_DEPARTMENT;
   const departmentBranches = useMemo(() => {
     if (!catalog) return [];
+    if (department === "auto") return catalog.branches;
     const disciplineCodes = new Set(disciplinesOfDepartment(catalog, effectiveDepartment).map((d) => d.code));
     return catalog.branches.filter((b) => disciplineCodes.has(b.discipline));
-  }, [catalog, effectiveDepartment]);
+  }, [catalog, department, effectiveDepartment]);
 
   // Clear branch selection if switching department invalidates it.
   useEffect(() => {
@@ -168,7 +189,9 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
 
   const cohortSummary = useMemo(() => {
     const parts: string[] = [];
-    if (department) {
+    if (department === "auto") {
+      parts.push("Auto-detect from file");
+    } else if (department) {
       parts.push(departmentShort(catalog, department) ?? department);
     } else if (needsDepartment) {
       parts.push("Choose department");
@@ -237,7 +260,10 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
     try {
       const params = new URLSearchParams();
       if (format === "xlsx") params.set("format", "xlsx");
-      if (department) params.set("department", department);
+      if (department) {
+        params.set("department", department);
+        if (department === "auto") params.set("include_department", "1");
+      }
       if (year) params.set("year", year);
       if (branch) params.set("branch", branch);
       const query = params.toString();
@@ -281,6 +307,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
       if (department) formData.append("department", department);
       if (year) formData.append("year", year);
       if (branch) formData.append("branch", branch);
+      if (collegeId && shiftDepartment) formData.append("shift_department", "1");
       const res = await api.postFormData<{ import: ApiStudentImport }>(`${basePath(collegeId)}/import`, formData);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -306,8 +333,31 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
     if (imp.department_code) parts.push(departmentShort(catalog, imp.department_code) ?? imp.department_code);
     if (imp.study_year) parts.push(yearName(imp.study_year));
     if (imp.branch_code) parts.push(branchName(catalog, imp.branch_code) ?? imp.branch_code);
+    if (imp.shift_department) parts.push("Shifted existing");
     return parts.join(" · ");
   };
+
+  const shiftToggle = Boolean(collegeId) && department !== "auto" ? (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 border border-border-subtle px-3 py-2.5 text-2xs",
+        premium ? "rounded-xl bg-[rgb(var(--bg-surface-rgb))]" : "rounded-control bg-surface"
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={shiftDepartment}
+        onChange={(e) => setShiftDepartment(e.target.checked)}
+        className="mt-0.5 h-3.5 w-3.5 rounded border-border-strong text-indigo-600 focus:ring-indigo-500"
+      />
+      <span>
+        <span className="block font-semibold text-primary">Shift existing students to this department</span>
+        <span className="block text-text-muted">
+          Turn on if these emails were previously imported under another department (e.g. Engineering) and you want to move them here in place.
+        </span>
+      </span>
+    </label>
+  ) : null;
 
   if (premium) {
     return (
@@ -346,12 +396,17 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
 
         <div className="space-y-4 rounded-2xl border border-border-subtle bg-elevated/30 p-4">
           <DepartmentPicker
-            options={departments}
+            options={staffDepartmentOptions}
             value={department}
             onChange={handleSelectDepartment}
             label="1. Which department is this roster for?"
             showSingle
           />
+          {department === "auto" && (
+            <p className="text-2xs text-text-muted">
+              Each row&apos;s department is detected from its <code className="font-mono">department</code> column (if present) or its <code className="font-mono">branch</code> column (e.g. MBA → Management, B.Com → Commerce, CSE → Engineering), and enabled on {collegeName} automatically.
+            </p>
+          )}
           {needsDepartment && !department && (
             <p className="text-2xs text-text-muted">The template and branch options update to match the department you choose.</p>
           )}
@@ -379,6 +434,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <span className="font-semibold text-text-muted">Target cohort &amp; template:</span>
             <span className="font-bold text-primary">{cohortSummary}</span>
           </div>
+          {shiftToggle}
         </div>
 
         {/* Drop zone — the native file input is stretched invisibly over the
@@ -595,12 +651,17 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
 
       <div className="space-y-3.5 rounded-control border border-border-subtle bg-elevated/40 p-3.5">
         <DepartmentPicker
-          options={departments}
+          options={staffDepartmentOptions}
           value={department}
           onChange={handleSelectDepartment}
           label="1. Which department is this roster for?"
           showSingle
         />
+        {department === "auto" && (
+          <p className="text-2xs text-text-muted">
+            Each row&apos;s department is detected from its <code className="font-mono">department</code> column (if present) or its <code className="font-mono">branch</code> column (e.g. MBA → Management, B.Com → Commerce, CSE → Engineering), and enabled on {collegeName} automatically.
+          </p>
+        )}
 
         <YearPicker
           value={year}
@@ -625,6 +686,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
           <span className="font-semibold text-text-muted">Target cohort &amp; template:</span>
           <span className="font-bold text-primary">{cohortSummary}</span>
         </div>
+        {shiftToggle}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-2 p-3 rounded-control bg-elevated/60 border border-dashed border-border-subtle">

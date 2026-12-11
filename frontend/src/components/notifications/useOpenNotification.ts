@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { markRead, safeInternalPath, type AppNotification } from "@/lib/notifications";
+import { markRead, resolveNotificationPath, type AppNotification } from "@/lib/notifications";
 
 /**
  * What clicking a notification does: mark it read, then go where it points. The link is the server's, but it is checked
@@ -16,7 +16,7 @@ export function useOpenNotification(after?: () => void) {
       void markRead(n.id);
       after?.();
 
-      const path = safeInternalPath(n.url);
+      const path = resolveNotificationPath(n);
       if (path) router.push(path);
     },
     [router, after]

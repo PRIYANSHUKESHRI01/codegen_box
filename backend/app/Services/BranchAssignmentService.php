@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\BranchCatalog;
 use App\Support\BranchNormalizer;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Bulk and self-service writes of a student's resolved branch.
@@ -133,5 +134,166 @@ class BranchAssignmentService
     public function canDeclare(User $student): bool
     {
         return $student->branch_source !== 'college' || $student->branch_code === null;
+    }
+
+    /**
+     * Shift a student's department and/or branch cleanly (used by both single-account edits and bulk shifts).
+     * Guarantees `department`, `branch`, `branch_key`, `branch_code`, and `discipline` stay consistent, and
+     * enables the destination department on the student's college if it was not yet enabled.
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     *
+     * @throws ValidationException
+     */
+    public function shiftDepartmentAndBranch(
+        User $student,
+        ?string $department = null,
+        bool $departmentExplicit = false,
+        ?string $branchCode = null,
+        bool $branchCodeExplicit = false,
+        ?string $branchLabel = null,
+        bool $branchLabelExplicit = false,
+        ?User $actor = null,
+        string $branchMode = 'keep',
+    ): array {
+        if ($student->role !== User::ROLE_USER) {
+            throw ValidationException::withMessages(['user' => ['Only student accounts have a department and branch.']]);
+        }
+
+        $knownDepts = array_column($this->catalog->departments(activeOnly: false), 'code');
+
+        if ($departmentExplicit) {
+            $department = is_string($department) ? trim($department) : null;
+            if ($department === null || $department === '' || ! in_array($department, $knownDepts, true)) {
+                throw ValidationException::withMessages(['department' => ['Choose a valid department.']]);
+            }
+            $targetDept = $department;
+        } else {
+            $targetDept = $student->department;
+        }
+
+        $next = [];
+
+        if ($branchMode === 'clear' || ($branchCodeExplicit && ($branchCode === null || trim($branchCode) === '') && ! ($branchLabelExplicit && trim((string) $branchLabel) !== ''))) {
+            $next = [
+                'department' => $targetDept,
+                'branch' => null,
+                'branch_key' => null,
+                'branch_code' => null,
+                'discipline' => null,
+                'branch_source' => null,
+            ];
+        } elseif ($branchCodeExplicit && $branchCode !== null && trim($branchCode) !== '') {
+            $code = trim($branchCode);
+            $branch = $this->catalog->branch($code);
+            if ($branch === null || (! ($branch['is_active'] ?? true) && $code !== $student->branch_code)) {
+                throw ValidationException::withMessages(['branch_code' => ['Choose a valid active branch.']]);
+            }
+
+            $branchDept = $this->catalog->departmentOf($code);
+            if ($departmentExplicit && $branchDept !== $targetDept) {
+                $deptName = $this->catalog->department($targetDept)['name'] ?? $targetDept;
+                throw ValidationException::withMessages(['branch_code' => ["{$branch['name']} does not belong to {$deptName}."]]);
+            }
+
+            $targetDept = $branchDept ?? $targetDept;
+            $next = [
+                'department' => $targetDept,
+                'branch' => $branch['name'],
+                'branch_key' => BranchNormalizer::key($branch['name']),
+                'branch_code' => $branch['code'],
+                'discipline' => $branch['discipline_code'],
+                'branch_source' => 'college',
+            ];
+        } elseif ($branchLabelExplicit) {
+            $trimmed = trim((string) $branchLabel);
+            if ($trimmed === '') {
+                $next = [
+                    'department' => $targetDept,
+                    'branch' => null,
+                    'branch_key' => null,
+                    'branch_code' => null,
+                    'discipline' => null,
+                    'branch_source' => null,
+                ];
+            } else {
+                $trimmed = mb_substr($trimmed, 0, 255);
+                $resolvedCode = $this->catalog->resolve($trimmed, $student->college_id, $targetDept);
+                $resolvedDept = $resolvedCode !== null ? $this->catalog->departmentOf($resolvedCode) : null;
+
+                if ($departmentExplicit && $resolvedDept !== null && $resolvedDept !== $targetDept) {
+                    $otherDept = $this->catalog->department($resolvedDept)['name'] ?? $resolvedDept;
+                    $targetDeptName = $this->catalog->department($targetDept)['name'] ?? $targetDept;
+                    throw ValidationException::withMessages(['branch' => ["“{$trimmed}” belongs to {$otherDept}, not {$targetDeptName}."]]);
+                }
+
+                if (! $departmentExplicit && $resolvedDept !== null) {
+                    $targetDept = $resolvedDept;
+                }
+
+                $next = [
+                    'department' => $targetDept,
+                    'branch' => $trimmed,
+                    'branch_key' => BranchNormalizer::key($trimmed),
+                    'branch_code' => $resolvedCode,
+                    'discipline' => $this->catalog->disciplineOf($resolvedCode),
+                    'branch_source' => 'college',
+                ];
+            }
+        } elseif ($departmentExplicit) {
+            // Department shifted without specifying a new branch: re-resolve ambiguous labels in the target department,
+            // and clear an existing canonical branch if it belonged to a different department.
+            $next = ['department' => $targetDept];
+            if ($student->branch_key !== null) {
+                $resolvedCode = $this->catalog->resolveKey($student->branch_key, $student->college_id, $targetDept);
+                $resolvedDept = $resolvedCode !== null ? $this->catalog->departmentOf($resolvedCode) : null;
+
+                if ($resolvedCode !== null && $resolvedDept === $targetDept) {
+                    $next['branch_code'] = $resolvedCode;
+                    $next['discipline'] = $this->catalog->disciplineOf($resolvedCode);
+                    $next['branch_source'] = 'college';
+                } elseif ($student->branch_code !== null && $this->catalog->departmentOf($student->branch_code) !== $targetDept) {
+                    $next['branch'] = null;
+                    $next['branch_key'] = null;
+                    $next['branch_code'] = null;
+                    $next['discipline'] = null;
+                    $next['branch_source'] = null;
+                }
+            } elseif ($student->branch_code !== null && $this->catalog->departmentOf($student->branch_code) !== $targetDept) {
+                $next['branch'] = null;
+                $next['branch_key'] = null;
+                $next['branch_code'] = null;
+                $next['discipline'] = null;
+                $next['branch_source'] = null;
+            }
+        }
+
+        if ($next === []) {
+            return [];
+        }
+
+        $before = $student->only(['department', 'branch', 'branch_code', 'discipline']);
+        $student->forceFill($next);
+
+        $changes = [];
+        foreach (['department', 'branch', 'branch_code', 'discipline'] as $field) {
+            if ($student->isDirty($field)) {
+                $changes[$field] = ['from' => $before[$field] ?? null, 'to' => $student->getAttribute($field)];
+            }
+        }
+
+        if ($student->isDirty()) {
+            $student->skipBranchResolution = true;
+            $student->save();
+        }
+
+        if ($student->college_id !== null && $student->department !== null) {
+            $student->loadMissing('college');
+            if ($student->college !== null) {
+                app(CollegeDepartmentService::class)->ensureEnabled($student->college, $student->department, $actor);
+            }
+        }
+
+        return $changes;
     }
 }

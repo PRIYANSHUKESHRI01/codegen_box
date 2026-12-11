@@ -20,6 +20,8 @@ use App\Support\DepartmentCapabilities;
 use App\Support\StudentPreferences;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
@@ -216,6 +218,13 @@ class User extends Authenticatable
      * Plain property, not an attribute: it must not be mass-assignable or serialized.
      */
     public ?string $departmentHint = null;
+
+    /**
+     * When true, the next save trusts already-resolved `department`/`branch_code`/`discipline`
+     * attributes (used by BranchAssignmentService::shiftDepartmentAndBranch) instead of
+     * re-running resolveBranchFromLabel() from the raw text.
+     */
+    public bool $skipBranchResolution = false;
 
     public const PLACEMENT_STATUS_SEEKING = 'seeking';
 
@@ -418,6 +427,12 @@ class User extends Authenticatable
                 $user->department = $user->departmentHint;
             }
 
+            if ($user->skipBranchResolution) {
+                $user->skipBranchResolution = false;
+
+                return;
+            }
+
             $selfDeclared = $user->isDirty('branch_source') && $user->branch_source === 'self';
             $labelChanged = $user->isDirty('branch') || ($user->exists && $user->isDirty('college_id'));
 
@@ -426,6 +441,17 @@ class User extends Authenticatable
             }
 
             $user->resolveBranchFromLabel();
+        });
+
+        static::created(function (User $user) {
+            if (! self::hasAptrunIdColumn() || ! empty($user->aptrun_id)) {
+                return;
+            }
+
+            $code = self::formatAptrunId((int) $user->id, $user->created_at);
+            DB::table('users')->where('id', $user->id)->whereNull('aptrun_id')->update(['aptrun_id' => $code]);
+            $user->setAttribute('aptrun_id', $code);
+            $user->syncOriginalAttribute('aptrun_id');
         });
 
         static::saved(function (User $user) {
@@ -470,6 +496,22 @@ class User extends Authenticatable
         static $present = false;
 
         return $present || ($present = Schema::hasColumn('users', 'department'));
+    }
+
+    /** Whether `users.aptrun_id` exists yet (safe when code deploys ahead of `migrate`). */
+    public static function hasAptrunIdColumn(): bool
+    {
+        static $present = false;
+
+        return $present || ($present = Schema::hasColumn('users', 'aptrun_id'));
+    }
+
+    /** Deterministic, zero-collision human-readable ID, e.g. APTUSR260001. */
+    public static function formatAptrunId(int $id, mixed $createdAt = null): string
+    {
+        $year = $createdAt ? Carbon::parse($createdAt)->format('y') : now()->format('y');
+
+        return 'APTUSR'.$year.str_pad((string) $id, 4, '0', STR_PAD_LEFT);
     }
 
     /**

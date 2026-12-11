@@ -4,10 +4,12 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Mic, CheckCircle2, Loader2, Camera, Maximize, ShieldAlert, ShieldCheck, Timer, Sparkles, PlayCircle, RotateCcw, ArrowLeft, FileText } from "lucide-react";
+import { Mic, CheckCircle2, Loader2, Camera, Maximize, ShieldAlert, ShieldCheck, Smartphone, Timer, Sparkles, PlayCircle, RotateCcw, ArrowLeft, FileText } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { BeforeYouStart, BriefingGrid, BriefingHero, HowItWorks, Rise } from "@/components/dashboard/interviews/briefing/BriefingParts";
 import { InterviewerCard } from "@/components/dashboard/interviews/briefing/InterviewerCard";
+import { VaultPlacementGuide } from "@/components/proctoring/VaultPlacementGuide";
+import { VaultPreStartAdvisoryModal } from "@/components/dashboard/vaultAi/VaultPreStartAdvisoryModal";
 import { VoiceVerificationGate } from "@/components/dashboard/voice/VoiceVerificationGate";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
@@ -52,6 +54,7 @@ function InterviewDetailPageContent() {
   const [reattempting, setReattempting] = useState(false);
   // Pressing Start gives feedback at once; the interview is a full-screen experience and takes a moment to open.
   const [opening, setOpening] = useState(false);
+  const [advisoryOpen, setAdvisoryOpen] = useState(false);
   const [retryingScoring, setRetryingScoring] = useState(false);
 
   const handleRetryScoring = async () => {
@@ -160,6 +163,13 @@ function InterviewDetailPageContent() {
   const inProgress = interview?.my_session_status === "in_progress";
   const canStart = interview ? canStartNow(interview) : true;
   const windowNote = interview ? scheduleNote(interview) : null;
+  const requiresDualCamera = Boolean(
+    interview &&
+      !completed &&
+      !interview.study &&
+      !assessmentSlug &&
+      (interview.dual_camera_required ?? true)
+  );
 
   const briefingGrid = interview ? (
     <BriefingGrid
@@ -198,7 +208,13 @@ function InterviewDetailPageContent() {
                     <BeforeYouStart
                       items={[
                         { icon: Camera, text: "Camera and microphone access is required — your camera stays visible in a small preview the whole time, like a video call." },
+                        ...(requiresDualCamera
+                          ? [{ icon: Smartphone, text: "Back-side phone camera via QR code is required — place your phone behind/beside you to monitor your laptop screen and workspace." }]
+                          : []),
                         { icon: Maximize, text: "The interview runs in fullscreen. Exiting fullscreen, switching tabs, or opening dev tools counts as a strike." },
+                        ...(!interview.study
+                          ? [{ icon: ShieldAlert, text: "Each question allows one spoken recording — once finished, submit what you recorded directly (no re-recording)." }]
+                          : []),
                         {
                           icon: ShieldAlert,
                           tone: "warn",
@@ -211,6 +227,13 @@ function InterviewDetailPageContent() {
                       ]}
                     />
                   </Rise>
+                  {requiresDualCamera && (
+                    <Rise delay={3}>
+                      <div className="rounded-2xl border border-indigo-500/20 bg-surface p-5 shadow-subtle">
+                        <VaultPlacementGuide />
+                      </div>
+                    </Rise>
+                  )}
                 </>
               )}
 
@@ -424,6 +447,10 @@ function InterviewDetailPageContent() {
                   <button
                     disabled={opening || !canStart}
                     onClick={() => {
+                      if (requiresDualCamera) {
+                        setAdvisoryOpen(true);
+                        return;
+                      }
                       setOpening(true);
                       router.push(`/dashboard/interviews/session?slug=${interview.slug}${fromQs}`);
                     }}
@@ -470,6 +497,21 @@ function InterviewDetailPageContent() {
       ) : (
         briefingGrid
       )}
+
+      <VaultPreStartAdvisoryModal
+        open={advisoryOpen}
+        variant="mock"
+        setTitle={interview?.title}
+        proceeding={opening}
+        onCancel={() => {
+          if (!opening) setAdvisoryOpen(false);
+        }}
+        onProceed={() => {
+          if (!interview) return;
+          setOpening(true);
+          router.push(`/dashboard/interviews/session?slug=${encodeURIComponent(interview.slug)}${fromQs}`);
+        }}
+      />
     </DashboardShell>
   );
 }

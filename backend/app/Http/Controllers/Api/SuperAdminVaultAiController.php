@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Enums\NotificationType;
 use App\Models\ActivityLog;
+use App\Models\Certificate;
 use App\Models\IntegritySession;
 use App\Models\InterviewProctoringSession;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewSession;
 use App\Models\User;
+use App\Models\VaultAiResult;
 use App\Models\VaultInterviewQualification;
 use App\Models\VaultProfile;
+use App\Services\CertificateMilestoneService;
 use App\Services\NotificationService;
 use App\Services\Vault\CuratedCatalog;
 use App\Services\Vault\VaultAiAccessService;
@@ -275,6 +278,128 @@ class SuperAdminVaultAiController extends Controller
         );
 
         return response()->json($this->payload($student->fresh()) + ['disqualification_meta' => $meta]);
+    }
+
+    /**
+     * Manually issue & email a verified Vault AI Interview Certificate after Superadmin
+     * reviews dual-camera proctoring photos.
+     *
+     * POST /api/superadmin/vault-ai/students/{user}/send-certificate
+     */
+    public function sendCertificate(Request $request, User $user, CertificateMilestoneService $milestones): JsonResponse
+    {
+        $validated = $request->validate([
+            'stack_key' => ['nullable', 'string', 'max:50'],
+            'interview_session_id' => ['nullable', 'integer', 'exists:interview_sessions,id'],
+            'score_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'resend_if_exists' => ['nullable', 'boolean'],
+        ]);
+
+        $student = $this->student($user);
+        if ($student->vault_ai_disqualified_at !== null) {
+            return response()->json([
+                'message' => 'This student is currently marked Disqualified. Grant re-access first before sending a certificate.',
+            ], 422);
+        }
+
+        $stackKey = $validated['stack_key'] ?? null;
+        $score = isset($validated['score_percent']) ? (float) $validated['score_percent'] : null;
+
+        if ($stackKey === null && ! empty($validated['interview_session_id'])) {
+            $sess = InterviewSession::with('interview')->find((int) $validated['interview_session_id']);
+            $stackKey = $sess?->interview?->practice_config['stack_key'] ?? null;
+            $score ??= $sess?->composite_score_percent !== null ? (float) $sess->composite_score_percent : null;
+        }
+
+        if ($stackKey !== null) {
+            $this->knownStack($stackKey);
+        } else {
+            // Pick best qualified stack result or latest VaultAiResult
+            $bestResult = VaultAiResult::where('user_id', $student->id)
+                ->orderByDesc('best_average')
+                ->first();
+            $stackKey = $bestResult?->stack_key ?? 'vault_interview';
+            $score ??= $bestResult?->best_average !== null ? (float) $bestResult->best_average : (float) ($student->vault_ai_score ?? 0);
+        }
+
+        $stackName = $this->catalog->stack($stackKey)['stack']['name']
+            ?? ucwords(str_replace('_', ' ', $stackKey));
+        $milestoneKey = "vault_ai:{$stackKey}:user:{$student->id}";
+
+        $existing = Certificate::query()->where('milestone_key', $milestoneKey)->first();
+        if ($existing) {
+            if ($existing->status === Certificate::STATUS_REVOKED) {
+                $existing->update([
+                    'status' => Certificate::STATUS_ACTIVE,
+                    'revoked_at' => null,
+                    'revoked_reason' => null,
+                ]);
+            }
+            $existing->forceFill(['notified_at' => null, 'emailed_at' => null])->save();
+            $milestones->deliverNotificationAndEmail($existing, $student);
+
+            return response()->json([
+                'ok' => true,
+                'already_issued' => true,
+                'message' => "Certificate {$existing->certificate_code} resent to {$student->name}.",
+                'certificate' => $existing->fresh('issuer:id,name')->adminPayload(),
+            ]);
+        }
+
+        $cert = $milestones->awardVaultAiCleared($student, $stackKey, $stackName, (float) ($score ?? 0));
+        if (! $cert) {
+            return response()->json(['message' => 'Could not issue certificate for this student right now.'], 422);
+        }
+
+        ActivityLog::record($request->user(), 'Sent Vault AI Interview certificate after proctoring review', 'Certificate', $cert->certificate_code, [
+            'user_id' => $student->id,
+            'stack_key' => $stackKey,
+            'score' => $score,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'already_issued' => false,
+            'message' => "Certificate {$cert->certificate_code} issued and emailed to {$student->name}.",
+            'certificate' => $cert->fresh('issuer:id,name')->adminPayload(),
+        ], 201);
+    }
+
+    /**
+     * Reinstate a disqualified or locked student and grant +1 extra Vault AI Interview access chance
+     * with an official encouraging email.
+     *
+     * POST /api/superadmin/vault-ai/students/{user}/grant-extra-chance
+     */
+    public function grantExtraChance(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'min:3', 'max:300'],
+            'custom_note' => ['nullable', 'string', 'max:1500'],
+            'stack_key' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        if (! empty($validated['stack_key'])) {
+            $this->knownStack($validated['stack_key']);
+        }
+
+        $reason = isset($validated['reason']) && trim($validated['reason']) !== ''
+            ? trim($validated['reason'])
+            : 'Approved re-access & +1 extra Vault AI Interview chance by Superadmin';
+        $customNote = isset($validated['custom_note']) && trim($validated['custom_note']) !== ''
+            ? trim($validated['custom_note'])
+            : null;
+
+        $student = $this->student($user);
+        $meta = $this->admin->grantReaccessAndExtraChance(
+            user: $student,
+            admin: $request->user(),
+            reason: $reason,
+            stackKey: $validated['stack_key'] ?? null,
+            customNote: $customNote,
+        );
+
+        return response()->json($this->payload($student->fresh()) + ['extra_chance_meta' => $meta]);
     }
 
     // ─────────────────────────────────── shaping ───────────────────────────────────

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InspectGuard, isInspectShortcut } from "@/components/system/InspectGuard";
 import { MobileExamGuard, isDesktopOnlyExamRoute } from "@/components/system/MobileExamGuard";
@@ -11,7 +11,7 @@ vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user: { id: 1, name: "Student", role: "user" }, status: "ready" }),
 }));
 
-describe("<InspectGuard />", () => {
+describe("<InspectGuard /> & <MobileExamGuard />", () => {
   afterEach(() => {
     cleanup();
   });
@@ -33,8 +33,16 @@ describe("<InspectGuard />", () => {
     expect(isInspectShortcut({ key: "v", code: "KeyV", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false })).toBe(false);
   });
 
-  it("prevents right-click contextmenu and F12/Ctrl+Shift+I shortcuts when enabled", () => {
-    render(<InspectGuard forceEnable />);
+  it("prevents right-click contextmenu and F12/Ctrl+Shift+I shortcuts without ever rendering a lockout screen", () => {
+    const origOuterW = window.outerWidth;
+    const origInnerW = window.innerWidth;
+    // Simulate Windows laptop at 125% browser zoom or Chrome side-panel open (large outer-inner delta)
+    Object.defineProperty(window, "outerWidth", { configurable: true, value: 1536 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
+
+    const { container } = render(<InspectGuard forceEnable />);
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByRole("alertdialog", { name: /Developer tools blocked/i })).toBeNull();
 
     const ctx = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     document.dispatchEvent(ctx);
@@ -47,46 +55,9 @@ describe("<InspectGuard />", () => {
     const inspectKey = new KeyboardEvent("keydown", { key: "I", code: "KeyI", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
     window.dispatchEvent(inspectKey);
     expect(inspectKey.defaultPrevented).toBe(true);
-  });
-
-  it("renders full-screen blocking overlay when docked DevTools viewport delta exceeds threshold", () => {
-    const origOuter = window.outerWidth;
-    const origInner = window.innerWidth;
-
-    Object.defineProperty(window, "outerWidth", { configurable: true, value: 1400 });
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 980 });
-
-    render(<InspectGuard forceEnable />);
-    expect(screen.getByRole("alertdialog", { name: /Developer tools blocked/i })).toBeTruthy();
-    expect(screen.getByText(/Inspection Disabled on AptRun/i)).toBeTruthy();
-
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
-    fireEvent(window, new Event("resize"));
-    expect(screen.queryByRole("alertdialog", { name: /Developer tools blocked/i })).toBeNull();
-
-    Object.defineProperty(window, "outerWidth", { configurable: true, value: origOuter });
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: origInner });
-  });
-
-  it("does NOT falsely trigger Inspection Disabled on mobile phone browsers", () => {
-    const origOuterW = window.outerWidth;
-    const origInnerW = window.innerWidth;
-    const origOuterH = window.outerHeight;
-    const origInnerH = window.innerHeight;
-
-    // Mobile phone with tall browser address/tab bar (outerHeight - innerHeight > 160)
-    Object.defineProperty(window, "outerWidth", { configurable: true, value: 390 });
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-    Object.defineProperty(window, "outerHeight", { configurable: true, value: 844 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 650 });
-
-    render(<InspectGuard forceEnable />);
-    expect(screen.queryByRole("alertdialog", { name: /Developer tools blocked/i })).toBeNull();
 
     Object.defineProperty(window, "outerWidth", { configurable: true, value: origOuterW });
     Object.defineProperty(window, "innerWidth", { configurable: true, value: origInnerW });
-    Object.defineProperty(window, "outerHeight", { configurable: true, value: origOuterH });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: origInnerH });
   });
 
   it("blocks drives, contests, assessments, and vault AI interviews on mobile while allowing practice and learning centre", () => {
@@ -97,7 +68,6 @@ describe("<InspectGuard />", () => {
     expect(isDesktopOnlyExamRoute("/dashboard/assessments")).toBe(true);
     expect(isDesktopOnlyExamRoute("/dashboard/soft-skills/session")).toBe(true);
 
-    // Allowed unproctored routes on mobile
     expect(isDesktopOnlyExamRoute("/")).toBe(false);
     expect(isDesktopOnlyExamRoute("/dashboard/practice")).toBe(false);
     expect(isDesktopOnlyExamRoute("/dashboard/learning-centre")).toBe(false);

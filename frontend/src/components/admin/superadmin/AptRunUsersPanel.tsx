@@ -369,7 +369,7 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, email, phone, roll no, handle..."
+            placeholder="Search name, email, phone, AptRun ID, roll no, handle..."
             className="h-8 w-full rounded-control border border-border-subtle bg-elevated pl-8 pr-3 text-xs text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
           />
         </div>
@@ -579,7 +579,14 @@ export function AptRunUsersPanel({ triggerToast }: AptRunUsersPanelProps) {
                               .toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <span className="block font-bold text-primary truncate">{u.name}</span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-primary truncate">{u.name}</span>
+                              {u.aptrun_id && (
+                                <span className="rounded bg-elevated border border-border-subtle px-1.5 py-0.5 font-mono text-3xs font-semibold text-accent-primary">
+                                  {u.aptrun_id}
+                                </span>
+                              )}
+                            </div>
                             <span className="block font-mono text-3xs text-text-muted truncate">{u.email}</span>
                             {(u.phone || u.roll_number) && (
                               <span className="block font-mono text-3xs text-text-secondary truncate">

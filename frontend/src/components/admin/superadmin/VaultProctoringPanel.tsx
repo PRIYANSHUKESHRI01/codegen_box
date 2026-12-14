@@ -216,7 +216,7 @@ export function VaultProctoringPanel({ triggerToast }: { triggerToast?: ToastTri
               <Camera className="h-4 w-4 text-accent-primary" /> Vault &amp; Mock AI Dual-Camera Proctoring
             </h2>
             <p className="mt-0.5 text-xs text-text-muted">
-              Compressed snapshots from the candidate&apos;s laptop webcam (5 random) &amp; QR-paired back phone camera (5 random) plus instant captures on every suspicious event. Auto-purged from DB after {summary?.retention_days ?? 30} days.
+              Compressed snapshots captured every 30s from both the candidate&apos;s laptop webcam &amp; QR-paired back phone camera, plus instant dual-camera captures on every suspicious event. Auto-purged from DB after {summary?.retention_days ?? 30} days.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1511,7 +1511,7 @@ function PhotoGalleryGrid({
               <div className="p-2.5 space-y-1">
                 <div className="flex items-center justify-between gap-1 text-3xs">
                   <span className={cn("font-extrabold uppercase", isSuspicious ? "text-status-danger" : "text-accent-primary")}>
-                    {isSuspicious ? `Alert: ${REASON_LABEL(p.suspicious_reason)}` : `Random #${p.slot_index ?? "·"}`}
+                    {isSuspicious ? `Alert: ${REASON_LABEL(p.suspicious_reason)}` : `Interval #${p.slot_index ?? "·"}`}
                   </span>
                   <span className="text-text-muted">{p.days_remaining}d left</span>
                 </div>
@@ -1535,7 +1535,7 @@ function PhotoGalleryGrid({
             <span className="rounded-full bg-white/15 px-3 py-1">
               {currentBig.capture_trigger === "suspicious"
                 ? `Suspicious: ${REASON_LABEL(currentBig.suspicious_reason)}`
-                : `Scheduled Random #${currentBig.slot_index ?? ""}`}
+                : `Scheduled #${currentBig.slot_index ?? ""}`}
             </span>
             <span className="text-slate-300 font-mono">{fmtDateTime(currentBig.captured_at)} · {fmtKb(currentBig.size_bytes)}</span>
           </div>

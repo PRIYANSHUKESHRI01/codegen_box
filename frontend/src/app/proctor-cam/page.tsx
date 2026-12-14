@@ -20,11 +20,9 @@ import { Wordmark } from "@/components/brand/Logo";
 import { VaultPlacementGuide } from "@/components/proctoring/VaultPlacementGuide";
 import { API_URL } from "@/lib/api";
 import {
-  buildStratifiedRandomSchedule,
   captureCompressedJpeg,
   capturePreviewDataUrl,
   isFrameOccluded,
-  type ScheduledSlot,
 } from "@/lib/vaultProctoring/captureHelpers";
 
 interface ResolvedPair {
@@ -36,6 +34,7 @@ interface ResolvedPair {
   candidate_first_name: string;
   interview_title: string;
   duration_seconds: number;
+  scheduled_interval_seconds?: number;
   scheduled_photos_target: number;
   retention_days: number;
   stun_servers: string[];
@@ -98,6 +97,9 @@ function ProctorCamContent() {
   const scheduleStartedRef = useRef(false);
   const slotTimersRef = useRef<number[]>([]);
   const lastCaptureAtRef = useRef<number>(0);
+  const lastScheduledAtRef = useRef<number>(0);
+  const uploadedScheduledSlotsRef = useRef<Set<number>>(new Set());
+  const scheduledSlotCounterRef = useRef<number>(0);
   const pairTokenRef = useRef<string>("");
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const previewRequestedRef = useRef<boolean>(true);
@@ -207,6 +209,11 @@ function ProctorCamContent() {
 
       const now = Date.now();
       if (trigger === "suspicious" && now - lastCaptureAtRef.current < 2500) return;
+      if (trigger === "scheduled") {
+        if (opts.slotIndex && uploadedScheduledSlotsRef.current.has(opts.slotIndex)) return;
+        if (opts.slotIndex) uploadedScheduledSlotsRef.current.add(opts.slotIndex);
+        lastScheduledAtRef.current = now;
+      }
       lastCaptureAtRef.current = now;
 
       const still = await captureCompressedJpeg(video, 640, 0.55);
@@ -217,7 +224,7 @@ function ProctorCamContent() {
       form.append("capture_trigger", trigger);
       form.append("captured_at", String(now));
       if (opts.reason) form.append("suspicious_reason", opts.reason);
-      if (opts.slotIndex) form.append("slot_index", String(opts.slotIndex));
+      if (opts.slotIndex) form.append("slot_index", String(Math.min(255, opts.slotIndex)));
       form.append(
         "meta",
         JSON.stringify({
@@ -248,19 +255,32 @@ function ProctorCamContent() {
     [apiBase, facingMode, rtcState]
   );
 
+  // Backup 30s periodic capture in case desktop WebRTC/heartbeat signaling is delayed;
+  // deduplicated by slotIndex & lastScheduledAtRef so synced desktop commands take precedence.
   useEffect(() => {
     if (!interviewActive || !pair || scheduleStartedRef.current || phase !== "connected") return;
     scheduleStartedRef.current = true;
+    let cancelled = false;
+    const intervalMs = Math.max(10_000, (pair.scheduled_interval_seconds || 30) * 1000);
 
-    const targetCount = pair.scheduled_photos_target || 5;
-    const slots: ScheduledSlot[] = buildStratifiedRandomSchedule(pair.duration_seconds || 900, targetCount);
-
-    slots.forEach((slot) => {
+    const scheduleBackup = (delayMs: number) => {
+      if (cancelled) return;
       const id = window.setTimeout(() => {
-        void uploadPhoto("scheduled", { slotIndex: slot.slotIndex });
-      }, slot.offsetMs);
+        if (cancelled) return;
+        if (Date.now() - lastScheduledAtRef.current >= intervalMs - 3000) {
+          const nextSlot = Math.min(255, Math.max(scheduledSlotCounterRef.current + 1, uploadedScheduledSlotsRef.current.size + 1));
+          scheduledSlotCounterRef.current = nextSlot;
+          void uploadPhoto("scheduled", { slotIndex: nextSlot });
+        }
+        scheduleBackup(intervalMs);
+      }, delayMs);
       slotTimersRef.current.push(id);
-    });
+    };
+
+    scheduleBackup(intervalMs + 5000);
+    return () => {
+      cancelled = true;
+    };
   }, [interviewActive, pair, phase, uploadPhoto]);
 
   const handleOfferFromDesktop = useCallback(
@@ -520,8 +540,9 @@ function ProctorCamContent() {
           setInterviewActive(true);
         }
         if (data.pending_capture) {
-          void uploadPhoto(data.pending_capture.trigger === "scheduled" ? "scheduled" : "suspicious", {
-            reason: data.pending_capture.reason ?? "suspicious_activity",
+          const trigger = data.pending_capture.trigger === "scheduled" ? "scheduled" : "suspicious";
+          void uploadPhoto(trigger, {
+            reason: trigger === "suspicious" ? (data.pending_capture.reason ?? "suspicious_activity") : undefined,
             slotIndex: data.pending_capture.slot_index,
           });
         }
@@ -798,15 +819,13 @@ function ProctorCamContent() {
                   {rtcState === "p2p" ? "Direct P2P + Cloud Sync" : "Encrypted Sync Active"}
                 </span>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: Math.max(1, pair.scheduled_photos_target) }).map((_, i) => (
-                      <span
-                        key={i}
-                        className={`h-1.5 w-3 rounded-full transition-colors ${
-                          i < scheduledUploaded ? "bg-emerald-400" : "bg-white/20"
-                        }`}
-                      />
-                    ))}
+                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, Math.round((scheduledUploaded / Math.max(1, pair.scheduled_photos_target)) * 100))}%`,
+                      }}
+                    />
                   </div>
                   <span className="tabular-nums text-white">
                     {scheduledUploaded}/{pair.scheduled_photos_target}

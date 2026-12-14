@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("framer-motion", async (importOriginal) => ({
@@ -6,10 +6,19 @@ vi.mock("framer-motion", async (importOriginal) => ({
   useReducedMotion: () => true,
 }));
 
-const { apiGetMock, apiGetFileMock, apiPostMock } = vi.hoisted(() => ({
+const { apiGetMock, apiGetFileMock, apiPostMock, apiPostFormDataMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
   apiGetFileMock: vi.fn(),
   apiPostMock: vi.fn(),
+  apiPostFormDataMock: vi.fn(),
+}));
+
+vi.mock("qrcode", () => ({
+  default: { toDataURL: vi.fn().mockResolvedValue("data:image/png;base64,QR") },
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getToken: () => "jwt-test",
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -25,11 +34,13 @@ vi.mock("@/lib/api", () => ({
     get: apiGetMock,
     getFile: apiGetFileMock,
     post: apiPostMock,
-    postFormData: vi.fn(),
+    postFormData: apiPostFormDataMock,
   },
 }));
 
 import { buildStratifiedRandomSchedule } from "@/lib/vaultProctoring/captureHelpers";
+import * as captureHelpers from "@/lib/vaultProctoring/captureHelpers";
+import { useVaultDualCamera } from "@/lib/vaultProctoring/useVaultDualCamera";
 import { VaultBackCameraCard } from "@/components/proctoring/VaultBackCameraCard";
 import { InterviewLobby } from "@/components/dashboard/interviews/room/InterviewLobby";
 import { VaultProctoringPanel } from "@/components/admin/superadmin/VaultProctoringPanel";
@@ -436,5 +447,108 @@ describe("Vault AI Dual-Camera Proctoring", () => {
         custom_message: "At 14:22 IST, a second smartphone reading answers was visible behind your monitor.",
       })
     );
+  });
+
+  it("captures front and back photos every 30s and on suspicious activity via useVaultDualCamera", async () => {
+    vi.useFakeTimers();
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    try {
+      const jpegSpy = vi
+        .spyOn(captureHelpers, "captureCompressedJpeg")
+        .mockResolvedValue({ blob: new Blob(["jpg"], { type: "image/jpeg" }), width: 480, height: 360 });
+
+      apiPostMock.mockImplementation((path: string) => {
+        if (path === "/vault-proctoring/pair-session") {
+          return Promise.resolve({
+            pair_token: "tok_30s",
+            pair_code: "123456",
+            status: "connected",
+            is_live: true,
+            qr_path: "/proctor-cam?t=tok_30s",
+            qr_url: "https://aptrun.com/proctor-cam?t=tok_30s",
+            stun_servers: ["stun:stun.l.google.com:19302"],
+            expires_at: "2026-12-14T12:00:00Z",
+            scheduled_interval_seconds: 30,
+            scheduled_photos_target: 30,
+            retention_days: 30,
+          });
+        }
+        return Promise.resolve({ ok: true });
+      });
+
+      apiGetMock.mockResolvedValue({
+        pair_token: "tok_30s",
+        status: "connected",
+        is_live: true,
+        camera_label: "Rear",
+        scheduled_count: 0,
+        suspicious_count: 0,
+        preview_data_url: null,
+        webrtc_phone: null,
+        pending_desktop_capture: null,
+      });
+      apiPostFormDataMock.mockResolvedValue({ stored: true });
+
+      const fakeStream = {} as MediaStream;
+      const { result, unmount } = renderHook(() =>
+        useVaultDualCamera({
+          enabled: true,
+          interviewSlug: "mock-laravel-r1",
+          interviewLive: true,
+          interviewEnded: false,
+          frontCameraStream: fakeStream,
+          estimatedDurationSeconds: 900,
+        })
+      );
+
+      // Flush initial pair-session creation
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(result.current.pairToken).toBe("tok_30s");
+
+      // Advance 30s -> first scheduled capture
+      await act(async () => {
+        vi.advanceTimersByTime(30_000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Advance another 30s -> second scheduled capture
+      await act(async () => {
+        vi.advanceTimersByTime(30_000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const scheduledCalls = apiPostFormDataMock.mock.calls.filter(
+        ([path, form]) => path === "/vault-proctoring/photos" && (form as FormData).get("capture_trigger") === "scheduled"
+      );
+      expect(scheduledCalls.length).toBeGreaterThanOrEqual(2);
+      expect((scheduledCalls[0][1] as FormData).get("slot_index")).toBe("1");
+      expect((scheduledCalls[1][1] as FormData).get("slot_index")).toBe("2");
+
+      // Trigger suspicious activity capture
+      await act(async () => {
+        result.current.triggerSuspiciousCapture("tab_switch");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const suspiciousCalls = apiPostFormDataMock.mock.calls.filter(
+        ([path, form]) => path === "/vault-proctoring/photos" && (form as FormData).get("capture_trigger") === "suspicious"
+      );
+      expect(suspiciousCalls.length).toBe(1);
+      expect((suspiciousCalls[0][1] as FormData).get("suspicious_reason")).toBe("tab_switch");
+      expect((suspiciousCalls[0][1] as FormData).get("pair_token")).toBe("tok_30s");
+
+      unmount();
+      jpegSpy.mockRestore();
+    } finally {
+      playSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

@@ -5,9 +5,7 @@ import QRCode from "qrcode";
 import { api, ApiError, API_URL } from "@/lib/api";
 import { getToken } from "@/lib/auth";
 import {
-  buildStratifiedRandomSchedule,
   captureCompressedJpeg,
-  type ScheduledSlot,
 } from "./captureHelpers";
 
 export type DualCameraSurface = "interview" | "soft_skill" | "contest";
@@ -62,6 +60,7 @@ interface PairCreateResponse {
   qr_url: string;
   stun_servers: string[];
   expires_at: string;
+  scheduled_interval_seconds?: number;
   scheduled_photos_target: number;
   retention_days: number;
 }
@@ -77,13 +76,14 @@ interface PairStatusResponse {
   suspicious_count: number;
   preview_data_url: string | null;
   webrtc_phone: { answer?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit[] } | null;
+  pending_desktop_capture?: { trigger?: "suspicious"; reason?: string; requested_at?: number } | null;
 }
 
 /**
- * Manages Vault AI Interview dual-camera proctoring on the desktop:
+ * Manages Vault AI & Mock AI Interview dual-camera proctoring on the desktop:
  *  - Creates a QR pairing session for the candidate's back-side phone
  *  - Establishes optional WebRTC P2P preview (+ automatic JPEG heartbeat fallback)
- *  - Captures 5 stratified random compressed front-webcam photos over the interview duration
+ *  - Captures compressed front-webcam & back-phone photos every 30s throughout the session
  *  - Instantly captures front-webcam + triggers back-phone photo on any suspicious activity
  */
 export function useVaultDualCamera({
@@ -122,7 +122,8 @@ export function useVaultDualCamera({
   const [suspiciousCount, setSuspiciousCount] = useState(0);
 
   const stunServersRef = useRef<string[]>(["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]);
-  const targetPhotosRef = useRef<number>(5);
+  const targetPhotosRef = useRef<number>(240);
+  const intervalSecondsRef = useRef<number>(30);
   const frontVideoRef = useRef<HTMLVideoElement | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
@@ -137,6 +138,7 @@ export function useVaultDualCamera({
   const scheduleStartedRef = useRef(false);
   const slotTimersRef = useRef<number[]>([]);
   const scheduledFrontRef = useRef(0);
+  const scheduledSlotCounterRef = useRef(0);
   const lastSuspiciousAtRef = useRef<Record<string, number>>({});
   const pairTokenRef = useRef<string | null>(null);
 
@@ -168,7 +170,7 @@ export function useVaultDualCamera({
     v.style.height = "16px";
     v.srcObject = frontCameraStream;
     document.body.appendChild(v);
-    void v.play().catch(() => undefined);
+    void v.play()?.catch?.(() => undefined);
     frontVideoRef.current = v;
 
     return () => {
@@ -222,7 +224,8 @@ export function useVaultDualCamera({
       const fullQrUrl = baseOrigin && res.qr_path ? `${baseOrigin}${res.qr_path}` : res.qr_url;
 
       stunServersRef.current = res.stun_servers?.length ? res.stun_servers : ["stun:stun.l.google.com:19302"];
-      targetPhotosRef.current = res.scheduled_photos_target || 5;
+      targetPhotosRef.current = res.scheduled_photos_target || 240;
+      intervalSecondsRef.current = res.scheduled_interval_seconds || 30;
 
       setPairToken(res.pair_token);
       setPairCode(res.pair_code);
@@ -255,6 +258,7 @@ export function useVaultDualCamera({
     if (!enabled || !targetSlug) return;
     scheduleStartedRef.current = false;
     scheduledFrontRef.current = 0;
+    scheduledSlotCounterRef.current = 0;
     void createOrFetchPair();
     return () => {
       closeRtc();
@@ -380,6 +384,15 @@ export function useVaultDualCamera({
         setCameraLabel(res.camera_label);
         setScheduledBackCount(res.scheduled_count);
         if (res.preview_data_url) setPreviewDataUrl(res.preview_data_url);
+        if (res.pending_desktop_capture?.trigger === "suspicious" && interviewLive && !interviewEnded) {
+          const reason = res.pending_desktop_capture.reason ?? "back_camera_blocked";
+          const now = Date.now();
+          const last = lastSuspiciousAtRef.current[reason] ?? 0;
+          if (now - last >= 5000) {
+            lastSuspiciousAtRef.current[reason] = now;
+            void uploadFrontPhoto("suspicious", { reason });
+          }
+        }
 
         if (res.is_live && rtcStartedForTokenRef.current !== pairToken) {
           void startRtcOffer(pairToken);
@@ -508,10 +521,18 @@ export function useVaultDualCamera({
     ) => {
       if (!enabled || !targetSlug) return;
       const video = frontVideoRef.current;
-      if (!video) return;
-
-      const still = await captureCompressedJpeg(video, 480, 0.52);
-      if (!still) return;
+      const still = video ? await captureCompressedJpeg(video, 480, 0.52) : null;
+      if (!still) {
+        if (trigger === "suspicious" && pairTokenRef.current) {
+          void api
+            .post(`/vault-proctoring/pair-session/${encodeURIComponent(pairTokenRef.current)}/signal`, {
+              capture_trigger: "suspicious",
+              capture_reason: opts.reason ?? "suspicious_activity",
+            })
+            .catch(() => undefined);
+        }
+        return;
+      }
 
       const form = new FormData();
       form.append("image", still.blob, "front-webcam.jpg");
@@ -550,21 +571,38 @@ export function useVaultDualCamera({
     [enabled, surface, targetSlug]
   );
 
-  // Schedule 5 stratified random front-webcam photos across the Vault interview duration.
-
+  // Capture front & back camera photos every 30 seconds throughout the live interview/assessment.
   useEffect(() => {
     if (!enabled || !interviewLive || interviewEnded || scheduleStartedRef.current) return;
     scheduleStartedRef.current = true;
+    let cancelled = false;
+    const intervalMs = Math.max(10_000, (intervalSecondsRef.current || 30) * 1000);
 
-    const target = targetPhotosRef.current || 5;
-    const slots: ScheduledSlot[] = buildStratifiedRandomSchedule(estimatedDurationSeconds || 900, target);
-
-    slots.forEach((slot) => {
+    const scheduleNext = () => {
+      if (cancelled) return;
       const id = window.setTimeout(() => {
-        void uploadFrontPhoto("scheduled", { slotIndex: slot.slotIndex });
-      }, slot.offsetMs);
+        if (cancelled) return;
+        const slotIndex = Math.min(255, scheduledSlotCounterRef.current + 1);
+        scheduledSlotCounterRef.current = slotIndex;
+
+        void uploadFrontPhoto("scheduled", { slotIndex });
+        try {
+          if (dcRef.current?.readyState === "open") {
+            dcRef.current.send(JSON.stringify({ cmd: "capture_now", trigger: "scheduled", slotIndex }));
+          }
+        } catch {
+          /* Cache fallback from uploadFrontPhoto covers it */
+        }
+
+        scheduleNext();
+      }, intervalMs);
       slotTimersRef.current.push(id);
-    });
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+    };
   }, [enabled, interviewLive, interviewEnded, estimatedDurationSeconds, uploadFrontPhoto]);
 
   // Clear timers & WebRTC once interview finishes.
@@ -601,8 +639,17 @@ export function useVaultDualCamera({
   );
 
   const captureFinalScheduledIfNeeded = useCallback(async () => {
-    if (!enabled || scheduledFrontRef.current >= (targetPhotosRef.current || 5)) return;
-    await uploadFrontPhoto("scheduled", { slotIndex: scheduledFrontRef.current + 1, meta: { closing: true } });
+    if (!enabled || scheduledFrontRef.current > 0) return;
+    const slotIndex = Math.min(255, scheduledSlotCounterRef.current + 1);
+    scheduledSlotCounterRef.current = slotIndex;
+    await uploadFrontPhoto("scheduled", { slotIndex, meta: { closing: true } });
+    try {
+      if (dcRef.current?.readyState === "open") {
+        dcRef.current.send(JSON.stringify({ cmd: "capture_now", trigger: "scheduled", slotIndex }));
+      }
+    } catch {
+      /* Cache fallback covers it */
+    }
   }, [enabled, uploadFrontPhoto]);
 
   return {

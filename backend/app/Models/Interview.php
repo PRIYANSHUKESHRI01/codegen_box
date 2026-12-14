@@ -312,12 +312,26 @@ class Interview extends Model
     /**
      * Whether this interview runs under Dual-Camera (front webcam + back-side QR phone)
      * proctoring: all Vault AI, Mock/proctored AI Interviews, and Placement Drive AI Interview rounds
-     * (excluding study sets and Launchpad college assessments).
+     * (excluding study sets, student-built plain practice, and Launchpad college assessments).
      */
     public function requiresDualCameraProctoring(): bool
     {
-        if ($this->isStudyMode() || $this->isPractice()) {
+        if ($this->isStudyMode()) {
             return false;
+        }
+
+        if (! (bool) config('proctoring.vault_dual_camera.enabled', true)
+            || ! (bool) config('proctoring.vault_dual_camera.back_camera_required', true)) {
+            return false;
+        }
+
+        if ($this->isPractice()) {
+            $cfg = is_array($this->practice_config) ? $this->practice_config : [];
+
+            // Vault AI Qualification sets and Mock AI catalog rounds use interview_type = 'practice'
+            // to stay excluded from staff/admin lists, while still requiring dual-camera proctoring.
+            return ! empty($cfg['qualification_id'])
+                || in_array($cfg['source'] ?? null, ['mock_round', 'curated_set'], true);
         }
 
         if ($this->interview_type === self::INTERVIEW_TYPE_COLLEGE_ASSESSMENT) {

@@ -198,6 +198,9 @@ class VaultPhoneProctorController extends Controller
         Cache::put("vault_cam_owner:{$pair->pair_token}", (int) $user->id, $ttlMinutes * 60);
         Cache::put("vault_cam_live_phase:{$pair->pair_token}", false, 7200);
 
+        $intervalSeconds = max(10, (int) config('proctoring.vault_dual_camera.capture_interval_seconds', 30));
+        $durationSeconds = $this->resolveSessionDurationSeconds($pair);
+
         return response()->json([
             'pair_token' => $pair->pair_token,
             'pair_code' => $pair->pair_code,
@@ -207,7 +210,8 @@ class VaultPhoneProctorController extends Controller
             'qr_url' => $frontendBase !== '' ? $frontendBase.$qrPath : $qrPath,
             'stun_servers' => $this->iceServersList(),
             'expires_at' => $pair->expires_at->toIso8601String(),
-            'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
+            'scheduled_interval_seconds' => $intervalSeconds,
+            'scheduled_photos_target' => $this->scheduledTargetCount($durationSeconds, $intervalSeconds),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
         ]);
     }
@@ -263,6 +267,7 @@ class VaultPhoneProctorController extends Controller
         $includePreview = $request->boolean('preview', true);
         $previewDataUrl = $includePreview ? Cache::get("vault_cam_preview:{$pairToken}") : null;
         $rtcPhone = Cache::get("vault_cam_rtc:{$pairToken}:phone");
+        $pendingDesktopCapture = Cache::pull("vault_cam_desktop_cmd:{$pairToken}");
 
         return response()->json([
             'pair_token' => $pair->pair_token,
@@ -279,6 +284,7 @@ class VaultPhoneProctorController extends Controller
             'suspicious_count' => $pair->suspicious_count,
             'preview_data_url' => is_string($previewDataUrl) ? $previewDataUrl : null,
             'webrtc_phone' => is_array($rtcPhone) ? $rtcPhone : null,
+            'pending_desktop_capture' => is_array($pendingDesktopCapture) ? $pendingDesktopCapture : null,
         ]);
     }
 
@@ -294,7 +300,7 @@ class VaultPhoneProctorController extends Controller
             'ice_candidates' => ['nullable', 'array', 'max:30'],
             'capture_reason' => ['nullable', 'string', 'max:64'],
             'capture_trigger' => ['nullable', 'string', 'in:scheduled,suspicious'],
-            'slot_index' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'slot_index' => ['nullable', 'integer', 'min:1', 'max:255'],
             'preview_needed' => ['nullable', 'boolean'],
             'interview_live' => ['nullable', 'boolean'],
         ]);
@@ -360,7 +366,7 @@ class VaultPhoneProctorController extends Controller
             'contest_slug' => ['nullable', 'string', 'max:190'],
             'capture_trigger' => ['required', 'string', 'in:scheduled,suspicious'],
             'suspicious_reason' => ['nullable', 'string', 'max:64'],
-            'slot_index' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'slot_index' => ['nullable', 'integer', 'min:1', 'max:255'],
             'captured_at' => ['nullable', 'integer'],
             'pair_token' => ['nullable', 'string', 'max:64'],
             'meta' => ['nullable', 'string', 'max:2000'],
@@ -470,13 +476,24 @@ class VaultPhoneProctorController extends Controller
             return response()->json(['message' => $e->getMessage(), 'code' => 'bad_image'], 422);
         }
 
-        // If this is a suspicious event, automatically signal the back-side phone to take an instant photo too.
-        if ($validated['capture_trigger'] === VaultProctoringPhoto::TRIGGER_SUSPICIOUS && $pair !== null) {
-            Cache::put("vault_cam_cmd:{$pair->pair_token}", [
-                'trigger' => 'suspicious',
-                'reason' => $validated['suspicious_reason'] ?? 'suspicious_activity',
-                'requested_at' => now()->getTimestampMs(),
-            ], 60);
+        // Signal the back-side phone to take a matching photo too (instant on suspicious; synced via Cache fallback on scheduled).
+        if ($pair !== null) {
+            if ($validated['capture_trigger'] === VaultProctoringPhoto::TRIGGER_SUSPICIOUS) {
+                Cache::put("vault_cam_cmd:{$pair->pair_token}", [
+                    'trigger' => 'suspicious',
+                    'reason' => $validated['suspicious_reason'] ?? 'suspicious_activity',
+                    'requested_at' => now()->getTimestampMs(),
+                ], 60);
+            } elseif ($validated['capture_trigger'] === VaultProctoringPhoto::TRIGGER_SCHEDULED) {
+                $existingCmd = Cache::get("vault_cam_cmd:{$pair->pair_token}");
+                if (! is_array($existingCmd) || ($existingCmd['trigger'] ?? null) !== 'suspicious') {
+                    Cache::put("vault_cam_cmd:{$pair->pair_token}", [
+                        'trigger' => 'scheduled',
+                        'slot_index' => isset($validated['slot_index']) ? (int) $validated['slot_index'] : null,
+                        'requested_at' => now()->getTimestampMs(),
+                    ], 60);
+                }
+            }
         }
 
         return response()->json([
@@ -535,13 +552,8 @@ class VaultPhoneProctorController extends Controller
             VaultPhonePairSession::SURFACE_CONTEST => $pair->contest?->title ?? 'Coding Round',
             default => $pair->interview?->title ?? 'AI Interview',
         };
-        $durationMinutes = match ($pair->surface) {
-            VaultPhonePairSession::SURFACE_SOFT_SKILL => (int) ($pair->softSkillAssessment?->duration_minutes ?? 30),
-            VaultPhonePairSession::SURFACE_CONTEST => ($pair->contest && $pair->contest->start_at && $pair->contest->end_at)
-                ? max(15, (int) $pair->contest->start_at->diffInMinutes($pair->contest->end_at))
-                : 60,
-            default => (int) ($pair->interview?->practice_config['duration_minutes'] ?? 15),
-        };
+        $durationSeconds = $this->resolveSessionDurationSeconds($pair);
+        $intervalSeconds = max(10, (int) config('proctoring.vault_dual_camera.capture_interval_seconds', 30));
 
         return response()->json([
             'valid' => true,
@@ -551,8 +563,9 @@ class VaultPhoneProctorController extends Controller
             'status' => $pair->status,
             'candidate_first_name' => $firstName,
             'interview_title' => $targetTitle,
-            'duration_seconds' => max(300, min(7200, $durationMinutes * 60)),
-            'scheduled_photos_target' => (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5),
+            'duration_seconds' => $durationSeconds,
+            'scheduled_interval_seconds' => $intervalSeconds,
+            'scheduled_photos_target' => $this->scheduledTargetCount($durationSeconds, $intervalSeconds),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
             'stun_servers' => $this->iceServersList(),
             'expires_at' => $pair->expires_at->toIso8601String(),
@@ -754,7 +767,7 @@ class VaultPhoneProctorController extends Controller
             'image' => ['required', 'file', 'max:'.max(1, intdiv((int) config('proctoring.vault_dual_camera.max_upload_bytes', 512 * 1024), 1024))],
             'capture_trigger' => ['required', 'string', 'in:scheduled,suspicious'],
             'suspicious_reason' => ['nullable', 'string', 'max:64'],
-            'slot_index' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'slot_index' => ['nullable', 'integer', 'min:1', 'max:255'],
             'captured_at' => ['nullable', 'integer'],
             'meta' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -830,6 +843,16 @@ class VaultPhoneProctorController extends Controller
         }
 
         $pair->update(['last_heartbeat_at' => now()]);
+
+        // When the phone itself detects occlusion/tampering, tell the desktop to snap a matching front photo too.
+        if ($validated['capture_trigger'] === VaultProctoringPhoto::TRIGGER_SUSPICIOUS
+            && ($validated['suspicious_reason'] ?? null) === 'back_camera_blocked') {
+            Cache::put("vault_cam_desktop_cmd:{$pair->pair_token}", [
+                'trigger' => 'suspicious',
+                'reason' => 'back_camera_blocked',
+                'requested_at' => now()->getTimestampMs(),
+            ], 60);
+        }
 
         return response()->json([
             'stored' => $photo !== null,
@@ -937,6 +960,28 @@ class VaultPhoneProctorController extends Controller
      * Use an ultra-fast ephemeral cache store for 15-20 FPS binary live-preview frames
      * (never hitting the MySQL `cache` table when `CACHE_STORE=database`).
      */
+    private function resolveSessionDurationSeconds(VaultPhonePairSession $pair): int
+    {
+        $pair->loadMissing(['interview:id,practice_config', 'softSkillAssessment:id,duration_minutes', 'contest:id,start_at,end_at']);
+
+        $durationMinutes = match ($pair->surface) {
+            VaultPhonePairSession::SURFACE_SOFT_SKILL => (int) ($pair->softSkillAssessment?->duration_minutes ?? 30),
+            VaultPhonePairSession::SURFACE_CONTEST => ($pair->contest && $pair->contest->start_at && $pair->contest->end_at)
+                ? max(15, (int) $pair->contest->start_at->diffInMinutes($pair->contest->end_at))
+                : 60,
+            default => (int) ($pair->interview?->practice_config['duration_minutes'] ?? 15),
+        };
+
+        return max(300, min(7200, $durationMinutes * 60));
+    }
+
+    private function scheduledTargetCount(int $durationSeconds, int $intervalSeconds): int
+    {
+        $maxScheduled = max(1, (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 240));
+
+        return min($maxScheduled, max(1, (int) floor($durationSeconds / max(10, $intervalSeconds))));
+    }
+
     private function liveFrameStore(): CacheRepository
     {
         $default = (string) config('cache.default', 'file');

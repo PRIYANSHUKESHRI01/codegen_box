@@ -19,7 +19,7 @@ use RuntimeException;
  *
  * Designed for 2,000+ concurrent interview sessions:
  *  - Client sends already-scaled JPEG; server re-encodes with GD to guarantee <= ~30 KB/photo.
- *  - Scheduled random captures are capped at 5 per camera source per session.
+ *  - Scheduled periodic (every 30s) captures are bounded per camera source per session (default 240).
  *  - Suspicious-activity captures are always accepted (up to an abuse ceiling) and never blocked by scheduled caps.
  */
 class VaultProctoringPhotoService
@@ -67,7 +67,7 @@ class VaultProctoringPhotoService
 
         // Enforce per-session quotas so a broken/malicious client cannot flood the database.
         $limit = $captureTrigger === VaultProctoringPhoto::TRIGGER_SCHEDULED
-            ? (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 5)
+            ? (int) config('proctoring.vault_dual_camera.scheduled_photos_per_camera', 240)
             : (int) config('proctoring.vault_dual_camera.max_suspicious_per_camera', 40);
 
         if ($interviewSessionId !== null) {

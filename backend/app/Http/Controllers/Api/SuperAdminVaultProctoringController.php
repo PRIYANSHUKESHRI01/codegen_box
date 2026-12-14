@@ -232,7 +232,15 @@ class SuperAdminVaultProctoringController extends Controller
         // Global summary KPIs
         $summary = [
             'active_sessions' => InterviewSession::where('status', InterviewSession::STATUS_IN_PROGRESS)
-                ->whereHas('interview', fn ($q) => $q->whereNotNull('practice_config->qualification_id'))
+                ->where(function ($q) {
+                    $q->whereHas('interview', fn ($iq) => $iq->whereNotNull('practice_config->qualification_id')
+                        ->orWhereIn('practice_config->source', ['mock_round', 'curated_set']))
+                        ->orWhereExists(function ($sub) {
+                            $sub->selectRaw('1')
+                                ->from('vault_phone_pair_sessions')
+                                ->whereColumn('vault_phone_pair_sessions.interview_session_id', 'interview_sessions.id');
+                        });
+                })
                 ->count(),
             'connected_phones' => VaultPhonePairSession::where('status', VaultPhonePairSession::STATUS_CONNECTED)
                 ->where('last_heartbeat_at', '>=', now()->subSeconds($staleSeconds))
@@ -268,6 +276,7 @@ class SuperAdminVaultProctoringController extends Controller
         ]);
 
         $hasDualCam = ! empty($interviewSession->interview?->practice_config['qualification_id'])
+            || ($interviewSession->interview?->requiresDualCameraProctoring() ?? false)
             || VaultProctoringPhoto::where('interview_session_id', $interviewSession->id)->exists()
             || VaultPhonePairSession::where('interview_session_id', $interviewSession->id)->exists();
         abort_unless($interviewSession->interview !== null && $hasDualCam, 404);

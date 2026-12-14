@@ -1,5 +1,6 @@
 import { MarketingShell } from "@/components/marketing-site/MarketingShell";
 import { LegalPage, type LegalSection } from "@/components/marketing-site/LegalPage";
+import { CookiePrivacyCard } from "@/components/privacy/CookieConsentManager";
 import { buildPublicMetadata } from "@/lib/seo";
 
 export const metadata = buildPublicMetadata({
@@ -62,6 +63,14 @@ const SECTIONS: LegalSection[] = [
     ],
   },
   {
+    id: "cookies",
+    title: "Cookies and consent controls",
+    body: [
+      "AptRun separates strictly necessary cookies (authentication, security, exam integrity, and storing your consent receipt) from optional cookies (display preferences, analytics, and personalization).",
+      "Non-essential analytics and marketing cookies are disabled by default until you explicitly opt in, and we honor Global Privacy Control (GPC) browser signals. You can review or withdraw your consent at any time using the Cookie Preferences control below or in the site footer.",
+    ],
+  },
+  {
     id: "security-retention",
     title: "Security and retention",
     body: [
@@ -87,9 +96,10 @@ export default function PrivacyPage() {
       <LegalPage
         eyebrow="Legal"
         title="Privacy Policy"
-        updated="October 2026"
+        updated="December 2026"
         intro="Plain-language detail on what AptRun collects, who can see it, and the choices you have."
         sections={SECTIONS}
+        footerSlot={<CookiePrivacyCard />}
       />
     </MarketingShell>
   );

@@ -6,6 +6,7 @@ import { AuthProvider } from "@/lib/AuthContext";
 import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { NotificationRuntime } from "@/components/notifications/NotificationRuntime";
 import { ActivityRuntime } from "@/components/system/ActivityRuntime";
+import { CookieConsentManager } from "@/components/privacy/CookieConsentManager";
 import { InspectGuard } from "@/components/system/InspectGuard";
 import { MobileExamGuard } from "@/components/system/MobileExamGuard";
 import { RouteSyncGuard } from "@/components/navigation/RouteSyncGuard";
@@ -155,6 +156,8 @@ export default function RootLayout({
           <NotificationRuntime />
           {/* Where the signed-in person is (screen, time, scroll depth) for Superadmin → Live Activity. Silent; see lib/activityTracker. */}
           <ActivityRuntime />
+          {/* Enterprise GDPR/DPDP Cookie & Privacy Consent banner + Preferences modal */}
+          <CookieConsentManager />
           {/* AptBot Instant Placement & Support Chatbot */}
           <AptBotWidget />
         </AuthProvider>

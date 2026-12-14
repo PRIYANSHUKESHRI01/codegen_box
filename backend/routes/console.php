@@ -35,6 +35,13 @@ Schedule::command('vault:sync')->everyMinute()->withoutOverlapping(5);
 // Every five minutes: when Mellow Vault books a student AptRun delivered (VAULT_SYNC_DRIVER=database only; a no-op otherwise), mark them hired here.
 Schedule::command('vault:pull-outcomes')->everyFiveMinutes()->withoutOverlapping(5);
 
+// Every minute: track newly added rows in `users` (including direct DB inserts from Mellow Vault)
+// and automatically assign AptRun IDs + send one-time AptRun welcome emails.
+Schedule::command('users:track-new --max-emails=150')
+    ->everyMinute()
+    ->withoutOverlapping(5)
+    ->onOneServer();
+
 // Every five minutes: sync developer profile completion % & pro_id stack from mellow_vault.developer_details_tb and invite >=90% users to Vault AI Interview.
 Schedule::command('mellow-vault:sync-profile-completion')->everyFiveMinutes()->withoutOverlapping(10);
 

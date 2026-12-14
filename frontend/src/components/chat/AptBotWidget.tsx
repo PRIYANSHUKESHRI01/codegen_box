@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "@/lib/toast";
 import {
-  Bot,
   Sparkles,
   X,
   RotateCcw,
@@ -47,6 +46,98 @@ export function AptBotBrand({ className }: { className?: string }) {
       <span className="text-[#FFD352]" aria-hidden="true">Bot</span>
       <span className="sr-only">aptBot</span>
     </span>
+  );
+}
+
+/**
+ * Custom flagship AptBot vector emblem:
+ * - Precision speech-visor silhouette in frosted crisp white
+ * - Deep obsidian-sapphire glass visor with luminous cyan-white AI eyes
+ * - Signature AptRun gold (#FFD352) 4-point AI spark crest
+ */
+export function AptBotMark({
+  className,
+  animated = false,
+}: {
+  className?: string;
+  animated?: boolean;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const shellId = `aptbot-shell-${uid}`;
+  const visorId = `aptbot-visor-${uid}`;
+  const eyeId = `aptbot-eye-${uid}`;
+  const sparkId = `aptbot-spark-${uid}`;
+
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={cn("select-none", className)}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={shellId} x1="6" y1="6" x2="26" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#E0F2FE" />
+        </linearGradient>
+        <linearGradient id={visorId} x1="8" y1="10" x2="24" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#0B132B" />
+          <stop offset="100%" stopColor="#1E3A8A" />
+        </linearGradient>
+        <linearGradient id={eyeId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#7DD3FC" />
+        </linearGradient>
+        <linearGradient id={sparkId} x1="22" y1="2.5" x2="29.5" y2="10.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="55%" stopColor="#FFD352" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+
+      {/* Frosted white speech-visor body */}
+      <path
+        d="M5 14C5 9.85786 8.35786 6.5 12.5 6.5H19.5C23.6421 6.5 27 9.85786 27 14V17C27 21.1421 23.6421 24.5 19.5 24.5H13.4L8.95 27.62C8.36 28.03 7.55 27.61 7.55 26.89V23.92C5.98 22.64 5 20.69 5 18.5V14Z"
+        fill={`url(#${shellId})`}
+      />
+
+      {/* Recessed obsidian-sapphire glass visor */}
+      <rect
+        x="8.25"
+        y="10"
+        width="15.5"
+        height="11"
+        rx="5.5"
+        fill={`url(#${visorId})`}
+      />
+
+      {/* Luminous cyan-white capsule eyes */}
+      <rect
+        x="11.8"
+        y="13.2"
+        width="2.4"
+        height="4.6"
+        rx="1.2"
+        fill={`url(#${eyeId})`}
+        className={animated ? "transition-transform duration-300 origin-center group-hover:scale-y-110" : undefined}
+      />
+      <rect
+        x="17.8"
+        y="13.2"
+        width="2.4"
+        height="4.6"
+        rx="1.2"
+        fill={`url(#${eyeId})`}
+        className={animated ? "transition-transform duration-300 origin-center group-hover:scale-y-110" : undefined}
+      />
+
+      {/* AptRun gold 4-point AI spark crest */}
+      <path
+        d="M25.5 2.4L26.52 5.48L29.6 6.5L26.52 7.52L25.5 10.6L24.48 7.52L21.4 6.5L24.48 5.48L25.5 2.4Z"
+        fill={`url(#${sparkId})`}
+      />
+    </svg>
   );
 }
 
@@ -644,7 +735,7 @@ export function AptBotWidget() {
 
   return (
     <>
-      {/* ── RIGHT-EDGE DOCKED BLUE CIRCLE LAUNCHER (EXPANDS "Ask aptBot" ON HOVER) ── */}
+      {/* ── RIGHT-EDGE DOCKED ORB LAUNCHER (EXPANDS "Ask aptBot" PILL ON HOVER) ── */}
       <AnimatePresence>
         {!isOpen && (
           <motion.div
@@ -665,28 +756,32 @@ export function AptBotWidget() {
                 <motion.button
                   key="aptbot-hover-pill"
                   type="button"
-                  initial={{ opacity: 0, x: 16, scale: 0.85 }}
+                  initial={{ opacity: 0, x: 16, scale: 0.9 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 14, scale: 0.85 }}
+                  exit={{ opacity: 0, x: 14, scale: 0.9 }}
                   transition={{ type: "spring", stiffness: 420, damping: 28 }}
                   onClick={() => {
                     setIsHovered(false);
                     setIsOpen(true);
                   }}
-                  className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 shadow-lg shadow-indigo-950/15 transition-colors hover:border-[#3E9DEF] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+                  className="group flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-2 text-xs font-medium text-slate-800 shadow-[0_8px_24px_-4px_rgba(15,23,42,0.14),0_2px_6px_rgba(37,99,235,0.08)] backdrop-blur-md transition-all hover:border-[#3E9DEF]/70 hover:shadow-[0_10px_28px_-4px_rgba(62,157,239,0.28)] dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100"
                 >
-                  <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-                  <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200">
+                  <span className="relative flex h-2 w-2 shrink-0 items-center justify-center">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65 motion-reduce:hidden" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="flex items-center gap-1 font-semibold tracking-tight text-slate-800 dark:text-slate-100">
                     <span>Ask</span>
                     <AptBotBrand className="text-xs" />
                   </span>
+                  <ArrowRight className="h-3 w-3 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#3E9DEF]" aria-hidden />
                 </motion.button>
               )}
             </AnimatePresence>
 
             <motion.button
               type="button"
-              whileHover={{ scale: 1.06 }}
+              whileHover={{ scale: 1.07, y: -1 }}
               whileTap={{ scale: 0.94 }}
               onFocus={() => setIsHovered(true)}
               onBlur={() => setIsHovered(false)}
@@ -697,10 +792,29 @@ export function AptBotWidget() {
               title="Open aptBot Assistant"
               aria-label="Open AptBot Instant Assistant"
               data-testid="aptbot-docked-circle"
-              className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-[#2563EB] via-[#3E9DEF] to-indigo-600 text-white shadow-xl shadow-[#3E9DEF]/35 ring-2 ring-white/80 transition-shadow hover:shadow-2xl hover:shadow-[#3E9DEF]/50 focus:outline-none focus:ring-4 focus:ring-[#3E9DEF]/40 dark:ring-slate-900/90"
+              className="group relative flex h-[52px] w-[52px] items-center justify-center rounded-full border border-white/25 bg-[radial-gradient(circle_at_30%_25%,#60A5FA_0%,#2563EB_45%,#1E1B4B_100%)] text-white shadow-[0_12px_28px_-6px_rgba(37,99,235,0.55),0_4px_10px_-2px_rgba(15,23,42,0.28),inset_0_1px_1px_rgba(255,255,255,0.45)] transition-all duration-200 hover:shadow-[0_16px_34px_-6px_rgba(62,157,239,0.68),0_4px_12px_-2px_rgba(30,27,75,0.35),inset_0_1px_1.5px_rgba(255,255,255,0.6)] focus:outline-none focus:ring-4 focus:ring-[#3E9DEF]/40"
             >
-              <Bot className="h-5 w-5 drop-shadow-sm" aria-hidden />
-              <span className="absolute left-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400 dark:border-slate-900" />
+              {/* Ambient hover glow rim */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-tr from-[#3E9DEF]/35 via-indigo-400/20 to-[#FFD352]/30 opacity-0 blur-md transition-opacity duration-300 group-hover:opacity-100"
+              />
+              {/* Specular top highlight */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[2px] rounded-full bg-gradient-to-b from-white/20 via-transparent to-transparent"
+              />
+              <AptBotMark
+                animated
+                className="relative z-10 h-7 w-7 drop-shadow-[0_2px_6px_rgba(15,23,42,0.35)] transition-transform duration-200 group-hover:scale-105"
+              />
+              {/* Refined bottom-right online beacon */}
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0.5 right-0.5 z-20 flex h-3 w-3 items-center justify-center rounded-full border-2 border-[#1E3A8A] bg-emerald-400 shadow-xs"
+              >
+                <span className="h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50 motion-reduce:hidden" />
+              </span>
             </motion.button>
           </motion.div>
         )}
@@ -719,11 +833,11 @@ export function AptBotWidget() {
             className="fixed bottom-6 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[430px] max-h-[82vh] h-[640px] bg-white dark:bg-[#0E1117] border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl shadow-indigo-950/25 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100 antialiased font-sans"
           >
             {/* ── Sleek Modern Header ── */}
-            <div className="px-4 py-3 bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 text-white flex items-center justify-between shrink-0 shadow-sm">
-              <div className="flex items-center gap-2.5">
-                <div className="relative p-2 rounded-xl bg-white/15 backdrop-blur border border-white/20 text-white shadow-xs">
-                  <Bot className="w-4 h-4" />
-                  <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-400 border-2 border-indigo-600 rounded-full" />
+            <div className="px-4 py-3 bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#312E81] text-white flex items-center justify-between shrink-0 border-b border-white/10 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-white/12 backdrop-blur-md border border-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
+                  <AptBotMark className="h-5 w-5" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 bg-emerald-400 border-2 border-[#1E3A8A] rounded-full" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5 font-bold tracking-tight text-sm">

@@ -16,6 +16,7 @@ class StudentCertificateController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        $user->ensureAptrunId();
 
         $certificates = Schema::hasTable('certificates')
             ? Certificate::query()

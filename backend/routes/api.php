@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\AptBotController;
 use App\Http\Controllers\Api\ArticleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\CookieConsentController;
 use App\Http\Controllers\Api\ContestController;
 use App\Http\Controllers\Api\ContestProctoringController;
 use App\Http\Controllers\Api\GuardianController;
@@ -249,6 +250,10 @@ Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('/blog/media/{filename}', [PublicBlogController::class, 'media']);
     Route::get('/blog/{slug}', [PublicBlogController::class, 'show']);
     Route::post('/blog/{slug}/engagement', [PublicBlogController::class, 'trackEngagement']);
+
+    // Enterprise Cookie & Privacy Consent Management
+    Route::get('/cookie-consent/policy', [CookieConsentController::class, 'policy']);
+    Route::post('/cookie-consent', [CookieConsentController::class, 'store']);
 });
 
 // The pricing page's live price list. Its own named limiter, not the 60/min group above: the
@@ -342,6 +347,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     Route::get('/me/sessions', [AuthController::class, 'sessions']);
     Route::delete('/me/sessions/{tokenId}', [AuthController::class, 'revokeSession']);
     Route::get('/me/certificates', [StudentCertificateController::class, 'index']);
+    Route::get('/me/cookie-consent', [CookieConsentController::class, 'mine']);
 
     // The recruiter-ready profile extension (bio/links/skills/resume) —
     // student-only, see StudentProfileController's docblock on why this is

@@ -45,10 +45,24 @@ class SendWelcomeEmail implements ShouldQueue
     {
         $user = User::find($this->userId);
 
-        if (! $user) {
+        if (! $user || $user->is_blocked || empty($user->email) || ! filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
             return;
         }
 
+        if ($user->credentials_email_sent_at !== null) {
+            return;
+        }
+
+        if (User::hasWelcomeEmailSentColumn() && $user->welcome_email_sent_at !== null) {
+            return;
+        }
+
+        $user->ensureAptrunId();
+
         Mail::to($user->email)->send(new WelcomeMail($user));
+
+        if (User::hasWelcomeEmailSentColumn()) {
+            $user->forceFill(['welcome_email_sent_at' => now()])->saveQuietly();
+        }
     }
 }

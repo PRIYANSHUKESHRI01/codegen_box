@@ -539,7 +539,11 @@ class AdminController extends Controller
         }
 
         $page = $query->latest()->paginate(50);
-        $page->getCollection()->transform(fn (User $u) => \App\Services\Vault\MellowVaultProfileSyncService::attachOriginAttributes($u));
+        $page->getCollection()->transform(function (User $u) {
+            $u->ensureAptrunId();
+
+            return \App\Services\Vault\MellowVaultProfileSyncService::attachOriginAttributes($u);
+        });
 
         return $page;
     }

@@ -16,7 +16,7 @@ class BackfillAptrunIds extends Command
 
     protected $description = 'Assign unique APTUSR IDs to any existing users missing one';
 
-    public function handle(): int
+    public function handle(\App\Services\UserOnboardingTrackerService $tracker): int
     {
         if (! User::hasAptrunIdColumn()) {
             $this->error('Column users.aptrun_id does not exist yet. Run php artisan migrate first.');
@@ -25,20 +25,7 @@ class BackfillAptrunIds extends Command
         }
 
         $chunk = max(50, min(5000, (int) $this->option('chunk')));
-        $updated = 0;
-
-        DB::table('users')
-            ->whereNull('aptrun_id')
-            ->orderBy('id')
-            ->select(['id', 'created_at'])
-            ->chunkById($chunk, function ($rows) use (&$updated) {
-                foreach ($rows as $row) {
-                    $updated += DB::table('users')
-                        ->where('id', $row->id)
-                        ->whereNull('aptrun_id')
-                        ->update(['aptrun_id' => User::formatAptrunId((int) $row->id, $row->created_at)]);
-                }
-            });
+        $updated = $tracker->assignMissingAptrunIds(chunk: $chunk);
 
         $this->info("Assigned AptRun IDs to {$updated} user(s).");
 

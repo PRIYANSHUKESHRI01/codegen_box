@@ -189,6 +189,7 @@ class SuperAdminController extends Controller
         // MarketingLeadController::leadSummary(), never run across the whole
         // unfiltered table.
         $page->getCollection()->transform(function (User $user) use ($credentialStates) {
+            $user->ensureAptrunId();
             $user->credential_state = $credentialStates[$user->id] ?? IssuedCredentialVault::STATE_NOT_RECORDED;
             $coverage = $user->subscriptionCoverage();
             $user->subscription_plan_name = $coverage['plan']?->name;

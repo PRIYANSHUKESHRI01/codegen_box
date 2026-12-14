@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import { activityTracker } from "@/lib/activityTracker";
+import { useCookieConsent } from "@/lib/cookieConsent";
 
 /** A page's own tab ("/superadmin?tab=students", "/admin/placements?tab=drives"): the only part of the query string that is reported. */
 const TAB_KEYS = ["tab", "section"];
@@ -30,13 +31,14 @@ function Reporter() {
 }
 
 /**
- * Mounted once at the root, inside AuthProvider: while someone is signed in (and is not a superadmin) it tells the server which screen
- * they are on, for how long and how far down they scrolled, so Superadmin -> Live Activity can show it (see lib/activityTracker).
- * Starts on sign-in, stops on sign-out. Renders nothing.
+ * Mounted once at the root, inside AuthProvider: while someone is signed in (and is not a superadmin) and has
+ * consented to analytics cookies, it tells the server which screen they are on, for how long and how far down
+ * they scrolled, so Superadmin -> Live Activity can show it (see lib/activityTracker).
  */
 export function ActivityRuntime() {
   const { user, status } = useAuth();
-  const track = status === "ready" && !!user && user.role !== "superadmin";
+  const { canTrackAnalytics } = useCookieConsent();
+  const track = status === "ready" && !!user && user.role !== "superadmin" && canTrackAnalytics;
   const userId = track ? user.id : null;
 
   useEffect(() => {

@@ -319,6 +319,8 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'credentials_email_sent_at' => 'datetime',
+            'welcome_email_sent_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'permissions' => 'array',
@@ -444,14 +446,7 @@ class User extends Authenticatable
         });
 
         static::created(function (User $user) {
-            if (! self::hasAptrunIdColumn() || ! empty($user->aptrun_id)) {
-                return;
-            }
-
-            $code = self::formatAptrunId((int) $user->id, $user->created_at);
-            DB::table('users')->where('id', $user->id)->whereNull('aptrun_id')->update(['aptrun_id' => $code]);
-            $user->setAttribute('aptrun_id', $code);
-            $user->syncOriginalAttribute('aptrun_id');
+            $user->ensureAptrunId();
         });
 
         static::saved(function (User $user) {
@@ -504,6 +499,40 @@ class User extends Authenticatable
         static $present = false;
 
         return $present || ($present = Schema::hasColumn('users', 'aptrun_id'));
+    }
+
+    /** Whether `users.welcome_email_sent_at` exists yet (safe when code deploys ahead of `migrate`). */
+    public static function hasWelcomeEmailSentColumn(): bool
+    {
+        static $present = false;
+
+        return $present || ($present = Schema::hasColumn('users', 'welcome_email_sent_at'));
+    }
+
+    /** Assigns a unique AptRun ID (e.g. APTUSR260001) to this user if missing and returns it. */
+    public function ensureAptrunId(): ?string
+    {
+        if (! self::hasAptrunIdColumn()) {
+            return null;
+        }
+
+        if (! empty($this->aptrun_id)) {
+            return (string) $this->aptrun_id;
+        }
+
+        $code = self::formatAptrunId((int) $this->id, $this->created_at);
+        DB::table('users')
+            ->where('id', $this->id)
+            ->where(function ($q) {
+                $q->whereNull('aptrun_id')->orWhere('aptrun_id', '');
+            })
+            ->update(['aptrun_id' => $code]);
+
+        $resolved = (string) (DB::table('users')->where('id', $this->id)->value('aptrun_id') ?: $code);
+        $this->setAttribute('aptrun_id', $resolved);
+        $this->syncOriginalAttribute('aptrun_id');
+
+        return $resolved;
     }
 
     /** Deterministic, zero-collision human-readable ID, e.g. APTUSR260001. */

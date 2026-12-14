@@ -273,6 +273,8 @@ class AuthController extends Controller
     /** Load college/company relations only when the user actually belongs to one. */
     private function hydrateAuthUser(User $user): User
     {
+        $user->ensureAptrunId();
+
         $relations = [];
         if ($user->college_id !== null) {
             $relations[] = 'college.collegeDepartments';

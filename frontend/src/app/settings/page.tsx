@@ -65,6 +65,7 @@ import { MySubscriptionResponse, SubscriptionCoverage } from "@/types/subscripti
 import { BranchTrackSection } from "@/components/settings/BranchTrackSection";
 import { CollegeDepartmentsSection } from "@/components/settings/CollegeDepartmentsSection";
 import { MyCertificatesSection } from "@/components/settings/MyCertificatesSection";
+import { CookiePrivacyCard } from "@/components/privacy/CookieConsentManager";
 import { branchName, useBranchCatalog } from "@/lib/branches";
 import { useToast, type ToastTrigger } from "@/lib/toast";
 
@@ -1040,6 +1041,8 @@ export default function SettingsPage() {
               <Toggle checked={false} label="Two-factor authentication (coming soon)" onChange={() => triggerToast("Two-factor authentication isn't available yet.")} />
             </div>
           </section>
+
+          <CookiePrivacyCard />
 
           <section className="p-5 sm:p-6 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-4">
             <div>

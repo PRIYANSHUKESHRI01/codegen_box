@@ -4,7 +4,7 @@
                             <span style="display:inline-block; background-color:#D1FAE5; color:#065F46; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; padding:5px 12px; border-radius:999px; margin-bottom:4px;">
                                 Account Created
                             </span>
-                            <h1 class="em-h" style="font-size:24px; line-height:1.28; font-weight:800; letter-spacing:-0.02em; margin:14px 0 10px 0; color:#0F172A;">Welcome to AptRun, {{ $user->name }}</h1>
+                            <h1 class="em-h" style="font-size:24px; line-height:1.28; font-weight:800; letter-spacing:-0.02em; margin:14px 0 10px 0; color:#0F172A;">Welcome to AptRun, {{ trim((string) $user->name) !== '' ? $user->name : 'Developer' }}</h1>
                             <p class="em-p" style="font-size:15px; line-height:1.7; color:#475569; margin:0 0 20px 0;">
                                 Your account is ready. Solve problems in the practice arena, enter rated contests against
                                 other coders, and track your rating and streak as you build toward placement season.
@@ -19,6 +19,11 @@
                                         <p class="em-p" style="font-size:13px; color:#374151; margin:0; line-height:1.6;">
                                             Signed up with: <strong class="em-h" style="color:#111827; font-family: 'SF Mono', Consolas, monospace;">{{ $user->email }}</strong>
                                         </p>
+                                        @if (! empty($user->aptrun_id))
+                                        <p class="em-p" style="font-size:13px; color:#374151; margin:8px 0 0 0; line-height:1.6;">
+                                            Your AptRun ID: <strong class="em-h" style="color:#4F46E5; font-family: 'SF Mono', Consolas, monospace;">{{ $user->aptrun_id }}</strong>
+                                        </p>
+                                        @endif
                                     </td>
                                 </tr>
                             </table>

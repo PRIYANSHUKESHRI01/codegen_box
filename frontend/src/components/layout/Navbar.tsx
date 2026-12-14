@@ -61,10 +61,10 @@ export function Navbar() {
             </Link>
 
             {/* Desktop Navigation */}
-            <DesktopNav onOpenSearch={() => setSearchOpen(true)} />
+            <DesktopNav />
 
             {/* Mobile Navigation Controls */}
-            <MobileNav onToggleMenu={() => setMobileMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
+            <MobileNav onToggleMenu={() => setMobileMenuOpen(true)} />
           </div>
         </Container>
       </header>

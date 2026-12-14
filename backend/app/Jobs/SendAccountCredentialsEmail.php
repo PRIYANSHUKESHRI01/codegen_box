@@ -93,6 +93,11 @@ class SendAccountCredentialsEmail implements ShouldQueue, ShouldBeEncrypted
 
         Mail::to($user->email)->send(new AccountCredentialsMail($user, $this->plainPassword));
 
-        $user->forceFill(['credentials_email_sent_at' => now()])->save();
+        $updates = ['credentials_email_sent_at' => now()];
+        if (User::hasWelcomeEmailSentColumn() && $user->welcome_email_sent_at === null) {
+            $updates['welcome_email_sent_at'] = now();
+        }
+
+        $user->forceFill($updates)->save();
     }
 }

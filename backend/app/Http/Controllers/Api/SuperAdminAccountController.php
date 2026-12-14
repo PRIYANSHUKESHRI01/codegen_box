@@ -353,6 +353,8 @@ class SuperAdminAccountController extends Controller
     /** @return array<string, mixed> */
     private function identity(User $user): array
     {
+        $user->ensureAptrunId();
+
         return [
             'id' => $user->id,
             'aptrun_id' => $user->aptrun_id ?? null,

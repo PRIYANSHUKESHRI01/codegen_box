@@ -8,6 +8,7 @@ import { LogoBadge, Wordmark } from "@/components/brand/Logo";
 import type { Tone } from "@/components/ui/tones";
 import { FEATURE_PAGES, FOOTER_FEATURE_GROUPS, featureHref } from "@/data/featurePages";
 import { api, ApiError } from "@/lib/api";
+import { openCookiePreferences } from "@/lib/cookieConsent";
 import { cn } from "@/lib/utils";
 
 const SUPPORT_EMAIL = "support@aptrun.com";
@@ -384,6 +385,15 @@ export function Footer() {
             {LEGAL_LINKS.map((link) => (
               <FooterAnchor key={link.label} link={link} />
             ))}
+            <button
+              type="button"
+              onClick={openCookiePreferences}
+              className={cn("group inline-flex items-center gap-1 rounded-sm text-sm font-medium transition-colors hover:text-white focus-visible:text-white", INK, FOCUS)}
+            >
+              <span className="relative after:absolute after:left-0 after:-bottom-0.5 after:h-px after:w-0 after:bg-current after:transition-all after:duration-300 group-hover:after:w-full">
+                Cookie Preferences
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}

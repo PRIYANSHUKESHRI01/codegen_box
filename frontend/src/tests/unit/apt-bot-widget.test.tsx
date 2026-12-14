@@ -226,4 +226,15 @@ describe("<AptBotWidget />", () => {
     rerender(<AptBotWidget />);
     expect(container.firstChild).toBeNull();
   });
+
+  it("renders custom AptBotMark SVG emblem in the launcher orb and panel header", () => {
+    render(<AptBotWidget />);
+    const orb = screen.getByTestId("aptbot-docked-circle");
+    const orbSvg = orb.querySelector("svg[viewBox='0 0 32 32']");
+    expect(orbSvg).not.toBeNull();
+
+    fireEvent.click(orb);
+    const panel = screen.getByText(/Instant AI/i).closest("div.fixed");
+    expect(panel?.querySelector("svg[viewBox='0 0 32 32']")).not.toBeNull();
+  });
 });

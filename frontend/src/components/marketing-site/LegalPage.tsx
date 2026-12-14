@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Container } from "@/components/layout/Container";
 import { PageHero } from "@/components/marketing-site/PageHero";
@@ -15,10 +16,11 @@ interface LegalPageProps {
   updated: string;
   intro: string;
   sections: LegalSection[];
+  footerSlot?: ReactNode;
 }
 
 /** Long-form layout for the privacy policy and terms: sticky contents list beside readable prose. */
-export function LegalPage({ eyebrow, title, updated, intro, sections }: LegalPageProps) {
+export function LegalPage({ eyebrow, title, updated, intro, sections, footerSlot }: LegalPageProps) {
   return (
     <>
       <PageHero eyebrow={eyebrow} title={title} description={intro} />
@@ -66,6 +68,8 @@ export function LegalPage({ eyebrow, title, updated, intro, sections }: LegalPag
                   </section>
                 ))}
               </div>
+
+              {footerSlot && <div className="mt-10">{footerSlot}</div>}
 
               <div className="mt-12 pt-6 border-t border-border-subtle text-sm text-text-secondary">
                 Questions about this page? <Link href="/contact" className="font-bold text-accent-primary hover:underline">Contact us</Link> or write to{" "}

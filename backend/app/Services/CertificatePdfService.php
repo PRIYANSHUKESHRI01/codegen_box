@@ -195,19 +195,24 @@ SVG;
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 
-    /** Clean calligraphic signatory vector trace. */
+    /** Official AptRun Credential Authority signature (high-res transparent PNG, with SVG fallback). */
     private function signatureDataUri(): string
     {
         static $cached = null;
 
         if ($cached === null) {
-            $svg = <<<'SVG'
+            $path = resource_path('brand/aptrun-signature.png');
+            if (is_file($path)) {
+                $cached = 'data:image/png;base64,'.base64_encode((string) file_get_contents($path));
+            } else {
+                $svg = <<<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" width="180" height="44" viewBox="0 0 180 44">
   <path d="M12 31 C20 11, 28 8, 28 29 C28 19, 36 16, 40 28 C44 19, 52 17, 56 27 C62 10, 68 8, 68 29 C72 22, 82 20, 88 26 C95 16, 108 14, 114 25 C124 21, 146 21, 168 20" fill="none" stroke="#0B1D3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M16 36 C56 32, 112 31, 164 33" fill="none" stroke="#C89B3C" stroke-width="1.2" stroke-linecap="round"/>
 </svg>
 SVG;
-            $cached = 'data:image/svg+xml;base64,'.base64_encode($svg);
+                $cached = 'data:image/svg+xml;base64,'.base64_encode($svg);
+            }
         }
 
         return $cached;

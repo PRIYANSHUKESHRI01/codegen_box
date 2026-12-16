@@ -8,6 +8,7 @@ export interface VerifiedCertificate {
   title: string;
   description: string | null;
   program_name: string | null;
+  tech_stack?: string | null;
   grade_or_score: string | null;
   recipient_name: string;
   recipient_aptrun_id: string | null;
@@ -56,6 +57,7 @@ export interface GlobalSearchResponse {
 export interface AdminCertificate extends VerifiedCertificate {
   id: number;
   milestone_key?: string | null;
+  template_id?: number | null;
   user_id: number | null;
   college_id: number | null;
   recipient_email: string | null;
@@ -83,4 +85,34 @@ export interface AdminCertificatesResponse {
     active: number;
     revoked: number;
   };
+}
+
+export interface CertificateTemplateTechStack {
+  key: string;
+  label: string;
+  group?: string;
+}
+
+export interface CertificateTemplate {
+  id: number;
+  slug: string;
+  name: string;
+  category: string;
+  category_label: string;
+  icon: string;
+  badge_color: string;
+  requires_tech_stack: boolean;
+  tech_stack_label: string | null;
+  tech_stack_source: string | null;
+  tech_stacks: CertificateTemplateTechStack[];
+  title_template: string;
+  program_template: string | null;
+  description_template: string | null;
+  default_grade_or_score: string | null;
+  sort_order: number;
+}
+
+export interface CertificateTemplatesResponse {
+  templates: CertificateTemplate[];
+  categories: CertificateCategoryOption[];
 }

@@ -287,6 +287,7 @@ class DatabaseSeeder extends Seeder
         $this->call(BlogSeeder::class);
         $this->call(VaultProctoringSeeder::class);
         $this->call(CollegeDepartmentsBackfillSeeder::class);
+        $this->call(CertificateTemplateSeeder::class);
         $this->call(CertificateSeeder::class);
     }
 }

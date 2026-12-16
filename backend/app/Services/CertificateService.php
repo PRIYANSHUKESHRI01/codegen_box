@@ -53,6 +53,8 @@ class CertificateService
         }
 
         $hasMilestoneCol = Schema::hasColumn('certificates', 'milestone_key');
+        $hasTemplateCol = Schema::hasColumn('certificates', 'template_id');
+        $hasTechStackCol = Schema::hasColumn('certificates', 'tech_stack');
 
         $payload = [
             'certificate_code' => $code,
@@ -76,6 +78,14 @@ class CertificateService
 
         if ($hasMilestoneCol && ! empty($data['milestone_key'])) {
             $payload['milestone_key'] = (string) $data['milestone_key'];
+        }
+
+        if ($hasTemplateCol && ! empty($data['template_id'])) {
+            $payload['template_id'] = (int) $data['template_id'];
+        }
+
+        if ($hasTechStackCol && isset($data['tech_stack']) && trim((string) $data['tech_stack']) !== '') {
+            $payload['tech_stack'] = trim((string) $data['tech_stack']);
         }
 
         $cert = Certificate::create($payload);

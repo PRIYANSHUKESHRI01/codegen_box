@@ -140,7 +140,7 @@
         }
         .sig-line {
             border-top: 1pt solid #0B1D3A;
-            width: 170pt;
+            width: 195pt;
             padding-top: 4pt;
             font-size: 8.2pt;
             font-weight: bold;
@@ -266,14 +266,18 @@
                         <td style="padding: 6pt 26pt 14pt 26pt; vertical-align: bottom; height: 112pt;">
                             <table style="width: 100%; border-top: 0.9pt solid #E2E8F0;" cellpadding="0" cellspacing="0">
                                 <tr>
-                                    <td style="width: 33%; vertical-align: bottom; padding-top: 8pt; text-align: left;">
-                                        @if(!empty($signatureUri))
-                                            <img src="{{ $signatureUri }}" alt="AptRun Authority Signature" style="height: 26pt; width: auto; margin-bottom: 2pt;">
-                                        @endif
-                                        <div class="sig-line">AptRun Credential Authority</div>
-                                        <div class="sig-sub">Director of Assessments &amp; Mellow Vault Verification</div>
+                                    <td style="width: 34%; vertical-align: bottom; padding-top: 4pt; text-align: left;">
+                                        <div style="width: 195pt; text-align: center;">
+                                            @if(!empty($signatureUri))
+                                                <div style="text-align: center; margin-bottom: 2pt;">
+                                                    <img src="{{ $signatureUri }}" alt="AptRun Authority Signature" style="height: 54pt; width: auto; max-width: 165pt;">
+                                                </div>
+                                            @endif
+                                            <div class="sig-line" style="text-align: center;">AptRun Credential Authority</div>
+                                            <div class="sig-sub" style="text-align: center;">Director of Assessments &amp; Mellow Vault Verification</div>
+                                        </div>
                                     </td>
-                                    <td style="width: 25%; vertical-align: middle; padding-top: 6pt; text-align: center;">
+                                    <td style="width: 24%; vertical-align: middle; padding-top: 6pt; text-align: center;">
                                         @if(!empty($sealUri))
                                             <img src="{{ $sealUri }}" alt="Official AptRun Seal" style="width: 86pt; height: 86pt;">
                                         @endif

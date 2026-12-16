@@ -3,14 +3,14 @@
 namespace App\Services;
 
 use App\Enums\NotificationType;
-use App\Mail\CertificateIssuedMail;
+use App\Jobs\SendCertificateIssuedEmail;
 use App\Models\Certificate;
 use App\Models\Hackathon;
 use App\Models\HackathonSubmission;
 use App\Models\User;
 use App\Models\WeeklyRewardWinner;
+use App\Support\SingleMail;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
@@ -30,18 +30,30 @@ class CertificateMilestoneService
     /**
      * Delivers both dashboard notification and email (with attached + linked PDF download)
      * idempotently for any active certificate. Never throws so business actions never fail.
+     *
+     * By default ($syncEmail = false), the in-app notification is written immediately and the
+     * PDF email is sent right after the HTTP response via SingleMail::afterResponse so the UI
+     * responds in milliseconds without needing a separate queue worker.
      */
-    public function deliverNotificationAndEmail(Certificate $cert, ?User $recipient = null): void
-    {
+    public function deliverNotificationAndEmail(
+        Certificate $cert,
+        ?User $recipient = null,
+        bool $syncEmail = false,
+        bool $isResend = false,
+    ): void {
         if ($cert->status !== Certificate::STATUS_ACTIVE) {
             return;
         }
 
         $recipient ??= $cert->user_id ? User::find($cert->user_id) : null;
 
-        // 1. Dashboard In-App Notification
+        // 1. Dashboard In-App Notification (fast single INSERT, <5ms)
         if ($recipient !== null && $cert->notified_at === null && ! $recipient->is_blocked) {
             try {
+                $groupKey = $isResend
+                    ? 'certificate.issued:'.$cert->id.':'.now()->timestamp
+                    : 'certificate.issued:'.$cert->id;
+
                 $sent = $this->notifications->notify(
                     $recipient,
                     NotificationType::CertificateIssued,
@@ -50,12 +62,13 @@ class CertificateMilestoneService
                     [
                         'url' => '/verify?id='.urlencode($cert->certificate_code),
                         'severity' => 'success',
-                        'group_key' => 'certificate.issued:'.$cert->id,
+                        'group_key' => $groupKey,
                         'data' => [
                             'kind' => 'certificate_issued',
                             'certificate_code' => $cert->certificate_code,
                             'category' => $cert->category,
                             'title' => $cert->title,
+                            'tech_stack' => $cert->tech_stack,
                         ],
                     ]
                 );
@@ -70,14 +83,12 @@ class CertificateMilestoneService
 
         // 2. Transactional Email with Download Link + PDF Attachment
         $emailAddress = $recipient?->email ?? $cert->recipient_email;
-        if (! empty($emailAddress) && $cert->emailed_at === null) {
-            try {
-                Mail::to($emailAddress)->send(
-                    new CertificateIssuedMail($cert, $cert->recipient_name)
-                );
-                $cert->forceFill(['emailed_at' => now()])->save();
-            } catch (Throwable $e) {
-                report($e);
+        if (! empty($emailAddress) && filter_var($emailAddress, FILTER_VALIDATE_EMAIL) && $cert->emailed_at === null && ! ($recipient?->is_blocked ?? false)) {
+            $job = new SendCertificateIssuedEmail($cert->id);
+            if ($syncEmail) {
+                SingleMail::now($job);
+            } else {
+                SingleMail::afterResponse($job);
             }
         }
     }

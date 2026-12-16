@@ -42,6 +42,7 @@ class Certificate extends Model
     protected $fillable = [
         'certificate_code',
         'milestone_key',
+        'template_id',
         'user_id',
         'college_id',
         'recipient_name',
@@ -52,6 +53,7 @@ class Certificate extends Model
         'title',
         'description',
         'program_name',
+        'tech_stack',
         'grade_or_score',
         'issued_at',
         'expires_at',
@@ -89,6 +91,11 @@ class Certificate extends Model
     public function issuer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'issued_by');
+    }
+
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(CertificateTemplate::class, 'template_id');
     }
 
     /** Generates a unique, non-enumerable Certificate ID such as APTCERT26K7M4P9. */
@@ -148,6 +155,7 @@ class Certificate extends Model
             'title' => $this->title,
             'description' => $this->description,
             'program_name' => $this->program_name,
+            'tech_stack' => $this->tech_stack,
             'grade_or_score' => $this->grade_or_score,
             'recipient_name' => $this->recipient_name,
             'recipient_aptrun_id' => $this->recipient_aptrun_id,
@@ -166,6 +174,7 @@ class Certificate extends Model
         return $this->publicPayload() + [
             'id' => $this->id,
             'milestone_key' => $this->milestone_key ?? null,
+            'template_id' => $this->template_id ?? null,
             'user_id' => $this->user_id,
             'college_id' => $this->college_id,
             'recipient_email' => $this->recipient_email,

@@ -17,12 +17,14 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { api, API_URL, ApiError } from "@/lib/api";
+import { downloadApiFile } from "@/lib/download";
 import { cn } from "@/lib/utils";
 import type { ToastTrigger } from "@/lib/toast";
 import type {
@@ -31,6 +33,8 @@ import type {
   CertificateCategoryOption,
 } from "@/types/certificates";
 import type { ApiPage, ApiPlatformUser } from "./types";
+import { CertificatePreviewCard } from "./CertificatePreviewCard";
+import { QuickIssueCertificateStudio } from "./QuickIssueCertificateStudio";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -48,12 +52,14 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
   const [category, setCategory] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [showStudio, setShowStudio] = useState(true);
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [inspectCert, setInspectCert] = useState<AdminCertificate | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [actingId, setActingId] = useState<number | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300);
@@ -173,6 +179,27 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
     }
   };
 
+  const handleExportCsv = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
+    const params = new URLSearchParams();
+    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+    if (category) params.set("category", category);
+    if (statusFilter) params.set("status", statusFilter);
+    const qs = params.toString();
+    try {
+      await downloadApiFile(
+        `/superadmin/certificates/export${qs ? `?${qs}` : ""}`,
+        `aptrun-certificates-${new Date().toISOString().slice(0, 10)}.csv`
+      );
+      triggerToast("Exported certificates CSV.");
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : "Could not export CSV.", "error");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   const toggleSelectAll = (rowsToToggle: AdminCertificate[]) => {
     if (rowsToToggle.length === 0) return;
     const allSelected = rowsToToggle.every((r) => selectedIds.has(r.id));
@@ -211,14 +238,30 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowIssueModal(true)}
-          className="inline-flex items-center gap-1.5 rounded-btn bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-subtle hover:bg-accent-primary-hover"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Issue Certificate</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowStudio((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2 text-xs font-bold transition",
+              showStudio
+                ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{showStudio ? "Hide Quick Issue Studio" : "Quick Issue by Achievement"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowIssueModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-btn bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-subtle hover:bg-accent-primary-hover"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Custom Certificate</span>
+          </button>
+        </div>
       </div>
 
       {summary && (
@@ -236,6 +279,16 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
             <div className="mt-1 font-mono text-xl font-black text-status-danger">{summary.revoked.toLocaleString()}</div>
           </div>
         </div>
+      )}
+
+      {showStudio && (
+        <QuickIssueCertificateStudio
+          triggerToast={triggerToast}
+          onIssued={() => {
+            setPage(1);
+            void load(1);
+          }}
+        />
       )}
 
       {/* Filters */}
@@ -289,6 +342,15 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
           className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-primary"
         >
           <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+        </button>
+        <button
+          type="button"
+          disabled={exportingCsv}
+          onClick={() => void handleExportCsv()}
+          className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary hover:text-primary disabled:opacity-50"
+        >
+          {exportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          <span>Export CSV</span>
         </button>
       </div>
 
@@ -388,10 +450,15 @@ export function CertificatesPanel({ triggerToast }: { triggerToast: ToastTrigger
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-primary">{cert.title}</div>
-                      <div className="text-3xs text-text-muted">
-                        {cert.category_label}
-                        {cert.program_name ? ` · ${cert.program_name}` : ""}
-                        {cert.grade_or_score ? ` · ${cert.grade_or_score}` : ""}
+                      <div className="flex flex-wrap items-center gap-1.5 text-3xs text-text-muted">
+                        <span>{cert.category_label}</span>
+                        {cert.tech_stack && (
+                          <span className="rounded bg-elevated px-1.5 py-0.2 font-semibold text-accent-primary border border-border-subtle">
+                            {cert.tech_stack}
+                          </span>
+                        )}
+                        {cert.program_name && <span>· {cert.program_name}</span>}
+                        {cert.grade_or_score && <span>· {cert.grade_or_score}</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-text-secondary">{formatDate(cert.issued_at)}</td>
@@ -945,6 +1012,7 @@ function CertificateInspectModal({
   onUpdated: (updated: AdminCertificate) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [category, setCategory] = useState(certificate.category);
@@ -1043,6 +1111,13 @@ function CertificateInspectModal({
           </a>
           <button
             type="button"
+            onClick={() => setShowPreview((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
+          >
+            <Eye className="h-3.5 w-3.5" /> {showPreview ? "Hide Preview" : "Visual Preview"}
+          </button>
+          <button
+            type="button"
             onClick={() => setEditing((v) => !v)}
             className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
           >
@@ -1076,6 +1151,22 @@ function CertificateInspectModal({
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>
         </div>
+
+        {showPreview && (
+          <CertificatePreviewCard
+            recipientName={certificate.recipient_name}
+            recipientAptrunId={certificate.recipient_aptrun_id}
+            collegeName={certificate.college_name}
+            categoryLabel={certificate.category_label}
+            title={certificate.title}
+            programName={certificate.program_name}
+            techStack={certificate.tech_stack}
+            description={certificate.description}
+            gradeOrScore={certificate.grade_or_score}
+            issuedAt={certificate.issued_at}
+            certificateCode={certificate.certificate_code}
+          />
+        )}
 
         {editing ? (
           <form onSubmit={handleSave} className="space-y-3 rounded-panel border border-border-subtle bg-elevated/40 p-4 text-xs">

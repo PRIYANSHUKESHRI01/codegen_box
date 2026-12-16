@@ -1039,7 +1039,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/office-networks/test-ip', [SuperAdminEmployeeManagementController::class, 'testIp']);
             Route::get('/employee-access-logs', [SuperAdminEmployeeManagementController::class, 'accessLogs']);
 
-            // Verifiable Certificates (issue single/batch, inspect, edit, resend, revoke, reinstate, delete)
+            // Verifiable Certificates (templates, one-click quick-issue, export, issue single/batch, inspect, edit, resend, revoke, reinstate, delete)
+            Route::get('/certificates/templates', [SuperAdminCertificateController::class, 'templates']);
+            Route::post('/certificates/templates', [SuperAdminCertificateController::class, 'storeTemplate']);
+            Route::delete('/certificates/templates/{template}', [SuperAdminCertificateController::class, 'destroyTemplate']);
+            Route::get('/certificates/export', [SuperAdminCertificateController::class, 'export']);
+            Route::post('/certificates/quick-issue', [SuperAdminCertificateController::class, 'quickIssue']);
             Route::get('/certificates', [SuperAdminCertificateController::class, 'index']);
             Route::post('/certificates', [SuperAdminCertificateController::class, 'store']);
             Route::post('/certificates/bulk-delete', [SuperAdminCertificateController::class, 'bulkDestroy']);

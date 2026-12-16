@@ -14,15 +14,17 @@ import { OverviewSection, type StudentDetail } from "./manage/OverviewSection";
 import { PlanSection } from "./manage/PlanSection";
 import { SecuritySection } from "./manage/SecuritySection";
 import { VaultAiSection } from "./manage/VaultAiSection";
+import { QuickIssueCertificateStudio } from "./QuickIssueCertificateStudio";
 import { type ToastTrigger } from "@/lib/toast";
 
-type Tab = "overview" | "plan" | "vault_ai" | "security" | "activity";
+type Tab = "overview" | "plan" | "vault_ai" | "certificates" | "security" | "activity";
 
 const TABS: { id: Tab; label: string; studentsOnly?: boolean }[] = [
   { id: "overview", label: "Overview" },
   { id: "plan", label: "Plan & billing" },
   // The Vault AI Interview belongs to students only.
   { id: "vault_ai", label: "Vault AI", studentsOnly: true },
+  { id: "certificates", label: "Certificates" },
   { id: "security", label: "Sign-in & access" },
   { id: "activity", label: "Activity" },
 ];
@@ -244,6 +246,23 @@ export function UserManageDrawer({ userId, onClose, onChanged, triggerToast, ini
               )}
               {tab === "plan" && <PlanSection data={data} reload={reload} triggerToast={triggerToast} />}
               {tab === "vault_ai" && data.user.role === "user" && <VaultAiSection userId={userId} reload={reload} triggerToast={triggerToast} />}
+              {tab === "certificates" && (
+                <QuickIssueCertificateStudio
+                  compact
+                  preselectedUser={{
+                    id: data.user.id,
+                    name: data.user.name,
+                    email: data.user.email,
+                    aptrun_id: data.user.aptrun_id ?? null,
+                    college: data.user.college ? { name: data.user.college.name } : null,
+                  }}
+                  triggerToast={triggerToast}
+                  onIssued={() => {
+                    onChanged();
+                    void reload();
+                  }}
+                />
+              )}
               {tab === "security" && (
                 <SecuritySection
                   data={data}

@@ -130,6 +130,7 @@ use App\Http\Controllers\Api\SuperAdminLaunchpadProgramController;
 use App\Http\Controllers\Api\SuperAdminManagementController;
 use App\Http\Controllers\Api\SuperAdminEmployeeManagementController;
 use App\Http\Controllers\Api\SuperAdminController;
+use App\Http\Controllers\Api\SuperAdminFestivalController;
 use App\Http\Controllers\Api\SuperAdminMarketingTeamController;
 use App\Http\Controllers\Api\SuperAdminPlatformModuleController;
 use App\Http\Controllers\Api\SuperAdminActivityController;
@@ -263,6 +264,7 @@ Route::get('/public/plans', [PublicPlanController::class, 'index'])->middleware(
 // The landing page's live numbers (tonight's contest, this week's vouchers, platform depth). Same kind of limiter as the price list: one visit is
 // one request, but a campus lab shares an address. See LandingDataService for what is exposed (aggregates only).
 Route::get('/public/landing', [PublicLandingController::class, 'show'])->middleware('throttle:public-landing');
+Route::get('/public/festival', [PublicLandingController::class, 'festival'])->middleware('throttle:public-landing');
 
 // Public certificate & credential verification + global search (HR / employers verify APTCERT... or APTUSR... IDs).
 Route::get('/public/verify', [PublicVerifyController::class, 'verify'])->middleware('throttle:public-verify');
@@ -884,6 +886,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
             Route::get('/judge-nodes', [SuperAdminController::class, 'judgeNodes']);
             Route::get('/feature-flags', [SuperAdminController::class, 'featureFlags']);
+            Route::get('/festivals', [SuperAdminFestivalController::class, 'index']);
             Route::get('/voice-verification', [VoiceVerificationController::class, 'adminIndex']);
         });
 
@@ -961,6 +964,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/marketing-team/assign-leads', [SuperAdminMarketingTeamController::class, 'assignLeads']);
             // Whole sections switched on/off for every student (Merchant Navy). The switch is explicit and audited.
             Route::put('/platform-modules/{key}', [SuperAdminPlatformModuleController::class, 'update'])
+                ->middleware('throttle:superadmin-sensitive');
+            // Landing-page seasonal festivals (Christmas, Diwali, New Year, etc.): toggle on/off anytime and tune effects.
+            Route::post('/festivals/disable-all', [SuperAdminFestivalController::class, 'disableAll'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::put('/festivals/{key}', [SuperAdminFestivalController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
             // The weekly leaderboard's voucher cards: pick the cards for this week or any of the next few (?week=YYYY-MM-DD, a Monday),
             // copy a week's setup forward, see the board, and work the winners ledger (who was sent which voucher).

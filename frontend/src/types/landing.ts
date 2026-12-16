@@ -96,6 +96,22 @@ export interface LandingDepartment {
   disciplines: number;
 }
 
+export type FestivalIntensity = "subtle" | "balanced" | "festive";
+
+export interface LandingFestivalConfig {
+  intensity: FestivalIntensity;
+  snow_enabled?: boolean;
+  logo_accent?: boolean;
+  banner_garland?: boolean;
+}
+
+export interface LandingFestival {
+  key: string;
+  name: string;
+  tagline: string;
+  config: LandingFestivalConfig;
+}
+
 export interface LandingData {
   generated_at: string;
   policy: LandingPolicy;
@@ -104,4 +120,5 @@ export interface LandingData {
   rewards: LandingRewards | null;
   companies: LandingCompany[];
   departments: LandingDepartment[];
+  festival?: LandingFestival | null;
 }

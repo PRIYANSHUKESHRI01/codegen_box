@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\WeeklyRewardWinner;
 use App\Services\ContestLeaderboardService;
 use App\Services\DailyChallengeService;
+use App\Services\FestivalService;
 use App\Services\Vault\CuratedCatalog;
 use App\Services\WeeklyRewardService;
 use App\Support\BranchCatalog;
@@ -44,6 +45,7 @@ class LandingDataService
         private readonly ContestLeaderboardService $board,
         private readonly BranchCatalog $branches,
         private readonly CuratedCatalog $vault,
+        private readonly FestivalService $festivals,
     ) {}
 
     public function payload(): array
@@ -51,6 +53,7 @@ class LandingDataService
         $live = Cache::remember('public:landing:live:v1', max(0, (int) config('landing.cache.live', 60)), fn () => [
             'contest' => $this->safely('contest', fn () => $this->contest()),
             'rewards' => $this->safely('rewards', fn () => $this->weeklyRewards()),
+            'festival' => $this->safely('festival', fn () => $this->festivals->active()),
         ]);
 
         $catalogue = Cache::remember('public:landing:catalogue:v1', max(0, (int) config('landing.cache.catalogue', 600)), fn () => [

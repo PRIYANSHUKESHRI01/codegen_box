@@ -95,6 +95,7 @@ export const PLANS = [plan("coder", "Coder", 0, 0), plan("expert", "Expert", 199
 export function answers(data: LandingData | null) {
   return (path: string) => {
     if (path === "/public/landing") return data ? Promise.resolve(data) : Promise.reject(new Error("offline"));
+    if (path === "/public/festival") return data ? Promise.resolve({ festival: data.festival ?? null }) : Promise.reject(new Error("offline"));
     if (path === "/public/plans") return Promise.resolve({ currency: "INR", plans: PLANS });
     return Promise.resolve({});
   };

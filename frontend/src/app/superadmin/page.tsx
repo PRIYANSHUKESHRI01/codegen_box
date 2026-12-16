@@ -4,7 +4,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic, Camera, Award } from "lucide-react";
+import { LayoutDashboard, GraduationCap, UserSearch, Building2, Users2, Cpu, ShieldAlert, Megaphone, KeyRound, Wallet, CreditCard, BadgeCheck, Layers, Anchor, UserCog, Gift, Activity, Users, Rocket, Sparkles, BarChart3, ShieldCheck, Briefcase, Mic, Camera, Award, PartyPopper } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { cn } from "@/lib/utils";
@@ -64,8 +64,9 @@ const SuperadminsPanel = lazyPanel(() => import("@/components/admin/superadmin/S
 const EmployeeManagementPanel = lazyPanel(() => import("@/components/admin/superadmin/EmployeeManagementPanel").then((m) => m.EmployeeManagementPanel));
 const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPanel").then((m) => m.BlogStudioPanel));
 const CertificatesPanel = lazyPanel(() => import("@/components/admin/superadmin/CertificatesPanel").then((m) => m.CertificatesPanel));
+const FestivalsPanel = lazyPanel(() => import("@/components/admin/superadmin/FestivalsPanel").then((m) => m.FestivalsPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "certificates" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "certificates" | "festivals" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -89,6 +90,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "departments", label: "Departments", icon: Layers },
   { id: "merchant_navy", label: "Merchant Navy", icon: Anchor },
   { id: "certificates", label: "Certificates", icon: Award },
+  { id: "festivals", label: "Festivals", icon: PartyPopper },
   { id: "weekly_rewards", label: "Contest Rewards", icon: Gift },
   { id: "plans", label: "Plans & Pricing", icon: Wallet },
   { id: "subscriptions", label: "Subscriptions", icon: BadgeCheck },
@@ -220,6 +222,7 @@ function SuperAdminPageContent() {
       {activeTab === "departments" && <DepartmentsPanel triggerToast={triggerToast} />}
       {activeTab === "merchant_navy" && <MerchantNavyPanel triggerToast={triggerToast} />}
       {activeTab === "certificates" && <CertificatesPanel triggerToast={triggerToast} />}
+      {activeTab === "festivals" && <FestivalsPanel triggerToast={triggerToast} />}
       {activeTab === "weekly_rewards" && <WeeklyRewardsPanel triggerToast={triggerToast} />}
       {activeTab === "plans" && <PlansPricingPanel triggerToast={triggerToast} />}
       {activeTab === "subscriptions" && <SubscriptionsPanel triggerToast={triggerToast} />}

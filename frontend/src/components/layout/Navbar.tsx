@@ -9,11 +9,15 @@ import { DesktopNav } from "@/components/navigation/DesktopNav";
 import { MobileNav } from "@/components/navigation/MobileNav";
 import { MobileMenu } from "@/components/navigation/MobileMenu";
 import { GlobalSearchModal } from "@/components/navigation/GlobalSearchModal";
+import { useFestivalExperience } from "@/lib/useFestivalExperience";
+import { ChristmasLogoCap } from "@/components/festivals/christmas/ChristmasLogoCap";
+import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -44,8 +48,12 @@ export function Navbar() {
           scrolled ? "border-border-strong shadow-[0_4px_20px_-8px_rgba(0,0,0,0.12)]" : "border-border-subtle"
         )}
       >
-        {/* Top subtle gradient hairline */}
-        <div className="absolute top-0 inset-x-0 h-px gradient-hairline opacity-75" />
+        {/* Top subtle gradient hairline (upgraded to minimal festive jewel lights when Christmas is live) */}
+        {isChristmas && config.banner_garland !== false ? (
+          <ChristmasHeaderLights paused={isMotionPaused} />
+        ) : (
+          <div className="absolute top-0 inset-x-0 h-px gradient-hairline opacity-75" />
+        )}
         <Container size="xl">
           <div className="flex h-16 items-center justify-between xl:grid xl:grid-cols-[1fr_auto_1fr]">
             {/* Brand lockup: mark + wordmark only. The "Placement Sandbox"
@@ -56,7 +64,10 @@ export function Navbar() {
               aria-label="AptRun home"
               className="flex items-center gap-2 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary rounded-control"
             >
-              <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
+              <span className="relative inline-flex shrink-0">
+                {isChristmas && config.logo_accent !== false && <ChristmasLogoCap />}
+                <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
+              </span>
               <Wordmark className="text-lg" />
             </Link>
 

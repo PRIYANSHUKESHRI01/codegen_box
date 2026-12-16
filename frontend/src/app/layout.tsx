@@ -121,6 +121,21 @@ const apiOrigin = (() => {
   }
 })();
 
+const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api").replace(/\/$/, "");
+
+// Preload active festival theme right in <head> on `/` so seasonal animations start with the first paint instead of waiting for hydration.
+const festivalPreloadScript = `
+  (function() {
+    try {
+      if (window.location && window.location.pathname === '/') {
+        window.__aptrunFestivalPreload = fetch(${JSON.stringify(apiBase + "/public/festival")}, {
+          headers: { Accept: 'application/json' }
+        }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
+      }
+    } catch (e) {}
+  })();
+`;
+
 export default function RootLayout({
   children,
 }: {
@@ -136,6 +151,7 @@ export default function RootLayout({
           </>
         )}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: festivalPreloadScript }} />
       </head>
       <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans min-h-screen bg-background text-primary antialiased selection:bg-accent-primary/20 selection:text-accent-primary`}>
         {/* A thin top-of-page progress bar on every route change — this is

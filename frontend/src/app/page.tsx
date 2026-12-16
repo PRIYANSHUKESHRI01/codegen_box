@@ -11,6 +11,7 @@ import { LandingPricing } from "@/components/landing/LandingPricing";
 import { LandingFaq } from "@/components/landing/LandingFaq";
 import { LandingCta } from "@/components/landing/LandingCta";
 import { LandingStructuredData } from "@/components/landing/LandingStructuredData";
+import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 
 export default function Home() {
   return (
@@ -25,6 +26,7 @@ export default function Home() {
 
       <AnnouncementBar />
       <Navbar />
+      <FestivalOverlay />
 
       {/* Eight blocks, in the order a visitor decides: what is it (hero), is there substance (proof), what is in it for me (the two sides),
           why would a student care (rewards and the Vault), can I trust it, what does it cost, what do I still need to know, and the close.

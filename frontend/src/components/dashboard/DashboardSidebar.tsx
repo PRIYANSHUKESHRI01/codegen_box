@@ -54,6 +54,7 @@ import {
   Anchor,
   CalendarDays,
   Camera,
+  PartyPopper,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -515,6 +516,7 @@ export function DashboardSidebar({
             { label: "Contest Rewards", href: "/superadmin?tab=weekly_rewards", icon: Gift },
             { label: "Departments", href: "/superadmin?tab=departments", icon: Layers },
             { label: "Merchant Navy", href: "/superadmin?tab=merchant_navy", icon: Anchor },
+            { label: "Festivals", href: "/superadmin?tab=festivals", icon: PartyPopper, badge: "Seasonal", badgeTone: "new" },
             { label: "Plans & Pricing", href: "/superadmin?tab=plans", icon: Wallet },
             { label: "Payments", href: "/superadmin?tab=payments", icon: CreditCard },
             { label: "Subscriptions", href: "/superadmin?tab=subscriptions", icon: BadgeCheck },

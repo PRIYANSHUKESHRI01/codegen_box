@@ -835,7 +835,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             });
         });
 
-        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY)->middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY)->middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
             Route::get('/live', [SuperAdminActivityController::class, 'live']);
             Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);
             Route::get('/colleges', [SuperAdminActivityController::class, 'colleges']);
@@ -1145,6 +1145,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/gemini-keys/{geminiKey}/test', [SuperAdminGeminiKeyController::class, 'test'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/gemini-keys/distribute-evenly', [SuperAdminGeminiKeyController::class, 'distributeEvenly'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/gemini-keys/reset-stats', [SuperAdminGeminiKeyController::class, 'resetStats'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/gemini-keys/sync-env', [SuperAdminGeminiKeyController::class, 'syncEnv'])
                 ->middleware('throttle:superadmin-sensitive');
@@ -1904,7 +1906,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/interviews/{interview}/reattempt', [InterviewController::class, 'reattempt'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::post('/interviews/{interview}/retry-scoring', [InterviewController::class, 'retryScoring'])->middleware(['capability:ai_interviews', 'throttle:interview-action']);
             Route::get('/interviews/{interview}/result', [InterviewController::class, 'result'])->middleware('capability:ai_interviews');
-            Route::post('/interviews/transcribe', [InterviewController::class, 'transcribeAudio'])->middleware(['capability:ai_interviews', 'throttle:60,1']);
+            Route::post('/interviews/transcribe', [InterviewController::class, 'transcribeAudio'])->middleware(['capability:ai_interviews', 'throttle:15,1']);
             Route::post('/me/interviews/{interview}/report', [StudentInterviewReportController::class, 'store'])->middleware('capability:ai_interviews')->middleware('throttle:report-generate');
 
             // The student's own study history (Merchant Navy): the score of every set they have sat, and a full report of any sitting to download.

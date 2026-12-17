@@ -152,6 +152,8 @@ class User extends Authenticatable
 
     public const PERM_SA_ACTIVITY = 'sa_activity';
 
+    public const PERM_SA_TPO_ACTIVITY = 'sa_tpo_activity';
+
     public const PERM_SA_USERS_DIR = 'sa_users_directory';
 
     public const PERM_SA_MARKETING_VIEW = 'sa_marketing_view';
@@ -166,6 +168,7 @@ class User extends Authenticatable
         self::PERM_SA_OVERVIEW,
         self::PERM_SA_ANALYTICS,
         self::PERM_SA_ACTIVITY,
+        self::PERM_SA_TPO_ACTIVITY,
         self::PERM_SA_USERS_DIR,
         self::PERM_SA_MARKETING_VIEW,
         self::PERM_SA_ACADEMICS_VIEW,

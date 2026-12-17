@@ -140,8 +140,7 @@ PROMPT;
             try {
                 $response = $this->rotationService->runWithFallback(function (string $currentKey) use ($base64Audio, $mimeType, $model, $prompt) {
                     return Http::withHeaders(['x-goog-api-key' => $currentKey])
-                        ->timeout(45)
-                        ->retry(2, 500, fn ($exception) => $exception instanceof \Illuminate\Http\Client\ConnectionException)
+                        ->timeout(30)
                         ->post(
                             "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent",
                             [
@@ -167,7 +166,7 @@ PROMPT;
                                 ],
                             ]
                         );
-                });
+                }, ['feature' => 'audio_transcription', 'model' => $model]);
 
                 if ($response->successful()) {
                     $text = (string) $response->json('candidates.0.content.parts.0.text');

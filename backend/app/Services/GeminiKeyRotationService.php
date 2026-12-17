@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\GeminiApiKey;
+use App\Models\GeminiUsageLog;
 use App\Services\Speech\SpeechRateLimitedException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -11,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
@@ -39,19 +41,14 @@ class GeminiKeyRotationService
     /** Ensures .env / config('services.gemini.api_keys') keys are synced to DB once per request without extra DB writes. */
     protected bool $configKeysSynced = false;
 
-    public const DEFAULT_MODEL = 'gemini-3.6-flash';
+    public const DEFAULT_MODEL = 'gemini-2.5-flash';
 
     /** @var list<string> */
     public const DEFAULT_FALLBACK_MODELS = [
-        'gemini-3.6-flash',
-        'gemini-3.5-flash',
-        'gemini-3-flash-preview',
-        'gemini-3.1-flash-lite',
-        'gemini-3.8-flash',
-        'gemini-3.1-pro-preview',
         'gemini-2.5-flash',
-        'gemini-2.5-pro',
         'gemini-2.5-flash-lite',
+        'gemini-2.5-pro',
+        'gemini-3-flash-preview',
     ];
 
     /**
@@ -255,8 +252,9 @@ class GeminiKeyRotationService
     }
 
     /**
-     * Returns the next healthy GeminiApiKey model using atomic round-robin distribution.
-     * Also balances via request counts if Cache increments don't persist across workers.
+     * Returns the next healthy GeminiApiKey model using balanced per-minute load splitting
+     * combined with atomic round-robin tie-breaking so traffic divides evenly (1:1:1:...)
+     * across every healthy active key.
      */
     public function getActiveKey(bool $advance = true): ?GeminiApiKey
     {
@@ -265,39 +263,72 @@ class GeminiKeyRotationService
         if ($availableKeys->isNotEmpty()) {
             $count = $availableKeys->count();
             if ($count === 1) {
-                return $availableKeys->first();
+                $only = $availableKeys->first();
+                if ($advance && $only) {
+                    $this->bumpMinuteBucket($only->id);
+                }
+
+                return $only;
             }
 
             $values = $availableKeys->values();
-            $leastUsedPos = 0;
-            $minReqs = PHP_INT_MAX;
-            foreach ($values as $pos => $k) {
-                $reqs = (int) $k->total_requests;
-                if ($reqs < $minReqs) {
-                    $minReqs = $reqs;
-                    $leastUsedPos = $pos;
+            $minuteSuffix = now()->format('YmdHi');
+
+            $selectBalanced = function () use ($values, $count, $minuteSuffix, $advance): GeminiApiKey {
+                $minuteCounts = [];
+                $minCount = PHP_INT_MAX;
+                foreach ($values as $pos => $k) {
+                    $c = (int) Cache::get("gemini_key_min:{$k->id}:{$minuteSuffix}", 0);
+                    $minuteCounts[$pos] = $c;
+                    if ($c < $minCount) {
+                        $minCount = $c;
+                    }
                 }
-            }
+
+                if ($advance) {
+                    $currentCursor = (int) Cache::get('gemini_key_pool_rr_index', 0);
+                    $nextCursor = $currentCursor + 1;
+                    Cache::put('gemini_key_pool_rr_index', $nextCursor, now()->addDays(30));
+                    $startPos = ($nextCursor - 1) % $count;
+
+                    $chosenPos = $startPos;
+                    for ($i = 0; $i < $count; $i++) {
+                        $idx = ($startPos + $i) % $count;
+                        if ($minuteCounts[$idx] === $minCount) {
+                            $chosenPos = $idx;
+                            break;
+                        }
+                    }
+
+                    $chosen = $values->get($chosenPos);
+                    if ($chosen) {
+                        $this->bumpMinuteBucket($chosen->id, $minuteSuffix, $minuteCounts[$chosenPos]);
+                    }
+
+                    return $chosen;
+                }
+
+                $rrCurrent = (int) Cache::get('gemini_key_pool_rr_index', 0);
+                $startPos = $rrCurrent % $count;
+                for ($i = 0; $i < $count; $i++) {
+                    $idx = ($startPos + $i) % $count;
+                    if ($minuteCounts[$idx] === $minCount) {
+                        return $values->get($idx);
+                    }
+                }
+
+                return $values->get(0);
+            };
 
             if ($advance) {
-                // DatabaseStore::increment() returns false if the key row doesn't exist yet;
-                // seed it with the least-used key position so atomic increments persist and start balanced.
-                Cache::add('gemini_key_pool_rr_index', $leastUsedPos, now()->addDays(30));
-                $rrIndex = Cache::increment('gemini_key_pool_rr_index');
-
-                if (is_int($rrIndex) && $rrIndex >= 1) {
-                    return $values->get(($rrIndex - 1) % $count);
+                try {
+                    return Cache::lock('gemini_key_pool_select_lock', 2)->block(1, $selectBalanced);
+                } catch (Throwable) {
+                    return $selectBalanced();
                 }
-
-                return $values->get($leastUsedPos);
             }
 
-            $rrCurrent = (int) Cache::get('gemini_key_pool_rr_index', 0);
-            if ($rrCurrent <= 0) {
-                return $values->get($leastUsedPos);
-            }
-
-            return $values->get($rrCurrent % $count);
+            return $selectBalanced();
         }
 
         // Fallback: If all active keys with tokens are in cooldown, pick the one recovering soonest
@@ -313,6 +344,14 @@ class GeminiKeyRotationService
         }
 
         return null;
+    }
+
+    protected function bumpMinuteBucket(int $keyId, ?string $minuteSuffix = null, ?int $knownCurrent = null): void
+    {
+        $suffix = $minuteSuffix ?? now()->format('YmdHi');
+        $cacheKey = "gemini_key_min:{$keyId}:{$suffix}";
+        $current = $knownCurrent ?? (int) Cache::get($cacheKey, 0);
+        Cache::put($cacheKey, $current + 1, 90);
     }
 
     /**
@@ -331,16 +370,16 @@ class GeminiKeyRotationService
     }
 
     /**
-     * Executes a Gemini API call callback with automatic round-robin routing and in-flight failover.
-     * If a key encounters 429 (RPM or RPD), it marks that key into cooldown and seamlessly
-     * retries the exact same call with the next candidate in the pool.
+     * Executes a Gemini API call callback with automatic round-robin routing, in-flight failover,
+     * and automatic token + USD cost telemetry.
      *
      * @param  callable(string $apiKey): mixed  $execute
+     * @param  array{feature?: string, model?: string}  $context
      * @return mixed
      *
      * @throws RuntimeException
      */
-    public function runWithFallback(callable $execute): mixed
+    public function runWithFallback(callable $execute, array $context = []): mixed
     {
         $candidates = $this->buildCandidateQueue();
 
@@ -348,7 +387,10 @@ class GeminiKeyRotationService
             throw new RuntimeException('No Gemini API key is configured. Please add an API key in SuperAdmin or .env.');
         }
 
+        $feature = $context['feature'] ?? $this->inferCallerFeature();
+        $fallbackModel = $context['model'] ?? self::modelChain()[0];
         $lastError = null;
+        $transientFailovers = 0;
 
         foreach ($candidates as $candidate) {
             $apiKeyString = $candidate['key_string'];
@@ -356,11 +398,13 @@ class GeminiKeyRotationService
 
             try {
                 $result = $execute($apiKeyString);
+                $resolvedModel = $this->extractModelFromResult($result) ?? $fallbackModel;
 
                 // Check for rate limit / quota exceeded in Response or Http::pool responses
                 if ($this->hasRateLimit($result)) {
                     $errorMsg = $this->extractErrorMessage($result) ?? 'Rate limit (429) / Quota exceeded';
                     $this->handleRateLimitExceeded($dbModel, $errorMsg);
+                    $this->logUsageRow($dbModel, $resolvedModel, $feature, 429, false, []);
                     Log::warning("[GeminiPool] Key '{$candidate['label']}' rate-limited. Failing over to next key in pool...", ['error' => $errorMsg]);
                     $lastError = new RuntimeException($errorMsg);
                     continue; // Seamlessly try next key in pool
@@ -379,18 +423,31 @@ class GeminiKeyRotationService
                             'total_requests' => $dbModel->total_requests + 1,
                         ]);
                     }
+                    $this->logUsageRow($dbModel, $resolvedModel, $feature, $result->status(), false, []);
                     Log::warning("[GeminiPool] Key '{$candidate['label']}' rejected ({$result->status()}). Failing over...", ['error' => $errorMsg]);
                     $lastError = new RuntimeException($errorMsg);
                     continue;
                 }
 
                 if ($result instanceof Response && $result->failed()) {
-                    $this->recordFailure($dbModel, $this->extractErrorMessage($result) ?? ('HTTP ' . $result->status()));
+                    $status = $result->status();
+                    $errorMsg = $this->extractErrorMessage($result) ?? ('HTTP ' . $status);
+                    $this->recordFailure($dbModel, $errorMsg);
+                    $this->logUsageRow($dbModel, $resolvedModel, $feature, $status, false, []);
+
+                    // On transient upstream overload (502/503/504), allow 1 backup key failover; never fan out 404 across keys.
+                    if (in_array($status, [502, 503, 504], true) && $transientFailovers < 1) {
+                        $transientFailovers++;
+                        $lastError = new RuntimeException($errorMsg);
+                        continue;
+                    }
+
                     return $result;
                 }
 
-                // Success! Record usage metric and clear exhausted state if present
-                $this->recordSuccess($dbModel);
+                // Success! Extract usageMetadata across single Response or Http::pool array of Responses
+                $costMetrics = $this->recordUsageCostFromResult($dbModel, $result, $resolvedModel, $feature);
+                $this->recordSuccess($dbModel, $costMetrics);
                 return $result;
             } catch (Throwable $e) {
                 $isRateLimit = $this->isRateLimitException($e);
@@ -398,19 +455,19 @@ class GeminiKeyRotationService
                 if ($isRateLimit) {
                     $errorMsg = $e->getMessage();
                     $this->handleRateLimitExceeded($dbModel, $errorMsg);
+                    $this->logUsageRow($dbModel, $fallbackModel, $feature, 429, false, []);
                     Log::warning("[GeminiPool] Key '{$candidate['label']}' rate limit exception. Failing over...", ['error' => $errorMsg]);
                     $lastError = $e;
                     continue; // Seamlessly try next key in pool
                 }
 
-                // If general network blip or connection error, record on key and rethrow
-                if ($dbModel) {
-                    $dbModel->increment('failed_requests');
-                    $dbModel->increment('total_requests');
-                    $dbModel->update([
-                        'last_error_at' => now(),
-                        'last_error_message' => substr($e->getMessage(), 0, 500),
-                    ]);
+                $this->recordFailure($dbModel, $e->getMessage());
+                $this->logUsageRow($dbModel, $fallbackModel, $feature, 0, false, []);
+
+                if ($e instanceof ConnectionException && $transientFailovers < 1) {
+                    $transientFailovers++;
+                    $lastError = $e;
+                    continue;
                 }
 
                 throw $e;
@@ -617,7 +674,7 @@ class GeminiKeyRotationService
         ]);
     }
 
-    protected function recordSuccess(?GeminiApiKey $key): void
+    protected function recordSuccess(?GeminiApiKey $key, array $costMetrics = []): void
     {
         if (! $key) {
             return;
@@ -629,12 +686,157 @@ class GeminiKeyRotationService
             'last_used_at' => now(),
         ];
 
+        if ($costMetrics !== [] && Schema::hasColumn('gemini_api_keys', 'estimated_cost_usd')) {
+            $updates['input_tokens'] = (int) $key->input_tokens + (int) ($costMetrics['total_input_tokens'] ?? 0);
+            $updates['output_tokens'] = (int) $key->output_tokens + (int) ($costMetrics['total_output_tokens'] ?? 0);
+            $updates['estimated_cost_usd'] = round((float) $key->estimated_cost_usd + (float) ($costMetrics['cost_usd'] ?? 0), 6);
+        }
+
         if ($key->is_exhausted) {
             $updates['is_exhausted'] = false;
             $updates['exhausted_until'] = null;
         }
 
         $key->update($updates);
+    }
+
+    protected function extractModelFromResult(mixed $result): ?string
+    {
+        if ($result instanceof Response) {
+            $uri = (string) ($result->effectiveUri() ?? '');
+            if ($uri !== '' && preg_match('/models\/([^:\/?]+)/', $uri, $m)) {
+                return $m[1];
+            }
+        } elseif (is_array($result)) {
+            foreach ($result as $sub) {
+                $found = $this->extractModelFromResult($sub);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    protected function inferCallerFeature(): string
+    {
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 10) as $frame) {
+            $class = (string) ($frame['class'] ?? '');
+            if ($class === '' || $class === self::class) {
+                continue;
+            }
+            return match (true) {
+                str_contains($class, 'GeminiInterviewScoringService') => 'interview_scoring',
+                str_contains($class, 'AudioTranscriptionService') => 'audio_transcription',
+                str_contains($class, 'VoiceVerificationService') => 'voice_verification',
+                str_contains($class, 'GeminiQuestionGeneratorService') => 'question_generation',
+                str_contains($class, 'GeminiSpeechSynthesizer') => 'interview_tts',
+                str_contains($class, 'GeminiCoreQuestionDraftService') => 'core_draft',
+                str_contains($class, 'GeminiSoftSkillQuestionGeneratorService') => 'soft_skill_gen',
+                str_contains($class, 'GeminiListeningLessonService') => 'listening_lesson',
+                str_contains($class, 'GeminiSpeakingPassageService'), str_contains($class, 'GeminiSpeakingScoringService') => 'speaking_practice',
+                str_contains($class, 'GeminiVocabularyQuizService') => 'vocabulary_quiz',
+                default => 'general',
+            };
+        }
+
+        return 'general';
+    }
+
+    /**
+     * @return array{total_input_tokens: int, total_output_tokens: int, cost_usd: float}
+     */
+    protected function recordUsageCostFromResult(?GeminiApiKey $dbModel, mixed $result, string $defaultModel, string $feature): array
+    {
+        $responses = $result instanceof Response
+            ? [$result]
+            : (is_array($result) ? array_values(array_filter($result, fn ($r) => $r instanceof Response)) : []);
+
+        $pricing = app(GeminiPricingService::class);
+        $aggInput = 0;
+        $aggOutput = 0;
+        $aggCost = 0.0;
+
+        foreach ($responses as $resp) {
+            $model = $this->extractModelFromResult($resp) ?? $defaultModel;
+            $meta = $resp->json('usageMetadata');
+            $calc = is_array($meta) ? $pricing->calculate($model, $meta) : [
+                'input_tokens' => 0,
+                'audio_input_tokens' => 0,
+                'output_tokens' => 0,
+                'audio_output_tokens' => 0,
+                'thinking_tokens' => 0,
+                'total_input_tokens' => 0,
+                'total_output_tokens' => 0,
+                'cost_usd' => 0.0,
+            ];
+
+            $aggInput += $calc['total_input_tokens'];
+            $aggOutput += $calc['total_output_tokens'];
+            $aggCost += $calc['cost_usd'];
+
+            $this->logUsageRow($dbModel, $model, $feature, $resp->status(), $resp->successful(), $calc);
+        }
+
+        return [
+            'total_input_tokens' => $aggInput,
+            'total_output_tokens' => $aggOutput,
+            'cost_usd' => round($aggCost, 6),
+        ];
+    }
+
+    /** @param array<string, mixed> $calc */
+    protected function logUsageRow(?GeminiApiKey $dbModel, string $model, string $feature, int $statusCode, bool $success, array $calc): void
+    {
+        try {
+            if (! Schema::hasTable('gemini_usage_logs')) {
+                return;
+            }
+
+            GeminiUsageLog::create([
+                'gemini_api_key_id' => $dbModel?->id,
+                'model' => substr($model, 0, 80),
+                'feature' => substr($feature, 0, 60),
+                'status_code' => $statusCode,
+                'success' => $success,
+                'input_tokens' => (int) ($calc['input_tokens'] ?? 0),
+                'audio_input_tokens' => (int) ($calc['audio_input_tokens'] ?? 0),
+                'output_tokens' => (int) ($calc['output_tokens'] ?? 0),
+                'audio_output_tokens' => (int) ($calc['audio_output_tokens'] ?? 0),
+                'thinking_tokens' => (int) ($calc['thinking_tokens'] ?? 0),
+                'cost_usd' => round((float) ($calc['cost_usd'] ?? 0.0), 6),
+                'created_at' => now(),
+            ]);
+        } catch (Throwable) {
+            // Telemetry logging must never interrupt an AI response.
+        }
+    }
+
+    /**
+     * Resets request counters, error diagnostics, and spend totals across all key slots.
+     */
+    public function resetPoolStats(): void
+    {
+        $updates = [
+            'total_requests' => 0,
+            'successful_requests' => 0,
+            'failed_requests' => 0,
+            'last_error_at' => null,
+            'last_error_message' => null,
+        ];
+
+        if (Schema::hasColumn('gemini_api_keys', 'estimated_cost_usd')) {
+            $updates['input_tokens'] = 0;
+            $updates['output_tokens'] = 0;
+            $updates['estimated_cost_usd'] = 0;
+        }
+
+        GeminiApiKey::query()->update($updates);
+
+        if (Schema::hasTable('gemini_usage_logs')) {
+            GeminiUsageLog::query()->delete();
+        }
     }
 
     /**
@@ -864,6 +1066,7 @@ class GeminiKeyRotationService
 
         $keys = GeminiApiKey::orderBy('order_index')->orderBy('id')->get();
         $totalPoolRequests = (int) $keys->sum('total_requests');
+        $usdToInr = app(GeminiPricingService::class)->usdToInrRate();
 
         $activeCount = 0;
         $healthyCount = 0;
@@ -942,6 +1145,8 @@ class GeminiKeyRotationService
 
             $cleanLabel = trim(preg_replace('/\s*\(\d{2}:\d{2}\s*-\s*\d{2}:\d{2}\)/', '', (string) $key->label)) ?: "Gemini Key {$key->order_index}";
 
+            $keyCostUsd = round((float) ($key->estimated_cost_usd ?? 0), 6);
+
             $enrichedKeys[] = [
                 'id' => $key->id,
                 'label' => $cleanLabel,
@@ -962,6 +1167,10 @@ class GeminiKeyRotationService
                 'total_requests' => $keyTotalReqs,
                 'successful_requests' => $keySuccessReqs,
                 'failed_requests' => (int) $key->failed_requests,
+                'input_tokens' => (int) ($key->input_tokens ?? 0),
+                'output_tokens' => (int) ($key->output_tokens ?? 0),
+                'estimated_cost_usd' => $keyCostUsd,
+                'estimated_cost_inr' => round($keyCostUsd * $usdToInr, 2),
                 'traffic_share_percent' => $trafficSharePercent,
                 'success_rate_percent' => $successRatePercent,
                 // Backwards-compatibility fields for UI
@@ -974,9 +1183,15 @@ class GeminiKeyRotationService
 
         $totalSuccessReqs = (int) $keys->sum('successful_requests');
         $totalFailedReqs = (int) $keys->sum('failed_requests');
+        $totalInputTokens = (int) $keys->sum('input_tokens');
+        $totalOutputTokens = (int) $keys->sum('output_tokens');
+        $totalSpendUsd = round((float) $keys->sum('estimated_cost_usd'), 6);
         $overallReliabilityRate = $totalPoolRequests > 0
             ? round(($totalSuccessReqs / $totalPoolRequests) * 100, 1)
             : 100.0;
+
+        $costBreakdown = $this->buildCostBreakdown($now, $usdToInr);
+        $effectiveTotalUsd = $totalSpendUsd > 0 ? $totalSpendUsd : (float) $costBreakdown['all_time_usd'];
 
         $aggregateRpm = $activeCount * self::DEFAULT_RPM_PER_KEY;
         $aggregateRpd = $activeCount * self::DEFAULT_RPD_PER_KEY;
@@ -1003,11 +1218,129 @@ class GeminiKeyRotationService
                 'successful_requests' => $totalSuccessReqs,
                 'failed_requests' => $totalFailedReqs,
                 'reliability_rate_percent' => $overallReliabilityRate,
+                'total_input_tokens' => $totalInputTokens,
+                'total_output_tokens' => $totalOutputTokens,
+                'total_spend_usd' => round($effectiveTotalUsd, 4),
+                'total_spend_inr' => round($effectiveTotalUsd * $usdToInr, 2),
+                'today_spend_usd' => $costBreakdown['today_usd'],
+                'today_spend_inr' => round($costBreakdown['today_usd'] * $usdToInr, 2),
+                'month_spend_usd' => $costBreakdown['month_usd'],
+                'month_spend_inr' => round($costBreakdown['month_usd'] * $usdToInr, 2),
+                'usd_to_inr_rate' => $usdToInr,
+                'primary_model' => self::modelChain()[0],
+                'spend_by_model' => $costBreakdown['by_model'],
+                'spend_by_feature' => $costBreakdown['by_feature'],
+                'daily_spend_7d' => $costBreakdown['daily_7d'],
                 'effective_key_label' => $healthyCount > 0
                     ? "Round-Robin Pool ({$healthyCount}/{$activeCount} Active Ready)"
                     : ($fallbackEnv !== '' ? 'Default (.env Fallback)' : 'No Available Keys'),
                 'fallback_env_available' => $fallbackEnv !== '',
             ],
+        ];
+    }
+
+    /**
+     * Aggregates spend by day, model, and feature from `gemini_usage_logs`.
+     *
+     * @return array{
+     *   all_time_usd: float,
+     *   today_usd: float,
+     *   month_usd: float,
+     *   by_model: list<array<string, mixed>>,
+     *   by_feature: list<array<string, mixed>>,
+     *   daily_7d: list<array<string, mixed>>,
+     * }
+     */
+    protected function buildCostBreakdown(Carbon $now, float $usdToInr): array
+    {
+        if (! Schema::hasTable('gemini_usage_logs')) {
+            return [
+                'all_time_usd' => 0.0,
+                'today_usd' => 0.0,
+                'month_usd' => 0.0,
+                'by_model' => [],
+                'by_feature' => [],
+                'daily_7d' => [],
+            ];
+        }
+
+        $todayStart = $now->copy()->startOfDay()->setTimezone(config('app.timezone'));
+        $monthStart = $now->copy()->subDays(29)->startOfDay()->setTimezone(config('app.timezone'));
+        $sevenDayStart = $now->copy()->subDays(6)->startOfDay()->setTimezone(config('app.timezone'));
+
+        $allTimeUsd = round((float) GeminiUsageLog::sum('cost_usd'), 6);
+        $todayUsd = round((float) GeminiUsageLog::where('created_at', '>=', $todayStart)->sum('cost_usd'), 6);
+        $monthUsd = round((float) GeminiUsageLog::where('created_at', '>=', $monthStart)->sum('cost_usd'), 6);
+
+        $byModel = GeminiUsageLog::query()
+            ->selectRaw('model, COUNT(*) as calls, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as ok_calls, SUM(input_tokens + audio_input_tokens) as input_tokens, SUM(output_tokens + audio_output_tokens) as output_tokens, SUM(cost_usd) as cost_usd')
+            ->groupBy('model')
+            ->orderByDesc('cost_usd')
+            ->orderByDesc('calls')
+            ->limit(10)
+            ->get()
+            ->map(fn ($r) => [
+                'model' => $r->model,
+                'calls' => (int) $r->calls,
+                'ok_calls' => (int) $r->ok_calls,
+                'input_tokens' => (int) $r->input_tokens,
+                'output_tokens' => (int) $r->output_tokens,
+                'cost_usd' => round((float) $r->cost_usd, 6),
+                'cost_inr' => round((float) $r->cost_usd * $usdToInr, 2),
+            ])
+            ->values()
+            ->all();
+
+        $byFeature = GeminiUsageLog::query()
+            ->selectRaw('feature, COUNT(*) as calls, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as ok_calls, SUM(input_tokens + audio_input_tokens) as input_tokens, SUM(output_tokens + audio_output_tokens) as output_tokens, SUM(cost_usd) as cost_usd')
+            ->groupBy('feature')
+            ->orderByDesc('cost_usd')
+            ->orderByDesc('calls')
+            ->limit(12)
+            ->get()
+            ->map(fn ($r) => [
+                'feature' => $r->feature,
+                'calls' => (int) $r->calls,
+                'ok_calls' => (int) $r->ok_calls,
+                'input_tokens' => (int) $r->input_tokens,
+                'output_tokens' => (int) $r->output_tokens,
+                'cost_usd' => round((float) $r->cost_usd, 6),
+                'cost_inr' => round((float) $r->cost_usd * $usdToInr, 2),
+            ])
+            ->values()
+            ->all();
+
+        $recentLogs = GeminiUsageLog::query()
+            ->where('created_at', '>=', $sevenDayStart)
+            ->get(['created_at', 'cost_usd', 'success']);
+
+        $byDay = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $day = $now->copy()->subDays($i)->toDateString();
+            $byDay[$day] = ['day' => $day, 'calls' => 0, 'errors' => 0, 'cost_usd' => 0.0, 'cost_inr' => 0.0];
+        }
+        foreach ($recentLogs as $log) {
+            $day = $log->created_at?->copy()->setTimezone($now->getTimezone())->toDateString();
+            if ($day !== null && isset($byDay[$day])) {
+                $byDay[$day]['calls']++;
+                if (! $log->success) {
+                    $byDay[$day]['errors']++;
+                }
+                $byDay[$day]['cost_usd'] += (float) $log->cost_usd;
+            }
+        }
+        foreach ($byDay as &$entry) {
+            $entry['cost_usd'] = round($entry['cost_usd'], 6);
+            $entry['cost_inr'] = round($entry['cost_usd'] * $usdToInr, 2);
+        }
+
+        return [
+            'all_time_usd' => $allTimeUsd,
+            'today_usd' => round($todayUsd, 4),
+            'month_usd' => round($monthUsd, 4),
+            'by_model' => $byModel,
+            'by_feature' => $byFeature,
+            'daily_7d' => array_values($byDay),
         ];
     }
 }

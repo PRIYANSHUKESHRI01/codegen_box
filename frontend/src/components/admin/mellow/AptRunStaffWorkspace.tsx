@@ -59,6 +59,7 @@ export type StaffWorkspaceTab =
   | "problems"
   | "platform_usage"
   | "activity"
+  | "tpo_activity"
   | "vault_ai"
   | "students_dir"
   | "marketing_view"
@@ -82,6 +83,7 @@ const ALL_STAFF_TABS: TabDef[] = [
   { id: "problems", label: "Problem Bank", icon: FileCode2, group: "ops", requiredAny: ["problem_bank"] },
   { id: "platform_usage", label: "Data & Usage Graphs", icon: BarChart3, group: "insights", requiredAny: ["sa_analytics"] },
   { id: "activity", label: "Live Activity", icon: Activity, group: "insights", requiredAny: ["sa_activity"] },
+  { id: "tpo_activity", label: "TPO Live Activity", icon: Building2, group: "insights", requiredAny: ["sa_tpo_activity"] },
   { id: "vault_ai", label: "Vault AI Results", icon: ShieldCheck, group: "insights", requiredAny: ["sa_analytics", "sa_users_directory", "platform_users"] },
   { id: "students_dir", label: "Student Readiness Dir", icon: GraduationCap, group: "insights", requiredAny: ["sa_users_directory"] },
   { id: "marketing_view", label: "Marketing Analytics", icon: Megaphone, group: "insights", requiredAny: ["sa_marketing_view"] },
@@ -93,6 +95,7 @@ const ALL_STAFF_TABS: TabDef[] = [
 const TAB_IDS = new Set<string>(ALL_STAFF_TABS.map((t) => t.id));
 const PRESET_LABEL: Record<string, string> = {
   data_analyst: "Data Visualizer & Analytics",
+  tpo_activity_tracker: "College TPO Live Tracker (Read-Only)",
   content_curator: "Content & Curriculum Curator",
   campus_ops: "Campus Operations Manager",
   senior_staff: "Senior Staff (Ops + Superadmin Read-Only)",
@@ -131,6 +134,8 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
   const hasAnyOpsPerm = isSuperadmin || INTERNAL_PERMISSIONS.some((p) => userHasPermission(user, p));
   const defaultTab: StaffWorkspaceTab = isSuperadmin
     ? "problems"
+    : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "tpo_activity")
+    ? "tpo_activity"
     : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "platform_usage")
     ? "platform_usage"
     : "overview";
@@ -314,7 +319,11 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
       )}
 
       {activeTab === "activity" && allowedTabs.some((t) => t.id === "activity") && (
-        <ActivityPanel />
+        <ActivityPanel readOnly={!isSuperadmin} />
+      )}
+
+      {activeTab === "tpo_activity" && allowedTabs.some((t) => t.id === "tpo_activity") && (
+        <ActivityPanel readOnly tpoOnly />
       )}
 
       {activeTab === "vault_ai" && allowedTabs.some((t) => t.id === "vault_ai") && (

@@ -25,6 +25,17 @@ class StaffRoleTemplateSeeder extends Seeder
                 'sort_order' => 1,
             ],
             [
+                'slug' => 'tpo_activity_tracker',
+                'name' => 'College TPO Live Tracker (Read-Only)',
+                'description' => 'Strictly read-only live monitoring of partner colleges, TPO logins, password activation, live online TPO screens, and TPO sign-in history.',
+                'role' => User::ROLE_ADMIN_INTERNAL,
+                'is_read_only' => true,
+                'permissions' => [
+                    User::PERM_SA_TPO_ACTIVITY,
+                ],
+                'sort_order' => 2,
+            ],
+            [
                 'slug' => 'content_curator',
                 'name' => 'Content & Curriculum Curator',
                 'description' => 'Author and curate Coding Problem Bank, Contests, AI Interviews, Soft Skills, Project Lab, Hackathons, Core Prep, and Articles.',

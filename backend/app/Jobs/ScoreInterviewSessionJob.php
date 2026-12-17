@@ -13,6 +13,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 /**
@@ -166,7 +167,11 @@ class ScoreInterviewSessionJob implements ShouldQueue
                 'session_id' => $session->id,
                 'unscored_ids' => $unscoredRealResponses,
             ]);
-            $session->update(['scoring_failed_at' => now()]);
+            $updates = ['scoring_failed_at' => now()];
+            if (Schema::hasColumn('interview_sessions', 'scoring_attempts')) {
+                $updates['scoring_attempts'] = min(250, ((int) ($session->scoring_attempts ?? 0)) + 1);
+            }
+            $session->update($updates);
 
             return;
         }
@@ -191,6 +196,13 @@ class ScoreInterviewSessionJob implements ShouldQueue
     public function failed(Throwable $exception): void
     {
         Log::error('[ScoreInterviewSessionJob] job failed', ['session_id' => $this->interviewSessionId, 'error' => $exception->getMessage()]);
-        InterviewSession::where('id', $this->interviewSessionId)->update(['scoring_failed_at' => now()]);
+        $session = InterviewSession::find($this->interviewSessionId);
+        if ($session) {
+            $updates = ['scoring_failed_at' => now()];
+            if (Schema::hasColumn('interview_sessions', 'scoring_attempts')) {
+                $updates['scoring_attempts'] = min(250, ((int) ($session->scoring_attempts ?? 0)) + 1);
+            }
+            $session->update($updates);
+        }
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Represents a Gemini API Key in the rotating pool.
@@ -25,6 +26,9 @@ class GeminiApiKey extends Model
         'total_requests',
         'successful_requests',
         'failed_requests',
+        'input_tokens',
+        'output_tokens',
+        'estimated_cost_usd',
     ];
 
     protected function casts(): array
@@ -40,7 +44,15 @@ class GeminiApiKey extends Model
             'total_requests' => 'integer',
             'successful_requests' => 'integer',
             'failed_requests' => 'integer',
+            'input_tokens' => 'integer',
+            'output_tokens' => 'integer',
+            'estimated_cost_usd' => 'float',
         ];
+    }
+
+    public function usageLogs(): HasMany
+    {
+        return $this->hasMany(GeminiUsageLog::class, 'gemini_api_key_id');
     }
 
     public function getMaskedKeyAttribute(): string

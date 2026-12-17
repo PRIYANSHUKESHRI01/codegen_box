@@ -121,8 +121,7 @@ class GeminiInterviewScoringService
             try {
                 $response = $rotationService->runWithFallback(function (string $currentKey) use ($prompt, $model) {
                     return Http::withHeaders(['x-goog-api-key' => $currentKey])
-                        ->timeout(35)
-                        ->retry(2, 1000, fn ($exception) => $exception instanceof \Illuminate\Http\Client\ConnectionException)
+                        ->timeout(30)
                         ->post(
                             "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent",
                             [
@@ -138,7 +137,7 @@ class GeminiInterviewScoringService
                                 ],
                             ]
                         );
-                });
+                }, ['feature' => 'interview_scoring', 'model' => $model]);
 
                 if ($response->failed()) {
                     Log::warning("[GeminiScoring] Model '{$model}' returned non-2xx ({$response->status()}). Cascading to next model...", [

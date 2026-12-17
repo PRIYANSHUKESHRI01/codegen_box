@@ -45,7 +45,6 @@ class SuperAdminGeminiKeyController extends Controller
         $validated['is_active'] = $validated['is_active'] ?? true;
 
         $key = GeminiApiKey::create($validated);
-        Cache::forget('gemini_key_pool_rr_index');
 
         return response()->json([
             'message' => "Gemini key slot '{$key->label}' added to database pool.",
@@ -72,7 +71,6 @@ class SuperAdminGeminiKeyController extends Controller
         }
 
         $geminiKey->update($validated);
-        Cache::forget('gemini_key_pool_rr_index');
 
         return response()->json([
             'message' => "Gemini key '{$geminiKey->label}' updated in database pool.",
@@ -88,7 +86,6 @@ class SuperAdminGeminiKeyController extends Controller
     {
         $label = $geminiKey->label;
         $geminiKey->delete();
-        Cache::forget('gemini_key_pool_rr_index');
 
         return response()->json([
             'message' => "Gemini key '{$label}' removed from database pool.",
@@ -133,7 +130,6 @@ class SuperAdminGeminiKeyController extends Controller
     {
         $newState = ! $geminiKey->is_active;
         $geminiKey->update(['is_active' => $newState]);
-        Cache::forget('gemini_key_pool_rr_index');
 
         return response()->json([
             'message' => "Gemini key '{$geminiKey->label}' is now " . ($newState ? 'active' : 'inactive') . '.',
@@ -213,6 +209,19 @@ class SuperAdminGeminiKeyController extends Controller
 
         return response()->json([
             'message' => "Imported {$count} keys from .env into rotation pool.",
+            'schedule' => $this->rotationService->getScheduleDetails(),
+        ]);
+    }
+
+    /**
+     * Resets accumulated request counters, error diagnostics, and spend totals across the pool.
+     */
+    public function resetStats(): JsonResponse
+    {
+        $this->rotationService->resetPoolStats();
+
+        return response()->json([
+            'message' => 'Pool request counters and spend logs have been reset.',
             'schedule' => $this->rotationService->getScheduleDetails(),
         ]);
     }

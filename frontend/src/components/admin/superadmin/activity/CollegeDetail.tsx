@@ -16,7 +16,7 @@ type Who = "all" | "user" | "admin_tpo" | "section_coordinator";
  * step (or "not yet"). Then its students' funnel, which screens its people open and how far down they read, the last month day by day,
  * and everything that happened lately. Click a person for their own visits.
  */
-export function CollegeDetail({ collegeId, onBack, onOpenPerson }: { collegeId: number; onBack: () => void; onOpenPerson: (id: number) => void }) {
+export function CollegeDetail({ collegeId, onBack, onOpenPerson, readOnly = false }: { collegeId: number; onBack: () => void; onOpenPerson: (id: number) => void; readOnly?: boolean }) {
   const [who, setWho] = useState<Who>("all");
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Detail | null>(null);
@@ -47,12 +47,12 @@ export function CollegeDetail({ collegeId, onBack, onOpenPerson }: { collegeId: 
 
       {error && !data && <ErrorBox message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading college…" />}
-      {data && <Content data={data} setData={setData} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} />}
+      {data && <Content data={data} setData={setData} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} readOnly={readOnly} />}
     </div>
   );
 }
 
-function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenPerson }: { data: Detail; setData: React.Dispatch<React.SetStateAction<Detail | null>>; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void }) {
+function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenPerson, readOnly }: { data: Detail; setData: React.Dispatch<React.SetStateAction<Detail | null>>; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void; readOnly: boolean }) {
   const { college, students } = data;
   const [togglingPush, setTogglingPush] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
@@ -105,27 +105,29 @@ function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleCollegePushMail}
-            disabled={togglingPush}
-            title={globalPushEnabled ? "Toggle automatic 24-hour (up to 7 days) login push mail for this college" : "Auto Push Mail is currently deactivated globally in Colleges & logins"}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-2xs font-bold transition-colors disabled:opacity-50",
-              collegePushEnabled
-                ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-            )}
-          >
-            {togglingPush ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            ) : collegePushEnabled ? (
-              <BellOff className="h-3.5 w-3.5" aria-hidden />
-            ) : (
-              <BellRing className="h-3.5 w-3.5" aria-hidden />
-            )}
-            {collegePushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={toggleCollegePushMail}
+              disabled={togglingPush}
+              title={globalPushEnabled ? "Toggle automatic 24-hour (up to 7 days) login push mail for this college" : "Auto Push Mail is currently deactivated globally in Colleges & logins"}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-2xs font-bold transition-colors disabled:opacity-50",
+                collegePushEnabled
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+              )}
+            >
+              {togglingPush ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              ) : collegePushEnabled ? (
+                <BellOff className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <BellRing className="h-3.5 w-3.5" aria-hidden />
+              )}
+              {collegePushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
+            </button>
+          )}
           <Segmented
             value={String(days) as "7" | "30" | "90"}
             onChange={(v) => setDays(Number(v))}

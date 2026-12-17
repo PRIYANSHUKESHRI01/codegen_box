@@ -35,6 +35,9 @@ class ActivityAnalytics
     /** Roles shown as "staff" in one lump: they are Mellow's own people, not customers. */
     public const STAFF_ROLES = [User::ROLE_ADMIN_INTERNAL, User::ROLE_ADMIN_MARKETING];
 
+    /** College placement leadership & coordinators. */
+    public const COLLEGE_STAFF_ROLES = [User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR];
+
     public function timezone(): string
     {
         return ActivityRecorder::timezone();
@@ -56,12 +59,13 @@ class ActivityAnalytics
         return Carbon::now()->subSeconds(max(30, (int) config('activity.online_window_seconds', 150)));
     }
 
-    /** Narrows a query on a table that has a `role` column to one group: a role, "staff", or everyone. */
+    /** Narrows a query on a table that has a `role` column to one group: a role, "staff", "college_staff", or everyone. */
     private function roleScope($query, ?string $role, string $column = 'role')
     {
         return match (true) {
             $role === null || $role === '' || $role === 'all' => $query,
             $role === 'staff' => $query->whereIn($column, self::STAFF_ROLES),
+            $role === 'college_staff' => $query->whereIn($column, self::COLLEGE_STAFF_ROLES),
             default => $query->where($column, $role),
         };
     }
@@ -564,7 +568,7 @@ class ActivityAnalytics
      *
      * @return array{total: int, page: int, per_page: int, rows: list<array<string, mixed>>}
      */
-    public function signIns(?string $event = null, ?int $collegeId = null, ?string $search = null, int $page = 1, int $perPage = 40): array
+    public function signIns(?string $event = null, ?int $collegeId = null, ?string $search = null, int $page = 1, int $perPage = 40, ?string $role = null): array
     {
         $query = AuthEvent::query()
             ->leftJoin('users as u', 'u.id', '=', 'auth_events.user_id')
@@ -575,6 +579,8 @@ class ActivityAnalytics
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
                 $q->where(fn ($w) => $w->where('u.name', 'like', $like)->orWhere('auth_events.email', 'like', $like)->orWhere('c.name', 'like', $like));
             });
+
+        $this->roleScope($query, $role, 'auth_events.role');
 
         $total = (clone $query)->count();
         $perPage = max(10, min($perPage, 100));

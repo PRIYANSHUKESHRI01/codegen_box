@@ -663,7 +663,11 @@ class InterviewController extends Controller
         abort_unless($session->status === InterviewSession::STATUS_COMPLETED, 422, 'This interview is not complete yet.');
 
         if (! $session->hasScoreAvailable()) {
-            $session->update(['scoring_failed_at' => null]);
+            $resetData = ['scoring_failed_at' => null];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('interview_sessions', 'scoring_attempts')) {
+                $resetData['scoring_attempts'] = 0;
+            }
+            $session->update($resetData);
             try {
                 ScoreInterviewSessionJob::dispatchSync($session->id);
             } catch (\Throwable $e) {

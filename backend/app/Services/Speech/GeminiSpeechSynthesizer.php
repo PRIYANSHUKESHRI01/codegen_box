@@ -69,7 +69,7 @@ class GeminiSpeechSynthesizer extends HttpSpeechSynthesizer
                             ],
                         ]
                     ));
-                });
+                }, ['feature' => 'interview_tts', 'model' => $model]);
 
                 $inline = $response->json('candidates.0.content.parts.0.inlineData') ?? $response->json('candidates.0.content.parts.0.inline_data');
                 $audio = is_array($inline) ? base64_decode((string) ($inline['data'] ?? ''), true) : false;

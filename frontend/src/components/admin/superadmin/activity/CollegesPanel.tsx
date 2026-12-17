@@ -21,7 +21,7 @@ const SORTS = [
  * Every college with where its login stands: not opened, tried but no password yet, password set, active, gone quiet. This is the screen
  * for "we gave them a demo login — did they use it?". Colleges that need a call are at the top.
  */
-export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) => void }) {
+export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenCollege: (id: number) => void; readOnly?: boolean }) {
   const [status, setStatus] = useState<CollegeStatus | "all">("all");
   const [sort, setSort] = useState("attention");
   const [search, setSearch] = useState("");
@@ -103,26 +103,28 @@ export function CollegesPanel({ onOpenCollege }: { onOpenCollege: (id: number) =
           </p>
           {toggleError && <p className="mt-1 text-2xs font-semibold text-rose-600 dark:text-rose-300">{toggleError}</p>}
         </div>
-        <button
-          type="button"
-          onClick={handleToggleGlobalPushMail}
-          disabled={togglingPushMail}
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50",
-            globalPushEnabled
-              ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
-              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-          )}
-        >
-          {togglingPushMail ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-          ) : globalPushEnabled ? (
-            <BellOff className="h-3.5 w-3.5" aria-hidden />
-          ) : (
-            <BellRing className="h-3.5 w-3.5" aria-hidden />
-          )}
-          {globalPushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={handleToggleGlobalPushMail}
+            disabled={togglingPushMail}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50",
+              globalPushEnabled
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+            )}
+          >
+            {togglingPushMail ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : globalPushEnabled ? (
+              <BellOff className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <BellRing className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {globalPushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by login status">

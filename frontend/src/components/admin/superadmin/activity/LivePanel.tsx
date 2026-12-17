@@ -10,7 +10,7 @@ import { Bars, Card, DeviceIcon, Empty, ErrorBox, LiveDot, RoleChip, Segmented, 
 import { usePoll } from "./usePoll";
 import { VisitorsModal } from "./VisitorsModal";
 
-type RoleFilter = "all" | "user" | "admin_tpo" | "section_coordinator" | "staff";
+type RoleFilter = "all" | "user" | "admin_tpo" | "section_coordinator" | "staff" | "college_staff";
 
 const ROLE_OPTIONS: { id: RoleFilter; label: string }[] = [
   { id: "all", label: "Everyone" },
@@ -20,14 +20,20 @@ const ROLE_OPTIONS: { id: RoleFilter; label: string }[] = [
   { id: "staff", label: "AptRun staff" },
 ];
 
+const TPO_ROLE_OPTIONS: { id: RoleFilter; label: string }[] = [
+  { id: "college_staff", label: "All College TPOs & Coordinators" },
+  { id: "admin_tpo", label: "TPOs only" },
+  { id: "section_coordinator", label: "Coordinators only" },
+];
+
 const POLL_MS = 10_000;
 
 /**
  * The live view: who is on AptRun this minute, how many came today / this week / this month, the day hour by hour and the last month
  * day by day. The numbers refresh every ten seconds while the tab is open (and straight away when you come back to it).
  */
-export function LivePanel({ onOpenPerson, onOpenCollege }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void }) {
-  const [role, setRole] = useState<RoleFilter>("all");
+export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void; tpoOnly?: boolean }) {
+  const [role, setRole] = useState<RoleFilter>(tpoOnly ? "college_staff" : "all");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [data, setData] = useState<LiveResponse | null>(null);
@@ -122,7 +128,7 @@ export function LivePanel({ onOpenPerson, onOpenCollege }: { onOpenPerson: (id: 
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented value={role} onChange={setRole} options={ROLE_OPTIONS} label="Who to count" />
+        <Segmented value={role} onChange={setRole} options={tpoOnly ? TPO_ROLE_OPTIONS : ROLE_OPTIONS} label="Who to count" />
         <span className="flex items-center gap-2 text-2xs text-text-muted" aria-live="off">
           <LiveDot /> Updates every {POLL_MS / 1000} s{updatedAt ? ` · last ${ago(new Date(updatedAt).toISOString())}` : ""}
         </span>

@@ -27,10 +27,13 @@ import {
   Flame,
   Info,
   RotateCcw,
+  Coins,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { Toggle } from "@/components/ui/Toggle";
+import { confirmDialog } from "@/lib/dialogs";
 import { type ToastTrigger } from "@/lib/toast";
 
 export interface GeminiKeyItem {
@@ -50,6 +53,10 @@ export interface GeminiKeyItem {
   total_requests: number;
   successful_requests: number;
   failed_requests: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  estimated_cost_usd?: number;
+  estimated_cost_inr?: number;
   traffic_share_percent: number;
   success_rate_percent: number;
   last_used_at: string | null;
@@ -59,6 +66,34 @@ export interface GeminiKeyItem {
   slot_end_time?: string;
   is_scheduled_now?: boolean;
   is_effective_now?: boolean;
+}
+
+export interface SpendByModelRow {
+  model: string;
+  calls: number;
+  ok_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  cost_inr: number;
+}
+
+export interface SpendByFeatureRow {
+  feature: string;
+  calls: number;
+  ok_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  cost_inr: number;
+}
+
+export interface DailySpendRow {
+  day: string;
+  calls: number;
+  errors: number;
+  cost_usd: number;
+  cost_inr: number;
 }
 
 export interface PoolSummary {
@@ -79,6 +114,19 @@ export interface PoolSummary {
   successful_requests: number;
   failed_requests: number;
   reliability_rate_percent: number;
+  total_input_tokens?: number;
+  total_output_tokens?: number;
+  total_spend_usd?: number;
+  total_spend_inr?: number;
+  today_spend_usd?: number;
+  today_spend_inr?: number;
+  month_spend_usd?: number;
+  month_spend_inr?: number;
+  usd_to_inr_rate?: number;
+  primary_model?: string;
+  spend_by_model?: SpendByModelRow[];
+  spend_by_feature?: SpendByFeatureRow[];
+  daily_spend_7d?: DailySpendRow[];
   effective_key_label: string;
   fallback_env_available: boolean;
 }
@@ -108,11 +156,44 @@ function cleanKeyLabel(label: string): string {
   return label.replace(/\s*\(\d{2}:\d{2}\s*-\s*\d{2}:\d{2}\)/g, "").trim();
 }
 
+function formatUsd(val: number | undefined): string {
+  const n = Number(val ?? 0);
+  if (n > 0 && n < 0.01) return `$${n.toFixed(4)}`;
+  return `$${n.toFixed(2)}`;
+}
+
+function formatInr(val: number | undefined): string {
+  const n = Number(val ?? 0);
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatTokens(n: number | undefined): string {
+  const v = Number(n ?? 0);
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+  return String(v);
+}
+
+const FEATURE_LABELS: Record<string, string> = {
+  interview_scoring: "AI Interview Scoring",
+  audio_transcription: "Audio Transcription",
+  voice_verification: "Voice Verification",
+  question_generation: "Question Generation",
+  interview_tts: "Interviewer Voice (TTS)",
+  core_draft: "Core Prep Drafts",
+  soft_skill_gen: "Soft Skills Generator",
+  listening_lesson: "Listening Lab",
+  speaking_practice: "Speaking Practice",
+  vocabulary_quiz: "Vocabulary Quiz",
+  general: "General AI Calls",
+};
+
 export function GeminiKeysPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
   const [data, setData] = useState<PoolDetailsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncingEnv, setSyncingEnv] = useState(false);
+  const [resettingStats, setResettingStats] = useState(false);
   const [actionLoadingKeyId, setActionLoadingKeyId] = useState<number | null>(null);
   const [testingKeyId, setTestingKeyId] = useState<number | null>(null);
   const [testResult, setTestResult] = useState<{ id: number; valid: boolean; message: string; latency_ms?: number } | null>(null);
@@ -361,6 +442,30 @@ export function GeminiKeysPanel({ triggerToast }: { triggerToast: ToastTrigger }
     }
   };
 
+  const handleResetPoolStats = async () => {
+    const ok = await confirmDialog({
+      title: "Reset Gemini Pool Counters & Spend Logs?",
+      message: "Clears historical request/error counters and spend logs so you can measure fresh balanced traffic from zero.",
+      confirmLabel: "Reset Counters",
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    setResettingStats(true);
+    try {
+      const res = await api.post<{ message: string; schedule: PoolDetailsResponse }>(
+        "/superadmin/gemini-keys/reset-stats",
+        {}
+      );
+      setData(res.schedule);
+      triggerToast(res.message, "success");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to reset pool stats", "error");
+    } finally {
+      setResettingStats(false);
+    }
+  };
+
   if (loading && !data) {
     return (
       <div className="flex flex-col items-center justify-center p-16 text-text-muted gap-3 rounded-3xl bg-surface border border-border-subtle shadow-sm">
@@ -443,6 +548,17 @@ export function GeminiKeysPanel({ triggerToast }: { triggerToast: ToastTrigger }
             >
               <RotateCcw className={cn("w-3.5 h-3.5", syncingEnv && "animate-spin")} />
               <span>Import .env</span>
+            </button>
+
+            {/* Reset Stats */}
+            <button
+              onClick={handleResetPoolStats}
+              disabled={resettingStats}
+              className="px-3.5 py-2 rounded-2xl bg-surface hover:bg-rose-500/10 border border-border-subtle hover:border-rose-500/35 text-xs font-bold text-text-secondary hover:text-rose-500 transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+              title="Reset historical request, error, and cost counters across all keys"
+            >
+              <Trash2 className={cn("w-3.5 h-3.5", resettingStats && "animate-spin")} />
+              <span>Reset Stats</span>
             </button>
 
             {/* + Add Slot */}
@@ -605,6 +721,123 @@ export function GeminiKeysPanel({ triggerToast }: { triggerToast: ToastTrigger }
             </span>
           </div>
         </div>
+      </div>
+
+      {/* ── API COST & TOKEN SPEND TELEMETRY ────────────────────────────────── */}
+      <div className="p-6 rounded-3xl bg-surface border border-border-subtle shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="p-1.5 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <Coins className="w-4 h-4" />
+              </div>
+              <h3 className="text-sm font-black uppercase tracking-wider text-text-primary">
+                Gemini API Spend &amp; Token Cost Tracker
+              </h3>
+              {summary.primary_model && (
+                <span className="px-2 py-0.5 rounded-full text-3xs font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                  Primary: {summary.primary_model}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-secondary mt-0.5">
+              Live spend calculated from Gemini <code className="text-2xs bg-elevated px-1 py-0.5 rounded">usageMetadata</code> (text, audio input, thinking &amp; TTS tokens at Google AI Studio rates; 1 USD = ₹{summary.usd_to_inr_rate ?? 86}).
+            </p>
+          </div>
+          <div className="text-right font-mono text-2xs text-text-muted">
+            Tokens: <strong className="text-text-primary">{formatTokens(summary.total_input_tokens)}</strong> in ·{" "}
+            <strong className="text-text-primary">{formatTokens(summary.total_output_tokens)}</strong> out
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="p-4 rounded-2xl bg-elevated/50 border border-border-subtle">
+            <div className="text-3xs font-bold uppercase tracking-wider text-text-muted">Total API Spend (All-Time)</div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-text-primary">{formatUsd(summary.total_spend_usd)}</span>
+              <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-300">{formatInr(summary.total_spend_inr)}</span>
+            </div>
+          </div>
+          <div className="p-4 rounded-2xl bg-elevated/50 border border-border-subtle">
+            <div className="text-3xs font-bold uppercase tracking-wider text-text-muted">Today&apos;s Spend</div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-text-primary">{formatUsd(summary.today_spend_usd)}</span>
+              <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-300">{formatInr(summary.today_spend_inr)}</span>
+            </div>
+          </div>
+          <div className="p-4 rounded-2xl bg-elevated/50 border border-border-subtle">
+            <div className="text-3xs font-bold uppercase tracking-wider text-text-muted">Last 30 Days Spend</div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-text-primary">{formatUsd(summary.month_spend_usd)}</span>
+              <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-300">{formatInr(summary.month_spend_inr)}</span>
+            </div>
+          </div>
+        </div>
+
+        {(summary.spend_by_model?.length || summary.spend_by_feature?.length || summary.daily_spend_7d?.length) ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-1">
+            {/* By Feature */}
+            <div className="p-4 rounded-2xl bg-background/60 border border-border-subtle space-y-2.5">
+              <div className="text-2xs font-extrabold uppercase tracking-wider text-text-muted">Spend by Feature</div>
+              {summary.spend_by_feature && summary.spend_by_feature.length > 0 ? (
+                <div className="space-y-1.5 text-2xs">
+                  {summary.spend_by_feature.slice(0, 6).map((f) => (
+                    <div key={f.feature} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-semibold text-text-primary">{FEATURE_LABELS[f.feature] ?? f.feature}</span>
+                      <span className="shrink-0 font-mono text-text-secondary">
+                        {formatUsd(f.cost_usd)} <span className="text-text-muted">({f.calls})</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-2xs text-text-muted">No usage logged yet.</p>
+              )}
+            </div>
+
+            {/* By Model */}
+            <div className="p-4 rounded-2xl bg-background/60 border border-border-subtle space-y-2.5">
+              <div className="text-2xs font-extrabold uppercase tracking-wider text-text-muted">Spend by Model</div>
+              {summary.spend_by_model && summary.spend_by_model.length > 0 ? (
+                <div className="space-y-1.5 text-2xs">
+                  {summary.spend_by_model.slice(0, 6).map((m) => (
+                    <div key={m.model} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono font-semibold text-text-primary">{m.model}</span>
+                      <span className="shrink-0 font-mono text-text-secondary">
+                        {formatUsd(m.cost_usd)} <span className="text-text-muted">({m.calls})</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-2xs text-text-muted">No model calls logged yet.</p>
+              )}
+            </div>
+
+            {/* Last 7 Days Spend */}
+            <div className="p-4 rounded-2xl bg-background/60 border border-border-subtle space-y-2.5">
+              <div className="flex items-center justify-between text-2xs font-extrabold uppercase tracking-wider text-text-muted">
+                <span>7-Day Daily Spend</span>
+                <TrendingUp className="w-3.5 h-3.5 text-amber-500" />
+              </div>
+              {summary.daily_spend_7d && summary.daily_spend_7d.length > 0 ? (
+                <div className="space-y-1.5 text-2xs font-mono">
+                  {summary.daily_spend_7d.map((d) => (
+                    <div key={d.day} className="flex items-center justify-between gap-2">
+                      <span className="text-text-muted">{d.day.slice(5)}</span>
+                      <span className="text-text-secondary">
+                        {d.calls} calls{d.errors > 0 ? ` · ${d.errors} err` : ""}
+                      </span>
+                      <span className="font-bold text-text-primary">{formatUsd(d.cost_usd)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-2xs text-text-muted">No daily history yet.</p>
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* ── LOAD BALANCER REQUEST DISTRIBUTION VISUALIZER ─────────────────────── */}
@@ -895,6 +1128,10 @@ export function GeminiKeysPanel({ triggerToast }: { triggerToast: ToastTrigger }
                         Errors: <strong className="text-rose-700 dark:text-rose-300">{k.failed_requests}</strong>
                       </span>
                     )}
+                    <span>
+                      Spend: <strong className="text-amber-600 dark:text-amber-300">{formatUsd(k.estimated_cost_usd)}</strong>{" "}
+                      <span className="text-text-secondary">({formatInr(k.estimated_cost_inr)})</span>
+                    </span>
                     {k.last_used_at && (
                       <span className="text-text-secondary hidden md:inline">
                         Last used: {new Date(k.last_used_at).toLocaleTimeString()}

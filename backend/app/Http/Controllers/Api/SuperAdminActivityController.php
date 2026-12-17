@@ -27,11 +27,27 @@ class SuperAdminActivityController extends Controller
         private readonly AttentionService $attention,
     ) {}
 
+    private function isTpoOnlyScope(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null
+            && $user->role === User::ROLE_ADMIN_INTERNAL
+            && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
+            && $user->hasPermission(User::PERM_SA_TPO_ACTIVITY);
+    }
+
     private function role(Request $request): ?string
     {
         $role = $request->query('role');
 
-        return in_array($role, ['all', 'staff', ...User::ROLES], true) ? $role : null;
+        if ($this->isTpoOnlyScope($request)) {
+            return in_array($role, [User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR, 'college_staff'], true)
+                ? $role
+                : 'college_staff';
+        }
+
+        return in_array($role, ['all', 'staff', 'college_staff', ...User::ROLES], true) ? $role : null;
     }
 
     /** The live view: headline numbers, who is online, and the curves. `role` narrows everything to one kind of account. */
@@ -125,9 +141,14 @@ class SuperAdminActivityController extends Controller
 
     public function people(Request $request, College $college): JsonResponse
     {
+        $roleFilter = $request->query('role');
+        if ($this->isTpoOnlyScope($request) && ! in_array($roleFilter, ActivityAnalytics::COLLEGE_STAFF_ROLES, true)) {
+            $roleFilter = User::ROLE_ADMIN_TPO;
+        }
+
         return response()->json($this->adoption->people(
             $college,
-            $request->query('role'),
+            $roleFilter,
             $request->query('q'),
             $request->query('state'),
             $request->integer('page', 1),
@@ -210,6 +231,8 @@ class SuperAdminActivityController extends Controller
 
         if ($role === 'staff') {
             $query->whereIn('activity_visits.role', ActivityAnalytics::STAFF_ROLES);
+        } elseif ($role === 'college_staff') {
+            $query->whereIn('activity_visits.role', ActivityAnalytics::COLLEGE_STAFF_ROLES);
         } elseif ($role !== null && $role !== '' && $role !== 'all') {
             $query->where('activity_visits.role', $role);
         }
@@ -319,21 +342,28 @@ class SuperAdminActivityController extends Controller
         ]);
     }
 
-    public function person(User $user): JsonResponse
+    public function person(Request $request, User $user): JsonResponse
     {
         abort_if($user->role === User::ROLE_SUPERADMIN, 404);
+
+        if ($this->isTpoOnlyScope($request)) {
+            abort_unless(in_array($user->role, ActivityAnalytics::COLLEGE_STAFF_ROLES, true), 403, 'Scoped to College TPO & Coordinator activity only.');
+        }
 
         return response()->json($this->adoption->person($user));
     }
 
     public function signIns(Request $request): JsonResponse
     {
+        $roleScope = $this->isTpoOnlyScope($request) ? $this->role($request) : null;
+
         return response()->json($this->analytics->signIns(
             $request->query('event'),
             $request->integer('college_id') ?: null,
             $request->query('q'),
             $request->integer('page', 1),
             $request->integer('per_page', 40),
+            $roleScope,
         ));
     }
 }

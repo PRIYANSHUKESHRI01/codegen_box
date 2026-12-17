@@ -1418,9 +1418,31 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
               )}
 
               <div>
-                <label className="block text-2xs font-semibold text-text-secondary mb-1">
-                  Personal Allowed Static IPs / CIDRs (optional, one per line)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-2xs font-semibold text-text-secondary">
+                    Personal / Office Allowed Static IPs or CIDRs (optional, one per line)
+                  </label>
+                  {data?.caller_ip && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ip = data.caller_ip!;
+                        setModalCustomIpsText((prev) => {
+                          const lines = prev
+                            .split(/\r?\n/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (lines.includes(ip)) return prev;
+                          return [...lines, ip].join("\n");
+                        });
+                        setModalMode("office_only");
+                      }}
+                      className="text-2xs font-bold text-accent-primary hover:underline"
+                    >
+                      + Use My IP ({data.caller_ip})
+                    </button>
+                  )}
+                </div>
                 <textarea
                   rows={3}
                   value={modalCustomIpsText}
@@ -1429,7 +1451,7 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
                   className="w-full px-3 py-2 rounded-control bg-background border border-border-subtle text-xs font-mono text-primary outline-none focus:border-accent-primary"
                 />
                 <p className="text-3xs text-text-muted mt-1">
-                  Allowed even when Office WiFi Only is enforced — ideal for a founder&apos;s home static IP or executive hotspot.
+                  Allowed even when Office WiFi Only is enforced — employee can only sign in from these Office IP(s) or active Office Networks.
                 </p>
               </div>
 
@@ -1582,6 +1604,7 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
         templates={data?.staff_role_templates ?? []}
         managers={data?.manager_options ?? []}
         hasActiveOfficeNetwork={(summary?.active_office_networks ?? 0) > 0}
+        callerIp={data?.caller_ip ?? null}
       />
 
       {drawerState && (

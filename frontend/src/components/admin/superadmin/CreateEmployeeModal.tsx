@@ -35,6 +35,7 @@ interface CreateEmployeeModalProps {
   templates: StaffRolePresetOption[];
   managers: ManagerOption[];
   hasActiveOfficeNetwork: boolean;
+  callerIp?: string | null;
 }
 
 function generateStrongPassword(): string {
@@ -57,6 +58,7 @@ export function CreateEmployeeModal({
   templates,
   managers,
   hasActiveOfficeNetwork,
+  callerIp = null,
 }: CreateEmployeeModalProps) {
   const [role, setRole] = useState<EmployeeRole>("admin_internal");
   const [name, setName] = useState("");
@@ -78,6 +80,7 @@ export function CreateEmployeeModal({
   const [marketingPerms, setMarketingPerms] = useState<string[]>(["leads", "lead_outreach"]);
 
   const [wfhMode, setWfhMode] = useState<"wfh_permanent" | "office_only" | "wfh_24h" | "wfh_7d">("wfh_permanent");
+  const [customIpsText, setCustomIpsText] = useState("");
   const [workHoursRestricted, setWorkHoursRestricted] = useState(false);
   const [shiftStart, setShiftStart] = useState("09:00");
   const [shiftEnd, setShiftEnd] = useState("20:00");
@@ -92,6 +95,11 @@ export function CreateEmployeeModal({
   if (!open) return null;
 
   const selectedTemplate = templates.find((t) => t.slug === presetSlug) ?? null;
+  const parsedCustomIps = customIpsText
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const canEnforceOfficeOnly = hasActiveOfficeNetwork || parsedCustomIps.length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,6 +151,7 @@ export function CreateEmployeeModal({
             }
           : {}),
         wfh_mode: wfhMode,
+        ...(parsedCustomIps.length > 0 ? { custom_allowed_ips: parsedCustomIps } : {}),
         work_hours_restricted: workHoursRestricted,
         work_hours_start: shiftStart,
         work_hours_end: shiftEnd,
@@ -169,6 +178,8 @@ export function CreateEmployeeModal({
     setPassword("");
     setAdminPassword("");
     setPresetSlug("");
+    setCustomIpsText("");
+    setWfhMode("wfh_permanent");
     onClose();
   };
 
@@ -511,12 +522,56 @@ export function CreateEmployeeModal({
                   className="w-full px-3 py-1.5 rounded-control bg-background border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
                 >
                   <option value="wfh_permanent">Work From Home Allowed (Any IP)</option>
-                  <option value="office_only" disabled={!hasActiveOfficeNetwork}>
-                    Office WiFi Only {!hasActiveOfficeNetwork ? "(Add Office IP first)" : ""}
+                  <option value="office_only" disabled={!canEnforceOfficeOnly}>
+                    Office IP / WiFi Only {!canEnforceOfficeOnly ? "(Enter Office IP below or add Office Network)" : ""}
                   </option>
                   <option value="wfh_24h">24-Hour WFH Pass</option>
                   <option value="wfh_7d">7-Day WFH Pass</option>
                 </select>
+
+                <div className="pt-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-3xs font-semibold text-text-secondary">
+                      Allowed Office IP(s) / CIDR for this employee (optional)
+                    </label>
+                    {callerIp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomIpsText((prev) => {
+                            const existing = prev
+                              .split(/[\n,]+/)
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            if (existing.includes(callerIp)) return prev;
+                            return [...existing, callerIp].join(", ");
+                          });
+                          setWfhMode("office_only");
+                        }}
+                        className="text-3xs font-bold text-accent-primary hover:underline"
+                      >
+                        Use My IP ({callerIp})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Allowed Office IP or CIDR"
+                    value={customIpsText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomIpsText(val);
+                      if (val.trim() !== "" && wfhMode === "wfh_permanent") {
+                        setWfhMode("office_only");
+                      }
+                    }}
+                    placeholder="e.g., 49.36.120.14 or 49.36.120.0/24"
+                    className="w-full px-3 py-1.5 rounded-control bg-background border border-border-subtle text-xs font-mono text-primary outline-none focus:border-accent-primary"
+                  />
+                  <p className="text-3xs text-text-muted">
+                    When set to <strong>Office IP / WiFi Only</strong>, sign-in is blocked from any other IP.
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-2">

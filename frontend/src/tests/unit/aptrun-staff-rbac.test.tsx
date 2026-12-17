@@ -36,7 +36,11 @@ vi.mock("@/components/admin/superadmin/OverviewPanel", () => ({ OverviewPanel: (
 vi.mock("@/components/admin/superadmin/TrafficPulseBar", () => ({ TrafficPulseBar: () => <div data-testid="sa-pulse" /> }));
 vi.mock("@/components/admin/superadmin/PlatformUsageTimelineGraph", () => ({ PlatformUsageTimelineGraph: () => <div data-testid="sa-usage-graph" /> }));
 vi.mock("@/components/admin/superadmin/PlatformUsageAnalytics", () => ({ PlatformUsageAnalytics: () => <div data-testid="sa-usage-analytics" /> }));
-vi.mock("@/components/admin/superadmin/activity/ActivityPanel", () => ({ ActivityPanel: () => <div data-testid="sa-activity" /> }));
+vi.mock("@/components/admin/superadmin/activity/ActivityPanel", () => ({
+  ActivityPanel: ({ readOnly, tpoOnly }: { readOnly?: boolean; tpoOnly?: boolean }) => (
+    <div data-testid="sa-activity" data-readonly={String(Boolean(readOnly))} data-tpo-only={String(Boolean(tpoOnly))} />
+  ),
+}));
 vi.mock("@/components/admin/vault/VaultAiResultsList", () => ({ VaultAiResultsList: () => <div data-testid="sa-vault-ai" /> }));
 vi.mock("@/components/admin/superadmin/StudentsPanel", () => ({ StudentsPanel: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="sa-students" data-readonly={String(Boolean(readOnly))} /> }));
 vi.mock("@/components/admin/superadmin/MarketingPerformancePanel", () => ({ MarketingPerformancePanel: () => <div data-testid="sa-marketing" /> }));
@@ -213,5 +217,26 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
     expect((await screen.findByTestId("sa-payments")).getAttribute("data-readonly")).toBe("true");
     expect((await screen.findByTestId("sa-subs")).getAttribute("data-readonly")).toBe("true");
     expect((await screen.findByTestId("sa-plans")).getAttribute("data-readonly")).toBe("true");
+  });
+
+  it("lands College TPO Live Tracker staff directly on read-only TPO-scoped ActivityPanel", async () => {
+    const tpoTracker: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["sa_tpo_activity"],
+      is_read_only_staff: true,
+      staff_access_preset: "tpo_activity_tracker",
+    };
+
+    render(<AptRunStaffWorkspace user={tpoTracker} isSuperadmin={false} triggerToast={vi.fn()} />);
+
+    expect(screen.getByText(/College TPO Live Tracker \(Read-Only\)/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /TPO Live Activity/i })).toBeTruthy();
+
+    const panel = await screen.findByTestId("sa-activity");
+    expect(panel.getAttribute("data-readonly")).toBe("true");
+    expect(panel.getAttribute("data-tpo-only")).toBe("true");
+
+    expect(screen.queryByRole("button", { name: /Partner Colleges & TPOs/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Billing & Plans/i })).toBeNull();
   });
 });

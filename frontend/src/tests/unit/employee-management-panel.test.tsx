@@ -323,4 +323,35 @@ describe("Superadmin Employee Management Panel", () => {
       )
     );
   });
+
+  it("allows setting an Office IP address directly in Add Employee so login is restricted to that Office IP", async () => {
+    render(<EmployeeManagementPanel triggerToast={toast} />);
+    await screen.findByText("Founder Superadmin");
+
+    post.mockResolvedValueOnce({
+      employee: { ...SAMPLE_EMPLOYEES[1], id: 101, name: "Riya Tracker", email: "riya@aptrun.com", employee_code: "APT-0005", effective_work_mode: "office_only" },
+      initial_password: "OfficeOnly#1",
+      credentials_email_sent: false,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Add Employee/i }));
+    expect(await screen.findByText(/Add New Employee & Set Password/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText("Aarav Verma"), { target: { value: "Riya Tracker" } });
+    fireEvent.change(screen.getByPlaceholderText("aarav@aptrun.com"), { target: { value: "riya@aptrun.com" } });
+    fireEvent.change(screen.getByLabelText("Allowed Office IP or CIDR"), { target: { value: "203.0.113.45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Employee Account" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/superadmin/employees",
+        expect.objectContaining({
+          name: "Riya Tracker",
+          email: "riya@aptrun.com",
+          wfh_mode: "office_only",
+          custom_allowed_ips: ["203.0.113.45"],
+        })
+      )
+    );
+  });
 });

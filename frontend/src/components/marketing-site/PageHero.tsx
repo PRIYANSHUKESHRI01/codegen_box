@@ -1,4 +1,5 @@
 import { Container } from "@/components/layout/Container";
+import { FestivalHeroAurora } from "@/components/festivals/FestivalHeroAurora";
 
 interface PageHeroProps {
   eyebrow: string;
@@ -16,6 +17,7 @@ export function PageHero({ eyebrow, title, highlight, description, children }: P
         <div className="lp-blob-a absolute -top-24 left-[12%] w-[460px] h-[340px] rounded-full bg-accent-primary/15 blur-[100px]" />
         <div className="lp-blob-b absolute -top-10 right-[10%] w-[420px] h-[320px] rounded-full bg-accent-secondary/15 blur-[100px]" />
         <div className="absolute inset-0 bg-grid-pattern opacity-40 dark:opacity-25 [mask-image:radial-gradient(ellipse_60%_70%_at_50%_0%,black,transparent)]" />
+        <FestivalHeroAurora />
       </div>
       <Container size="md">
         <span className="inline-flex items-center text-2xs font-mono font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border bg-accent-primary/10 border-accent-primary/25 text-accent-primary mb-6">

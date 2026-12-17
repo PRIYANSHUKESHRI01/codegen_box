@@ -11,9 +11,13 @@ vi.mock("framer-motion", async (importOriginal) => ({
 vi.mock("@/components/ui/AnimatedCounter", () => ({
   AnimatedCounter: ({ target }: { target: number }) => <span>{target}</span>,
 }));
+const mockPathname = vi.fn<() => string>(() => "/");
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => mockPathname(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({ user: null, status: "ready", login: vi.fn(), logout: vi.fn() }),
 }));
 
 const get = vi.fn();
@@ -23,7 +27,10 @@ vi.mock("@/lib/api", async () => {
 });
 
 import Home from "@/app/page";
-import { resetFestivalExperienceForTests } from "@/lib/useFestivalExperience";
+import { AuthChrome } from "@/components/auth/AuthChrome";
+import { MarketingShell } from "@/components/marketing-site/MarketingShell";
+import { PricingPageClient } from "@/components/pricing/PricingPageClient";
+import { isFestivalRoute, resetFestivalExperienceForTests } from "@/lib/useFestivalExperience";
 import { resetLandingData } from "@/lib/useLandingData";
 import { __resetPublicPlansForTests } from "@/lib/usePublicPlans";
 import { answers, landing } from "./landingFixture";
@@ -75,6 +82,8 @@ afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   get.mockReset();
+  mockPathname.mockReset();
+  mockPathname.mockReturnValue("/");
   resetLandingData();
   resetFestivalExperienceForTests();
   __resetPublicPlansForTests();
@@ -151,5 +160,144 @@ describe("landing page seasonal festival animations", () => {
     expect(screen.queryByTestId("christmas-logo-cap")).toBeNull();
     expect(screen.queryByTestId("christmas-header-lights")).toBeNull();
     expect(screen.queryByTestId("christmas-snow-canvas")).toBeNull();
+  });
+
+  it("tilts the Santa cap to the left side with the pom-pom on the left", async () => {
+    get.mockImplementation(
+      answers(
+        landing({
+          festival: {
+            key: "christmas",
+            name: "Christmas",
+            tagline: "Winter Frost & Holiday Cheer",
+            config: {
+              intensity: "balanced",
+              snow_enabled: true,
+              logo_accent: true,
+              banner_garland: true,
+            },
+          },
+        })
+      )
+    );
+
+    render(<Home />);
+    const cap = await waitFor(() => screen.getByTestId("christmas-logo-cap"));
+    expect(cap.className).toContain("-rotate-[14deg]");
+    const pomPom = cap.querySelector("circle");
+    expect(pomPom?.getAttribute("cx")).toBe("5.2");
+  });
+
+  it("enables festival animations on all pre-auth pages, login, and signup, and disables on post-login routes", () => {
+    for (const route of [
+      "/",
+      "/login",
+      "/signup",
+      "/aptrun-staff",
+      "/mellow-internal",
+      "/about",
+      "/blog",
+      "/blog/post",
+      "/colleges",
+      "/contact",
+      "/features/ai-interviews",
+      "/pricing",
+      "/privacy",
+      "/recruiters",
+      "/rewards",
+      "/students",
+      "/terms",
+      "/vault",
+      "/verify",
+    ]) {
+      expect(isFestivalRoute(route)).toBe(true);
+    }
+
+    for (const route of [
+      "/dashboard",
+      "/dashboard/practice",
+      "/admin",
+      "/coordinator",
+      "/superadmin",
+      "/marketing",
+      "/arena",
+      "/settings",
+      "/notifications",
+      "/proctor-cam",
+    ]) {
+      expect(isFestivalRoute(route)).toBe(false);
+    }
+  });
+
+  it.each(["/login", "/signup"])("renders all Christmas layers on %s via AuthChrome", async (route) => {
+    mockPathname.mockReturnValue(route);
+    get.mockImplementation(
+      answers(
+        landing({
+          festival: {
+            key: "christmas",
+            name: "Christmas",
+            tagline: "Winter Frost & Holiday Cheer",
+            config: {
+              intensity: "balanced",
+              snow_enabled: true,
+              logo_accent: true,
+              banner_garland: true,
+            },
+          },
+        })
+      )
+    );
+
+    render(
+      <AuthChrome altLabel="Alt" altHref="/login">
+        <div>Form</div>
+      </AuthChrome>
+    );
+
+    await waitFor(() => expect(screen.getByTestId("christmas-logo-cap")).toBeTruthy());
+    expect(screen.getByTestId("christmas-header-lights")).toBeTruthy();
+    expect(screen.getByTestId("christmas-hero-aurora")).toBeTruthy();
+    expect(screen.getByTestId("christmas-snow-canvas")).toBeTruthy();
+  });
+
+  it("renders Christmas animations on public MarketingShell pages (/about) and /pricing", async () => {
+    mockPathname.mockReturnValue("/about");
+    get.mockImplementation(
+      answers(
+        landing({
+          festival: {
+            key: "christmas",
+            name: "Christmas",
+            tagline: "Winter Frost & Holiday Cheer",
+            config: {
+              intensity: "balanced",
+              snow_enabled: true,
+              logo_accent: true,
+              banner_garland: true,
+            },
+          },
+        })
+      )
+    );
+
+    const { unmount } = render(
+      <MarketingShell scrollMotion={false}>
+        <div>About content</div>
+      </MarketingShell>
+    );
+
+    await waitFor(() => expect(screen.getByTestId("christmas-logo-cap")).toBeTruthy());
+    expect(screen.getByTestId("christmas-header-lights")).toBeTruthy();
+    expect(screen.getByTestId("christmas-snow-canvas")).toBeTruthy();
+    unmount();
+
+    mockPathname.mockReturnValue("/pricing");
+    resetFestivalExperienceForTests();
+    render(<PricingPageClient />);
+
+    await waitFor(() => expect(screen.getByTestId("christmas-header-lights")).toBeTruthy());
+    expect(screen.getByTestId("christmas-hero-aurora")).toBeTruthy();
+    expect(screen.getByTestId("christmas-snow-canvas")).toBeTruthy();
   });
 });

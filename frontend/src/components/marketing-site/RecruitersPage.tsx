@@ -32,6 +32,7 @@ import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { usePublicStats } from "@/lib/usePublicPlatformData";
 import { cn } from "@/lib/utils";
+import { FestivalHeroAurora } from "@/components/festivals/FestivalHeroAurora";
 
 // ─── design tokens ────────────────────────────────────────────────────────────
 const T = {
@@ -175,6 +176,7 @@ export function RecruitersPageContent() {
           <div className="lp-blob-a absolute -top-20 left-[4%] w-[500px] h-[400px] rounded-full bg-violet-500/10 blur-[110px]" />
           <div className="lp-blob-b absolute top-10 right-[2%] w-[440px] h-[360px] rounded-full bg-fuchsia-400/10 blur-[110px]" />
           <div className="absolute inset-0 bg-grid-pattern opacity-35 dark:opacity-20 [mask-image:radial-gradient(ellipse_65%_50%_at_50%_0%,black,transparent)]" />
+          <FestivalHeroAurora />
         </div>
 
         <Container size="xl">

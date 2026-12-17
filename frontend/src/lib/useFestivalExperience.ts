@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { useReducedMotion } from "framer-motion";
 import { api } from "@/lib/api";
-import { useLandingData } from "@/lib/useLandingData";
 import type { LandingFestival, LandingFestivalConfig } from "@/types/landing";
 
 const MOTION_STORAGE_KEY = "aptrun-festival-motion";
@@ -166,9 +165,44 @@ export function resetFestivalExperienceForTests(): void {
   }
 }
 
+const PUBLIC_FESTIVAL_EXACT_ROUTES = new Set([
+  "/",
+  "/login",
+  "/signup",
+  "/aptrun-staff",
+  "/mellow-internal",
+  "/about",
+  "/colleges",
+  "/contact",
+  "/pricing",
+  "/privacy",
+  "/recruiters",
+  "/rewards",
+  "/students",
+  "/terms",
+  "/vault",
+  "/verify",
+]);
+
+const PUBLIC_FESTIVAL_PREFIX_ROUTES = ["/blog", "/features"];
+
+/**
+ * True for every visitor-facing route before sign-in/sign-up (landing, marketing,
+ * pricing, blog, verify, legal) as well as the login and sign-up pages themselves.
+ */
+export function isFestivalRoute(pathname: string | null | undefined): boolean {
+  if (pathname === null || pathname === undefined || pathname === "") return true;
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (PUBLIC_FESTIVAL_EXACT_ROUTES.has(normalized)) return true;
+  return PUBLIC_FESTIVAL_PREFIX_ROUTES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+
 export interface FestivalExperienceState {
   festival: LandingFestival | null;
   isLandingRoute: boolean;
+  isFestivalRoute: boolean;
   isChristmas: boolean;
   config: LandingFestivalConfig;
   osReducedMotion: boolean;
@@ -179,29 +213,20 @@ export interface FestivalExperienceState {
 }
 
 /**
- * Coordinates the active landing-page festival theme with:
+ * Coordinates the active seasonal festival theme across all public pre-auth pages,
+ * login, and sign-up with:
  *   1. Instant warm-start from localStorage on repeat visits (0ms paint).
- *   2. `<head>` preload + lightweight `/public/festival` fast-path fetch (no waiting on heavy landing stats).
- *   3. Synchronization with `/public/landing` payload and SuperAdmin toggles.
+ *   2. `<head>` preload + lightweight `/public/festival` fast-path fetch.
+ *   3. Synchronization with SuperAdmin toggles on tab focus.
  *   4. OS `prefers-reduced-motion` and visitor pause preference.
  */
 export function useFestivalExperience(): FestivalExperienceState {
   const pathname = usePathname();
   const isLandingRoute = pathname === "/" || pathname === null || pathname === "";
-  const { data: landingData } = useLandingData();
+  const festivalRoute = isFestivalRoute(pathname);
   const store = useSyncExternalStore(subscribeFestival, getSnapshot, getServerSnapshot);
   const osReducedMotion = !!useReducedMotion();
   const [userPaused, setUserPaused] = useState(false);
-
-  // If `/public/landing` already returned an authoritative `festival` field before `/public/festival`, adopt it immediately.
-  useEffect(() => {
-    if (!isLandingRoute || !landingData || !("festival" in landingData)) return;
-    const fromLanding = landingData.festival ?? null;
-    if (!storeState.resolved) {
-      writeFestivalCache(fromLanding);
-      emitStore({ festival: fromLanding, resolved: true });
-    }
-  }, [isLandingRoute, landingData]);
 
   useEffect(() => {
     setUserPaused(readStoredPause());
@@ -228,7 +253,7 @@ export function useFestivalExperience(): FestivalExperienceState {
     setMotionPaused(!readStoredPause());
   }, [setMotionPaused]);
 
-  const festival = isLandingRoute ? store.festival : null;
+  const festival = festivalRoute ? store.festival : null;
   const isChristmas = festival?.key === "christmas";
   const config: LandingFestivalConfig = {
     ...DEFAULT_CONFIG,
@@ -238,6 +263,7 @@ export function useFestivalExperience(): FestivalExperienceState {
   return {
     festival,
     isLandingRoute,
+    isFestivalRoute: festivalRoute,
     isChristmas,
     config,
     osReducedMotion,

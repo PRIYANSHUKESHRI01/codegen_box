@@ -8,6 +8,7 @@ import { FeatureCta } from "@/components/marketing-site/FeatureCta";
 import { AUDIENCE_META } from "@/data/featureAudience";
 import { featureHref, getFeaturePage, type FeaturePageData } from "@/data/featurePages";
 import { cn } from "@/lib/utils";
+import { FestivalHeroAurora } from "@/components/festivals/FestivalHeroAurora";
 
 const NODE_FILL: Record<string, string> = {
   indigo: "from-indigo-500 to-indigo-600 shadow-[0_8px_24px_-6px_rgba(99,102,241,0.7)]",
@@ -33,6 +34,7 @@ export function FeaturePage({ page }: { page: FeaturePageData }) {
           <div className="lp-blob-a absolute -top-20 left-[6%] w-[480px] h-[360px] rounded-full bg-accent-primary/15 blur-[100px]" />
           <div className="lp-blob-b absolute top-10 right-[4%] w-[420px] h-[340px] rounded-full bg-accent-secondary/15 blur-[100px]" />
           <div className="absolute inset-0 bg-grid-pattern opacity-40 dark:opacity-25 [mask-image:radial-gradient(ellipse_65%_55%_at_50%_0%,black,transparent)]" />
+          <FestivalHeroAurora />
         </div>
 
         <Container size="xl">

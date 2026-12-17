@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { VerifyPortal } from "@/components/verify/VerifyPortal";
+import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 
 export const metadata: Metadata = {
   title: "Verify Certificate & Credential | AptRun",
@@ -13,6 +14,7 @@ export default function VerifyPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background text-primary">
       <Navbar />
+      <FestivalOverlay />
       <main className="flex-1">
         <Suspense
           fallback={

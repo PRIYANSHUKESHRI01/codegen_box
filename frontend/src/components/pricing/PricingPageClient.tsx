@@ -14,9 +14,14 @@ import { api } from "@/lib/api";
 import { MySubscriptionResponse, SubscriptionCoverage } from "@/types/subscription";
 import type { CheckoutInfo } from "@/types/payments";
 import { useToast } from "@/lib/toast";
+import { useFestivalExperience } from "@/lib/useFestivalExperience";
+import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
+import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
+import { ChristmasHeroAurora } from "@/components/festivals/christmas/ChristmasHeroAurora";
 
 export function PricingPageClient() {
   const { user, status } = useAuth();
+  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
   const [audience, setAudience] = useState<PricingAudience>("individual");
   const [coverage, setCoverage] = useState<SubscriptionCoverage | null>(null);
   const [checkout, setCheckout] = useState<CheckoutInfo | null>(null);
@@ -52,6 +57,8 @@ export function PricingPageClient() {
 
   return (
     <div className="relative min-h-screen bg-background text-primary selection:bg-accent-primary/20 selection:text-accent-primary overflow-hidden">
+      {isChristmas && config.banner_garland !== false && <ChristmasHeaderLights paused={isMotionPaused} />}
+      <FestivalOverlay />
       {/* Ambient backdrop — subtle, not a marketing hero */}
       <div className="absolute inset-0 bg-dot-pattern opacity-30 pointer-events-none" aria-hidden="true" />
       <div
@@ -62,6 +69,7 @@ export function PricingPageClient() {
         className="absolute top-0 left-1/2 -translate-x-1/2 w-[560px] h-[320px] radial-glow-light dark:hidden block pointer-events-none"
         aria-hidden="true"
       />
+      {isChristmas && <ChristmasHeroAurora paused={isMotionPaused} />}
 
       {/* Close — back to the landing page */}
       <Link

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
+import { FestivalHeroAurora } from "@/components/festivals/FestivalHeroAurora";
 
 /**
  * Slow, ambient drifting glows behind the auth card — the old version was
@@ -37,6 +38,7 @@ export function AuthBackground() {
         transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
       />
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
+      <FestivalHeroAurora />
     </div>
   );
 }

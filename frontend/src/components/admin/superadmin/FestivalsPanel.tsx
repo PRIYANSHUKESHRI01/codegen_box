@@ -264,7 +264,7 @@ export function FestivalsPanel({ triggerToast }: { triggerToast: ToastTrigger })
             </span>
           </div>
           <p className="mt-1 text-xs text-text-muted">
-            Add Google-Doodle-style seasonal polish to the public landing page (<code className="font-mono text-2xs">/</code>). Only one festival can run at a time, and you can switch it off instantly.
+            Add Google-Doodle-style seasonal polish across all public pages, login, and sign-up. Only one festival can run at a time, and you can switch it off instantly.
           </p>
         </div>
 

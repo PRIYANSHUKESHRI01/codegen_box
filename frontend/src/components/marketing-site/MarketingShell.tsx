@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { ScrollMotion } from "@/components/layout/ScrollMotion";
+import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 
 /**
  * Chrome shared by every public content page (feature pages, About, Contact,
@@ -14,6 +15,7 @@ export function MarketingShell({ children, scrollMotion = true }: { children: Re
   return (
     <div className="flex flex-col min-h-screen bg-background text-primary selection:bg-accent-primary/20 selection:text-accent-primary">
       <Navbar />
+      <FestivalOverlay />
       <main className="flex-1">{children}</main>
       <Footer />
       {scrollMotion && <ScrollMotion />}

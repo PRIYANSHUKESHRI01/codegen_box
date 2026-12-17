@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { MarketingShell } from "@/components/marketing-site/MarketingShell";
 import { Container } from "@/components/layout/Container";
+import { FestivalHeroAurora } from "@/components/festivals/FestivalHeroAurora";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
@@ -172,6 +173,7 @@ export default function PublicBlogPage() {
   return (
     <MarketingShell scrollMotion={false}>
       <section className="relative overflow-hidden border-b border-border-subtle bg-gradient-to-b from-indigo-500/[0.06] via-background to-background py-14 sm:py-20">
+        <FestivalHeroAurora />
         <Container size="xl">
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-3xs font-bold uppercase tracking-wider text-indigo-400">

@@ -5,6 +5,10 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/navigation/ThemeToggle";
 import { AuthBackground } from "./AuthBackground";
 import { LogoBadge, Wordmark } from "@/components/brand/Logo";
+import { useFestivalExperience } from "@/lib/useFestivalExperience";
+import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
+import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
+import { ChristmasLogoCap } from "@/components/festivals/christmas/ChristmasLogoCap";
 
 interface AuthChromeProps {
   /** e.g. "Create Account" on the login page, "Sign In Instead" on signup. */
@@ -31,13 +35,20 @@ const FOOTER_LINKS = [
  * so the two pages can't silently diverge again.
  */
 export function AuthChrome({ altLabel, altLabelShort, altHref, children }: AuthChromeProps) {
+  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
+
   return (
     <div className="min-h-screen bg-background text-primary flex flex-col justify-between selection:bg-accent-primary/20 selection:text-accent-primary relative overflow-hidden">
       <AuthBackground />
+      {isChristmas && config.banner_garland !== false && <ChristmasHeaderLights paused={isMotionPaused} />}
+      <FestivalOverlay />
 
       <header className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
         <Link href="/" aria-label="AptRun home" className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary rounded-control">
-          <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
+          <span className="relative inline-flex shrink-0">
+            {isChristmas && config.logo_accent !== false && <ChristmasLogoCap />}
+            <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
+          </span>
           <Wordmark className="text-lg max-[359px]:text-base" />
         </Link>
 

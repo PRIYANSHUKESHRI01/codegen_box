@@ -17,6 +17,10 @@ class StarterCodeGenerator
 {
     public function generate(Problem $problem, string $language): string
     {
+        if ($problem->isSql() || $language === 'sql') {
+            return $problem->sql_starter_query ?: "-- Write your SQL query below\n";
+        }
+
         // A parameter named after a reserved word of the target language (`end` in Ruby, `val` in Kotlin) is renamed
         // here, once, for every generator below; only this signature shows the name.
         $params = array_map(fn ($p) => [...$p, 'name' => ProblemType::parameterName($p['name'], $language)], $problem->params);
@@ -54,6 +58,12 @@ class StarterCodeGenerator
      */
     public function generateAll(Problem $problem): array
     {
+        if ($problem->isSql()) {
+            return [
+                'sql' => $problem->sql_starter_query ?: "-- Write your SQL query below\n",
+            ];
+        }
+
         $languages = ['javascript', 'python', 'java', 'cpp', 'c', 'csharp', 'go', 'kotlin', 'rust', 'php', 'typescript', 'swift', 'ruby', 'dart', 'scala', 'elixir', 'erlang', 'racket', 'python2'];
 
         return array_combine($languages, array_map(fn ($l) => $this->generate($problem, $l), $languages));

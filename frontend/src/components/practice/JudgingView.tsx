@@ -42,6 +42,7 @@ interface JudgingViewProps {
   startedAt: number;
   /** How many cases to draw before the server has said (0 = unknown). The caller picks the number for the action. */
   fallbackCases: number;
+  isSql?: boolean;
 }
 
 /**
@@ -53,7 +54,7 @@ interface JudgingViewProps {
  * The sweep across the chips is the picture of the judge working through them; the verdict view
  * takes over with the real per-case results.
  */
-export function JudgingView({ action, progress, startedAt, fallbackCases }: JudgingViewProps) {
+export function JudgingView({ action, progress, startedAt, fallbackCases, isSql = false }: JudgingViewProps) {
   const elapsedMs = useElapsed(startedAt);
   // Where the judge answers in the same request (a synchronous queue, as in local development) there is no
   // polling to say it is running: a request still out after half a second IS the judge working.
@@ -65,23 +66,30 @@ export function JudgingView({ action, progress, startedAt, fallbackCases }: Judg
   const steps = [
     "Sent to the judge",
     queuedBehind ? `In queue — #${progress.position} in line` : "Waiting for a free judge",
-    total ? `Running ${total} test case${total === 1 ? "" : "s"}` : "Running your code",
+    total ? `Running ${total} test case${total === 1 ? "" : "s"}` : isSql ? "Executing SQL query" : "Running your code",
     action === "submit" ? "Verdict" : "Result",
   ];
 
-  const title = action === "submit" ? "Judging your submission" : "Running your code";
+  const title = action === "submit" ? "Judging your submission" : isSql ? "Running SQL query" : "Running your code";
   const subtitle =
     phase === "running"
       ? total
-        ? `Compiling, then checking your output on ${total} test case${total === 1 ? "" : "s"}…`
-        : "Compiling and running…"
+        ? isSql
+          ? `Executing query & checking ${total} test case${total === 1 ? "" : "s"}…`
+          : `Compiling, then checking your output on ${total} test case${total === 1 ? "" : "s"}…`
+        : isSql
+          ? "Executing SQL query…"
+          : "Compiling and running…"
       : phase === "queued"
         ? queuedBehind
           ? "Lots of code is being judged right now — you are next in line shortly."
           : "A judge is picking this up…"
-        : "Sending your code…";
+        : isSql
+          ? "Sending your SQL query…"
+          : "Sending your code…";
 
   const chips = total ? Math.min(total, MAX_CHIPS) : 0;
+  const progressPct = phase === "sending" ? 20 : phase === "queued" ? 45 : 78;
 
   return (
     <div role="status" aria-live="polite" aria-label={`${title}. ${steps[Math.min(active, 2)]}.`} className="relative flex h-full flex-col">
@@ -90,13 +98,28 @@ export function JudgingView({ action, progress, startedAt, fallbackCases }: Judg
 
       <div className="flex flex-1 flex-col gap-4 p-4 pt-5 sm:px-6">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-extrabold tracking-tight text-primary">{title}</p>
-            <p className="mt-0.5 text-2xs text-text-secondary">{subtitle}</p>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="mt-1 flex h-2.5 w-2.5 relative shrink-0" aria-hidden>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-accent-primary" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold tracking-tight text-primary">{title}</p>
+              <p className="mt-0.5 text-2xs text-text-secondary">{subtitle}</p>
+            </div>
           </div>
-          <span className="shrink-0 rounded-full border border-border-subtle bg-elevated px-2.5 py-1 font-mono text-2xs font-semibold tabular-nums text-text-secondary" aria-hidden>
+          <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 font-mono text-2xs font-bold tabular-nums text-accent-primary" aria-hidden>
+            <Loader2 className="h-3 w-3 animate-spin" />
             {(elapsedMs / 1000).toFixed(1)}s
           </span>
+        </div>
+
+        {/* Smooth live progress rail */}
+        <div className="h-1.5 w-full rounded-full bg-elevated overflow-hidden" aria-hidden>
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-accent-primary via-sky-400 to-accent-secondary transition-all duration-500 ease-out"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
 
         {/* The stages */}

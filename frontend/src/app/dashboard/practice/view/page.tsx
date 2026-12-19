@@ -1,7 +1,7 @@
 "use client";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import { GripVertical, GripHorizontal, Code2, FileText } from "lucide-react";
@@ -22,9 +22,9 @@ import { RETURN_TO_PARAM, safeReturnTo } from "@/lib/backNav";
 import { pickInitialLanguage, recallLastLanguage, rememberLastLanguage } from "@/lib/studentPreferences";
 import { cn } from "@/lib/utils";
 
-/** When a run starts and the console is squeezed small, give it room so the verdict is in view. */
-const CONSOLE_MIN_WHILE_RUNNING = 40;
-const CONSOLE_COMFORTABLE = 46;
+/** When a run starts and the console is squeezed small, lift it right up so the loader and verdict are front-and-center. */
+const CONSOLE_MIN_WHILE_RUNNING = 44;
+const CONSOLE_COMFORTABLE = 48;
 
 /** Per-problem, per-language local draft — genuinely client-only (no
  * submission backend exists yet), so this never claims to sync anywhere. */
@@ -62,6 +62,9 @@ function ProblemSolvePageContent() {
   const [activeExample, setActiveExample] = useState(0);
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("testcase");
   const consolePanel = usePanelRef();
+  const mobileConsoleRef = useRef<HTMLDivElement | null>(null);
+  const [consoleCollapsed, setConsoleCollapsed] = useState(true);
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [mobileView, setMobileView] = useState<"problem" | "code">("problem");
 
@@ -122,11 +125,19 @@ function ProblemSolvePageContent() {
     setSavedAt(Date.now());
   };
 
-  /** Make sure the console is tall enough to show what is about to happen in it. */
+  /** Make sure the console rises into clear view the moment Run or Submit is clicked. */
   const ensureConsoleVisible = () => {
     const panel = consolePanel.current;
-    if (!panel) return;
-    if (panel.getSize().asPercentage < CONSOLE_MIN_WHILE_RUNNING) panel.resize(`${CONSOLE_COMFORTABLE}%`);
+    if (panel) {
+      if (panel.isCollapsed() || panel.getSize().asPercentage < CONSOLE_MIN_WHILE_RUNNING) {
+        panel.resize(`${CONSOLE_COMFORTABLE}%`);
+      }
+    }
+    setConsoleCollapsed(false);
+    setConsoleExpanded(false);
+    requestAnimationFrame(() => {
+      mobileConsoleRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   };
 
   // Run / Submit: sending → queued → running → verdict, driven by the judge's real state (see useJudgedRun).
@@ -151,6 +162,38 @@ function ProblemSolvePageContent() {
 
   const handleRun = () => void executeCode("run");
   const handleSubmit = () => void executeCode("submit");
+  const handleToggleConsoleExpand = () => {
+    const panel = consolePanel.current;
+    if (!panel) return;
+    if (consoleExpanded) {
+      panel.resize("46%");
+      setConsoleExpanded(false);
+      setConsoleCollapsed(false);
+    } else {
+      panel.resize("76%");
+      setConsoleExpanded(true);
+      setConsoleCollapsed(false);
+    }
+  };
+  const handleToggleConsoleCollapse = () => {
+    const panel = consolePanel.current;
+    if (!panel) return;
+    if (consoleCollapsed || panel.isCollapsed()) {
+      panel.resize("46%");
+      setConsoleCollapsed(false);
+      setConsoleExpanded(false);
+    } else {
+      panel.collapse();
+      setConsoleCollapsed(true);
+      setConsoleExpanded(false);
+    }
+  };
+  const handleConsoleTabChange = (tab: ConsoleTab) => {
+    setConsoleTab(tab);
+    if (consoleCollapsed || consolePanel.current?.isCollapsed()) {
+      ensureConsoleVisible();
+    }
+  };
 
   // Ctrl/Cmd+Enter runs, Ctrl/Cmd+Shift+Enter submits — the shortcuts every major judge uses.
   useEffect(() => {
@@ -173,7 +216,14 @@ function ProblemSolvePageContent() {
   }
 
   return (
-    <DashboardShell role="user" title="Practice Arena" fullBleed defaultSidebarCollapsed back={returnTo ?? undefined}>
+    <DashboardShell
+      role="user"
+      title="Practice Arena"
+      fullBleed
+      fitViewport={loadState === "ready"}
+      defaultSidebarCollapsed
+      back={returnTo ?? undefined}
+    >
       <div className="flex flex-col flex-1 min-h-0">
         {loadState === "loading" && <SolveScreenSkeleton />}
 
@@ -209,8 +259,8 @@ function ProblemSolvePageContent() {
 
             {/* Desktop / tablet-landscape: resizable split workspace */}
             <div className="hidden lg:flex flex-1 min-h-0">
-              <Group orientation="horizontal" className="flex-1 min-h-0">
-                <Panel defaultSize="42" minSize="28" maxSize="62">
+              <Group orientation="horizontal" className="h-full w-full flex-1 min-h-0">
+                <Panel defaultSize="42%" minSize="28%" maxSize="62%">
                   <div className="h-full border-r border-border-subtle">
                     <ProblemDescriptionPanel
                       problem={problem}
@@ -220,9 +270,9 @@ function ProblemSolvePageContent() {
                   </div>
                 </Panel>
                 <ResizeHandle direction="horizontal" />
-                <Panel minSize="38">
-                  <Group orientation="vertical">
-                    <Panel defaultSize="68" minSize="30">
+                <Panel defaultSize="58%" minSize="38%">
+                  <Group orientation="vertical" className="h-full w-full">
+                    <Panel defaultSize="92%" minSize="22%">
                       <CodeEditorPanel
                         language={language}
                         availableLanguages={Object.keys(problem.starter_code)}
@@ -238,13 +288,26 @@ function ProblemSolvePageContent() {
                       />
                     </Panel>
                     <ResizeHandle direction="vertical" />
-                    <Panel defaultSize="32" minSize="18" panelRef={consolePanel}>
+                    <Panel
+                      defaultSize="42px"
+                      collapsedSize="42px"
+                      collapsible
+                      minSize="20%"
+                      panelRef={consolePanel}
+                      onResize={(size) => {
+                        const isCollapsedNow = size.asPercentage <= 10;
+                        setConsoleCollapsed(isCollapsedNow);
+                        if (!isCollapsedNow && size.asPercentage < 65) {
+                          setConsoleExpanded(false);
+                        }
+                      }}
+                    >
                       <ConsolePanel
                         examples={problem.examples}
                         activeExample={activeExample}
                         onSelectExample={setActiveExample}
                         activeTab={consoleTab}
-                        onTabChange={setConsoleTab}
+                        onTabChange={handleConsoleTabChange}
                         lastAction={lastAction}
                         runState={runState}
                         runResult={runResult}
@@ -253,6 +316,11 @@ function ProblemSolvePageContent() {
                         startedAt={startedAt}
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
+                        isSql={problem.problem_type === "sql"}
+                        expanded={consoleExpanded}
+                        onToggleExpand={handleToggleConsoleExpand}
+                        collapsed={consoleCollapsed}
+                        onToggleCollapse={handleToggleConsoleCollapse}
                         onSubmit={handleSubmit}
                         onRetry={() => lastAction && void executeCode(lastAction)}
                       />
@@ -315,7 +383,7 @@ function ProblemSolvePageContent() {
                         onSubmit={handleSubmit}
                       />
                     </div>
-                    <div className="h-64 border-t border-border-subtle shrink-0">
+                    <div ref={mobileConsoleRef} className="h-72 border-t border-border-subtle shrink-0">
                       <ConsolePanel
                         examples={problem.examples}
                         activeExample={activeExample}
@@ -330,6 +398,7 @@ function ProblemSolvePageContent() {
                         startedAt={startedAt}
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
+                        isSql={problem.problem_type === "sql"}
                         onSubmit={handleSubmit}
                         onRetry={() => lastAction && void executeCode(lastAction)}
                       />

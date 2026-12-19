@@ -14,6 +14,14 @@ describe("safeReturnTo — a problem opened from a company's PYQ page goes back 
     expect(safeReturnTo("/dashboard/company-prep")).toEqual({ href: "/dashboard/company-prep", label: "Company PYQs" });
   });
 
+  it("accepts filtered Practice Arena, Drives, Reports, and Overview return targets while keeping label accurate", () => {
+    const filteredPractice = "/dashboard/practice?type=sql&difficulty=medium&companyTag=Amazon&page=2";
+    expect(safeReturnTo(filteredPractice)).toEqual({ href: filteredPractice, label: "Practice Arena" });
+    expect(safeReturnTo("/dashboard/drives?driveId=12")).toEqual({ href: "/dashboard/drives?driveId=12", label: "Upcoming Drives" });
+    expect(safeReturnTo("/dashboard/reports")).toEqual({ href: "/dashboard/reports", label: "Performance Report" });
+    expect(safeReturnTo("/dashboard")).toEqual({ href: "/dashboard", label: "Overview" });
+  });
+
   it("ignores anything that is not one of those pages — nobody can be sent off-site or to another area through the address bar", () => {
     const hostile = [
       "https://evil.example/dashboard/company-prep/view",

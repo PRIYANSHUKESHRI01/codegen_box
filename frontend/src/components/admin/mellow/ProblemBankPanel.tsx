@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search, FileCode2, Info } from "lucide-react";
+import { Search, FileCode2, Database, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { CompanyBadgeList } from "@/components/problems/CompanyBadge";
+import { ContestProblemCreatorModal } from "@/components/admin/problems/ContestProblemCreatorModal";
 import { type ToastTrigger } from "@/lib/toast";
 
 interface ApiProblem {
@@ -13,6 +14,7 @@ interface ApiProblem {
   title: string;
   serial_number: number;
   difficulty: "easy" | "medium" | "hard";
+  problem_type?: "coding" | "sql";
   tags: string[];
   companies: string[] | null;
   created_at: string;
@@ -68,6 +70,8 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
   const [search, setSearch] = useState("");
   const [searchDebounced, setSearchDebounced] = useState("");
   const [difficulty, setDifficulty] = useState<"" | ApiProblem["difficulty"]>("");
+  const [problemType, setProblemType] = useState<"" | "coding" | "sql">("");
+  const [creatorType, setCreatorType] = useState<"sql" | "coding" | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search), 350);
@@ -75,11 +79,12 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
   }, [search]);
 
   const load = useCallback(
-    (s: string, diff: string) => {
+    (s: string, diff: string, pType: string) => {
       setLoading(true);
       const params = new URLSearchParams();
       if (s) params.set("search", s);
       if (diff) params.set("difficulty", diff);
+      if (pType) params.set("problem_type", pType);
       api
         .get<ProblemsResponse>(`/admin/problems?${params.toString()}`)
         .then((res) => {
@@ -95,14 +100,15 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
   );
 
   useEffect(() => {
-    load(searchDebounced, difficulty);
-  }, [searchDebounced, difficulty, load]);
+    load(searchDebounced, difficulty, problemType);
+  }, [searchDebounced, difficulty, problemType, load]);
 
   const loadMore = () => {
     setLoadingMore(true);
     const params = new URLSearchParams({ page: String(page + 1) });
     if (searchDebounced) params.set("search", searchDebounced);
     if (difficulty) params.set("difficulty", difficulty);
+    if (problemType) params.set("problem_type", problemType);
     api
       .get<ProblemsResponse>(`/admin/problems?${params.toString()}`)
       .then((res) => {
@@ -122,18 +128,62 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
             <FileCode2 className="w-5 h-5 text-accent-primary" />
             <span>Problem Bank</span>
           </h2>
-          <p className="text-xs text-text-muted">{counts?.total ?? "—"} problem(s) in the catalog students practice against.</p>
+          <p className="text-xs text-text-muted">{counts?.total ?? "—"} problem(s) in the catalog.</p>
         </div>
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search title..."
-            className="pl-8 pr-3 py-1.5 text-xs rounded-control bg-surface border border-border-subtle text-primary placeholder-text-muted outline-none focus:border-accent-primary"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search title..."
+              className="pl-8 pr-3 py-1.5 text-xs rounded-control bg-surface border border-border-subtle text-primary placeholder-text-muted outline-none focus:border-accent-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreatorType("sql")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
+          >
+            <Database className="w-3.5 h-3.5" />
+            Create SQL Question
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreatorType("coding")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Create Coding Question
+          </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            { id: "", label: "All Tracks" },
+            { id: "sql", label: "SQL Queries" },
+            { id: "coding", label: "DSA & Coding" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id || "all"}
+            type="button"
+            onClick={() => setProblemType(t.id)}
+            className={cn(
+              "px-3 py-1 rounded-control text-2xs font-bold border transition-colors",
+              problemType === t.id
+                ? t.id === "sql"
+                  ? "bg-sky-500 text-white border-sky-500"
+                  : "bg-accent-primary text-white border-accent-primary"
+                : "bg-surface text-text-secondary border-border-subtle hover:text-primary"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -156,13 +206,18 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
         ))}
       </div>
 
-      <div className="p-3 rounded-control bg-accent-primary/5 border border-accent-primary/20 flex items-start gap-2 text-2xs text-text-secondary">
-        <Info className="w-3.5 h-3.5 text-accent-primary shrink-0 mt-0.5" />
-        <span>
-          New problems are authored through Mellow&apos;s structured problem-generation pipeline (a function signature plus a
-          judge-verified reference solution), not from this screen — this view is the real, read-only catalog.
-        </span>
-      </div>
+      {creatorType && (
+        <ContestProblemCreatorModal
+          apiPrefix="/admin"
+          initialType={creatorType}
+          onClose={() => setCreatorType(null)}
+          onCreated={() => {
+            setCreatorType(null);
+            load(searchDebounced, difficulty, problemType);
+          }}
+          onToast={triggerToast}
+        />
+      )}
 
       {loading ? (
         <div className="p-8 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">Loading problem catalog...</div>
@@ -191,7 +246,14 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
                   <tr key={p.id} className="hover:bg-surface-hover/60 transition-colors">
                     <td className="px-4 py-3 font-mono font-bold text-text-muted">{p.serial_number}</td>
                     <td className="px-4 py-3">
-                      <div className="font-bold text-primary">{p.title}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-primary">{p.title}</span>
+                        {p.problem_type === "sql" && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                            SQL
+                          </span>
+                        )}
+                      </div>
                       <div className="text-3xs font-mono text-text-muted">/{p.slug}</div>
                     </td>
                     <td className="px-4 py-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, Loader2, Play, Send } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Database, Loader2, Play, Send } from "lucide-react";
 import { DifficultyBadge } from "@/components/problems/DifficultyBadge";
 import { Button } from "@/components/ui/Button";
 import { ProblemDetail } from "@/types/problem";
@@ -28,6 +28,7 @@ export function ProblemHeaderBar({ problem, onBack, onRun, onSubmit, running = f
   // Callers that only say "running" keep the old behaviour: it is the Run button that spins.
   const runBusy = running && activeAction !== "submit";
   const submitBusy = running && activeAction === "submit";
+  const isSql = problem.problem_type === "sql";
 
   return (
     <div className="flex items-center justify-between gap-3 px-3 sm:px-4 h-14 border-b border-border-subtle bg-surface shrink-0">
@@ -54,6 +55,12 @@ export function ProblemHeaderBar({ problem, onBack, onRun, onSubmit, running = f
               difficulty={problem.difficulty.charAt(0).toUpperCase() + problem.difficulty.slice(1)}
               size="sm"
             />
+            {isSql && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-3xs font-bold text-sky-400 shrink-0">
+                <Database className="w-2.5 h-2.5" />
+                SQL
+              </span>
+            )}
             {problem.solved && (
               <span className="chip-pop hidden sm:inline-flex items-center gap-1 text-3xs font-bold text-status-success">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -72,7 +79,17 @@ export function ProblemHeaderBar({ problem, onBack, onRun, onSubmit, running = f
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {running && (
+          <span
+            role="status"
+            aria-live="polite"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 text-3xs font-bold text-accent-primary"
+          >
+            <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+            {submitBusy ? (isSql ? "Checking SQL suite…" : "Judging submission…") : isSql ? "Running SQL…" : "Running samples…"}
+          </span>
+        )}
         {statusSlot}
         {problem.acceptance_rate != null && problem.total_submissions != null && (
           <span className="hidden xl:inline text-2xs font-mono text-text-muted whitespace-nowrap">
@@ -99,9 +116,9 @@ export function ProblemHeaderBar({ problem, onBack, onRun, onSubmit, running = f
           disabled={running}
           isLoading={submitBusy}
           title="Submit to the judge — every test case, including hidden ones (Ctrl/Cmd + Shift + Enter)"
-          className="transition-transform active:scale-[0.97]"
+          className="transition-transform active:scale-[0.97] shadow-subtle"
         >
-          {submitBusy ? "Judging…" : "Submit"}
+          <span>{submitBusy ? "Judging…" : "Submit"}</span>
         </Button>
         {rightSlot}
       </div>

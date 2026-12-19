@@ -44,10 +44,15 @@ class ProblemController extends Controller
      */
     public function show(Request $request, Problem $problem, StarterCodeGenerator $starterCodeGenerator)
     {
+        abort_unless($problem->isPublicPractice(), 404);
+
         $solved = Submission::where('user_id', $request->user()->id)
             ->where('problem_id', $problem->id)
             ->where('status', Submission::STATUS_ACCEPTED)
             ->exists();
+
+        $isSql = $problem->isSql();
+        $meta = $problem->cachedMeta();
 
         return response()->json([
             'problem' => [
@@ -56,21 +61,43 @@ class ProblemController extends Controller
                 'title' => $problem->title,
                 'serial_number' => $problem->display_order + 100,
                 'difficulty' => $problem->difficulty,
+                'problem_type' => $problem->problem_type ?: Problem::TYPE_CODING,
                 'tags' => $problem->tags ?? [],
                 'companies' => $problem->companies,
                 'acceptance_rate' => $problem->acceptance_rate,
                 'total_submissions' => $problem->total_submissions,
                 'solved' => $solved,
                 'description' => $problem->description,
+                'sql_schema' => $isSql ? $problem->sql_schema : null,
+                'sql_dialect' => $isSql ? ($problem->sql_dialect ?? 'sqlite') : null,
+                'sql_order_sensitive' => $isSql ? (bool) $problem->sql_order_sensitive : null,
                 'constraints' => $problem->constraints ?? [],
                 'hints' => $problem->hints ?? [],
-                'examples' => $problem->sampleTestCases()->take(3)->get()->map(fn (ProblemTestCase $tc) => [
-                    'input' => $tc->prettyInput($problem->params),
-                    'output' => json_encode($tc->expected_output),
-                    'explanation' => $tc->explanation,
-                ]),
+                'examples' => $meta['samples']->map(function (ProblemTestCase $tc) use ($problem, $isSql) {
+                    if ($isSql) {
+                        $inputs = is_array($tc->inputs) ? $tc->inputs : [];
+                        $expected = is_array($tc->expected_output) ? $tc->expected_output : [];
+
+                        return [
+                            'input' => $tc->prettyInput($problem->params),
+                            'output' => json_encode($expected),
+                            'explanation' => $tc->explanation,
+                            'tables' => $inputs['tables'] ?? [],
+                            'expected_table' => [
+                                'columns' => $expected['columns'] ?? [],
+                                'rows' => $expected['rows'] ?? [],
+                            ],
+                        ];
+                    }
+
+                    return [
+                        'input' => $tc->prettyInput($problem->params),
+                        'output' => json_encode($tc->expected_output),
+                        'explanation' => $tc->explanation,
+                    ];
+                }),
                 'starter_code' => $starterCodeGenerator->generateAll($problem),
-                'case_counts' => $problem->caseCounts(),
+                'case_counts' => $meta['counts'],
             ],
         ]);
     }

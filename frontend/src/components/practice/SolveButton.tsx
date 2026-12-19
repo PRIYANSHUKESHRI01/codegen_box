@@ -15,6 +15,8 @@ export const solveHref = (slug: string, returnTo?: string | null) => withReturnT
 
 interface SolveButtonProps {
   slug: string;
+  /** In-app return address (`from=...`) so Back on the solve screen returns to the exact filtered list. */
+  returnTo?: string | null;
   /** This button's problem is the one being opened: it shows that something is happening. */
   opening: boolean;
   /** Another problem is being opened: nothing else can be clicked until that has happened. */
@@ -29,13 +31,13 @@ interface SolveButtonProps {
  * (or it is focused, or touched) the problem, the editor and the page's code start downloading, so
  * the solve screen usually opens with the problem already on it.
  */
-export function SolveButton({ slug, opening, disabled, onOpen }: SolveButtonProps) {
+export function SolveButton({ slug, returnTo, opening, disabled, onOpen }: SolveButtonProps) {
   const router = useRouter();
 
   const getReady = () => {
     prefetchProblem(slug);
     warmUpEditor();
-    router.prefetch(solveHref(slug));
+    router.prefetch(solveHref(slug, returnTo));
   };
 
   return (

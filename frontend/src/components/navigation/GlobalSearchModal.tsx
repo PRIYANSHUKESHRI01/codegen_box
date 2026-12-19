@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { safeReturnTo, withReturnTo } from "@/lib/backNav";
 import {
   ArrowRight,
   BadgeCheck,
@@ -85,6 +86,7 @@ const QUICK_PAGES: QuickPageItem[] = [
 
 export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<GlobalSearchResponse | null>(null);
@@ -332,7 +334,11 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
                   <button
                     key={prob.slug}
                     type="button"
-                    onClick={() => navigate(`/dashboard/practice/view?slug=${encodeURIComponent(prob.slug)}`)}
+                    onClick={() => {
+                      const current = typeof window !== "undefined" ? `${pathname ?? ""}${window.location.search}` : pathname ?? "";
+                      const returnTo = safeReturnTo(current) ? current : null;
+                      navigate(withReturnTo(`/dashboard/practice/view?slug=${encodeURIComponent(prob.slug)}`, returnTo));
+                    }}
                     className="group flex w-full items-center justify-between gap-3 rounded-xl border border-border-subtle bg-elevated/45 px-3.5 py-2.5 text-left transition-all hover:border-accent-primary/35 hover:bg-surface hover:shadow-subtle"
                   >
                     <div className="flex items-center gap-3 min-w-0">

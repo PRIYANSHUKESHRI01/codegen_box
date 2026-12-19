@@ -24,6 +24,7 @@ import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { DifficultyBadge } from "@/components/problems/DifficultyBadge";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { useToast } from "@/lib/toast";
+import { withReturnTo } from "@/lib/backNav";
 import { codesAtAll } from "@/lib/departments";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -286,8 +287,12 @@ function PlacementDrivePreparePageContent({ driveId }: { driveId: string }) {
   const recommendedProblems = detail?.recommendedProblems ?? [];
   const availableRecommendedProblems = recommendedProblems.filter((p) => p.available);
 
+  const currentDriveReturn = detail ? `/dashboard/drives?driveId=${detail.drive.id}` : null;
   const practiceHref = detail
-    ? `/dashboard/practice?slugs=${availableRecommendedProblems.map((p) => p.problemSlug).join(",")}&company=${encodeURIComponent(detail.company.name)}`
+    ? withReturnTo(
+        `/dashboard/practice?slugs=${availableRecommendedProblems.map((p) => p.problemSlug).join(",")}&company=${encodeURIComponent(detail.company.name)}`,
+        currentDriveReturn
+      )
     : "/dashboard/practice";
 
   if (authStatus !== "ready" || loadState === "loading") {
@@ -781,7 +786,12 @@ function PlacementDrivePreparePageContent({ driveId }: { driveId: string }) {
                   disabled={!problem.available}
                   onClick={() =>
                     problem.available &&
-                    router.push(`/dashboard/practice?slugs=${problem.problemSlug}&company=${encodeURIComponent(detail.company.name)}`)
+                    router.push(
+                      withReturnTo(
+                        `/dashboard/practice?slugs=${problem.problemSlug}&company=${encodeURIComponent(detail.company.name)}`,
+                        currentDriveReturn
+                      )
+                    )
                   }
                   className={cn(
                     "text-left p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle transition-all space-y-3",

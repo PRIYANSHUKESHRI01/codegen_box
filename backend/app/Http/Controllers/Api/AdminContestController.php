@@ -33,10 +33,19 @@ use Illuminate\Validation\Rule;
  */
 class AdminContestController extends Controller
 {
+    public function targetColleges()
+    {
+        return response()->json([
+            'colleges' => College::query()
+                ->orderBy('name')
+                ->get(['id', 'name', 'short_code', 'city']),
+        ]);
+    }
+
     public function index()
     {
         $contests = Contest::withCount('participants')
-            ->with(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code'])
+            ->with(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code'])
             ->latest('start_at')
             ->get();
 
@@ -44,8 +53,8 @@ class AdminContestController extends Controller
             'contests' => $contests->map(fn (Contest $c) => [
                 ...$c->toArray(),
                 'visibility_summary' => $c->visibilityCollegeSummary(),
-                'college_ids' => $c->isCompanyContest() || ($c->isTalentPool() && $c->audience_scope === Contest::AUDIENCE_SCOPE_COLLEGE)
-                    ? $c->colleges()->pluck('colleges.id')
+                'college_ids' => $c->isCompanyContest() || (in_array($c->contest_type, [Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_TALENT_POOL], true) && $c->audience_scope === Contest::AUDIENCE_SCOPE_COLLEGE)
+                    ? $c->colleges->pluck('id')->values()
                     : null,
             ]),
         ]);
@@ -63,17 +72,19 @@ class AdminContestController extends Controller
             // `talent_pool` is retired: nobody needs to pass a special test to get into the Vault any more
             // (the readiness score does that). Existing talent_pool contests keep working as ordinary ones.
             'contest_type' => ['sometimes', Rule::in([Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_COMPANY])],
+            'audience_scope' => ['sometimes', Rule::in(Contest::AUDIENCE_SCOPES)],
             'placement_drive_id' => ['required_if:contest_type,company', 'integer', 'exists:placement_drives,id'],
-            // Which of the drive's currently-live colleges this specific
-            // contest should target — a drive can be live at several
-            // colleges without every contest attached to it going to all of
-            // them. Optional: an empty/omitted selection just means "not
-            // visible to anyone yet", fixable later via updateColleges().
-            'college_ids' => ['sometimes', 'array'],
+            // Which colleges this contest targets: for `company` contests, subset
+            // of the drive's live-mapped colleges; for `general` contests with
+            // `audience_scope = college`, any selected platform colleges.
+            'college_ids' => ['required_if:audience_scope,college', 'array'],
             'college_ids.*' => ['integer'],
         ]);
 
         $contestType = $validated['contest_type'] ?? Contest::CONTEST_TYPE_GENERAL;
+        $audienceScope = $contestType === Contest::CONTEST_TYPE_GENERAL
+            ? ($validated['audience_scope'] ?? Contest::AUDIENCE_SCOPE_ALL)
+            : null;
         $companyId = null;
         $placementDriveId = null;
         $collegeIds = [];
@@ -83,6 +94,13 @@ class AdminContestController extends Controller
             $companyId = $drive->company_id;
             $placementDriveId = $drive->id;
             $collegeIds = $this->validatedLiveCollegeIds($placementDriveId, $validated['college_ids'] ?? []);
+        } elseif ($audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
+            $collegeIds = College::whereIn('id', $validated['college_ids'] ?? [])->pluck('id')->all();
+            if ($collegeIds === []) {
+                return response()->json([
+                    'message' => 'Select at least one college when targeting specific colleges.',
+                ], 422);
+            }
         }
 
         $contest = Contest::create([
@@ -94,17 +112,26 @@ class AdminContestController extends Controller
             'is_rated' => $validated['is_rated'] ?? true,
             'status' => Contest::STATUS_DRAFT,
             'contest_type' => $contestType,
+            'audience_scope' => $audienceScope,
             'company_id' => $companyId,
             'placement_drive_id' => $placementDriveId,
             'created_by' => $request->user()->id,
             'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
         ]);
 
-        if ($contestType === Contest::CONTEST_TYPE_COMPANY) {
+        if ($contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
             $contest->colleges()->sync($collegeIds);
+            $contest->load(['company:id,name,logo', 'colleges:id,name,short_code']);
         }
 
-        return response()->json(['contest' => $contest], 201);
+        return response()->json([
+            'contest' => [
+                ...$contest->toArray(),
+                'college_ids' => $contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE
+                    ? $contest->colleges->pluck('id')->values()
+                    : null,
+            ],
+        ], 201);
     }
 
     /**
@@ -120,9 +147,11 @@ class AdminContestController extends Controller
     public function updateColleges(Request $request, Contest $contest)
     {
         abort_unless(
-            $contest->isCompanyContest() || ($contest->isTalentPool() && $contest->audience_scope === Contest::AUDIENCE_SCOPE_COLLEGE),
+            $contest->isCompanyContest()
+                || (in_array($contest->contest_type, [Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_TALENT_POOL], true)
+                    && $contest->audience_scope === Contest::AUDIENCE_SCOPE_COLLEGE),
             422,
-            'Only company contests, and the college-scoped assessments of the retired Talent Pool, have selectable college visibility.'
+            'Only company contests and college-targeted general contests have selectable college visibility.'
         );
 
         $validated = $request->validate([
@@ -178,7 +207,7 @@ class AdminContestController extends Controller
     {
         return response()->json([
             'problems' => $contest->contestProblems()
-                ->with('problem:id,slug,title,difficulty')
+                ->with('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id')
                 ->orderBy('display_order')
                 ->get(),
         ]);
@@ -219,7 +248,7 @@ class AdminContestController extends Controller
         ]);
 
         return response()->json([
-            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty'),
+            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id'),
         ], 201);
     }
 

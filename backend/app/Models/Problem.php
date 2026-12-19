@@ -18,23 +18,32 @@ class Problem extends Model
 
     private const CACHE_READINESS_CATALOG = 'problems:readiness-catalog:v1';
 
-    private const CACHE_INDEX_CATALOG = 'problems:index-catalog:v1';
+    private const CACHE_INDEX_CATALOG = 'problems:index-catalog:v2';
 
     private const CATALOG_TTL_SECONDS = 3600;
 
     protected static function booted(): void
     {
-        $flush = static fn () => self::flushCatalogCache();
+        $flush = static fn (Problem $p) => self::flushCatalogCache($p->id);
         static::saved($flush);
         static::deleted($flush);
     }
 
-    public static function flushCatalogCache(): void
+    public static function flushCatalogCache(?int $problemId = null): void
     {
         Cache::forget(self::CACHE_DIFFICULTY_TOTALS);
         Cache::forget(self::CACHE_TAGS_CATALOG);
         Cache::forget(self::CACHE_READINESS_CATALOG);
         Cache::forget(self::CACHE_INDEX_CATALOG);
+        if ($problemId !== null) {
+            Cache::forget("problems:meta:v1:{$problemId}");
+            Cache::forget("problems:cases:run:{$problemId}");
+            Cache::forget("problems:cases:submit:{$problemId}");
+            Cache::forget("judge:testset:{$problemId}");
+            Cache::forget("judge:testset:run:{$problemId}");
+            Cache::forget("judge:testset:submit:{$problemId}");
+            Cache::forget("judge:casecounts:{$problemId}");
+        }
     }
 
     /** @return array<string, int> difficulty => count */
@@ -42,6 +51,8 @@ class Problem extends Model
     {
         return Cache::remember(self::CACHE_DIFFICULTY_TOTALS, self::CATALOG_TTL_SECONDS, function () {
             return DB::table('problems')
+                ->where('is_public', true)
+                ->whereNull('created_by_college_id')
                 ->select('difficulty')
                 ->selectRaw('COUNT(*) as total')
                 ->groupBy('difficulty')
@@ -58,7 +69,7 @@ class Problem extends Model
             $tagsById = [];
             $tagTotals = [];
 
-            foreach (DB::table('problems')->select(['id', 'tags'])->cursor() as $row) {
+            foreach (DB::table('problems')->where('is_public', true)->whereNull('created_by_college_id')->select(['id', 'tags'])->cursor() as $row) {
                 $tags = is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [];
                 $tagsById[(int) $row->id] = $tags;
                 foreach ($tags as $tag) {
@@ -79,7 +90,7 @@ class Problem extends Model
             $tags = [];
             $allTags = [];
 
-            foreach (DB::table('problems')->select(['id', 'difficulty', 'tags'])->cursor() as $row) {
+            foreach (DB::table('problems')->where('is_public', true)->whereNull('created_by_college_id')->select(['id', 'difficulty', 'tags'])->cursor() as $row) {
                 $id = (int) $row->id;
                 $diff = (string) $row->difficulty;
                 $rowTags = is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [];
@@ -107,27 +118,87 @@ class Problem extends Model
         return Cache::remember(self::CACHE_INDEX_CATALOG, self::CATALOG_TTL_SECONDS, function () {
             $out = [];
             $rows = DB::table('problems')
+                ->where('is_public', true)
+                ->whereNull('created_by_college_id')
                 ->orderBy('display_order')
                 ->orderBy('id')
-                ->get(['id', 'slug', 'title', 'difficulty', 'tags', 'companies', 'acceptance_rate', 'total_submissions', 'display_order']);
+                ->get(['id', 'slug', 'title', 'difficulty', 'problem_type', 'tags', 'companies', 'acceptance_rate', 'total_submissions', 'display_order']);
 
             foreach ($rows as $row) {
-                $out[] = [
-                    'id' => (int) $row->id,
-                    'slug' => $row->slug,
-                    'title' => $row->title,
-                    'difficulty' => $row->difficulty,
-                    'tags' => is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [],
-                    'companies' => is_string($row->companies) ? json_decode($row->companies, true) : null,
-                    'acceptance_rate' => $row->acceptance_rate !== null ? number_format((float) $row->acceptance_rate, 2, '.', '') : null,
-                    'total_submissions' => $row->total_submissions !== null ? (int) $row->total_submissions : 0,
-                    'serial_number' => ((int) $row->display_order) + 100,
-                ];
+                $out[] = self::formatCatalogRow($row);
             }
 
             return $out;
         });
     }
+
+    /**
+     * Catalog visible to a College TPO: all public platform problems PLUS custom
+     * problems authored by that college (marked with `is_custom = true`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function catalogForCollege(int $collegeId): array
+    {
+        $rows = DB::table('problems')
+            ->where(function ($q) use ($collegeId) {
+                $q->where(function ($pub) {
+                    $pub->where('is_public', true)->whereNull('created_by_college_id');
+                })->orWhere('created_by_college_id', $collegeId);
+            })
+            ->orderByRaw('CASE WHEN created_by_college_id = ? THEN 0 ELSE 1 END', [$collegeId])
+            ->orderByDesc('id')
+            ->get([
+                'id',
+                'slug',
+                'title',
+                'difficulty',
+                'problem_type',
+                'is_public',
+                'created_by_college_id',
+                'tags',
+                'companies',
+                'acceptance_rate',
+                'total_submissions',
+                'display_order',
+            ]);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $item = self::formatCatalogRow($row);
+            $item['is_public'] = (bool) $row->is_public;
+            $item['is_custom'] = $row->created_by_college_id !== null && (int) $row->created_by_college_id === $collegeId;
+            $out[] = $item;
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, mixed> */
+    private static function formatCatalogRow(object $row): array
+    {
+        return [
+            'id' => (int) $row->id,
+            'slug' => $row->slug,
+            'title' => $row->title,
+            'difficulty' => $row->difficulty,
+            'problem_type' => $row->problem_type ?: self::TYPE_CODING,
+            'tags' => is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [],
+            'companies' => is_string($row->companies) ? json_decode($row->companies, true) : null,
+            'acceptance_rate' => $row->acceptance_rate !== null ? number_format((float) $row->acceptance_rate, 2, '.', '') : null,
+            'total_submissions' => $row->total_submissions !== null ? (int) $row->total_submissions : 0,
+            'serial_number' => ((int) $row->display_order) + 100,
+        ];
+    }
+
+    public const TYPE_CODING = 'coding';
+
+    public const TYPE_SQL = 'sql';
+
+    public const PROBLEM_TYPES = [
+        self::TYPE_CODING,
+        self::TYPE_SQL,
+    ];
 
     public const DIFFICULTY_EASY = 'easy';
 
@@ -157,9 +228,17 @@ class Problem extends Model
         'slug',
         'title',
         'difficulty',
+        'problem_type',
+        'is_public',
+        'created_by_user_id',
+        'created_by_college_id',
         'tags',
         'companies',
         'description',
+        'sql_schema',
+        'sql_dialect',
+        'sql_starter_query',
+        'sql_order_sensitive',
         'function_name',
         'params',
         'return_type',
@@ -178,6 +257,8 @@ class Problem extends Model
             'tags' => 'array',
             'companies' => 'array',
             'params' => 'array',
+            'is_public' => 'boolean',
+            'sql_order_sensitive' => 'boolean',
             'comparison_epsilon' => 'decimal:8',
             'constraints' => 'array',
             'hints' => 'array',
@@ -185,6 +266,16 @@ class Problem extends Model
             'total_submissions' => 'integer',
             'display_order' => 'integer',
         ];
+    }
+
+    public function isSql(): bool
+    {
+        return ($this->problem_type ?? self::TYPE_CODING) === self::TYPE_SQL;
+    }
+
+    public function isPublicPractice(): bool
+    {
+        return ($this->is_public ?? true) && $this->created_by_college_id === null;
     }
 
     /** Problems are looked up by slug in routes (e.g. GET /problems/two-sum), not by numeric id. */
@@ -196,6 +287,20 @@ class Problem extends Model
     public function testCases(): HasMany
     {
         return $this->hasMany(ProblemTestCase::class)->orderBy('display_order');
+    }
+
+    /**
+     * Cached sample test cases (up to 3) + case counts so 2,000 students opening a problem
+     * simultaneously don't hammer MySQL with redundant per-request reads.
+     *
+     * @return array{samples: \Illuminate\Database\Eloquent\Collection<int, ProblemTestCase>, counts: array{samples: int, total: int}}
+     */
+    public function cachedMeta(): array
+    {
+        return Cache::remember("problems:meta:v1:{$this->id}", 300, fn () => [
+            'samples' => $this->sampleTestCases()->take(3)->get(),
+            'counts' => $this->caseCounts(),
+        ]);
     }
 
     /**

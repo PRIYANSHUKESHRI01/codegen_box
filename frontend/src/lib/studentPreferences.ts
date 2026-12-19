@@ -223,7 +223,7 @@ export function recallLastLanguage(userId: number | null | undefined): string | 
 }
 
 export function rememberLastLanguage(userId: number | null | undefined, language: string): void {
-  if (!userId) return;
+  if (!userId || language === "sql") return;
   try {
     window.localStorage.setItem(`${LAST_LANGUAGE_KEY}:${userId}`, language);
   } catch {

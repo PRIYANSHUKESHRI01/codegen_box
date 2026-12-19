@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CorePracticeAnswer;
 use App\Models\CoreQuestion;
 use App\Models\CoreQuestionReport;
+use App\Models\CoreQuestionSet;
+use App\Models\CoreSubject;
 use App\Models\CoreTest;
 use App\Models\CoreTestResponse;
 use App\Models\CoreTestSession;
@@ -94,7 +96,21 @@ class StudentCoreController extends Controller
         ]);
     }
 
-    // ───────────────────────────────── practice ─────────────────────────────────
+    // ───────────────────────────────── sets & practice ──────────────────────────
+
+    public function subjectSets(Request $request, CoreSubject $subject): JsonResponse
+    {
+        $user = $this->student($request);
+
+        return response()->json($this->practice->subjectSetsOverview($user, $subject));
+    }
+
+    public function retakeSet(Request $request, CoreQuestionSet $coreQuestionSet): JsonResponse
+    {
+        $user = $this->student($request);
+
+        return response()->json(['set_progress' => $this->practice->retakeSet($user, $coreQuestionSet)]);
+    }
 
     public function practiceNext(Request $request): JsonResponse
     {
@@ -104,6 +120,7 @@ class StudentCoreController extends Controller
             'mode' => ['nullable', Rule::in(['new', 'weak', 'review'])],
             'subject_id' => ['nullable', 'integer'],
             'topic_id' => ['nullable', 'integer'],
+            'set_id' => ['nullable', 'integer'],
             'difficulty' => ['nullable', Rule::in(CoreQuestion::DIFFICULTIES)],
             'exclude' => ['nullable', 'integer'],
             'sitting_id' => ['nullable', 'integer'],
@@ -112,10 +129,18 @@ class StudentCoreController extends Controller
         // Practice questions are handed out only inside a proctored sitting (camera, fullscreen, strikes) — see StudySittingService.
         $this->sittings->requireUsable($user, $validated['sitting_id'] ?? null, StudySitting::KIND_CORE_PRACTICE);
 
-        $question = $this->practice->next($user, $validated);
+        $setProgress = null;
+        if (! empty($validated['set_id'])) {
+            $bundle = $this->practice->nextInSet($user, (int) $validated['set_id']);
+            $question = $bundle['question'];
+            $setProgress = $bundle['set_progress'];
+        } else {
+            $question = $this->practice->next($user, $validated);
+        }
 
         return response()->json([
             'question' => $question ? $this->practice->present($question) : null,
+            'set_progress' => $setProgress,
             'practice_used_today' => $this->gate->corePracticeUsedToday($user),
             'practice_limit' => $user->effectiveEntitlements()['max_core_practice_per_day'],
         ]);
@@ -131,11 +156,20 @@ class StudentCoreController extends Controller
             'numeric_value' => ['nullable', 'numeric'],
             'time_taken' => ['nullable', 'integer', 'min:0'],
             'sitting_id' => ['nullable', 'integer'],
+            'set_id' => ['nullable', 'integer'],
         ]);
 
         $sitting = $this->sittings->requireUsable($user, $validated['sitting_id'] ?? null, StudySitting::KIND_CORE_PRACTICE);
 
-        $result = $this->practice->answer($user, $coreQuestion, $validated['selected'] ?? null, $validated['numeric_value'] ?? null, $validated['time_taken'] ?? null, $sitting?->id);
+        $result = $this->practice->answer(
+            $user,
+            $coreQuestion,
+            $validated['selected'] ?? null,
+            $validated['numeric_value'] ?? null,
+            $validated['time_taken'] ?? null,
+            $sitting?->id,
+            $validated['set_id'] ?? null
+        );
 
         return response()->json($result + [
             'practice_used_today' => $this->gate->corePracticeUsedToday($user),

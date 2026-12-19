@@ -318,6 +318,7 @@ function ContestDetailPageContent() {
                   index={i}
                   title={cp.problem.title}
                   difficulty={cp.problem.difficulty}
+                  problemType={cp.problem.problem_type}
                   points={cp.points}
                   opening={opening === cp.id}
                   disabled={!contest.has_started || (opening !== null && opening !== cp.id)}

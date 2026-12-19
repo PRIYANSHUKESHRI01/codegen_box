@@ -210,6 +210,8 @@ export interface CoreSubjectProgress {
   accuracy: number | null;
   topics_total: number;
   topics_mastered: number;
+  sets_count?: number;
+  sets_completed?: number;
 }
 
 export interface CoreWeakTopic {
@@ -268,6 +270,57 @@ export interface CorePracticeQuestion {
   topic: string | null;
 }
 
+export interface CoreSetProgressPayload {
+  id: number;
+  set_number: number;
+  title: string;
+  focus_topic: string | null;
+  subject_id: number;
+  subject_name: string | null;
+  current_run: number;
+  total: number;
+  answered_in_run: number;
+  correct_in_run: number;
+  current_position: number;
+  run_completed: boolean;
+  completed: boolean;
+  last_score_percent: number | null;
+  best_score_percent: number | null;
+  next_set: { id: number; set_number: number; title: string } | null;
+}
+
+export interface CoreQuestionSetSummary {
+  id: number;
+  set_number: number;
+  title: string;
+  focus_topic: string | null;
+  difficulty: CoreDifficulty;
+  estimated_minutes: number;
+  question_count: number;
+  current_run: number;
+  answered_in_run: number;
+  correct_in_run: number;
+  run_completed: boolean;
+  completed: boolean;
+  completed_runs: number;
+  last_score_percent: number | null;
+  best_score_percent: number | null;
+  completed_at: string | null;
+}
+
+export interface CoreSubjectSetsResponse {
+  subject: { id: number; code: string; name: string; questions_count: number };
+  summary: {
+    sets_total: number;
+    sets_completed: number;
+    completion_percent: number;
+    total_set_questions: number;
+    average_best_percent: number | null;
+  };
+  sets: CoreQuestionSetSummary[];
+  topics: { id: number; code: string; name: string }[];
+}
+
 export interface CorePracticeResult {
   correct: boolean;
   key: { correct?: string[]; min?: number | null; max?: number | null; unit?: string | null };
@@ -276,6 +329,7 @@ export interface CorePracticeResult {
   numeric_value: number | null;
   practice_used_today: number;
   practice_limit: number | null;
+  set_progress?: CoreSetProgressPayload | null;
 }
 
 export interface CoreTestSummary {

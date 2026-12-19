@@ -4,6 +4,7 @@ namespace App\Services\Judge;
 
 use App\Jobs\JudgeSubmissionJob;
 use App\Models\Problem;
+use App\Services\JudgeService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -28,11 +29,26 @@ use Throwable;
  */
 class JudgeQueue
 {
-    public function __construct(private readonly JudgeResultStore $results) {}
+    public function __construct(
+        private readonly JudgeResultStore $results,
+        private readonly ?JudgeService $judge = null,
+        private readonly ?JudgeOutcomePersister $persister = null,
+    ) {}
 
     /** @return array{status: int, body: array<string, mixed>, headers: array<string, string>} */
     public function enqueue(JudgeRequest $request, Problem $problem): array
     {
+        // SQL Fast-Path (2,000-student scale):
+        // When running on the isolated in-memory SQLite sandbox (~1.5ms execution), execute inline with
+        // shared deterministic verdict caching + cached test suites so 2,000 concurrent students finish in
+        // a single HTTP round-trip with zero Piston queue contention and zero polling storms.
+        if (
+            $problem->isSql()
+            && config('sql.executor', 'sqlite') !== 'piston'
+        ) {
+            return $this->enqueueSqlFastPath($request, $problem);
+        }
+
         $cacheKey = null;
 
         if ($request->kind === JudgeRequest::KIND_RUN) {
@@ -210,6 +226,67 @@ class JudgeQueue
             'http_status' => $entry['http_status'] ?? 200,
             'result' => $entry['body'] ?? [],
         ];
+    }
+
+    private function enqueueSqlFastPath(JudgeRequest $request, Problem $problem): array
+    {
+        $kindKey = $request->kind === JudgeRequest::KIND_SUBMIT ? 'submit' : 'run';
+        $testVersion = $this->problemTestVersion($problem, $request->kind);
+        $verdictCacheKey = 'judge:sql:'.hash('sha256', implode('|', [
+            $kindKey,
+            $problem->id,
+            $testVersion,
+            $request->language,
+            $request->code,
+        ]));
+
+        $cachedHit = false;
+        $outcome = Cache::get($verdictCacheKey);
+
+        if (! is_array($outcome) || ! isset($outcome['submissionStatus'])) {
+            $casesCacheKey = "problems:cases:{$kindKey}:{$problem->id}:{$testVersion}";
+            $testCases = Cache::remember($casesCacheKey, 300, function () use ($problem, $request) {
+                return $request->kind === JudgeRequest::KIND_SUBMIT
+                    ? $problem->testCases()->get()
+                    : $problem->sampleTestCases()->get();
+            });
+
+            $judge = $this->judge ?? app(JudgeService::class);
+            $outcome = $judge->judge($problem, $request->language, $request->code, $testCases, propagateExecutionFailures: false);
+
+            $deterministic = in_array($outcome['submissionStatus'] ?? null, ['accepted', 'wrong_answer', 'compile_error'], true)
+                && ($outcome['status'] ?? 500) === 200;
+
+            if ($deterministic) {
+                Cache::put($verdictCacheKey, $outcome, (int) config('judge.run_cache_ttl_seconds', 600));
+            }
+        } else {
+            $cachedHit = true;
+        }
+
+        $token = Str::random(32);
+
+        if ($request->kind === JudgeRequest::KIND_SUBMIT) {
+            ($this->persister ?? app(JudgeOutcomePersister::class))->persist($request, $outcome, $token);
+        }
+
+        return $this->response(200, [
+            'state' => JudgeResultStore::STATE_DONE,
+            'token' => $token,
+            'http_status' => $outcome['status'],
+            'result' => $outcome['body'],
+            'cached' => $cachedHit,
+        ]);
+    }
+
+    private function problemTestVersion(Problem $problem, string $kind): string
+    {
+        return Cache::remember("judge:testset:{$kind}:{$problem->id}", 60, function () use ($problem, $kind) {
+            $rel = $kind === JudgeRequest::KIND_SUBMIT ? $problem->testCases() : $problem->sampleTestCases();
+            $stats = $rel->reorder()->selectRaw('count(*) as c, max(updated_at) as m')->first();
+
+            return ($problem->updated_at?->timestamp ?? 0).':'.($stats->c ?? 0).':'.($stats->m ?? '');
+        });
     }
 
     /**

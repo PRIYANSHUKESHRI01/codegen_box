@@ -26,8 +26,10 @@ import {
   Pencil,
   Copy,
   BellRing,
+  Database,
   type LucideIcon,
 } from "lucide-react";
+import { ContestProblemCreatorModal } from "@/components/admin/problems/ContestProblemCreatorModal";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { ContestParticipantsModal } from "@/components/dashboard/ContestParticipantsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
@@ -86,7 +88,19 @@ interface TpoContestProblem {
   id: number;
   points: number;
   display_order: number;
-  problem: { id: number; slug: string; title: string; difficulty: string };
+  problem: {
+    id: number;
+    slug: string;
+    title: string;
+    difficulty: string;
+    problem_type?: "coding" | "sql";
+    created_by_college_id?: number | null;
+  };
+}
+
+interface TpoCatalogProblem extends ProblemSummary {
+  is_custom?: boolean;
+  is_public?: boolean;
 }
 
 /* ── Presentation-only derivations (no data is invented here) ───────────── */
@@ -375,9 +389,13 @@ export default function MockContestsPage() {
       {showCreate && (
         <CreateMockContestModal
           onClose={() => setShowCreate(false)}
-          onCreated={() => {
+          onCreated={(created) => {
             setShowCreate(false);
             loadContests();
+            if (created) {
+              triggerToast("Mock contest draft created — add Coding or SQL questions next!", "success");
+              setManagingContest(created);
+            }
           }}
         />
       )}
@@ -678,7 +696,7 @@ function EditMockContestModal({
 
 /* ── Create modal ───────────────────────────────────────────────────────── */
 
-function CreateMockContestModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+function CreateMockContestModal({ onClose, onCreated }: { onClose: () => void; onCreated: (contest?: TpoContest) => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState("");
@@ -692,14 +710,14 @@ function CreateMockContestModal({ onClose, onCreated }: { onClose: () => void; o
     setSaving(true);
     setError(null);
     try {
-      await api.post("/tpo/contests", {
+      const res = await api.post<{ contest?: TpoContest }>("/tpo/contests", {
         title,
         description: description || undefined,
         start_at: localDatetimeInputToUtcIso(startAt),
         end_at: localDatetimeInputToUtcIso(endAt),
         branch_audience: audienceForRequest(audience),
       });
-      onCreated();
+      onCreated(res.contest);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create mock contest.");
     } finally {
@@ -778,6 +796,10 @@ function CreateMockContestModal({ onClose, onCreated }: { onClose: () => void; o
 
         <BranchAudienceField value={audience} onChange={setAudience} />
 
+        <ScNotice tone="indigo">
+          Mix Coding (DSA) and SQL Queries freely — next you can pick from the bank or create custom college-private SQL/Coding questions.
+        </ScNotice>
+
         {error && <ScNotice tone="rose">{error}</ScNotice>}
       </form>
     </Modal>
@@ -796,18 +818,20 @@ function ManageMockProblemsModal({
   onToast: ToastTrigger;
 }) {
   const [problems, setProblems] = useState<TpoContestProblem[]>([]);
-  const [catalog, setCatalog] = useState<ProblemSummary[]>([]);
+  const [catalog, setCatalog] = useState<TpoCatalogProblem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [trackFilter, setTrackFilter] = useState<"all" | "sql" | "coding" | "custom">("all");
   const [pointsInput, setPointsInput] = useState("100");
   const [addingId, setAddingId] = useState<number | null>(null);
+  const [creatorType, setCreatorType] = useState<"sql" | "coding" | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [problemsRes, catalogRes] = await Promise.all([
         api.get<{ problems: TpoContestProblem[] }>(`/tpo/contests/${contest.slug}/problems`),
-        api.get<{ problems: ProblemSummary[] }>("/problems"),
+        api.get<{ problems: TpoCatalogProblem[] }>("/tpo/problems"),
       ]);
       setProblems(problemsRes.problems);
       setCatalog(catalogRes.problems);
@@ -847,14 +871,37 @@ function ManageMockProblemsModal({
     }
   };
 
+  const notAddedCatalog = useMemo(
+    () => catalog.filter((p) => !problems.some((cp) => cp.problem.id === p.id)),
+    [catalog, problems]
+  );
+
+  const trackCounts = useMemo(() => {
+    const sql = notAddedCatalog.filter((p) => p.problem_type === "sql").length;
+    const custom = notAddedCatalog.filter((p) => p.is_custom).length;
+    return { all: notAddedCatalog.length, sql, coding: notAddedCatalog.length - sql, custom };
+  }, [notAddedCatalog]);
+
   const availableProblems = useMemo(() => {
-    const notAdded = catalog.filter((p) => !problems.some((cp) => cp.problem.id === p.id));
+    const byTrack = notAddedCatalog.filter((p) => {
+      if (trackFilter === "sql") return p.problem_type === "sql";
+      if (trackFilter === "coding") return p.problem_type !== "sql";
+      if (trackFilter === "custom") return !!p.is_custom;
+      return true;
+    });
     const query = search.trim().toLowerCase();
-    if (!query) return notAdded;
-    return notAdded.filter((p) => p.title.toLowerCase().includes(query) || p.difficulty.toLowerCase().includes(query));
-  }, [catalog, problems, search]);
+    if (!query) return byTrack;
+    return byTrack.filter(
+      (p) =>
+        p.title.toLowerCase().includes(query) ||
+        p.difficulty.toLowerCase().includes(query) ||
+        p.tags?.some((t) => t.toLowerCase().includes(query))
+    );
+  }, [notAddedCatalog, trackFilter, search]);
 
   const totalPoints = problems.reduce((sum, cp) => sum + cp.points, 0);
+  const attachedSqlCount = problems.filter((cp) => cp.problem.problem_type === "sql").length;
+  const attachedCodingCount = problems.length - attachedSqlCount;
 
   return (
     <Modal
@@ -870,16 +917,47 @@ function ManageMockProblemsModal({
         <ScSkeletonList rows={4} />
       ) : (
         <>
+          {/* Create custom college-private SQL / Coding question CTA */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-500/20 bg-indigo-500/5 px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-13 font-bold text-primary">Author a custom question for this contest</p>
+              <p className="text-2xs text-text-muted">
+                College-private SQL or Coding questions are auto-verified and only visible inside your college&apos;s contests.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <HpButton
+                variant="primary"
+                size="sm"
+                leftIcon={<Database className="h-3.5 w-3.5" />}
+                onClick={() => setCreatorType("sql")}
+              >
+                Create SQL Question
+              </HpButton>
+              <HpButton
+                variant="soft"
+                size="sm"
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+                onClick={() => setCreatorType("coding")}
+              >
+                Create Coding Question
+              </HpButton>
+            </div>
+          </div>
+
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <h4 className="text-13 font-bold tracking-tight text-primary">In this mock contest</h4>
-                <p className="text-2xs text-text-muted">The problems your students will solve, in order.</p>
+                <p className="text-2xs text-text-muted">Mix Coding and SQL problems — judged automatically by AptRun.</p>
               </div>
               {problems.length > 0 && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <HpPill tone="indigo" size="sm" icon={Code2}>
-                    <span className="tabular">{problems.length}</span> problem{problems.length === 1 ? "" : "s"}
+                    <span className="tabular">{attachedCodingCount}</span> coding
+                  </HpPill>
+                  <HpPill tone="sky" size="sm" icon={Database}>
+                    <span className="tabular">{attachedSqlCount}</span> SQL
                   </HpPill>
                   <HpPill tone="violet" size="sm" icon={ClipboardCheck}>
                     <span className="tabular">{totalPoints}</span> pts
@@ -890,10 +968,10 @@ function ManageMockProblemsModal({
 
             {problems.length === 0 ? (
               <ScInlineEmpty
-                icon={Code2}
+                icon={Database}
                 tone="sky"
                 title="No problems added yet"
-                description="Pick from the catalog below — each one is judged by the same engine as every other contest on the platform."
+                description="Pick Coding or SQL questions from the catalog below, or create a custom SQL question above."
               />
             ) : (
               <div className="relative space-y-2">
@@ -906,9 +984,21 @@ function ManageMockProblemsModal({
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-13 font-semibold text-primary">{cp.problem.title}</p>
-                          <HpPill tone={DIFFICULTY_TONE[cp.problem.difficulty] ?? "slate"} size="sm" className="mt-1 capitalize">
-                            {cp.problem.difficulty}
-                          </HpPill>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <HpPill tone={DIFFICULTY_TONE[cp.problem.difficulty] ?? "slate"} size="sm" className="capitalize">
+                              {cp.problem.difficulty}
+                            </HpPill>
+                            {cp.problem.problem_type === "sql" && (
+                              <HpPill tone="sky" size="sm" icon={Database}>
+                                SQL
+                              </HpPill>
+                            )}
+                            {cp.problem.created_by_college_id && (
+                              <HpPill tone="violet" size="sm">
+                                College Custom
+                              </HpPill>
+                            )}
+                          </div>
                         </div>
                         <span className="tabular shrink-0 text-right text-sm font-extrabold text-indigo-600 dark:text-indigo-300">
                           {cp.points}
@@ -928,15 +1018,47 @@ function ManageMockProblemsModal({
               <div>
                 <h4 className="text-13 font-bold tracking-tight text-primary">Add from catalog</h4>
                 <p className="text-2xs text-text-muted">
-                  <span className="tabular">{availableProblems.length}</span> available · each is added at the points value on the right
+                  <span className="tabular">{availableProblems.length}</span> available · includes shared Coding & SQL problems plus your college&apos;s custom questions
                 </p>
               </div>
             </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "all", label: `All (${trackCounts.all})` },
+                  { id: "sql", label: `SQL Queries (${trackCounts.sql})` },
+                  { id: "coding", label: `DSA & Coding (${trackCounts.coding})` },
+                  ...(trackCounts.custom > 0 ? [{ id: "custom" as const, label: `My College Custom (${trackCounts.custom})` }] : []),
+                ] satisfies ReadonlyArray<{ id: "all" | "sql" | "coding" | "custom"; label: string }>
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTrackFilter(tab.id)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-3xs font-bold transition-colors",
+                    trackFilter === tab.id
+                      ? tab.id === "sql"
+                        ? "border-sky-500 bg-sky-500 text-white"
+                        : "border-indigo-500 bg-indigo-500 text-white"
+                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:text-primary"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <HpSearch
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search problems by name or difficulty..."
+                placeholder={
+                  trackFilter === "sql"
+                    ? "Search SQL queries (e.g. Joins, Window, Salary)..."
+                    : "Search problems by name, difficulty, or tag..."
+                }
                 aria-label="Search problems"
                 wrapperClassName="flex-1"
               />
@@ -954,17 +1076,27 @@ function ManageMockProblemsModal({
             <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
               {availableProblems.length === 0 ? (
                 <p className="py-6 text-center text-2xs text-text-muted">
-                  {search ? "No problems match your search." : "No more problems available to add."}
+                  {search ? "No problems match your search." : "No more problems available in this filter."}
                 </p>
               ) : (
                 availableProblems.map((p) => (
                   <div
                     key={p.id}
-                    className="group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition-all duration-200 hover:border-border-subtle hover:bg-elevated/50"
+                    className="group flex items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 transition-all duration-200 hover:border-border-subtle hover:bg-elevated/50"
                   >
                     <HpPill tone={DIFFICULTY_TONE[p.difficulty] ?? "slate"} size="sm" className="w-[58px] shrink-0 justify-center capitalize">
                       {p.difficulty}
                     </HpPill>
+                    {p.problem_type === "sql" && (
+                      <HpPill tone="sky" size="sm" icon={Database} className="shrink-0">
+                        SQL
+                      </HpPill>
+                    )}
+                    {p.is_custom && (
+                      <HpPill tone="violet" size="sm" className="shrink-0">
+                        Custom
+                      </HpPill>
+                    )}
                     <span className="min-w-0 flex-1 truncate text-13 text-primary">{p.title}</span>
                     <HpButton
                       variant="soft"
@@ -983,6 +1115,21 @@ function ManageMockProblemsModal({
             </div>
           </section>
         </>
+      )}
+
+      {creatorType && (
+        <ContestProblemCreatorModal
+          apiPrefix="/tpo"
+          contestSlug={contest.slug}
+          contestTitle={contest.title}
+          initialType={creatorType}
+          onClose={() => setCreatorType(null)}
+          onCreated={() => {
+            setCreatorType(null);
+            load();
+          }}
+          onToast={onToast}
+        />
       )}
     </Modal>
   );

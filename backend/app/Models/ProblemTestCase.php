@@ -15,6 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ProblemTestCase extends Model
 {
+    protected static function booted(): void
+    {
+        $flush = static fn (ProblemTestCase $tc) => Problem::flushCatalogCache((int) $tc->problem_id);
+        static::saved($flush);
+        static::deleted($flush);
+    }
+
     protected $fillable = [
         'problem_id',
         'inputs',
@@ -47,10 +54,27 @@ class ProblemTestCase extends Model
      * JudgeService (per-case Run/Submit result display) so the two can
      * never drift into different formats for the same test case.
      */
-    public function prettyInput(array $params): string
+    public function prettyInput(?array $params): string
     {
+        $inputs = is_array($this->inputs) ? $this->inputs : [];
+
+        if (isset($inputs['tables']) && is_array($inputs['tables'])) {
+            $summaries = array_map(function (array $tbl): string {
+                $name = (string) ($tbl['name'] ?? 'Table');
+                $rows = is_array($tbl['rows'] ?? null) ? count($tbl['rows']) : 0;
+
+                return "{$name} ({$rows} rows)";
+            }, $inputs['tables']);
+
+            return implode(', ', $summaries);
+        }
+
+        if (! is_array($params) || $params === []) {
+            return (string) ($inputs['seed_sql'] ?? json_encode($inputs));
+        }
+
         $parts = array_map(
-            fn ($p) => "{$p['name']} = ".json_encode($this->inputs[$p['name']] ?? null),
+            fn ($p) => "{$p['name']} = ".json_encode($inputs[$p['name']] ?? null),
             $params
         );
 

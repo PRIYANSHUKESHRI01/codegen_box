@@ -40,7 +40,17 @@ export const JUDGE_LANGUAGES: readonly JudgeLanguage[] = [
   { id: "racket", label: "Racket", monaco: "scheme", prism: "racket" },
 ];
 
-const BY_ID = new Map(JUDGE_LANGUAGES.map((language) => [language.id, language]));
+export const SQL_JUDGE_LANGUAGE: JudgeLanguage = {
+  id: "sql",
+  label: "SQL",
+  monaco: "sql",
+  prism: "sql",
+};
+
+const BY_ID = new Map([
+  ...JUDGE_LANGUAGES.map((language) => [language.id, language] as const),
+  [SQL_JUDGE_LANGUAGE.id, SQL_JUDGE_LANGUAGE] as const,
+]);
 
 export function judgeLanguage(id: string): JudgeLanguage | undefined {
   return BY_ID.get(id);
@@ -66,7 +76,9 @@ export function prismLanguageFor(id: string): string {
  */
 export function orderedLanguageIds(available: readonly string[]): string[] {
   const offered = new Set(available);
-  const known = JUDGE_LANGUAGES.filter((language) => offered.has(language.id)).map((language) => language.id);
+  const known = [...JUDGE_LANGUAGES, SQL_JUDGE_LANGUAGE]
+    .filter((language) => offered.has(language.id))
+    .map((language) => language.id);
   const unknown = available.filter((id) => !BY_ID.has(id));
 
   return [...known, ...unknown];

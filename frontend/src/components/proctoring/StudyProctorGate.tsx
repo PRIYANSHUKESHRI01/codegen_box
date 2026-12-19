@@ -42,12 +42,15 @@ export function StudyProctorGate({
   kind,
   subject,
   backHref,
+  fullBleed = false,
   onActiveChange,
   children,
 }: {
   kind: StudyKind;
   subject?: string;
   backHref: string;
+  /** When true, the live overlay fills the entire viewport without outer padding so studio pages can render full-bleed edge-to-edge. */
+  fullBleed?: boolean;
   onActiveChange?: (active: boolean) => void;
   children: (ctx: StudySittingContext) => React.ReactNode;
 }) {
@@ -110,18 +113,20 @@ export function StudyProctorGate({
     return <>{children({ sittingId: null, end: () => undefined, restart: () => void open(), sittingRefused: () => false })}</>;
   }
 
-  return <ProctoredSitting key={state.round} sittingId={state.sittingId as number} backHref={backHref} onActiveChange={onActiveChange} restart={() => void open()}>{children}</ProctoredSitting>;
+  return <ProctoredSitting key={state.round} sittingId={state.sittingId as number} backHref={backHref} fullBleed={fullBleed} onActiveChange={onActiveChange} restart={() => void open()}>{children}</ProctoredSitting>;
 }
 
 function ProctoredSitting({
   sittingId,
   backHref,
+  fullBleed = false,
   onActiveChange,
   restart,
   children,
 }: {
   sittingId: number;
   backHref: string;
+  fullBleed?: boolean;
   onActiveChange?: (active: boolean) => void;
   restart: () => void;
   children: (ctx: StudySittingContext) => React.ReactNode;
@@ -211,7 +216,17 @@ function ProctoredSitting({
       {/* While live the page fills the screen and scrolls on its own: the dashboard shell is locked to the viewport when its chrome is hidden,
           so a long page (a worked solution, a circuit diagram) would otherwise be cut off with its buttons out of reach. The same element is
           kept when the sitting ends, so the page inside is not re-created. */}
-      <div className={live ? "fixed inset-0 z-30 overflow-y-auto bg-background px-4 pb-10 pt-16 sm:px-8" : undefined}>{children({ sittingId, end, restart, sittingRefused })}</div>
+      <div
+        className={
+          live
+            ? fullBleed
+              ? "fixed inset-0 z-30 flex flex-col overflow-hidden bg-page"
+              : "fixed inset-0 z-30 overflow-y-auto bg-background px-4 pb-10 pt-16 sm:px-8"
+            : undefined
+        }
+      >
+        {children({ sittingId, end, restart, sittingRefused })}
+      </div>
     </>
   );
 }

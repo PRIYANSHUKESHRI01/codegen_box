@@ -131,6 +131,9 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   const [activeExample, setActiveExample] = useState(0);
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("testcase");
   const consolePanel = usePanelRef();
+  const mobileConsoleRef = useRef<HTMLDivElement | null>(null);
+  const [consoleCollapsed, setConsoleCollapsed] = useState(true);
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [mobileView, setMobileView] = useState<"problem" | "code">("problem");
 
@@ -610,7 +613,49 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
   const ensureConsoleVisible = () => {
     const panel = consolePanel.current;
-    if (panel && panel.getSize().asPercentage < 40) panel.resize("46%");
+    if (panel && (panel.isCollapsed() || panel.getSize().asPercentage < 44)) {
+      panel.resize("48%");
+    }
+    setConsoleCollapsed(false);
+    setConsoleExpanded(false);
+    requestAnimationFrame(() => {
+      mobileConsoleRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
+
+  const handleToggleConsoleExpand = () => {
+    const panel = consolePanel.current;
+    if (!panel) return;
+    if (consoleExpanded) {
+      panel.resize("46%");
+      setConsoleExpanded(false);
+      setConsoleCollapsed(false);
+    } else {
+      panel.resize("76%");
+      setConsoleExpanded(true);
+      setConsoleCollapsed(false);
+    }
+  };
+
+  const handleToggleConsoleCollapse = () => {
+    const panel = consolePanel.current;
+    if (!panel) return;
+    if (consoleCollapsed || panel.isCollapsed()) {
+      panel.resize("46%");
+      setConsoleCollapsed(false);
+      setConsoleExpanded(false);
+    } else {
+      panel.collapse();
+      setConsoleCollapsed(true);
+      setConsoleExpanded(false);
+    }
+  };
+
+  const handleConsoleTabChange = (tab: ConsoleTab) => {
+    setConsoleTab(tab);
+    if (consoleCollapsed || consolePanel.current?.isCollapsed()) {
+      ensureConsoleVisible();
+    }
   };
 
   const judge = useJudgedRun({
@@ -695,6 +740,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       role="user"
       title={isCampusDrive ? "Placement Drive · Coding Round" : isCampusFlow ? "Launchpad Coding Round" : "Contest Arena"}
       fullBleed
+      fitViewport={loadState === "ready" && !campusSubmitted}
       defaultSidebarCollapsed
       hideChrome={isCampusFlow || campusSubmitted || proctoring.phase === "active" || proctoring.phase === "fullscreen_lost"}
     >
@@ -1160,8 +1206,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                 </aside>
               )}
 
-              <Group orientation="horizontal" className="flex-1 min-h-0">
-                <Panel defaultSize="42" minSize="28" maxSize="62">
+              <Group orientation="horizontal" className="h-full w-full flex-1 min-h-0">
+                <Panel defaultSize="42%" minSize="28%" maxSize="62%">
                   <div className="h-full border-r border-border-subtle">
                     <ProblemDescriptionPanel
                       problem={problem}
@@ -1172,9 +1218,9 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                   </div>
                 </Panel>
                 <ResizeHandle direction="horizontal" />
-                <Panel minSize="38">
-                  <Group orientation="vertical">
-                    <Panel defaultSize="68" minSize="30">
+                <Panel defaultSize="58%" minSize="38%">
+                  <Group orientation="vertical" className="h-full w-full">
+                    <Panel defaultSize="92%" minSize="22%">
                       <CodeEditorPanel
                         language={language}
                         availableLanguages={availableLanguages}
@@ -1192,13 +1238,26 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                       />
                     </Panel>
                     <ResizeHandle direction="vertical" />
-                    <Panel defaultSize="32" minSize="18" panelRef={consolePanel}>
+                    <Panel
+                      defaultSize="42px"
+                      collapsedSize="42px"
+                      collapsible
+                      minSize="20%"
+                      panelRef={consolePanel}
+                      onResize={(size) => {
+                        const isCollapsedNow = size.asPercentage <= 10;
+                        setConsoleCollapsed(isCollapsedNow);
+                        if (!isCollapsedNow && size.asPercentage < 65) {
+                          setConsoleExpanded(false);
+                        }
+                      }}
+                    >
                       <ConsolePanel
                         examples={problem.examples}
                         activeExample={activeExample}
                         onSelectExample={setActiveExample}
                         activeTab={consoleTab}
-                        onTabChange={setConsoleTab}
+                        onTabChange={handleConsoleTabChange}
                         lastAction={lastAction}
                         runState={runState}
                         runResult={runResult}
@@ -1207,6 +1266,11 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         startedAt={startedAt}
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
+                        isSql={problem.problem_type === "sql"}
+                        expanded={consoleExpanded}
+                        onToggleExpand={handleToggleConsoleExpand}
+                        collapsed={consoleCollapsed}
+                        onToggleCollapse={handleToggleConsoleCollapse}
                         onSubmit={handleSubmit}
                         onRetry={handleRetry}
                       />
@@ -1295,7 +1359,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         disableCopyPaste
                       />
                     </div>
-                    <div className="h-64 border-t border-border-subtle shrink-0">
+                    <div ref={mobileConsoleRef} className="h-72 border-t border-border-subtle shrink-0">
                       <ConsolePanel
                         examples={problem.examples}
                         activeExample={activeExample}

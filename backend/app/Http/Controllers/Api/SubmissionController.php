@@ -86,7 +86,9 @@ class SubmissionController extends Controller
 
     private function enqueue(Request $request, Problem $problem, string $kind, JudgeQueue $queue): JsonResponse
     {
-        $validated = $this->validateInput($request);
+        abort_unless($problem->isPublicPractice(), 404);
+
+        $validated = $this->validateInput($request, $problem);
 
         $result = $queue->enqueue(
             JudgeRequest::practice($kind, $request->user()->id, $problem->id, $validated['language'], $validated['code']),
@@ -96,10 +98,10 @@ class SubmissionController extends Controller
         return response()->json($result['body'], $result['status'], $result['headers']);
     }
 
-    private function validateInput(Request $request): array
+    private function validateInput(Request $request, Problem $problem): array
     {
         return $request->validate([
-            'language' => ['required', 'string', Rule::in(JudgeService::SUPPORTED_LANGUAGES)],
+            'language' => ['required', 'string', Rule::in(JudgeService::allowedLanguagesFor($problem))],
             'code' => ['required', 'string', 'max:'.(int) config('judge.limits.max_code_length', 65536)],
         ]);
     }

@@ -53,6 +53,13 @@ export function useJudgedRun(options: Options) {
   const execute = useCallback(async (action: RunAction) => {
     const { endpoint, language, code, onStart, onVerdict, minCheckingMs = DEFAULT_MIN_CHECKING_MS } = latest.current;
     if (!endpoint || busy.current) return;
+    if (!code.trim()) {
+      setLastAction(action);
+      setError(language === "sql" ? "Please write a SQL query before running." : "Please write your code before running.");
+      setState("error");
+      onStart?.(action);
+      return;
+    }
 
     busy.current = true;
     const started = Date.now();

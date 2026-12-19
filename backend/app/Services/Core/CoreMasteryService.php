@@ -4,6 +4,8 @@ namespace App\Services\Core;
 
 use App\Models\CorePracticeAnswer;
 use App\Models\CoreQuestion;
+use App\Models\CoreQuestionSet;
+use App\Models\CoreQuestionSetProgress;
 use App\Models\CoreSubject;
 use App\Models\CoreTestResponse;
 use App\Models\CoreTestSession;
@@ -205,6 +207,27 @@ class CoreMasteryService
             ->when($visible !== null, fn ($q) => $q->whereIn('core_subjects.id', $visible))
             ->get(['core_topics.id', 'core_topics.subject_id', 'core_topics.name'])->groupBy('subject_id');
 
+        $setsCount = CoreQuestionSet::query()
+            ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
+            ->where('core_subjects.discipline_code', $discipline)
+            ->where('core_question_sets.is_active', true)
+            ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
+            ->selectRaw('core_question_sets.subject_id, count(*) as n')
+            ->groupBy('core_question_sets.subject_id')
+            ->pluck('n', 'subject_id');
+
+        $setsCompleted = CoreQuestionSetProgress::query()
+            ->join('core_question_sets', 'core_question_sets.id', '=', 'core_question_set_progress.core_question_set_id')
+            ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
+            ->where('core_question_set_progress.user_id', $userId)
+            ->whereNotNull('core_question_set_progress.completed_at')
+            ->where('core_subjects.discipline_code', $discipline)
+            ->where('core_question_sets.is_active', true)
+            ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
+            ->selectRaw('core_question_sets.subject_id, count(*) as n')
+            ->groupBy('core_question_sets.subject_id')
+            ->pluck('n', 'subject_id');
+
         $subjects = [];
         $mastered = 0;
         $topicTotal = 0;
@@ -229,6 +252,8 @@ class CoreMasteryService
                 'accuracy' => $stats['attempts'] > 0 ? round($stats['correct'] / $stats['attempts'] * 100) : null,
                 'topics_total' => $topics->count(),
                 'topics_mastered' => $subjectMastered,
+                'sets_count' => (int) ($setsCount[$subject->id] ?? 0),
+                'sets_completed' => (int) ($setsCompleted[$subject->id] ?? 0),
             ];
         }
 

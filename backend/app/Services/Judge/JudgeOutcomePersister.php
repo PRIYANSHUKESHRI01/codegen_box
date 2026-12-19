@@ -7,6 +7,7 @@ use App\Models\ContestProblem;
 use App\Models\ContestSubmission;
 use App\Models\Submission;
 use App\Services\ContestScoringService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -46,28 +47,34 @@ class JudgeOutcomePersister
         // One row per (user, problem, calendar day) — a student resubmitting an
         // already-accepted problem must not inflate "distinct problems solved
         // today"; only the latest status for the day survives (see SubmissionController).
-        Submission::updateOrCreate(
-            [
-                'user_id' => $request->userId,
-                'problem_id' => $request->problemId,
-                // A Carbon (not a 'Y-m-d' string): the `date` cast writes 'Y-m-d 00:00:00',
-                // and a bare string lookup only matches that on MySQL, which truncates to a
-                // date. Same value in the lookup and the write makes the upsert driver-proof.
-                'submitted_on' => Carbon::parse($request->requestedAt)->startOfDay(),
-            ],
-            [
-                'language' => $request->language,
-                // The one-row-per-(user, problem, day) upsert means a later
-                // resubmit on the same day overwrites this with whatever
-                // that resubmit wrote — correct: it's also the row whose
-                // status/runtime this same statement is overwriting, so the
-                // stored code always matches the stored verdict.
-                'code' => $request->code,
-                'status' => $outcome['submissionStatus'],
-                'runtime_ms' => $outcome['runtimeMs'],
-                'memory_kb' => $outcome['memoryKb'],
-            ]
-        );
+        $keys = [
+            'user_id' => $request->userId,
+            'problem_id' => $request->problemId,
+            'submitted_on' => Carbon::parse($request->requestedAt)->startOfDay(),
+        ];
+
+        $values = [
+            'language' => $request->language,
+            'code' => $request->code,
+            'status' => $outcome['submissionStatus'],
+            'runtime_ms' => $outcome['runtimeMs'],
+            'memory_kb' => $outcome['memoryKb'],
+        ];
+
+        try {
+            Submission::updateOrCreate($keys, $values);
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent double-click race on (user_id, problem_id, submitted_on):
+            // row was just inserted by the twin request; update cleanly instead of 500.
+            $existing = Submission::where('user_id', $keys['user_id'])
+                ->where('problem_id', $keys['problem_id'])
+                ->where('submitted_on', $keys['submitted_on'])
+                ->first();
+
+            if ($existing !== null) {
+                $existing->update($values);
+            }
+        }
     }
 
     /** @param  array{submissionStatus: string}  $outcome */
@@ -104,6 +111,6 @@ class JudgeOutcomePersister
             if ($participant !== null) {
                 $this->scoring->recompute($participant);
             }
-        });
+        }, 3);
     }
 }

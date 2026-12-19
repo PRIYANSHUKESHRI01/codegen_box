@@ -70,4 +70,9 @@ class CoreSubject extends Model
     {
         return $this->hasMany(CoreQuestion::class, 'subject_id');
     }
+
+    public function questionSets(): HasMany
+    {
+        return $this->hasMany(CoreQuestionSet::class, 'subject_id')->orderBy('set_number');
+    }
 }

@@ -37,6 +37,7 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
   "/dashboard/articles/view": { title: "Article", parent: "/dashboard/articles" },
   "/dashboard/assessments": { title: "Campus Assessments", parent: "/dashboard" },
   "/dashboard/assessments/view": { title: "Assessment", parent: "/dashboard/assessments", backLabel: "Campus Assessments" },
+  "/dashboard/assessments/coding": { title: "Coding Assessment", parent: "/dashboard/assessments", backLabel: "Campus Assessments" },
   "/dashboard/billing": { title: "Plans & Billing", parent: "/dashboard" },
   "/dashboard/company-prep": { title: "Company PYQs", parent: "/dashboard" },
   "/dashboard/company-prep/view": { title: "Company Prep", parent: "/dashboard/company-prep", backLabel: "All Companies" },
@@ -96,6 +97,7 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
   "/admin/articles": { title: "Articles", parent: "/admin" },
   "/admin/articles/new": { title: "New article", parent: "/admin/articles" },
   "/admin/articles/edit": { title: "Edit article", parent: "/admin/articles" },
+  "/admin/blog": { title: "Editorial Blog", parent: "/admin" },
   "/admin/company/assessments": { title: "Assessments", parent: "/admin" },
   "/admin/company/candidates": { title: "Candidates", parent: "/admin" },
   "/admin/company/colleges": { title: "Colleges", parent: "/admin" },
@@ -144,6 +146,10 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
   // ── Other portals ──
   "/superadmin": { title: "Executive", parent: ROOT },
   "/marketing": { title: "Lead Growth", parent: ROOT },
+  "/marketing/analytics": { title: "Analytics", parent: "/marketing" },
+  "/marketing/audiences": { title: "Audiences", parent: "/marketing" },
+  "/marketing/blog": { title: "Editorial Blog", parent: "/marketing" },
+  "/marketing/campaigns": { title: "Campaigns", parent: "/marketing" },
   "/marketing/inquiries": { title: "Inquiries", parent: "/marketing" },
   "/coordinator": { title: "Section Cell", parent: ROOT },
   "/coordinator/proctoring": { title: "Proctoring", parent: "/coordinator" },
@@ -158,6 +164,8 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
 export const OWN_CHROME_ROUTES: readonly string[] = [
   "/",
   "/about",
+  "/blog",
+  "/blog/post",
   "/colleges",
   "/contact",
   "/aptrun-staff",
@@ -165,12 +173,14 @@ export const OWN_CHROME_ROUTES: readonly string[] = [
   "/mellow-internal",
   "/pricing",
   "/privacy",
+  "/proctor-cam",
   "/recruiters",
   "/rewards",
   "/signup",
   "/students",
   "/terms",
   "/vault",
+  "/verify",
   "/arena",
   "/arena/hackathon",
   "/arena/my",
@@ -238,7 +248,18 @@ export function resolveBack(pathname: string | null | undefined, portal: PortalI
  */
 export const RETURN_TO_PARAM = "from";
 
-const RETURN_TO_PATHS: readonly string[] = ["/dashboard/company-prep", "/dashboard/company-prep/view"];
+const RETURN_TO_PATHS: readonly string[] = [
+  "/dashboard",
+  "/dashboard/practice",
+  "/dashboard/company-prep",
+  "/dashboard/company-prep/view",
+  "/dashboard/drives",
+  "/dashboard/reports",
+  "/dashboard/assessments",
+  "/dashboard/assessments/view",
+  "/dashboard/contests",
+  "/dashboard/contests/view",
+];
 
 /** Fragment (#section) a return address may carry, so the student lands where they left. Letters, digits, - and _ only. */
 const FRAGMENT = /^#[A-Za-z0-9_-]{1,40}$/;

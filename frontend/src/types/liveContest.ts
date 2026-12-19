@@ -37,6 +37,7 @@ export interface LiveContestProblemRef {
     slug: string;
     title: string;
     difficulty: string;
+    problem_type?: "coding" | "sql";
   };
 }
 

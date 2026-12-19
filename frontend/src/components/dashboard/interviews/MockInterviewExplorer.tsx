@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import { getCachedCatalog } from "@/lib/catalogCache";
 import { cn } from "@/lib/utils";
 import { CARD, Rise, isLive, roleIconOf, shortName, stackIconOf, themeOf } from "./curatedKit";
+import { ScoreRing, VaSkeleton } from "@/components/dashboard/vaultAi/vaultKit";
 import type { MockCatalogResponse, MockParentSet, MockRole, MockRound, MockStack, MockStartResponse } from "@/types/mockInterview";
 
 /** Where the student is in the steps, and a way back to any step already passed. */
@@ -97,15 +98,83 @@ function StatusChip({ stack }: { stack: MockStack }) {
 
 function RoundCard({ round, unit, compact, starting, disabled, onStart }: { round: MockRound; unit: string; compact: boolean; starting: boolean; disabled: boolean; onStart: () => void }) {
   const { my } = round;
-  const action = my.open_status === "in_progress" ? "Resume" : my.open_status === "ready" ? "Start" : my.attempts > 0 ? "Practise again" : "Start practice";
-  const ActionIcon = my.open_status === "in_progress" ? PlayCircle : my.attempts > 0 && !my.open_status ? RotateCcw : Mic;
+  const isCompleted = my.attempts > 0 && my.best_score !== null;
+  const isInProgress = my.open_status === "in_progress";
+  const passed = isCompleted && (my.best_score ?? 0) >= 60;
+  const tone = isCompleted ? (passed ? "emerald" : "amber") : isInProgress ? "amber" : round.ready ? "indigo" : "slate";
+  const action = isInProgress ? "Resume" : my.open_status === "ready" ? "Start" : my.attempts > 0 ? "Practise again" : "Start practice";
+  const ActionIcon = isInProgress ? PlayCircle : my.attempts > 0 && !my.open_status ? RotateCcw : Mic;
+  const unitCode = `${unit.charAt(0).toUpperCase()}${round.round_number}`;
+  const unitLabel = `${unit.charAt(0).toUpperCase()}${unit.slice(1)} ${round.round_number}`;
 
   return (
-    <article className={cn("flex h-full flex-col gap-3 rounded-2xl border bg-surface p-5 shadow-subtle", round.ready ? "border-border-subtle" : "border-dashed border-border-strong")} aria-label={round.title}>
-      <div className="flex items-start justify-between gap-2">
-        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold", round.ready ? "bg-accent-primary/10 text-accent-primary" : "bg-elevated text-text-muted")}>{unit.charAt(0).toUpperCase()}{round.round_number}</span>
+    <article
+      className={cn(
+        "group relative flex h-full flex-col gap-3.5 overflow-hidden rounded-2xl border bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-card",
+        !round.ready
+          ? "border-dashed border-border-strong"
+          : isCompleted
+            ? passed
+              ? "border-emerald-500/35"
+              : "border-amber-500/35"
+            : isInProgress
+              ? "border-amber-500/35"
+              : "border-border-subtle hover:border-indigo-500/40"
+      )}
+      aria-label={round.title}
+    >
+      {/* Top status hairline (Vault AI signature accent) */}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-x-0 top-0 h-[3px] transition-opacity duration-300",
+          !round.ready
+            ? "bg-border-strong/40"
+            : tone === "emerald"
+              ? "bg-gradient-to-r from-emerald-400 to-teal-400"
+              : tone === "amber"
+                ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                : "bg-gradient-to-r from-indigo-500/0 via-indigo-500/80 to-violet-500/0 opacity-0 group-hover:opacity-100"
+        )}
+      />
+      {(isCompleted || isInProgress) && (
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-0",
+            passed
+              ? "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(16,185,129,0.08),transparent_60%)]"
+              : "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(245,158,11,0.08),transparent_60%)]"
+          )}
+        />
+      )}
+
+      <div className="relative flex items-start justify-between gap-2">
+        <span
+          className={cn(
+            "inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-3xs font-extrabold uppercase tracking-wide ring-1 ring-inset",
+            tone === "emerald" && "bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
+            tone === "amber" && "bg-amber-500/10 text-amber-700 ring-amber-500/25 dark:text-amber-300",
+            tone === "indigo" && "bg-indigo-500/10 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300",
+            tone === "slate" && "bg-elevated text-text-muted ring-border-subtle"
+          )}
+        >
+          <span
+            className={cn(
+              "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white",
+              tone === "emerald" && "bg-emerald-500",
+              tone === "amber" && "bg-amber-500",
+              tone === "indigo" && "bg-gradient-to-br from-indigo-500 to-violet-600",
+              tone === "slate" && "bg-slate-400"
+            )}
+          >
+            {isCompleted ? <CheckCircle2 className="h-3 w-3" aria-hidden /> : compact ? round.round_number : unitCode}
+          </span>
+          <span>{compact ? unitCode : unitLabel}</span>
+        </span>
+
         {round.ready ? (
-          <span className="inline-flex items-start gap-1 text-left text-3xs font-bold leading-snug text-text-muted">
+          <span className="inline-flex items-start gap-1 text-right text-3xs font-semibold leading-snug text-text-muted">
             <Clock className="mt-px h-3 w-3 shrink-0" aria-hidden />
             {(round.sitting_questions ?? round.question_count) < round.question_count ? (
               <span>
@@ -119,60 +188,79 @@ function RoundCard({ round, unit, compact, starting, disabled, onStart }: { roun
             )}
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-3xs font-extrabold uppercase text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-3xs font-extrabold uppercase text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
             <Hourglass className="h-3 w-3" aria-hidden /> Coming soon
           </span>
         )}
       </div>
 
-      <div>
-        <h4 className="text-sm font-extrabold text-primary">{round.title}</h4>
-        {!compact && <p className="mt-1 text-xs leading-relaxed text-text-secondary">{round.description}</p>}
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-sm font-extrabold leading-snug text-primary">{round.title}</h4>
+          {!compact && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-text-secondary">{round.description}</p>}
+        </div>
+        {isCompleted && my.best_score !== null && (
+          <ScoreRing value={my.best_score} size={54} stroke={5} tone={passed ? "emerald" : "amber"} label={`${round.title} best score`}>
+            <span className={cn("tabular text-xs font-extrabold", passed ? "text-emerald-600 dark:text-emerald-300" : "text-amber-600 dark:text-amber-300")}>
+              {my.best_score}%
+            </span>
+          </ScoreRing>
+        )}
       </div>
 
-      <div className="mt-auto space-y-3">
-        {(my.attempts > 0 || my.scoring) && (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-text-secondary">
-            <span className="inline-flex items-center gap-1">
-              <Trophy className="h-3 w-3 text-amber-500" aria-hidden />
-              {my.best_score !== null ? (
-                <>
-                  Best <strong className="tabular font-bold text-primary">{my.best_score}%</strong>
-                </>
-              ) : (
-                "Scoring your answers…"
-              )}
-            </span>
-            {/* Study sets keep every sitting's score: the newest one and how it moved from the one before. */}
-            {my.last_score != null && my.attempts > 1 && (
-              <span data-testid="set-last-score">
-                Last <strong className="tabular font-bold text-primary">{my.last_score}%</strong>
-                {my.previous_score != null && my.last_score !== my.previous_score && (
-                  <span className={my.last_score > my.previous_score ? "ml-1 font-bold text-status-success" : "ml-1 font-bold text-status-danger"}>
-                    {my.last_score > my.previous_score ? "▲" : "▼"}
-                    {Math.abs(my.last_score - my.previous_score)}
+      <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3.5">
+        <div className="min-w-0 text-2xs text-text-secondary">
+          {my.attempts > 0 || my.scoring ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <Trophy className="h-3 w-3 text-amber-500" aria-hidden />
+                {my.best_score !== null ? (
+                  <span className={cn("font-bold", passed ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
+                    {passed ? "Above 60% benchmark" : "Best attempt"}
                   </span>
+                ) : (
+                  "Scoring your answers…"
                 )}
               </span>
-            )}
-            <span>
-              {my.attempts} {my.attempts === 1 ? "sitting" : "sittings"}
+              {my.last_score != null && my.attempts > 1 && (
+                <span data-testid="set-last-score">
+                  Last <strong className="tabular font-bold text-primary">{my.last_score}%</strong>
+                  {my.previous_score != null && my.last_score !== my.previous_score && (
+                    <span className={my.last_score > my.previous_score ? "ml-1 font-bold text-status-success" : "ml-1 font-bold text-status-danger"}>
+                      {my.last_score > my.previous_score ? "▲" : "▼"}
+                      {Math.abs(my.last_score - my.previous_score)}
+                    </span>
+                  )}
+                </span>
+              )}
+              <span className="text-text-muted">
+                {my.attempts} {my.attempts === 1 ? "sitting" : "sittings"}
+              </span>
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-3xs font-semibold text-text-muted">
+              <span className={cn("h-1.5 w-1.5 rounded-full", isInProgress ? "bg-amber-500 animate-pulse" : round.ready ? "bg-emerald-500" : "bg-slate-400")} aria-hidden />
+              {isInProgress ? "In progress" : round.ready ? "Ready to practise" : "In preparation"}
             </span>
-          </p>
-        )}
+          )}
+        </div>
 
         <button
           type="button"
           onClick={onStart}
           disabled={!round.ready || disabled}
           className={cn(
-            "inline-flex w-full items-center justify-center gap-2 rounded-control px-4 py-2.5 text-xs font-bold transition-colors disabled:cursor-not-allowed",
-            round.ready ? "bg-accent-primary text-white hover:bg-accent-primary-hover disabled:opacity-60" : "border border-border-subtle bg-elevated text-text-muted"
+            "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all duration-200 disabled:cursor-not-allowed",
+            !round.ready
+              ? "border border-border-subtle bg-elevated text-text-muted"
+              : isCompleted && !isInProgress
+                ? "border border-border-subtle bg-surface text-primary shadow-subtle hover:-translate-y-0.5 hover:border-accent-primary hover:shadow-card disabled:opacity-60"
+                : "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-500/35 disabled:opacity-60"
           )}
         >
           {starting ? (
             <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Getting your interview ready…
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Preparing…
             </>
           ) : round.ready ? (
             <>
@@ -273,11 +361,17 @@ function StackPracticeProgressHUD({
   const avgScore = bestScores.length > 0 ? Math.round(bestScores.reduce((a, b) => a + b, 0) / bestScores.length) : null;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-gradient-to-br from-surface via-surface to-accent-primary/[0.04] p-5 sm:p-6 shadow-subtle space-y-4">
+    <div className="relative isolate overflow-hidden rounded-2xl border border-indigo-500/20 bg-surface shadow-[0_14px_40px_-24px_rgba(79,70,229,0.4)] p-5 sm:p-6 space-y-4">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/[0.08] via-violet-500/[0.04] to-transparent" />
+        <div className="va-drift absolute -right-16 -top-20 h-48 w-48 rounded-full bg-violet-500/15 blur-3xl" />
+      </div>
+      <span aria-hidden className="va-sheen absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-primary/10 px-2.5 py-0.5 text-3xs font-extrabold uppercase tracking-wide text-accent-primary ring-1 ring-inset ring-accent-primary/20">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-3xs font-extrabold uppercase tracking-wide text-indigo-700 ring-1 ring-inset ring-indigo-500/25 dark:text-indigo-300">
               <Sparkles className="h-3 w-3" /> Practice Mastery Track
             </span>
             <span className="text-3xs font-bold text-text-muted">
@@ -292,29 +386,22 @@ function StackPracticeProgressHUD({
           </p>
         </div>
 
-        {/* Counter Metric Card */}
-        <div className="flex items-center gap-3.5 bg-surface-elevated/80 backdrop-blur-sm rounded-xl border border-border-subtle p-3 px-4 shadow-xs self-start sm:self-auto">
-          <div className="space-y-0.5 text-right">
-            <div className="flex items-baseline justify-end gap-1">
-              <span className="text-2xl font-black text-accent-primary tabular">{completedSets}</span>
-              <span className="text-xs font-bold text-text-muted">/ {totalSets}</span>
-            </div>
-            <p className="text-3xs font-semibold uppercase tracking-wider text-text-muted">
-              Completed
-            </p>
-          </div>
-
-          <div
-            className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-black text-xs ring-1 ring-inset",
-              percent === 100
-                ? "bg-emerald-500/15 text-emerald-600 ring-emerald-500/30"
-                : percent > 0
-                  ? "bg-accent-primary/15 text-accent-primary ring-accent-primary/30"
-                  : "bg-slate-200/60 dark:bg-slate-800 text-text-muted ring-border-subtle"
-            )}
+        {/* Vault AI ScoreRing Progress Counter */}
+        <div className="flex shrink-0 items-center gap-3 self-start rounded-2xl border border-border-subtle bg-surface/85 py-2.5 pl-3 pr-4 shadow-subtle backdrop-blur-sm sm:self-center">
+          <ScoreRing
+            value={percent}
+            size={64}
+            stroke={6}
+            tone={percent === 100 ? "emerald" : "indigo"}
+            label="Series mastery progress"
           >
-            {percent}%
+            <span className="tabular text-sm font-extrabold text-primary">{percent}%</span>
+          </ScoreRing>
+          <div>
+            <p className="text-3xs font-bold uppercase tracking-wider text-text-muted">Series Mastery</p>
+            <p className="mt-0.5 text-xs font-extrabold text-primary tabular">
+              {completedSets} <span className="font-semibold text-text-muted">/ {totalSets} done</span>
+            </p>
           </div>
         </div>
       </div>
@@ -409,58 +496,157 @@ function formatSeriesTitle(setNumber: number, title: string): string {
 function SeriesCard({
   set,
   totalSets,
+  isNextUp = false,
   onOpen,
   i,
 }: {
   set: MockParentSet;
   totalSets: number;
+  isNextUp?: boolean;
   onOpen: () => void;
   i: number;
 }) {
   const lvl = levelStyle(set.level);
-  const action = set.status === "in_progress" ? "Resume series" : set.status === "completed" ? "Practise again" : "Start series";
-  const ActionIcon = set.status === "in_progress" ? PlayCircle : set.status === "completed" ? RotateCcw : ArrowRight;
+  const isCompleted = set.status === "completed";
+  const isInProgress = set.status === "in_progress";
+  const passed = isCompleted && set.best_score !== null && set.best_score >= 60;
+  const action = isInProgress ? "Resume series" : isCompleted ? "Practise again" : "Start series";
+  const ActionIcon = isInProgress ? PlayCircle : isCompleted ? RotateCcw : ArrowRight;
+  const rounds = set.rounds ?? [];
 
   return (
     <Rise i={i} className="h-full">
       <article
         className={cn(
-          "flex h-full flex-col gap-3 rounded-2xl border bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-accent-primary/40",
-          set.ready ? "border-border-subtle" : "border-dashed border-border-strong"
+          "group relative flex h-full flex-col gap-3.5 overflow-hidden rounded-2xl border bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-card",
+          !set.ready
+            ? "border-dashed border-border-strong"
+            : isCompleted
+              ? passed
+                ? "border-emerald-500/35"
+                : "border-amber-500/35"
+              : isInProgress
+                ? "border-amber-500/35"
+                : isNextUp
+                  ? "border-indigo-500/35 ring-1 ring-inset ring-indigo-500/15"
+                  : "border-border-subtle hover:border-indigo-500/40"
         )}
         aria-label={`Series ${set.set_number}: ${set.title}`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-xs font-extrabold text-accent-primary">
-              S{set.set_number}
+        {/* Top Vault status hairline */}
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-x-0 top-0 h-[3px] transition-opacity duration-300",
+            isCompleted
+              ? passed
+                ? "bg-gradient-to-r from-emerald-400 to-teal-400"
+                : "bg-gradient-to-r from-amber-400 to-orange-400"
+              : isInProgress
+                ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                : isNextUp
+                  ? "bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400"
+                  : "bg-gradient-to-r from-indigo-500/0 via-indigo-500/80 to-violet-500/0 opacity-0 group-hover:opacity-100"
+          )}
+        />
+        {(isCompleted || isInProgress || isNextUp) && (
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-0",
+              passed
+                ? "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(16,185,129,0.08),transparent_60%)]"
+                : isInProgress
+                  ? "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(245,158,11,0.08),transparent_60%)]"
+                  : "bg-[radial-gradient(80%_80%_at_100%_0%,rgba(99,102,241,0.07),transparent_60%)]"
+            )}
+          />
+        )}
+
+        <div className="relative flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-3xs font-extrabold uppercase tracking-wide ring-1 ring-inset", lvl.chip)}>
+              <span
+                className={cn(
+                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white",
+                  isCompleted
+                    ? passed
+                      ? "bg-emerald-500"
+                      : "bg-amber-500"
+                    : isInProgress
+                      ? "bg-amber-500"
+                      : "bg-gradient-to-br from-indigo-500 to-violet-600"
+                )}
+              >
+                {isCompleted ? <CheckCircle2 className="h-3 w-3" aria-hidden /> : `S${set.set_number}`}
+              </span>
+              <span>{lvl.badge}</span>
             </span>
-            <span className={cn("rounded-full px-2.5 py-0.5 text-3xs font-extrabold uppercase tracking-wide ring-1 ring-inset", lvl.chip)}>
-              {lvl.badge}
-            </span>
+
+            {isNextUp && !isCompleted && !isInProgress && (
+              <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 ring-1 ring-inset ring-indigo-500/25 dark:text-indigo-300">
+                Next Up
+              </span>
+            )}
           </div>
 
-          <span className="inline-flex items-start gap-1 text-right text-3xs font-bold leading-snug text-text-muted">
-            <Clock className="mt-px h-3 w-3 shrink-0" aria-hidden />
-            <span>
-              ~45 min · 3 rounds
-              <span className="block font-medium">{set.total_questions} questions</span>
-            </span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border-subtle bg-elevated/70 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            <Clock className="h-3 w-3 shrink-0" aria-hidden />
+            <span>3 rounds · {set.total_questions} Qs · ~45m</span>
           </span>
         </div>
 
-        <div>
-          <h4 className="text-sm font-extrabold text-primary">
-            {formatSeriesTitle(set.set_number, set.title)}
-          </h4>
-          <p className="mt-1 text-xs leading-relaxed text-text-secondary line-clamp-3">
-            {set.description}
-          </p>
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h4 className="text-15 font-extrabold leading-snug text-primary transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-300">
+              {formatSeriesTitle(set.set_number, set.title)}
+            </h4>
+            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-text-secondary">
+              {set.description}
+            </p>
+          </div>
+          {isCompleted && set.best_score !== null && (
+            <ScoreRing value={set.best_score} size={54} stroke={5} tone={passed ? "emerald" : "amber"} label={`Series ${set.set_number} best score`}>
+              <span className={cn("tabular text-xs font-extrabold", passed ? "text-emerald-600 dark:text-emerald-300" : "text-amber-600 dark:text-amber-300")}>
+                {set.best_score}%
+              </span>
+            </ScoreRing>
+          )}
         </div>
 
-        <div className="mt-auto space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-text-secondary">
-            {set.status === "completed" ? (
+        {/* Micro 3-round telemetry preview strip */}
+        {rounds.length > 0 && (
+          <div className="relative grid grid-cols-3 gap-1.5 pt-0.5" aria-label={`Rounds in Series ${set.set_number}`}>
+            {rounds.slice(0, 3).map((r) => {
+              const rDone = r.my.attempts > 0 && r.my.best_score !== null;
+              const rActive = r.my.open_status === "in_progress";
+              return (
+                <div
+                  key={r.id}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors",
+                    rDone
+                      ? (r.my.best_score ?? 0) >= 60
+                        ? "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
+                        : "border-amber-500/25 bg-amber-500/[0.06] text-amber-700 dark:text-amber-300"
+                      : rActive
+                        ? "border-amber-500/25 bg-amber-500/[0.06] text-amber-700 dark:text-amber-300"
+                        : "border-border-subtle/80 bg-elevated/45 text-text-muted"
+                  )}
+                >
+                  <span>R{r.round_number}</span>
+                  <span className="tabular font-bold">
+                    {rDone ? `${r.my.best_score}%` : rActive ? "Live" : `${r.sitting_questions ?? r.question_count}Q`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+          <div className="text-2xs text-text-secondary">
+            {isCompleted ? (
               <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                 <Trophy className="h-3 w-3 text-amber-500" aria-hidden />
                 {set.best_score !== null ? (
@@ -470,11 +656,11 @@ function SeriesCard({
                 ) : (
                   "Completed"
                 )}
-                <span className="text-text-muted font-normal">
+                <span className="font-normal text-text-muted">
                   · {set.attempts} {set.attempts === 1 ? "sitting" : "sittings"}
                 </span>
               </span>
-            ) : set.status === "in_progress" ? (
+            ) : isInProgress ? (
               <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
                 <PlayCircle className="h-3 w-3" aria-hidden />
                 <span>
@@ -482,23 +668,25 @@ function SeriesCard({
                 </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-text-muted font-medium">
+              <span className="inline-flex items-center gap-1.5 text-3xs font-semibold text-text-muted">
                 <span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden />
-                Not attempted
+                Not attempted · {set.set_number} of {totalSets}
               </span>
             )}
-
-            <span className="text-3xs font-semibold text-text-muted">
-              Series {set.set_number} of {totalSets}
-            </span>
           </div>
 
           <button
             type="button"
             onClick={onOpen}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-control px-4 py-2.5 text-xs font-bold transition-colors bg-accent-primary text-white hover:bg-accent-primary-hover shadow-subtle"
+            className={cn(
+              "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all duration-200",
+              isCompleted
+                ? "border border-border-subtle bg-surface text-primary shadow-subtle hover:-translate-y-0.5 hover:border-accent-primary hover:shadow-card"
+                : "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-500/35 active:translate-y-0 active:scale-[0.98]"
+            )}
           >
-            <ActionIcon className="h-3.5 w-3.5" aria-hidden /> {action}
+            <span>{action}</span>
+            <ActionIcon className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
       </article>
@@ -542,6 +730,9 @@ export function MockInterviewExplorer({
   const selectedSetNumber = setParam ? parseInt(setParam, 10) : null;
 
   const go = (domain: string | null, stackKeyNext: string | null = null, setNext: number | null = null) => {
+    if (stackKeyNext !== stackKey) {
+      setSeriesFilter("all");
+    }
     const q = new URLSearchParams();
     if (domain) q.set("domain", domain);
     if (domain && stackKeyNext) q.set("stack", stackKeyNext);
@@ -553,6 +744,7 @@ export function MockInterviewExplorer({
   const mounted = useRef(false);
   const [query, setQuery] = useState("");
   const [openOnly, setOpenOnly] = useState(false);
+  const [seriesFilter, setSeriesFilter] = useState<"all" | "remaining" | "completed">("all");
 
   const [startingId, setStartingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ message: string; upgrade: boolean } | null>(null);
@@ -646,7 +838,7 @@ export function MockInterviewExplorer({
     return (
       <div className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", className)} aria-busy="true">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-44 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <VaSkeleton key={i} className="h-48" />
         ))}
       </div>
     );
@@ -668,18 +860,18 @@ export function MockInterviewExplorer({
           onParentSets={() => go(roleKey, stackKey)}
         />
         {!onlyDomain && (
-        <label className="relative w-full sm:w-72">
+        <label className="relative w-full sm:w-80">
           <span className="sr-only">Search domains and tech stacks</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" aria-hidden />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search a domain or tech stack…"
-            className="w-full rounded-full border border-border-subtle bg-surface py-2 pl-9 pr-8 text-xs text-primary outline-none focus:border-accent-primary"
+            className="w-full rounded-xl border border-border-subtle bg-surface py-2.5 pl-10 pr-9 text-xs text-primary shadow-subtle transition-all placeholder:text-text-muted focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
           />
           {query && (
-            <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary">
-              <X className="h-3.5 w-3.5" />
+            <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted transition-colors hover:text-primary">
+              <X className="h-4 w-4" />
             </button>
           )}
         </label>
@@ -847,23 +1039,30 @@ export function MockInterviewExplorer({
         </div>
       ) : role && stack ? (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 items-start gap-3">
-              {(() => {
-                const StackIcon = stackIconOf(stack);
-                return (
-                  <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg ring-1 ring-inset ring-white/25", isLive(stack) ? theme.tile : "from-slate-400 to-slate-500")}>
-                    <StackIcon className="h-6 w-6" />
-                  </span>
-                );
-              })()}
-              <div className="min-w-0">
-                <h3 className="text-base font-extrabold text-primary">{stack.name}</h3>
-                <p className="text-3xs font-semibold uppercase tracking-wider text-text-muted">{role.title}</p>
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-text-secondary">{stack.blurb}</p>
+          <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5 shadow-subtle">
+            <div aria-hidden className={cn("pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-gradient-to-br opacity-[0.12] blur-2xl", theme.tile)} />
+            <div className="relative flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3.5">
+                {(() => {
+                  const StackIcon = stackIconOf(stack);
+                  return (
+                    <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg ring-1 ring-inset ring-white/25", isLive(stack) ? theme.tile : "from-slate-400 to-slate-500")}>
+                      <StackIcon className="h-6 w-6" />
+                    </span>
+                  );
+                })()}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-extrabold tracking-tight text-primary sm:text-lg">{stack.name}</h3>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset", theme.chip)}>
+                      {role.title}
+                    </span>
+                  </div>
+                  <p className="mt-1 max-w-2xl text-xs leading-relaxed text-text-secondary">{stack.blurb}</p>
+                </div>
               </div>
+              <StatusChip stack={stack} />
             </div>
-            <StatusChip stack={stack} />
           </div>
 
           {!isLive(stack) && (
@@ -872,33 +1071,30 @@ export function MockInterviewExplorer({
             </div>
           )}
 
-          {/* When stack has interview series (5 Series) */}
+          {/* When stack has interview series */}
           {stack.parent_sets && stack.parent_sets.length > 0 ? (
             activeParentSet ? (
-              /* Specific series is open: render switcher + active series banner + its 3 rounds */
+              /* Specific series is open: render compact series rail + active series banner + its 3 rounds */
               <div className="space-y-5">
-                {/* Quick series switcher pills bar */}
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface p-2.5 shadow-subtle">
-                  <span className="px-2 text-3xs font-extrabold uppercase tracking-wider text-text-muted">Interview Series:</span>
+                {/* Compact single-strip series switcher */}
+                <div className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-subtle bg-surface p-2 shadow-subtle">
+                  <span className="shrink-0 px-2 text-[10px] font-extrabold uppercase tracking-wider text-text-muted">Series:</span>
                   {stack.parent_sets.map((ps) => {
                     const active = ps.set_number === activeParentSet.set_number;
-                    const pLvl = levelStyle(ps.level);
                     return (
                       <button
                         key={ps.id}
                         type="button"
                         onClick={() => go(role.key, stack.key, ps.set_number)}
+                        title={formatSeriesTitle(ps.set_number, ps.title)}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
+                          "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
                           active
-                            ? "bg-accent-primary text-white shadow-sm ring-1 ring-inset ring-white/20"
+                            ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 ring-1 ring-inset ring-white/20"
                             : "text-text-secondary hover:bg-elevated hover:text-primary"
                         )}
                       >
-                        <span>Series {ps.set_number}</span>
-                        <span className={cn("text-3xs font-medium opacity-85", active ? "text-white/90" : "text-text-muted")}>
-                          ({pLvl.badge})
-                        </span>
+                        <span>S{ps.set_number}</span>
                         {ps.status === "completed" && <CheckCircle2 className={cn("h-3 w-3", active ? "text-white" : "text-emerald-500")} />}
                         {ps.status === "in_progress" && <span className={cn("h-1.5 w-1.5 rounded-full animate-pulse", active ? "bg-white" : "bg-amber-500")} />}
                       </button>
@@ -906,19 +1102,21 @@ export function MockInterviewExplorer({
                   })}
                 </div>
 
-                {/* Active series header banner */}
-                <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-subtle space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/10 text-sm font-black text-accent-primary ring-1 ring-inset ring-accent-primary/25">
+                {/* Active series header banner + Vault-style round connector rail */}
+                <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 bg-surface p-5 shadow-subtle space-y-4">
+                  <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
+                  <div aria-hidden className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-indigo-500/10 blur-2xl" />
+                  <div className="relative flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3.5">
+                      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-sm font-black text-white shadow-md ring-1 ring-inset ring-white/25", theme.tile)}>
                         S{activeParentSet.set_number}
                       </span>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-3xs font-bold uppercase tracking-wider text-text-muted">
                             Series {activeParentSet.set_number} of {stack.parent_sets.length}
                           </span>
-                          <span className={cn("rounded-full px-2 py-0.5 text-3xs font-extrabold ring-1 ring-inset", levelStyle(activeParentSet.level).chip)}>
+                          <span className={cn("rounded-full px-2.5 py-0.5 text-3xs font-extrabold ring-1 ring-inset", levelStyle(activeParentSet.level).chip)}>
                             {activeParentSet.level}
                           </span>
                         </div>
@@ -936,12 +1134,48 @@ export function MockInterviewExplorer({
                         <PlayCircle className="h-3.5 w-3.5" aria-hidden /> In progress ({activeParentSet.attempts} {activeParentSet.attempts === 1 ? "sitting" : "sittings"})
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 px-3 py-1 text-xs font-semibold text-text-muted ring-1 ring-inset ring-border-subtle">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-text-muted ring-1 ring-inset ring-border-subtle">
                         Not attempted yet · Start with Round 1 below
                       </span>
                     )}
                   </div>
-                  <p className="max-w-3xl text-xs leading-relaxed text-text-secondary">{activeParentSet.description}</p>
+                  <p className="relative max-w-3xl text-xs leading-relaxed text-text-secondary">{activeParentSet.description}</p>
+
+                  {/* Round progression rail inside the series */}
+                  {activeParentSet.rounds.length > 0 && (
+                    <div className="relative flex items-center pt-1">
+                      {activeParentSet.rounds.map((r, idx) => {
+                        const rDone = r.my.attempts > 0 && r.my.best_score !== null;
+                        const rLive = r.my.open_status === "in_progress";
+                        return (
+                          <div key={r.id} className={cn("flex items-center", idx < activeParentSet.rounds.length - 1 && "flex-1")}>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ring-2 transition-all",
+                                  rDone
+                                    ? "bg-emerald-500 text-white ring-emerald-500/30"
+                                    : rLive
+                                      ? "bg-amber-500 text-white ring-amber-500/30"
+                                      : "bg-elevated text-text-muted ring-border-subtle"
+                                )}
+                              >
+                                {rDone ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> : r.round_number}
+                              </span>
+                              <span className="hidden text-[11px] font-semibold text-text-secondary sm:inline">
+                                Round {r.round_number}
+                              </span>
+                            </div>
+                            {idx < activeParentSet.rounds.length - 1 && (
+                              <span className="mx-2 h-1 flex-1 overflow-hidden rounded-full bg-border-subtle">
+                                <span className={cn("block h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-700", rDone ? "w-full" : "w-0")} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -958,7 +1192,7 @@ export function MockInterviewExplorer({
                 </div>
               </div>
             ) : (
-              /* No series chosen: render the Practice Progress HUD and the 10 Series Cards! */
+              /* No series chosen: render the Practice Progress HUD and filtered 10 Series Cards! */
               <div className="space-y-6">
                 <StackPracticeProgressHUD
                   stack={stack}
@@ -966,31 +1200,69 @@ export function MockInterviewExplorer({
                   onSelectSeries={(setNum) => go(role.key, stack.key, setNum)}
                 />
 
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-sm font-bold text-primary">All {stack.parent_sets.length} Interview Series</h3>
-                      <p className="text-xs text-text-secondary">
-                        Select a series to practise. Each series features 3 specialized rounds with voice AI evaluation.
-                      </p>
-                    </div>
-                    <span className="text-2xs font-semibold text-text-muted">
-                      {stack.parent_sets.filter((s) => s.status === "completed").length} of {stack.parent_sets.length} Completed
-                    </span>
-                  </div>
+                {(() => {
+                  const sets = stack.parent_sets!;
+                  const nextUpSetNumber = sets.find((s) => s.status !== "completed")?.set_number ?? null;
+                  const filteredSets = sets.filter((s) => {
+                    if (seriesFilter === "completed") return s.status === "completed";
+                    if (seriesFilter === "remaining") return s.status !== "completed";
+                    return true;
+                  });
+                  return (
+                    <div className="space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-primary">All {sets.length} Interview Series</h3>
+                          <p className="text-xs text-text-secondary">
+                            Select a series to practise. Each series features 3 specialized rounds with voice AI evaluation.
+                          </p>
+                        </div>
 
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {stack.parent_sets.map((pset, i) => (
-                      <SeriesCard
-                        key={pset.id}
-                        set={pset}
-                        totalSets={stack.parent_sets!.length}
-                        i={i}
-                        onOpen={() => go(role.key, stack.key, pset.set_number)}
-                      />
-                    ))}
-                  </div>
-                </div>
+                        {sets.length > 3 && (
+                          <div role="group" aria-label="Filter interview series" className="inline-flex rounded-full border border-border-subtle bg-surface p-0.5 text-2xs font-bold shadow-subtle">
+                            {[
+                              { k: "all" as const, label: `All (${sets.length})` },
+                              { k: "remaining" as const, label: `Remaining (${sets.filter((s) => s.status !== "completed").length})` },
+                              { k: "completed" as const, label: `Completed (${sets.filter((s) => s.status === "completed").length})` },
+                            ].map((tab) => (
+                              <button
+                                key={tab.k}
+                                type="button"
+                                aria-pressed={seriesFilter === tab.k}
+                                onClick={() => setSeriesFilter(tab.k)}
+                                className={cn(
+                                  "rounded-full px-3 py-1 transition-colors",
+                                  seriesFilter === tab.k ? "bg-accent-primary text-white" : "text-text-secondary hover:text-primary"
+                                )}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {filteredSets.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-8 text-center text-xs text-text-muted">
+                          No series match this filter yet.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                          {filteredSets.map((pset, i) => (
+                            <SeriesCard
+                              key={pset.id}
+                              set={pset}
+                              totalSets={sets.length}
+                              isNextUp={pset.set_number === nextUpSetNumber}
+                              i={i}
+                              onOpen={() => go(role.key, stack.key, pset.set_number)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )
           ) : (
@@ -1031,13 +1303,30 @@ function StackCard({ role, stack, i, onOpen }: { role: MockRole; stack: MockStac
           <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md ring-1 ring-inset ring-white/25 transition-transform duration-300 group-hover:scale-110", open ? t.tile : "from-slate-400 to-slate-500")}>
             <StackIcon className="h-5 w-5" />
           </div>
-          <StatusChip stack={stack} />
+          {open ? (
+            <span className="rounded-full border border-border-subtle bg-elevated/70 px-2.5 py-1 text-3xs font-bold uppercase tracking-wider text-text-secondary">
+              {stack.parent_sets && stack.parent_sets.length > 0
+                ? `${stack.parent_sets.length} Series`
+                : `${stack.total_rounds} ${role.terms?.rounds ?? "Rounds"}`}
+            </span>
+          ) : (
+            <StatusChip stack={stack} />
+          )}
         </div>
         <div className="relative">
           <h4 className={cn("text-15 font-extrabold text-primary transition-colors", t.text)}>{stack.name}</h4>
           <p className="mt-0.5 text-3xs font-semibold uppercase tracking-wider text-text-muted">{role.title}</p>
           <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-text-secondary">{stack.blurb}</p>
         </div>
+        {(stack.aliases ?? []).length > 0 && (
+          <div className="relative flex flex-wrap gap-1">
+            {(stack.aliases ?? []).slice(0, 3).map((alias) => (
+              <span key={alias} className="rounded-full border border-border-subtle bg-elevated/60 px-2 py-0.5 text-3xs font-medium text-text-secondary">
+                {alias}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="relative mt-auto flex items-center justify-between border-t border-border-subtle pt-3 text-2xs text-text-muted">
           <span className={cn("text-3xs font-bold", open ? "text-emerald-600 dark:text-emerald-400" : "text-text-muted")}>
             {open
@@ -1046,8 +1335,8 @@ function StackCard({ role, stack, i, onOpen }: { role: MockRole; stack: MockStac
                 : `${stack.ready_rounds} of ${stack.total_rounds} ${role.terms?.rounds ?? "rounds"} ready`
               : `${stack.total_rounds} ${role.terms?.rounds ?? "rounds"} · questions on the way`}
           </span>
-          <span className="inline-flex items-center gap-1 font-bold text-accent-primary transition-transform group-hover:translate-x-0.5">
-            {open ? "Practise" : `See ${role.terms?.rounds ?? "rounds"}`} <ArrowRight className="h-3 w-3" />
+          <span className={cn("inline-flex items-center gap-1 font-bold transition-transform group-hover:translate-x-0.5", open ? "text-emerald-600 dark:text-emerald-400" : "text-accent-primary")}>
+            {open ? "Launch Practice" : `See ${role.terms?.rounds ?? "rounds"}`} <ArrowRight className="h-3 w-3" />
           </span>
         </div>
       </button>

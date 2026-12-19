@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Database, Loader2 } from "lucide-react";
 import { prefetchContestProblem } from "@/lib/contestProblemPrefetch";
 import { warmUpEditor } from "@/lib/editorWarmup";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ interface ContestProblemRowProps {
   index: number;
   title: string;
   difficulty: string;
+  problemType?: "coding" | "sql";
   points: number;
   /** This row is the one being opened: it shows that something is happening. */
   opening: boolean;
@@ -39,7 +40,7 @@ interface ContestProblemRowProps {
  * getting that screen ready before the click even lands: the moment the pointer is over it (or it is focused, or touched) the problem,
  * the editor and the page's own code start downloading, so the solve screen usually opens with the problem already on it.
  */
-export function ContestProblemRow({ contestSlug, contestProblemId, index, title, difficulty, points, opening, disabled, onOpen }: ContestProblemRowProps) {
+export function ContestProblemRow({ contestSlug, contestProblemId, index, title, difficulty, problemType, points, opening, disabled, onOpen }: ContestProblemRowProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const letter = String.fromCharCode(65 + (index % 26));
@@ -99,7 +100,13 @@ export function ContestProblemRow({ contestSlug, contestProblemId, index, title,
           <span className="block truncate text-sm font-semibold text-primary">{title}</span>
           <span className="mt-0.5 flex items-center gap-2">
             <span className={cn("rounded px-1.5 py-0.5 text-3xs font-bold capitalize", DIFFICULTY_STYLE[difficulty] ?? "bg-elevated text-text-muted")}>{difficulty}</span>
-            <span className="text-3xs font-medium text-text-muted">{opening ? "Getting your workspace ready…" : "Open the problem and its editor"}</span>
+            {problemType === "sql" && (
+              <span className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-3xs font-bold text-sky-400">
+                <Database className="h-2.5 w-2.5" aria-hidden />
+                SQL
+              </span>
+            )}
+            <span className="text-3xs font-medium text-text-muted">{opening ? "Getting your workspace ready…" : problemType === "sql" ? "Open the SQL query workspace" : "Open the problem and its editor"}</span>
           </span>
         </span>
       </span>

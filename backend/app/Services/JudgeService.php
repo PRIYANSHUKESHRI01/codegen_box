@@ -6,6 +6,7 @@ use App\Models\Problem;
 use App\Models\ProblemTestCase;
 use App\Models\Submission;
 use App\Services\ProblemCodeGenerator\HarnessGenerator;
+use App\Services\Sql\SqlJudgeService;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
@@ -29,10 +30,19 @@ class JudgeService
         'typescript', 'swift', 'ruby', 'dart', 'scala', 'elixir', 'erlang', 'racket', 'python2',
     ];
 
+    public const SQL_LANGUAGE = 'sql';
+
     public function __construct(
         private readonly CodeExecutionService $executor,
         private readonly HarnessGenerator $harnessGenerator,
+        private readonly SqlJudgeService $sqlJudge,
     ) {}
+
+    /** @return list<string> */
+    public static function allowedLanguagesFor(Problem $problem): array
+    {
+        return $problem->isSql() ? [self::SQL_LANGUAGE] : self::SUPPORTED_LANGUAGES;
+    }
 
     /**
      * @param  Collection<int, ProblemTestCase>  $testCases  In display order — the first 3 must be the public
@@ -61,6 +71,14 @@ class JudgeService
      */
     public function judge(Problem $problem, string $language, string $code, Collection $testCases, bool $propagateExecutionFailures = false): array
     {
+        if ($problem->isSql()) {
+            if ($language !== self::SQL_LANGUAGE) {
+                return $this->rejection('This is a SQL problem — please submit an SQL query.');
+            }
+
+            return $this->sqlJudge->judge($problem, $code, $testCases);
+        }
+
         if (! in_array($language, self::SUPPORTED_LANGUAGES, true)) {
             return $this->rejection("This problem doesn't support running {$language} yet.");
         }

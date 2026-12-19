@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Loader2, Lock, MinusCircle, Send, TimerOff, X, XC
 import { Button } from "@/components/ui/Button";
 import type { RunResponse, RunResultCase } from "@/types/problem";
 import { cn } from "@/lib/utils";
+import { SqlResultGrid } from "@/components/sql/SqlResultGrid";
 
 export type VerdictKind = "accepted" | "samples_passed" | "wrong_answer" | "compile_error" | "time_limit" | "runtime_error";
 export type VerdictTone = "success" | "danger" | "warning";
@@ -287,6 +288,54 @@ function CaseDetail({ result: c }: { result: RunResultCase }) {
         <span>
           Hidden test case {c.case} — <strong className={c.passed ? "text-status-success" : "text-status-danger"}>{c.passed ? "passed" : "failed"}</strong>. Hidden cases never show their input or expected output.
         </span>
+      </div>
+    );
+  }
+
+  if (c.sql_expected && c.sql_actual) {
+    const expCols = c.sql_expected.columns ?? [];
+    const actCols = c.sql_actual.columns ?? [];
+    const colMismatch =
+      expCols.length !== actCols.length ||
+      expCols.some((col, idx) => col.trim().toLowerCase() !== (actCols[idx] ?? "").trim().toLowerCase());
+    const rowMismatch = !c.passed && !colMismatch && (c.sql_expected.rows?.length ?? 0) !== (c.sql_actual.rows?.length ?? 0);
+
+    return (
+      <div className="verdict-in space-y-3" data-testid="case-detail">
+        <div className={cn("flex items-center gap-1.5 text-2xs font-bold", c.passed ? "text-status-success" : "text-status-danger")}>
+          {c.passed ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden /> : <X className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}
+          Case {c.case} — {c.passed ? "passed" : "failed"}
+        </div>
+        {!c.passed && !c.sql_actual.error && (
+          <div className="rounded-control border border-status-danger/25 bg-status-danger/5 px-3 py-2 text-[11px] text-status-danger">
+            {colMismatch
+              ? `Column mismatch — expected [${expCols.join(", ")}], got [${actCols.join(", ")}]. Check column names/aliases and order.`
+              : rowMismatch
+                ? `Row count mismatch — expected ${c.sql_expected.rows.length} row(s), got ${c.sql_actual.rows.length}.`
+                : "Row values or row ordering differ from the expected result."}
+          </div>
+        )}
+        {c.sql_actual.error ? (
+          <pre className="rounded-control border border-status-danger/30 bg-status-danger/5 p-3 font-mono text-2xs text-status-danger whitespace-pre-wrap">
+            {c.sql_actual.error}
+          </pre>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            <SqlResultGrid
+              title="Your Output"
+              columns={c.sql_actual.columns}
+              rows={c.sql_actual.rows}
+              compareAgainst={c.sql_expected}
+              compact
+            />
+            <SqlResultGrid
+              title="Expected Output"
+              columns={c.sql_expected.columns}
+              rows={c.sql_expected.rows}
+              compact
+            />
+          </div>
+        )}
       </div>
     );
   }

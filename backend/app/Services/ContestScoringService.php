@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestSubmission;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Recomputes a participant's live score/penalty from their full
@@ -36,7 +39,10 @@ class ContestScoringService
 
         $totalScore = 0;
         $totalPenalty = 0;
-        $contestStart = $participant->contest->start_at;
+        $startTs = Cache::remember("contest:start_ts:{$participant->contest_id}", 60, static function () use ($participant) {
+            return Contest::whereKey($participant->contest_id)->value('start_at');
+        });
+        $contestStart = $startTs !== null ? Carbon::parse($startTs) : $participant->contest->start_at;
 
         foreach ($submissions as $attempts) {
             $accepted = $attempts->firstWhere('status', ContestSubmission::STATUS_ACCEPTED);

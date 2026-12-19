@@ -22,6 +22,7 @@ export interface CodingProblemOption {
   slug: string;
   title: string;
   difficulty: string;
+  problem_type?: "coding" | "sql";
   tags: string[];
 }
 

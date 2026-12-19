@@ -19,6 +19,7 @@ use App\Services\ProblemCodeGenerator\StarterCodeGenerator;
 use App\Services\ProctoringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 
 /**
@@ -69,9 +70,12 @@ class ContestSubmissionController extends Controller
     public static function formatContestProblem(ContestProblem $contestProblem, StarterCodeGenerator $starterCodeGenerator): array
     {
         $problem = $contestProblem->problem;
-        $samples = $problem->relationLoaded('sampleTestCases')
-            ? $problem->sampleTestCases->take(3)
-            : $problem->sampleTestCases()->take(3)->get();
+        $meta = $problem->relationLoaded('sampleTestCases')
+            ? ['samples' => $problem->sampleTestCases->take(3), 'counts' => $problem->caseCounts()]
+            : $problem->cachedMeta();
+        $samples = $meta['samples'];
+
+        $isSql = $problem->isSql();
 
         return [
             'problem' => [
@@ -79,17 +83,39 @@ class ContestSubmissionController extends Controller
                 'slug' => $problem->slug,
                 'title' => $problem->title,
                 'difficulty' => $problem->difficulty,
+                'problem_type' => $problem->problem_type ?: \App\Models\Problem::TYPE_CODING,
                 'tags' => $problem->tags ?? [],
                 'description' => $problem->description,
+                'sql_schema' => $isSql ? $problem->sql_schema : null,
+                'sql_dialect' => $isSql ? ($problem->sql_dialect ?? 'sqlite') : null,
+                'sql_order_sensitive' => $isSql ? (bool) $problem->sql_order_sensitive : null,
                 'constraints' => $problem->constraints ?? [],
                 'hints' => $problem->hints ?? [],
-                'examples' => $samples->map(fn (ProblemTestCase $tc) => [
-                    'input' => $tc->prettyInput($problem->params),
-                    'output' => json_encode($tc->expected_output),
-                    'explanation' => $tc->explanation,
-                ])->values()->all(),
+                'examples' => $samples->map(function (ProblemTestCase $tc) use ($problem, $isSql) {
+                    if ($isSql) {
+                        $inputs = is_array($tc->inputs) ? $tc->inputs : [];
+                        $expected = is_array($tc->expected_output) ? $tc->expected_output : [];
+
+                        return [
+                            'input' => $tc->prettyInput($problem->params),
+                            'output' => json_encode($expected),
+                            'explanation' => $tc->explanation,
+                            'tables' => $inputs['tables'] ?? [],
+                            'expected_table' => [
+                                'columns' => $expected['columns'] ?? [],
+                                'rows' => $expected['rows'] ?? [],
+                            ],
+                        ];
+                    }
+
+                    return [
+                        'input' => $tc->prettyInput($problem->params),
+                        'output' => json_encode($tc->expected_output),
+                        'explanation' => $tc->explanation,
+                    ];
+                })->values()->all(),
                 'starter_code' => $starterCodeGenerator->generateAll($problem),
-                'case_counts' => $problem->caseCounts(),
+                'case_counts' => $meta['counts'],
             ],
             'points' => (int) $contestProblem->points,
         ];
@@ -122,8 +148,8 @@ class ContestSubmissionController extends Controller
 
     private function enqueue(Request $request, Contest $contest, ContestProblem $contestProblem, string $kind, JudgeQueue $queue): JsonResponse
     {
-        $validated = $this->validateInput($request);
         $problem = $contestProblem->problem;
+        $validated = $this->validateInput($request, $problem);
 
         $result = $queue->enqueue(
             JudgeRequest::contest(
@@ -156,7 +182,10 @@ class ContestSubmissionController extends Controller
         abort_unless($contest->hasStarted(), 404);
         abort_unless($contest->isVisibleToUser($request->user()), 404);
 
-        $driveRound = CampusDriveRound::where('contest_id', $contest->id)->first();
+        $driveRoundId = Cache::remember("contest:drive_round_id:{$contest->id}", 60, static function () use ($contest) {
+            return CampusDriveRound::where('contest_id', $contest->id)->value('id') ?: 0;
+        });
+        $driveRound = $driveRoundId > 0 ? CampusDriveRound::find($driveRoundId) : null;
         if ($driveRound && $request->user()) {
             $driveAssignment = CampusDriveRoundAssignment::where('campus_drive_round_id', $driveRound->id)
                 ->where('user_id', $request->user()->id)
@@ -178,7 +207,8 @@ class ContestSubmissionController extends Controller
      */
     private function assertRegistered(Request $request, Contest $contest, bool $gate = false): void
     {
-        $participant = ContestParticipant::where('contest_id', $contest->id)
+        $participant = ContestParticipant::with('proctoringSession')
+            ->where('contest_id', $contest->id)
             ->where('user_id', $request->user()->id)
             ->first();
 
@@ -214,10 +244,10 @@ class ContestSubmissionController extends Controller
         }
     }
 
-    private function validateInput(Request $request): array
+    private function validateInput(Request $request, \App\Models\Problem $problem): array
     {
         return $request->validate([
-            'language' => ['required', 'string', Rule::in(JudgeService::SUPPORTED_LANGUAGES)],
+            'language' => ['required', 'string', Rule::in(JudgeService::allowedLanguagesFor($problem))],
             'code' => ['required', 'string', 'max:'.(int) config('judge.limits.max_code_length', 65536)],
         ]);
     }

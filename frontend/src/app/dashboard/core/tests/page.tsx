@@ -64,10 +64,11 @@ function TestsBody({ home }: { home: CoreHomeAvailable }) {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {tests.map((t) => (
-            <li key={t.slug} className="flex flex-col rounded-panel border border-border-subtle bg-surface p-5">
+            <li key={t.slug} className="group relative flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:border-indigo-500/40 hover:shadow-card">
+              <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500/0 via-indigo-500/80 to-violet-500/0 opacity-0 transition-opacity group-hover:opacity-100" />
               <div className="flex items-start justify-between gap-2">
                 <h3 className="text-sm font-extrabold leading-snug text-primary">{t.title}</h3>
-                {t.type === "tpo_mock" && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-500/10 px-2 py-0.5 text-3xs font-bold text-indigo-600 dark:text-indigo-300"><Building2 className="h-3 w-3" aria-hidden /> Your college</span>}
+                {t.type === "tpo_mock" && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-3xs font-bold text-indigo-600 ring-1 ring-inset ring-indigo-500/20 dark:text-indigo-300"><Building2 className="h-3 w-3" aria-hidden /> Your college</span>}
               </div>
               {t.description && <p className="mt-1 line-clamp-2 text-xs text-text-secondary">{t.description}</p>}
               <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -76,25 +77,25 @@ function TestsBody({ home }: { home: CoreHomeAvailable }) {
                   { icon: Clock3, k: "Minutes", v: t.duration_minutes },
                   { icon: Percent, k: "To pass", v: `${t.pass_percentage}%` },
                 ].map((s) => (
-                  <div key={s.k} className="rounded-control bg-elevated px-2 py-2">
+                  <div key={s.k} className="rounded-xl border border-border-subtle bg-elevated/60 px-2 py-2">
                     <dd className="tabular text-base font-extrabold text-primary">{s.v}</dd>
-                    <dt className="text-3xs text-text-muted">{s.k}</dt>
+                    <dt className="text-3xs font-semibold text-text-muted">{s.k}</dt>
                   </div>
                 ))}
               </dl>
-              <p className="mt-2 text-3xs text-text-muted">{t.total_marks} marks{t.best_score_percent !== null ? <> · best <Trophy className="inline h-3 w-3 text-amber-500" aria-hidden /> <strong className="text-primary">{Math.round(t.best_score_percent)}%</strong></> : null}{t.max_attempts !== null ? ` · ${t.attempts_taken}/${t.max_attempts} attempts` : ""}</p>
+              <p className="mt-2.5 text-3xs text-text-muted">{t.total_marks} marks{t.best_score_percent !== null ? <> · best <Trophy className="inline h-3 w-3 text-amber-500" aria-hidden /> <strong className="text-primary">{Math.round(t.best_score_percent)}%</strong></> : null}{t.max_attempts !== null ? ` · ${t.attempts_taken}/${t.max_attempts} attempts` : ""}</p>
               {t.available_from && !t.open_now && new Date(t.available_from) > new Date() && <p className="mt-2 text-2xs font-semibold text-status-warning">Opens {when(t.available_from)}</p>}
               {t.available_until && <p className="mt-1 text-3xs text-text-muted">Open until {when(t.available_until)}</p>}
 
-              <div className="mt-auto flex flex-wrap items-center gap-3 pt-4">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3.5">
                 {t.in_progress_session ? (
-                  <Link href={`/dashboard/core/session?id=${t.in_progress_session}`} className="rounded-control bg-status-warning px-4 py-2 text-xs font-bold text-white">Resume test</Link>
+                  <Link href={`/dashboard/core/session?id=${t.in_progress_session}`} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-600 transition-colors">Resume test</Link>
                 ) : (
-                  <Link href={t.can_attempt ? `/dashboard/core/session?test=${t.slug}` : "#"} aria-disabled={!t.can_attempt} className={cn("rounded-control px-4 py-2 text-xs font-bold", t.can_attempt ? "bg-accent-primary text-white" : "pointer-events-none bg-elevated text-text-muted")}>
+                  <Link href={t.can_attempt ? `/dashboard/core/session?test=${t.slug}` : "#"} aria-disabled={!t.can_attempt} className={cn("rounded-xl px-4 py-2 text-xs font-bold transition-all", t.can_attempt ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 hover:-translate-y-0.5 hover:shadow-lg" : "pointer-events-none bg-elevated text-text-muted")}>
                     {t.attempts_taken > 0 ? "Take it again" : "Start test"}
                   </Link>
                 )}
-                {t.last_session && <Link href={`/dashboard/core/result?id=${t.last_session}`} className="text-2xs font-bold text-accent-primary hover:underline">Last result</Link>}
+                {t.last_session && <Link href={`/dashboard/core/result?id=${t.last_session}`} className="text-2xs font-bold text-accent-primary hover:underline">Last result →</Link>}
               </div>
             </li>
           ))}

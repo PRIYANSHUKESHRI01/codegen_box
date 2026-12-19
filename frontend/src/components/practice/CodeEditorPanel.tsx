@@ -2,9 +2,10 @@
 
 import { memo, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, Plus, RotateCcw, Wand2 } from "lucide-react";
 import type { OnMount } from "@monaco-editor/react";
 import { monacoLanguageFor } from "@/lib/judgeLanguages";
+import { formatSql } from "@/lib/sqlFormatter";
 import { EDITOR_CLIPBOARD_SOURCE_PROPS } from "@/lib/proctoring/editorClipboardGuard";
 import { LanguagePicker } from "./LanguagePicker";
 import { EditorBootPlaceholder } from "./EditorBootPlaceholder";
@@ -207,6 +208,18 @@ export const CodeEditorPanel = memo(function CodeEditorPanel({
           </button>
 
           <div className="w-px h-4 bg-border-subtle mx-1" />
+
+          {language === "sql" && (
+            <button
+              type="button"
+              onClick={() => onCodeChange(formatSql(code))}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-control text-2xs font-semibold text-amber-400 hover:bg-surface-hover transition-colors"
+              title="Format SQL query"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Format</span>
+            </button>
+          )}
 
           <button
             onClick={onReset}

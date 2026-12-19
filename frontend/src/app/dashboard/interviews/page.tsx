@@ -38,6 +38,8 @@ function InterviewsListContent() {
   // Once a domain is open the page is about that domain alone: the interviews the college and Mellow scheduled come back with "All domains".
   const params = useSearchParams();
   const domain = params.get("domain");
+  const stackParam = params.get("stack");
+  const setParam = params.get("set");
   const focused = domain !== null;
   const [interviews, setInterviews] = useState<StudentInterviewSummary[]>([]);
   const [tracks, setTracks] = useState<StudentInterviewTrackSummary[]>([]);
@@ -80,9 +82,11 @@ function InterviewsListContent() {
       // The header's arrow steps out of the domain / stack that is open instead of leaving the page (it follows the page tree when nothing is open).
       back={
         focused
-          ? params.get("stack")
-            ? { href: `/dashboard/interviews?domain=${encodeURIComponent(domain ?? "")}`, label: "Tech stacks" }
-            : { href: "/dashboard/interviews", label: "All domains" }
+          ? stackParam && setParam
+            ? { href: `/dashboard/interviews?domain=${encodeURIComponent(domain ?? "")}&stack=${encodeURIComponent(stackParam)}`, label: "Interview series" }
+            : stackParam
+              ? { href: `/dashboard/interviews?domain=${encodeURIComponent(domain ?? "")}`, label: "Tech stacks" }
+              : { href: "/dashboard/interviews", label: "All domains" }
           : undefined
       }
     >
@@ -147,26 +151,27 @@ function TrackSection({ tracks }: { tracks: StudentInterviewTrackSummary[] }) {
           <Link
             key={track.id}
             href={`/dashboard/interview-tracks?slug=${track.slug}`}
-            className="p-5 rounded-panel bg-surface border border-accent-primary/25 shadow-subtle hover:border-accent-primary/50 hover:-translate-y-1 hover:shadow-card transition-all flex flex-col gap-3"
+            className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-indigo-500/25 bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:border-indigo-500/45 hover:shadow-card"
           >
+            <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
             <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
-                <Layers className="w-5 h-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md ring-1 ring-inset ring-white/25 transition-transform duration-300 group-hover:scale-105">
+                <Layers className="h-5 w-5" />
               </div>
               <div className="flex flex-col items-end gap-1">
-                {track.for_your_branch && <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded border bg-sky-500/10 text-sky-600 dark:text-sky-300 border-sky-500/25">For your branch</span>}
+                {track.for_your_branch && <span className="rounded-full border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-3xs font-bold uppercase text-sky-600 dark:text-sky-300">For your branch</span>}
                 {track.company && (
-                  <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded border bg-accent-secondary/10 text-accent-secondary border-accent-secondary/25">
+                  <span className="rounded-full border border-accent-secondary/25 bg-accent-secondary/10 px-2 py-0.5 text-3xs font-bold uppercase text-accent-secondary">
                     {track.company.name}
                   </span>
                 )}
               </div>
             </div>
-            <h3 className="text-sm font-bold text-primary leading-snug">{track.title}</h3>
+            <h3 className="text-sm font-extrabold text-primary leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">{track.title}</h3>
             {track.role_title && <p className="text-xs text-text-secondary">{track.role_title}</p>}
-            <div className="flex items-center justify-between text-2xs text-text-muted mt-auto pt-2 border-t border-border-subtle">
-              <span>{track.round_count} rounds</span>
-              <span className="font-bold text-accent-primary">
+            <div className="mt-auto flex items-center justify-between border-t border-border-subtle pt-3 text-2xs text-text-muted">
+              <span className="font-semibold">{track.round_count} rounds</span>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400 transition-transform group-hover:translate-x-0.5">
                 {track.my_round1_status === "in_progress" ? "Continue →" : track.my_round1_status === "completed" ? "View progress →" : "Start →"}
               </span>
             </div>
@@ -194,75 +199,96 @@ function InterviewSection({
         <span className="text-xs font-normal text-text-muted">({interviews.length})</span>
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {interviews.map((interview) => (
-          <Link
-            key={interview.id}
-            href={`/dashboard/interviews/view?slug=${interview.slug}`}
-            className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle hover:border-border-strong hover:-translate-y-1 hover:shadow-card transition-all flex flex-col gap-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
-                <Mic className="w-5 h-5" />
-              </div>
-              <div className="flex flex-col items-end gap-1">
-                {interview.for_your_branch && <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded border bg-sky-500/10 text-sky-600 dark:text-sky-300 border-sky-500/25">For your branch</span>}
-                {interview.company && TYPE_BADGE[interview.interview_type] && (
-                  <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded border", TYPE_BADGE[interview.interview_type].className)}>
-                    {interview.company.name}
-                  </span>
+        {interviews.map((interview) => {
+          const isCompleted = interview.my_session_status === "completed";
+          const isInProgress = interview.my_session_status === "in_progress";
+          return (
+            <Link
+              key={interview.id}
+              href={`/dashboard/interviews/view?slug=${interview.slug}`}
+              className={cn(
+                "group relative flex flex-col gap-3 overflow-hidden rounded-2xl border bg-surface p-5 shadow-subtle transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-card",
+                isCompleted ? "border-emerald-500/30" : isInProgress ? "border-amber-500/30" : "border-border-subtle hover:border-indigo-500/40"
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-x-0 top-0 h-[3px] transition-opacity duration-300",
+                  isCompleted
+                    ? "bg-gradient-to-r from-emerald-400 to-teal-400"
+                    : isInProgress
+                      ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                      : "bg-gradient-to-r from-indigo-500/0 via-indigo-500/80 to-violet-500/0 opacity-0 group-hover:opacity-100"
                 )}
-                {interview.interview_type === "tpo_mock" && (
-                  <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded border", TYPE_BADGE.tpo_mock.className)}>Mock</span>
-                )}
-                {interview.is_mock && interview.interview_type !== "tpo_mock" && (
-                  <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded border bg-amber-500/10 text-amber-500 border-amber-500/25">
-                    Practice Round
-                  </span>
-                )}
-                {interview.my_session_status === "completed" && (
-                  <span className="text-3xs font-bold text-status-success flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Completed
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <h3 className="text-sm font-bold text-primary leading-snug">{interview.title}</h3>
-            {interview.description && <p className="text-xs text-text-secondary leading-relaxed line-clamp-2">{interview.description}</p>}
-            {(() => {
-              const note = scheduleNote(interview);
-              return note ? (
-                <p
-                  className={cn(
-                    "inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-3xs font-bold",
-                    note.tone === "info" && "border-sky-500/25 bg-sky-500/10 text-sky-600 dark:text-sky-300",
-                    note.tone === "success" && "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
-                    note.tone === "danger" && "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+              />
+              <div className="flex items-start justify-between gap-2">
+                <div className={cn(
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md ring-1 ring-inset ring-white/25 transition-transform duration-300 group-hover:scale-105",
+                  isCompleted ? "bg-gradient-to-br from-emerald-500 to-teal-600" : isInProgress ? "bg-gradient-to-br from-amber-500 to-orange-600" : "bg-gradient-to-br from-indigo-500 to-violet-600"
+                )}>
+                  <Mic className="w-5 h-5" />
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  {interview.for_your_branch && <span className="rounded-full border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-3xs font-bold uppercase text-sky-600 dark:text-sky-300">For your branch</span>}
+                  {interview.company && TYPE_BADGE[interview.interview_type] && (
+                    <span className={cn("rounded-full border px-2 py-0.5 text-3xs font-bold uppercase", TYPE_BADGE[interview.interview_type].className)}>
+                      {interview.company.name}
+                    </span>
                   )}
-                >
-                  <CalendarClock className="h-3 w-3" aria-hidden /> {note.text}
-                </p>
-              ) : null;
-            })()}
+                  {interview.interview_type === "tpo_mock" && (
+                    <span className={cn("rounded-full border px-2 py-0.5 text-3xs font-bold uppercase", TYPE_BADGE.tpo_mock.className)}>Mock</span>
+                  )}
+                  {interview.is_mock && interview.interview_type !== "tpo_mock" && (
+                    <span className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-3xs font-bold uppercase text-amber-500">
+                      Practice Round
+                    </span>
+                  )}
+                  {isCompleted && (
+                    <span className="flex items-center gap-1 text-3xs font-bold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Completed
+                    </span>
+                  )}
+                </div>
+              </div>
 
-            <div className="flex items-center justify-between text-2xs text-text-muted mt-auto pt-2 border-t border-border-subtle">
-              <span>{interview.question_count} questions</span>
-              {interview.my_session_status === "in_progress" ? (
-                <span className="font-bold text-status-warning flex items-center gap-1">
-                  <PlayCircle className="w-3.5 h-3.5" />
-                  Continue
-                </span>
-              ) : interview.my_session_status !== "completed" ? (
-                canStartNow(interview) ? (
-                  <span className="font-bold text-accent-primary">Start →</span>
-                ) : (
-                  <span className="font-bold text-text-muted">{interview.schedule_state === "upcoming" ? "Not open yet" : "Closed"}</span>
-                )
-              ) : null}
-            </div>
-          </Link>
-        ))}
+              <h3 className="text-sm font-extrabold text-primary leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">{interview.title}</h3>
+              {interview.description && <p className="text-xs text-text-secondary leading-relaxed line-clamp-2">{interview.description}</p>}
+              {(() => {
+                const note = scheduleNote(interview);
+                return note ? (
+                  <p
+                    className={cn(
+                      "inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-3xs font-bold",
+                      note.tone === "info" && "border-sky-500/25 bg-sky-500/10 text-sky-600 dark:text-sky-300",
+                      note.tone === "success" && "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
+                      note.tone === "danger" && "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                    )}
+                  >
+                    <CalendarClock className="h-3 w-3" aria-hidden /> {note.text}
+                  </p>
+                ) : null;
+              })()}
+
+              <div className="mt-auto flex items-center justify-between border-t border-border-subtle pt-3 text-2xs text-text-muted">
+                <span className="font-semibold">{interview.question_count} questions</span>
+                {isInProgress ? (
+                  <span className="flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    Continue
+                  </span>
+                ) : !isCompleted ? (
+                  canStartNow(interview) ? (
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400 transition-transform group-hover:translate-x-0.5">Start →</span>
+                  ) : (
+                    <span className="font-bold text-text-muted">{interview.schedule_state === "upcoming" ? "Not open yet" : "Closed"}</span>
+                  )
+                ) : null}
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );

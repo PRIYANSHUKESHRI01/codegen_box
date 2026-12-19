@@ -1,4 +1,18 @@
 export type Difficulty = "Easy" | "Medium" | "Hard";
+export type ProblemType = "coding" | "sql";
+
+export interface SqlTableData {
+  name?: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  total_rows?: number;
+}
+
+export interface SqlResultTable {
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  error?: string;
+}
 
 export interface Problem {
   id: string;
@@ -27,6 +41,8 @@ export interface ProblemExample {
   input: string;
   output: string;
   explanation?: string | null;
+  tables?: SqlTableData[];
+  expected_table?: SqlResultTable;
 }
 
 export interface ProblemSummary {
@@ -36,6 +52,7 @@ export interface ProblemSummary {
   /** Stable, LeetCode-style display number (e.g. 101 for the first problem ever created) — never reassigned once a problem exists. */
   serial_number: number;
   difficulty: ApiDifficulty;
+  problem_type?: ProblemType;
   tags: string[];
   /** Real companies this problem's title matches in sourced interview-question data (see backend CompanyTagSeeder) — null/empty when no match was found, never a guess. */
   companies: string[] | null;
@@ -47,6 +64,9 @@ export interface ProblemSummary {
 
 export interface ProblemDetail extends ProblemSummary {
   description: string;
+  sql_schema?: string | null;
+  sql_dialect?: string | null;
+  sql_order_sensitive?: boolean | null;
   examples: ProblemExample[];
   constraints: string[];
   hints: string[];
@@ -67,6 +87,9 @@ export interface RunResultCase {
   input?: string;
   expected?: string;
   actual?: string;
+  sql_tables?: SqlTableData[];
+  sql_expected?: SqlResultTable;
+  sql_actual?: SqlResultTable;
 }
 
 export interface RunResponse {

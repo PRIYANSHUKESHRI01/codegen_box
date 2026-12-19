@@ -1,7 +1,7 @@
 "use client";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -11,6 +11,9 @@ import {
   Target,
   Flame,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Database,
   Sparkles,
   Percent,
   X,
@@ -23,6 +26,7 @@ import { UsageLimitBanner } from "@/components/billing/UsageLimitBanner";
 import { CompanyBadgeList } from "@/components/problems/CompanyBadge";
 import { SolveButton, solveHref } from "@/components/practice/SolveButton";
 import { useResilientNavigation } from "@/lib/useResilientNavigation";
+import { RETURN_TO_PARAM, safeReturnTo } from "@/lib/backNav";
 import { COMPANY_ICONS } from "@/components/icons/CompanyIcons";
 import { ProblemSummary } from "@/types/problem";
 import { getCachedCatalog } from "@/lib/catalogCache";
@@ -30,7 +34,6 @@ import { cn } from "@/lib/utils";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { useEntitlements } from "@/lib/useEntitlements";
 import { useMyStats } from "@/lib/useMyStats";
-import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
 export default function PracticeArenaPage() {
   return (
@@ -49,6 +52,7 @@ export default function PracticeArenaPage() {
 const PAGE_SIZE = 10;
 
 type DifficultyFilter = "all" | "easy" | "medium" | "hard";
+type TypeFilter = "all" | "coding" | "sql";
 
 const DIFFICULTY_FILTERS: { key: DifficultyFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -79,15 +83,29 @@ function PracticeArenaPageContent() {
   const { status } = useAuthGuard(["user"]);
   const router = useRouter();
   const nav = useResilientNavigation();
+  const searchParams = useSearchParams();
+
+  const returnTo = useMemo(
+    () => safeReturnTo(searchParams.get(RETURN_TO_PARAM)),
+    [searchParams]
+  );
+
+  // A drive's "Prepare" page links here with a curated slug list (and the company name).
+  const slugsParam = searchParams.get("slugs");
+  const companyParam = searchParams.get("company");
+  const curatedSlugs = useMemo(
+    () => (slugsParam ? new Set(slugsParam.split(",").map((s) => s.trim()).filter(Boolean)) : null),
+    [slugsParam]
+  );
+
+  const initialTypeParam = searchParams.get("type");
+  const initialDiffParam = searchParams.get("difficulty");
+  const initialCompanyTagParam = searchParams.get("companyTag");
+  const initialQueryParam = searchParams.get("q") ?? "";
+  const initialPageParam = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // The problem being opened right now: its Solve button answers at once, the rest wait their turn.
   const [openingSlug, setOpeningSlug] = useState<string | null>(null);
-  const openProblem = (slug: string) => {
-    if (openingSlug) return;
-    setOpeningSlug(slug);
-    // If the next screen's data is slow to arrive, `go` loads it properly after a few seconds instead of leaving "Opening…" hanging.
-    nav.go(solveHref(slug));
-  };
 
   // If the navigation never lands (offline, or they came back with Back and this page was restored from
   // memory), don't leave the list stuck on "Opening…".
@@ -103,19 +121,24 @@ function PracticeArenaPageContent() {
       window.removeEventListener("pageshow", onPageShow);
     };
   }, [openingSlug]);
-  const searchParams = useSearchParams();
-  const [query, setQuery] = useState("");
-  // The input stays instantly responsive (bound to `query` directly) — only
-  // the actual re-filtering of the (up to thousands-strong) problem catalog
-  // uses this debounced value.
-  const debouncedQuery = useDebouncedValue(query, 250);
-  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>("all");
+
+  const [query, setQuery] = useState(initialQueryParam);
+  const deferredQuery = useDeferredValue(query);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(
+    initialTypeParam === "sql" || initialTypeParam === "coding" ? initialTypeParam : "all"
+  );
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>(
+    initialDiffParam === "easy" || initialDiffParam === "medium" || initialDiffParam === "hard"
+      ? initialDiffParam
+      : "all"
+  );
   // "all" means no company filter applied — distinct from the pre-existing
-  // `companyParam`/`curatedSlugs` drive-recommendation feature below, which
-  // is a different concept (a placement drive's curated slug list) and
-  // must not be confused with this "asked at Google/Microsoft" tag filter.
-  const [companyTagFilter, setCompanyTagFilter] = useState<string>("all");
-  const [page, setPage] = useState(1);
+  // `companyParam`/`curatedSlugs` drive-recommendation feature.
+  const [companyTagFilter, setCompanyTagFilter] = useState<string>(initialCompanyTagParam || "all");
+  const [showAllCompanies, setShowAllCompanies] = useState(false);
+  const [companiesOverflow, setCompaniesOverflow] = useState(false);
+  const companiesWrapRef = useRef<HTMLDivElement | null>(null);
+  const [page, setPage] = useState(initialPageParam);
   const [problems, setProblems] = useState<ProblemSummary[]>([]);
   const [problemsLoading, setProblemsLoading] = useState(true);
 
@@ -140,40 +163,25 @@ function PracticeArenaPageContent() {
     };
   }, [status]);
 
-  // A drive's "Prepare" page links here with a curated slug list (and the
-  // company name) to filter the real problem catalog down to that company's
-  // recommended set.
-  const slugsParam = searchParams.get("slugs");
-  const companyParam = searchParams.get("company");
-  const curatedSlugs = useMemo(
-    () => (slugsParam ? new Set(slugsParam.split(",").map((s) => s.trim()).filter(Boolean)) : null),
-    [slugsParam]
-  );
-
+  const didInitFiltersRef = useRef(false);
   useEffect(() => {
+    if (!didInitFiltersRef.current) {
+      didInitFiltersRef.current = true;
+      return;
+    }
     setPage(1);
-  }, [debouncedQuery, difficultyFilter, companyTagFilter, slugsParam]);
+  }, [deferredQuery, typeFilter, difficultyFilter, companyTagFilter, slugsParam]);
 
-  // Derived from the actually-loaded catalog rather than hardcoded, so a
-  // newly-tagged company (e.g. Amazon added later on the backend) shows up
-  // here automatically with zero frontend changes.
-  const availableCompanyTags = useMemo(() => {
-    const set = new Set<string>();
-    problems.forEach((p) => p.companies?.forEach((c) => set.add(c)));
-    return Array.from(set).sort();
-  }, [problems]);
-
-  if (status !== "ready") {
-    return (
-      <SessionLoader />
-    );
-  }
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
 
   const matchesQuery = (p: ProblemSummary) =>
-    !debouncedQuery.trim() ||
-    p.title.toLowerCase().includes(debouncedQuery.toLowerCase()) ||
-    p.tags.some((t) => t.toLowerCase().includes(debouncedQuery.toLowerCase())) ||
-    (p.companies?.some((c) => c.toLowerCase().includes(debouncedQuery.toLowerCase())) ?? false);
+    !normalizedQuery ||
+    p.title.toLowerCase().includes(normalizedQuery) ||
+    p.tags.some((t) => t.toLowerCase().includes(normalizedQuery)) ||
+    (p.companies?.some((c) => c.toLowerCase().includes(normalizedQuery)) ?? false);
+
+  const matchesType = (p: ProblemSummary) =>
+    typeFilter === "all" || (p.problem_type ?? "coding") === typeFilter;
 
   const matchesDifficulty = (p: ProblemSummary) =>
     difficultyFilter === "all" || p.difficulty === difficultyFilter;
@@ -181,16 +189,122 @@ function PracticeArenaPageContent() {
   const matchesCompanyTag = (p: ProblemSummary) =>
     companyTagFilter === "all" || (p.companies?.includes(companyTagFilter) ?? false);
 
+  // Scoped datasets so Track -> Difficulty -> Companies update in real time:
+  // clicking "SQL Queries" hides coding-only companies & updates every counter immediately.
+  const queryScopedProblems = useMemo(
+    () => problems.filter(matchesQuery),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [problems, normalizedQuery]
+  );
+
+  const trackScopedProblems = useMemo(
+    () => queryScopedProblems.filter(matchesType),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryScopedProblems, typeFilter]
+  );
+
+  const companyScopedProblems = useMemo(
+    () => trackScopedProblems.filter(matchesDifficulty),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trackScopedProblems, difficultyFilter]
+  );
+
+  const availableCompanyStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    companyScopedProblems.forEach((p) =>
+      p.companies?.forEach((c) => counts.set(c, (counts.get(c) ?? 0) + 1))
+    );
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => {
+        if (a.name === companyTagFilter) return -1;
+        if (b.name === companyTagFilter) return 1;
+        return b.count - a.count || a.name.localeCompare(b.name);
+      });
+  }, [companyScopedProblems, companyTagFilter]);
+
+  useEffect(() => {
+    if (problemsLoading) return;
+    if (
+      companyTagFilter !== "all" &&
+      !availableCompanyStats.some((c) => c.name === companyTagFilter)
+    ) {
+      setCompanyTagFilter("all");
+    }
+  }, [problemsLoading, availableCompanyStats, companyTagFilter]);
+
+  useEffect(() => {
+    setShowAllCompanies(false);
+  }, [typeFilter, difficultyFilter]);
+
+  const currentArenaHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (slugsParam) params.set("slugs", slugsParam);
+    if (companyParam) params.set("company", companyParam);
+    if (!curatedSlugs) {
+      if (typeFilter !== "all") params.set("type", typeFilter);
+      if (difficultyFilter !== "all") params.set("difficulty", difficultyFilter);
+      if (companyTagFilter !== "all") params.set("companyTag", companyTagFilter);
+      if (deferredQuery.trim()) params.set("q", deferredQuery.trim());
+      if (page > 1) params.set("page", String(page));
+    }
+    if (returnTo?.href) params.set(RETURN_TO_PARAM, returnTo.href);
+    const qs = params.toString();
+    return qs ? `/dashboard/practice?${qs}` : "/dashboard/practice";
+  }, [slugsParam, companyParam, curatedSlugs, typeFilter, difficultyFilter, companyTagFilter, deferredQuery, page, returnTo]);
+
+  useEffect(() => {
+    if (status !== "ready" || typeof window === "undefined") return;
+    if (window.location.pathname !== "/dashboard/practice") return;
+    const current = window.location.pathname + window.location.search;
+    if (current !== currentArenaHref) {
+      window.history.replaceState(null, "", currentArenaHref);
+    }
+  }, [status, currentArenaHref]);
+
+  const solveReturnTo = currentArenaHref === "/dashboard/practice" ? null : currentArenaHref;
+
+  const openProblem = (slug: string) => {
+    if (openingSlug) return;
+    setOpeningSlug(slug);
+    nav.go(solveHref(slug, solveReturnTo));
+  };
+
+  useLayoutEffect(() => {
+    const el = companiesWrapRef.current;
+    if (!el) {
+      setCompaniesOverflow(false);
+      return;
+    }
+    const measure = () => {
+      if (showAllCompanies) {
+        // When expanded, keep the "Show less" button visible as long as height exceeds 2 rows (~76px)
+        setCompaniesOverflow(el.scrollHeight > 76);
+      } else {
+        setCompaniesOverflow(el.scrollHeight > el.clientHeight + 2);
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [availableCompanyStats, showAllCompanies]);
+
+  if (status !== "ready") {
+    return (
+      <SessionLoader />
+    );
+  }
+
   const recommended = curatedSlugs
     ? problems.filter((p) => curatedSlugs.has(p.slug) && matchesQuery(p))
     : [];
 
-  // Full catalog mode: every problem matching the filters, paginated — no
-  // more hard cap at 6. Curated mode (company prep) ignores pagination since
-  // those lists are short by construction.
+  // Full catalog mode: every problem matching the filters, paginated.
   const catalogFiltered = curatedSlugs
     ? []
-    : problems.filter((p) => matchesQuery(p) && matchesDifficulty(p) && matchesCompanyTag(p));
+    : companyScopedProblems.filter(matchesCompanyTag);
   const catalogPageCount = Math.max(1, Math.ceil(catalogFiltered.length / PAGE_SIZE));
   const catalogPage = Math.min(page, catalogPageCount);
   const paginatedCatalog = catalogFiltered.slice((catalogPage - 1) * PAGE_SIZE, catalogPage * PAGE_SIZE);
@@ -206,6 +320,7 @@ function PracticeArenaPageContent() {
       role="user"
       title="Practice Arena"
       subtitle="The real problem catalog, your real progress."
+      back={returnTo ?? undefined}
       actionButton={{
         label: "Browse Contests",
         icon: Swords,
@@ -287,71 +402,150 @@ function PracticeArenaPageContent() {
           </div>
 
           {!curatedSlugs && !problemsLoading && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {DIFFICULTY_FILTERS.map(({ key, label }) => {
-                const count =
-                  key === "all" ? problems.length : problems.filter((p) => p.difficulty === key).length;
-                const active = difficultyFilter === key;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => setDifficultyFilter(key)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
-                      active
-                        ? key === "easy"
-                          ? "bg-status-success text-white border-transparent"
-                          : key === "medium"
-                          ? "bg-status-warning text-white border-transparent"
-                          : key === "hard"
-                          ? "bg-status-danger text-white border-transparent"
-                          : "bg-accent-primary text-white border-transparent"
-                        : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
-                    )}
-                  >
-                    {label} <span className="opacity-70 font-mono">({count})</span>
-                  </button>
-                );
-              })}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(
+                  [
+                    { key: "all", label: "All Tracks", count: queryScopedProblems.length },
+                    { key: "coding", label: "DSA & Coding", count: queryScopedProblems.filter((p) => (p.problem_type ?? "coding") === "coding").length },
+                    { key: "sql", label: "SQL Queries", count: queryScopedProblems.filter((p) => p.problem_type === "sql").length },
+                  ] as const
+                ).map((item) => {
+                  const active = typeFilter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      onClick={() => setTypeFilter(item.key)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
+                        active
+                          ? "bg-primary text-background border-transparent"
+                          : "bg-surface border-border-subtle text-text-secondary hover:text-primary hover:border-accent-primary/40"
+                      )}
+                    >
+                      {item.key === "sql" && <Database className="w-3 h-3 text-sky-400" />}
+                      {item.label} <span className="opacity-70 font-mono">({item.count})</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {!curatedSlugs && !problemsLoading && availableCompanyTags.length > 0 && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                onClick={() => setCompanyTagFilter("all")}
+          {!curatedSlugs && !problemsLoading && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {DIFFICULTY_FILTERS.map(({ key, label }) => {
+                  const count =
+                    key === "all"
+                      ? trackScopedProblems.length
+                      : trackScopedProblems.filter((p) => p.difficulty === key).length;
+                  const active = difficultyFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => setDifficultyFilter(key)}
+                      className={cn(
+                        "px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
+                        active
+                          ? key === "easy"
+                            ? "bg-status-success text-white border-transparent"
+                            : key === "medium"
+                            ? "bg-status-warning text-white border-transparent"
+                            : key === "hard"
+                            ? "bg-status-danger text-white border-transparent"
+                            : "bg-accent-primary text-white border-transparent"
+                          : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
+                      )}
+                    >
+                      {label} <span className="opacity-70 font-mono">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(query || typeFilter !== "all" || difficultyFilter !== "all" || companyTagFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setTypeFilter("all");
+                    setDifficultyFilter("all");
+                    setCompanyTagFilter("all");
+                  }}
+                  className="inline-flex items-center gap-1 text-2xs font-bold text-text-muted hover:text-primary transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+
+          {!curatedSlugs && !problemsLoading && availableCompanyStats.length > 0 && (
+            <div className="space-y-1.5">
+              <div
+                ref={companiesWrapRef}
+                data-testid="company-filter-list"
                 className={cn(
-                  "px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
-                  companyTagFilter === "all"
-                    ? "bg-accent-primary text-white border-transparent"
-                    : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
+                  "flex items-center gap-1.5 flex-wrap transition-all",
+                  !showAllCompanies && "max-h-[4.25rem] overflow-hidden"
                 )}
               >
-                All Companies{" "}
-                <span className="opacity-70 font-mono">
-                  ({problems.filter((p) => p.companies && p.companies.length > 0).length})
-                </span>
-              </button>
-              {availableCompanyTags.map((company) => {
-                const Icon = COMPANY_ICONS[company];
-                const count = problems.filter((p) => p.companies?.includes(company)).length;
-                const active = companyTagFilter === company;
-                return (
-                  <button
-                    key={company}
-                    onClick={() => setCompanyTagFilter(company)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
-                      active
-                        ? "bg-accent-primary text-white border-transparent"
-                        : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
-                    )}
-                  >
-                    {Icon && <Icon className="w-3 h-3 shrink-0" />}
-                    {company} <span className="opacity-70 font-mono">({count})</span>
-                  </button>
-                );
-              })}
+                <button
+                  onClick={() => setCompanyTagFilter("all")}
+                  className={cn(
+                    "px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
+                    companyTagFilter === "all"
+                      ? "bg-accent-primary text-white border-transparent"
+                      : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
+                  )}
+                >
+                  All Companies{" "}
+                  <span className="opacity-70 font-mono">
+                    ({companyScopedProblems.filter((p) => p.companies && p.companies.length > 0).length})
+                  </span>
+                </button>
+                {availableCompanyStats.map(({ name: company, count }) => {
+                  const Icon = COMPANY_ICONS[company];
+                  const active = companyTagFilter === company;
+                  return (
+                    <button
+                      key={company}
+                      onClick={() => setCompanyTagFilter(company)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border",
+                        active
+                          ? "bg-accent-primary text-white border-transparent"
+                          : "bg-elevated border-border-subtle text-text-muted hover:text-primary hover:border-accent-primary/40"
+                      )}
+                    >
+                      {Icon && <Icon className="w-3 h-3 shrink-0" />}
+                      {company} <span className="opacity-70 font-mono">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(companiesOverflow || showAllCompanies || availableCompanyStats.length > 10) && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCompanies((v) => !v)}
+                  className="inline-flex items-center gap-1 text-2xs font-bold text-accent-primary hover:underline"
+                >
+                  {showAllCompanies ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5" />
+                      Show less
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      Show all {availableCompanyStats.length} companies
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -416,6 +610,12 @@ function PracticeArenaPageContent() {
                       >
                         {problem.difficulty}
                       </span>
+                      {problem.problem_type === "sql" && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-3xs font-bold rounded bg-sky-500/15 text-sky-400 border border-sky-500/25">
+                          <Database className="w-2.5 h-2.5" />
+                          SQL
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-sm font-semibold text-primary truncate">
                       {problem.serial_number}. {problem.title}
@@ -448,6 +648,7 @@ function PracticeArenaPageContent() {
                     )}
                     <SolveButton
                       slug={problem.slug}
+                      returnTo={solveReturnTo}
                       opening={openingSlug === problem.slug}
                       disabled={openingSlug !== null}
                       onOpen={openProblem}

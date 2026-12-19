@@ -136,6 +136,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   const [softQSearch, setSoftQSearch] = useState("");
   const [softQCategory, setSoftQCategory] = useState<string>("all");
   const [problemSearch, setProblemSearch] = useState("");
+  const [problemTrack, setProblemTrack] = useState<"all" | "coding" | "sql">("all");
   const [interviewSearch, setInterviewSearch] = useState("");
   const [interviewStream, setInterviewStream] = useState<InterviewStreamFilter>("all");
   const [interviewCategory, setInterviewCategory] = useState<string>("all");
@@ -631,16 +632,19 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   const filteredProblems = useMemo(() => {
     if (!options) return [];
     const q = problemSearch.trim().toLowerCase();
-    if (!q) return options.problems.slice(0, 60);
     return options.problems
-      .filter(
-        (p) =>
+      .filter((p) => {
+        if (problemTrack === "sql" && p.problem_type !== "sql") return false;
+        if (problemTrack === "coding" && p.problem_type === "sql") return false;
+        if (!q) return true;
+        return (
           p.title.toLowerCase().includes(q) ||
           p.difficulty.toLowerCase().includes(q) ||
           p.tags?.some((t) => t.toLowerCase().includes(q))
-      )
+        );
+      })
       .slice(0, 60);
-  }, [options, problemSearch]);
+  }, [options, problemSearch, problemTrack]);
 
   const NON_TECH_DISCIPLINES = useMemo(
     () =>
@@ -1351,6 +1355,31 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
 
                 {form.include_coding && (
                   <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: "all", label: "All" },
+                          { id: "sql", label: "SQL Queries" },
+                          { id: "coding", label: "DSA & Coding" },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setProblemTrack(t.id)}
+                          className={cn(
+                            "rounded-md border px-2.5 py-0.5 text-[11px] font-bold transition-colors",
+                            problemTrack === t.id
+                              ? t.id === "sql"
+                                ? "border-sky-500 bg-sky-500 text-white"
+                                : "border-accent-primary bg-accent-primary text-white"
+                              : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+                          )}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
                     <input
                       type="text"
                       value={problemSearch}
@@ -1380,6 +1409,11 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                                 }
                               />
                               <span className="font-semibold text-primary">{p.title}</span>
+                              {p.problem_type === "sql" && (
+                                <span className="rounded bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-400">
+                                  SQL
+                                </span>
+                              )}
                               <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-text-muted">
                                 {p.difficulty}
                               </span>

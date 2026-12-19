@@ -99,7 +99,7 @@ class ContestProctoringController extends Controller
             // hit strike 3" and "client sends the code" — the server always
             // has it in hand the instant it decides to lock.
             'current_code' => ['nullable', 'string', 'max:'.(int) config('judge.limits.max_code_length', 65536)],
-            'language' => ['nullable', Rule::in(JudgeService::SUPPORTED_LANGUAGES)],
+            'language' => ['nullable', Rule::in([...JudgeService::SUPPORTED_LANGUAGES, JudgeService::SQL_LANGUAGE])],
         ]);
 
         $result = $this->proctoring->recordViolation(

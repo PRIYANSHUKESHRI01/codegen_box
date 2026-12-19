@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class Contest extends Model
@@ -106,6 +107,17 @@ class Contest extends Model
             'is_auto_generated' => 'boolean',
             'qualifying_score_percent' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $contest): void {
+            Cache::forget("contest:start_ts:{$contest->id}");
+            Cache::forget("contest:drive_round_id:{$contest->id}");
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     public function getRouteKeyName(): string
@@ -274,11 +286,9 @@ class Contest extends Model
                     ->where('status', DriveCollegeMapping::STATUS_APPROVED)
                     ->where('is_active', true)
                     ->exists(),
-            // No drive/mapping involved at all — Mellow targets colleges (or
-            // college-less "direct" users) directly for its own scouting
-            // assessment. `college_ids` here is Ops's explicit pick
-            // (contest_colleges), never derived from any mapping.
-            self::CONTEST_TYPE_TALENT_POOL => match ($this->audience_scope) {
+            // No drive/mapping involved — Mellow targets all users, specific colleges
+            // (`contest_colleges`), or only college-less "Mellow Direct" users.
+            self::CONTEST_TYPE_GENERAL, self::CONTEST_TYPE_TALENT_POOL => match ($this->audience_scope) {
                 self::AUDIENCE_SCOPE_COLLEGE => $collegeId !== null && ($this->relationLoaded('colleges') ? $this->colleges->contains('id', $collegeId) : $this->colleges()->where('colleges.id', $collegeId)->exists()),
                 self::AUDIENCE_SCOPE_DIRECT => $collegeId === null,
                 default => true, // AUDIENCE_SCOPE_ALL (or unset — treat as platform-wide)

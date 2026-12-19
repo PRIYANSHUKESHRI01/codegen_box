@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AlertCircle, ArrowRight, Code2, History, Target } from "lucide-react";
 import { HpCard, HpPill, HpProgress, HpSectionHeader, hpBtn, type HpTone } from "@/components/portal/kit";
 import { TopicMasteryList } from "@/components/dashboard/student/TopicMasteryList";
+import { safeReturnTo, withReturnTo } from "@/lib/backNav";
 import { cn } from "@/lib/utils";
 import type { MyStats, RecentSubmission } from "@/types/studentStats";
 
@@ -101,6 +103,9 @@ export function RecentSubmissionsCard({
   seeAll?: { href: string; label: string };
   className?: string;
 }) {
+  const pathname = usePathname();
+  const returnTo = pathname && safeReturnTo(pathname) ? pathname : null;
+
   return (
     <HpCard spotlight={false} className={cn("overflow-hidden", className)} aria-labelledby="recent-submissions">
       <div className="px-5 pt-5 sm:px-6 sm:pt-6">
@@ -149,7 +154,10 @@ export function RecentSubmissionsCard({
               submissions.map((sub, i) => (
                 <tr key={`${sub.id}-${i}`} className="transition-colors hover:bg-indigo-500/[0.04]">
                   <td className="px-5 py-3 sm:px-6">
-                    <Link href={`/dashboard/practice/view?slug=${sub.problem_slug}`} className="font-semibold text-primary hover:text-indigo-600 dark:hover:text-indigo-300">
+                    <Link
+                      href={withReturnTo(`/dashboard/practice/view?slug=${sub.problem_slug}`, returnTo)}
+                      className="font-semibold text-primary hover:text-indigo-600 dark:hover:text-indigo-300"
+                    >
                       {sub.problem_title}
                     </Link>
                     <div className={cn("mt-0.5 text-3xs font-bold capitalize", difficultyText(sub.difficulty))}>{sub.difficulty}</div>

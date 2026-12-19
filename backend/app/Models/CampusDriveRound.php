@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class CampusDriveRound extends Model
 {
@@ -80,6 +81,18 @@ class CampusDriveRound extends Model
             'min_previous_marks' => 'float',
             'config' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $round): void {
+            if ($round->contest_id !== null) {
+                Cache::forget("contest:drive_round_id:{$round->contest_id}");
+            }
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     public function drive(): BelongsTo

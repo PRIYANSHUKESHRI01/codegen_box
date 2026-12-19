@@ -8,6 +8,7 @@ use App\Models\Contest;
 use App\Models\ContestProblem;
 use App\Models\ContestSubmission;
 use App\Models\PlacementDrive;
+use App\Models\Problem;
 use App\Models\User;
 use App\Services\ActivityLog;
 use App\Services\ContestFinalizeService;
@@ -115,7 +116,7 @@ class TpoContestController extends Controller
 
         return response()->json([
             'problems' => $contest->contestProblems()
-                ->with('problem:id,slug,title,difficulty')
+                ->with('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id')
                 ->orderBy('display_order')
                 ->get(),
         ]);
@@ -131,6 +132,13 @@ class TpoContestController extends Controller
             'display_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        $problem = Problem::findOrFail($validated['problem_id']);
+        $collegeId = (int) $request->user()->college_id;
+        abort_unless(
+            $problem->isPublicPractice() || (int) $problem->created_by_college_id === $collegeId,
+            404
+        );
+
         $contestProblem = ContestProblem::create([
             'contest_id' => $contest->id,
             'problem_id' => $validated['problem_id'],
@@ -139,7 +147,7 @@ class TpoContestController extends Controller
         ]);
 
         return response()->json([
-            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty'),
+            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id'),
         ], 201);
     }
 

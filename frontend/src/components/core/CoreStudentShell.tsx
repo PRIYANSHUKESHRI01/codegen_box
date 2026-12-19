@@ -18,12 +18,15 @@ export function CoreStudentShell({
   title,
   subtitle,
   hideChrome,
+  fullBleed,
   children,
 }: {
   title: string;
   subtitle?: string;
   /** Hide the dashboard chrome (sidebar and header) — a proctored full-screen view. */
   hideChrome?: boolean;
+  /** Opt out of the padded content column so proctored full-screen pages can render a studio layout edge-to-edge. */
+  fullBleed?: boolean;
   children: (home: CoreHomeAvailable, reload: () => Promise<void>) => React.ReactNode;
 }) {
   const { status } = useAuthGuard(["user"]);
@@ -33,7 +36,7 @@ export function CoreStudentShell({
   if (status !== "ready" || (loading && !home)) return <SessionLoader />;
 
   return (
-    <DashboardShell role="user" title={title} subtitle={subtitle} hideChrome={hideChrome}>
+    <DashboardShell role="user" title={title} subtitle={subtitle} hideChrome={hideChrome} fullBleed={fullBleed}>
       {error ? (
         <div role="alert" className="rounded-panel border border-status-danger/30 bg-status-danger/10 p-5 text-sm text-status-danger">
           {error}{" "}
@@ -43,9 +46,11 @@ export function CoreStudentShell({
         </div>
       ) : home && home.available ? (
         <>
-          {home.pilot && (
-            <div role="note" className="mb-5 flex items-start gap-2.5 rounded-panel border border-accent-primary/25 bg-accent-primary/5 px-4 py-3 text-xs leading-relaxed text-text-secondary">
-              <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-accent-primary" aria-hidden />
+          {home.pilot && !fullBleed && (
+            <div role="note" className="mb-5 flex items-start gap-3 rounded-2xl border border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.08] to-transparent px-4 py-3.5 text-xs leading-relaxed text-text-secondary shadow-subtle">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                <FlaskConical className="h-4 w-4" aria-hidden />
+              </span>
               <p>
                 <strong className="text-primary">Early access.</strong> Your college is among the first to try {copy.label}
                 {home.discipline ? ` for ${home.discipline.short}` : ""}. The question bank is still growing, and your results here
@@ -56,8 +61,10 @@ export function CoreStudentShell({
           {children(home, reload)}
         </>
       ) : (
-        <div className="mx-auto max-w-xl rounded-panel border border-border-subtle bg-surface p-8 text-center">
-          <CircuitBoard className="mx-auto h-8 w-8 text-text-muted" aria-hidden />
+        <div className="mx-auto max-w-xl rounded-2xl border border-border-subtle bg-surface p-8 text-center shadow-subtle">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-elevated text-text-muted">
+            <CircuitBoard className="h-6 w-6" aria-hidden />
+          </span>
           <h2 className="mt-3 text-base font-extrabold text-primary">{copy.label} isn&apos;t open for {copy.yours} yet</h2>
           <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-text-secondary">
             {home && !home.available && home.family

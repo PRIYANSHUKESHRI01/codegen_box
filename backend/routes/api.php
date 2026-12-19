@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\AdminInterviewRoleTemplateController;
 use App\Http\Controllers\Api\AdminInterviewTrackController;
 use App\Http\Controllers\Api\AdminPlacementDriveController;
 use App\Http\Controllers\Api\AdminProblemController;
+use App\Http\Controllers\Api\TpoProblemController;
 use App\Http\Controllers\Api\AdminSoftSkillController;
 use App\Http\Controllers\Api\AdminSoftSkillQuestionBankController;
 use App\Http\Controllers\Api\AdminVaultController;
@@ -537,6 +538,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 // Contests are platform-run and centrally curated by Mellow
                 // staff — never auto-generated, same as companies/drives above.
                 Route::get('/contests', [AdminContestController::class, 'index']);
+                Route::get('/contests/target-colleges', [AdminContestController::class, 'targetColleges']);
                 Route::post('/contests', [AdminContestController::class, 'store']);
                 Route::post('/contests/{contest}', [AdminContestController::class, 'update']);
                 Route::get('/contests/{contest}/problems', [AdminContestController::class, 'problems']);
@@ -787,13 +789,13 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             });
 
             Route::middleware('permission:'.User::PERM_PROBLEM_BANK)->group(function () {
-                // Problems are created from a structured function-signature +
-                // test-case spec (see App\Services\ProblemCodeGenerator), not
-                // hand-authored PHP — this is the real path for adding the
-                // catalog's content going forward.
                 Route::get('/problems', [AdminProblemController::class, 'index']);
-                Route::post('/problems', [AdminProblemController::class, 'store']);
                 Route::put('/problems/{problem}', [AdminProblemController::class, 'update']);
+            });
+
+            Route::middleware('permission:'.User::PERM_PROBLEM_BANK.','.User::PERM_CONTESTS)->group(function () {
+                Route::post('/problems/preview-sql', [AdminProblemController::class, 'previewSql']);
+                Route::post('/problems', [AdminProblemController::class, 'store']);
             });
 
             Route::middleware('permission:'.User::PERM_CUSTOMERS)->group(function () {
@@ -1449,6 +1451,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::delete('/contests/{contest}/problems/{contestProblem}', [TpoContestController::class, 'destroyProblem']);
             Route::post('/contests/{contest}/finalize', [TpoContestController::class, 'finalize']);
 
+            // TPO's accessible problem catalog (public bank + own college-private problems) and custom SQL/Coding authoring.
+            Route::get('/problems', [TpoProblemController::class, 'index']);
+            Route::post('/problems/preview-sql', [TpoProblemController::class, 'previewSql']);
+            Route::post('/problems', [TpoProblemController::class, 'store']);
+
             // Contest report: who registered, how they ranked/scored, and
             // (drilling into one participant) their actual per-problem
             // submissions including the code they wrote.
@@ -1980,6 +1987,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // /core answers {available: false}. /me/core-stats is the same home, for the dashboard.
             Route::get('/core', [StudentCoreController::class, 'home']);
             Route::get('/me/core-stats', [StudentCoreController::class, 'home']);
+            Route::get('/core/subjects/{subject}/sets', [StudentCoreController::class, 'subjectSets']);
+            Route::post('/core/sets/{coreQuestionSet}/retake', [StudentCoreController::class, 'retakeSet']);
             Route::post('/core/practice/next', [StudentCoreController::class, 'practiceNext']);
             Route::post('/core/practice/{coreQuestion}/answer', [StudentCoreController::class, 'practiceAnswer']);
             Route::post('/core/questions/{coreQuestion}/report', [StudentCoreController::class, 'report']);

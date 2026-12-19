@@ -290,5 +290,9 @@ class DatabaseSeeder extends Seeder
         $this->call(CertificateTemplateSeeder::class);
         $this->call(CertificateSeeder::class);
         $this->call(FestivalSeeder::class);
+        $this->call(SqlProblemsSeeder::class);
+        $this->call(SqlProblemsBatch2Seeder::class);
+        $this->call(SqlProblemsBatch3Seeder::class);
+        $this->call(SqlProblemsBatch4Seeder::class);
     }
 }

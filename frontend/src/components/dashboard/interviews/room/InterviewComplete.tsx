@@ -82,6 +82,7 @@ export function InterviewComplete({
   reattempting,
   onReattempt,
   disableReattempt = false,
+  hideScore = false,
   onRetryScoring,
   onBack,
   qualification,
@@ -101,6 +102,8 @@ export function InterviewComplete({
   onReattempt: () => void;
   /** Campus / Launchpad assessments permit only one attempt — never show re-attempt controls. */
   disableReattempt?: boolean;
+  /** Defer score display until SuperAdmin explicitly clicks Publish Scores. */
+  hideScore?: boolean;
   onRetryScoring?: () => Promise<void> | void;
   onBack: () => void;
   qualification?: {
@@ -115,12 +118,13 @@ export function InterviewComplete({
   const signal = useRoomSignal();
   const reduce = useReducedMotion() ?? false;
   const [retryingScoring, setRetryingScoring] = useState(false);
-  const scoring = !result || result.status === "scoring";
-  const done = result?.status === "scored" ? result : null;
+  const scoresHidden = hideScore || Boolean(result?.hide_score) || result?.status === "pending_review";
+  const scoring = !scoresHidden && (!result || result.status === "scoring");
+  const done = !scoresHidden && result?.status === "scored" ? result : null;
   const percent = Math.round(done?.composite_score_percent ?? 0);
   const allowReattempt = !disableReattempt;
   const belowBar = allowReattempt && done !== null && !vault && percent < 60 && done.reattemptable !== false;
-  const needsReview = result?.status === "needs_human_review";
+  const needsReview = !scoresHidden && result?.status === "needs_human_review";
   // A study set can always be practised again; any other interview only when it scored below the bar.
   // For pending review/eval, answers are saved so reattempt is an optional alternative, not the main CTA.
   const canReattempt = allowReattempt && (study ? done !== null && done.reattemptable !== false : belowBar);
@@ -168,7 +172,11 @@ export function InterviewComplete({
           <AptRunOrb mode={scoring ? "thinking" : "idle"} signal={signal} className="w-[clamp(96px,19vh,176px)]" />
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-primary sm:text-3xl">{vault || study ? "Set complete" : "Interview complete"}</h2>
-            {scoring ? (
+            {scoresHidden ? (
+              <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">
+                All assessment rounds &amp; proctoring logs have been submitted securely. Your scorecard will be visible on your Assessment Card as soon as SuperAdmin publishes results.
+              </p>
+            ) : scoring ? (
               <p className="mx-auto mt-2 flex max-w-sm items-center justify-center gap-2 text-sm text-text-muted">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                 {study ? "Preparing your summary..." : "Scoring your interview with AI..."}

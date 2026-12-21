@@ -10,6 +10,7 @@ import { CookieConsentManager } from "@/components/privacy/CookieConsentManager"
 import { InspectGuard } from "@/components/system/InspectGuard";
 import { MobileExamGuard } from "@/components/system/MobileExamGuard";
 import { RouteSyncGuard } from "@/components/navigation/RouteSyncGuard";
+import { ClientReleaseGuard } from "@/components/system/ClientReleaseGuard";
 import { Toaster } from "@/components/ui/Toaster";
 import { DialogHost } from "@/components/ui/DialogHost";
 import { SITE_URL, buildPublicMetadata } from "@/lib/seo";
@@ -162,6 +163,7 @@ export default function RootLayout({
         <RouteSyncGuard />
         <InspectGuard />
         <AuthProvider>
+          <ClientReleaseGuard />
           <MobileExamGuard />
           {children}
           {/* Present on every page while a superadmin is looking at the product as someone else. */}

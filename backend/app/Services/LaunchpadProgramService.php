@@ -103,6 +103,58 @@ class LaunchpadProgramService
         });
     }
 
+    public function publishScores(LaunchpadProgram $program): LaunchpadProgram
+    {
+        $now = now();
+
+        DB::transaction(function () use ($program, $now) {
+            $program->update(['scores_published_at' => $now]);
+            $slotIds = $program->slots()->pluck('college_assessment_id')->filter()->all();
+            if ($slotIds !== []) {
+                CollegeAssessment::whereIn('id', $slotIds)->update(['scores_published_at' => $now]);
+            }
+        });
+
+        $this->syncProgramProgress($program);
+
+        $userIds = $program->enrollments()
+            ->pluck('user_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($userIds !== []) {
+            $this->notifications->notifyMany(
+                $userIds,
+                NotificationType::AssessmentScheduled,
+                "Results Published: {$program->title}",
+                "SuperAdmin has published your assessment scores for {$program->title}. Open Campus Assessments to view your scorecard.",
+                [
+                    'url' => '/dashboard/assessments',
+                    'group_key' => "launchpad.scores_published:{$program->id}:{$now->timestamp}",
+                    'data' => ['program_id' => $program->id],
+                ]
+            );
+        }
+
+        return $program->fresh();
+    }
+
+    public function unpublishScores(LaunchpadProgram $program): LaunchpadProgram
+    {
+        return DB::transaction(function () use ($program) {
+            $program->update(['scores_published_at' => null]);
+            $slotIds = $program->slots()->pluck('college_assessment_id')->filter()->all();
+            if ($slotIds !== []) {
+                CollegeAssessment::whereIn('id', $slotIds)->update(['scores_published_at' => null]);
+            }
+
+            return $program->fresh();
+        });
+    }
+
     /**
      * Publishes (or republishes with updated track/targeting) a Launchpad Program,
      * starts the live 21-day / 5-day countdown window, rotates Set 1/2/3 across
@@ -933,6 +985,10 @@ class LaunchpadProgramService
                 'abandoned_lock_reason' => $a?->abandoned_lock_reason,
                 'reaccess_granted' => $a?->reaccess_granted_at !== null,
                 'reaccess_count' => (int) ($a?->reaccess_count ?? 0),
+                'raw_overall_score_percent' => $a?->raw_overall_score_percent,
+                'score_deduction_percent' => (float) ($a?->score_deduction_percent ?? 0),
+                'score_adjustment_reason' => $a?->score_adjustment_reason,
+                'score_adjusted_at' => $a?->score_adjusted_at?->toIso8601String(),
                 'overall_score_percent' => $a?->overall_score_percent,
                 'rounds' => [
                     [
@@ -1098,6 +1154,10 @@ class LaunchpadProgramService
             'abandoned_lock_reason' => $a?->abandoned_lock_reason,
             'reaccess_granted' => $a?->reaccess_granted_at !== null,
             'reaccess_count' => (int) ($a?->reaccess_count ?? 0),
+            'raw_overall_score_percent' => $a?->raw_overall_score_percent,
+            'score_deduction_percent' => (float) ($a?->score_deduction_percent ?? 0),
+            'score_adjustment_reason' => $a?->score_adjustment_reason,
+            'score_adjusted_at' => $a?->score_adjusted_at?->toIso8601String(),
             'overall_score_percent' => $a?->overall_score_percent,
             'soft_skill_score_percent' => $a?->soft_skill_score_percent,
             'coding_score_percent' => $a?->coding_score_percent,
@@ -1138,12 +1198,32 @@ class LaunchpadProgramService
             return [];
         }
 
+        $allAssessmentIds = $enrollments
+            ->flatMap(fn (LaunchpadProgramEnrollment $e) => array_filter([$e->assessment_1_id, $e->assessment_2_id, $e->assessment_3_id]))
+            ->unique()
+            ->values()
+            ->all();
+
+        $assignmentsByCa = $allAssessmentIds !== []
+            ? CollegeAssessmentAssignment::query()
+                ->where('user_id', $user->id)
+                ->whereIn('college_assessment_id', $allAssessmentIds)
+                ->with([
+                    'softSkillSession.proctoringSession',
+                    'contestParticipant.proctoringSession',
+                    'interviewSession.proctoringSession',
+                ])
+                ->get()
+                ->keyBy('college_assessment_id')
+            : collect();
+
         $readinessScore = (int) ($this->readiness->breakdown($user)['score'] ?? 0);
 
-        return $enrollments->map(function (LaunchpadProgramEnrollment $enr) use ($readinessScore) {
+        return $enrollments->map(function (LaunchpadProgramEnrollment $enr) use ($readinessScore, $assignmentsByCa) {
             $p = $enr->program;
             $endsAt = $enr->ends_at ?? $p->ends_at;
             $startsAt = $enr->starts_at ?? $p->starts_at;
+            $programScoresPublished = $p->areScoresPublished();
 
             $cards = [];
             $completed = 0;
@@ -1156,20 +1236,21 @@ class LaunchpadProgramService
                 if (! $ca) {
                     continue;
                 }
-                $assignment = CollegeAssessmentAssignment::where('college_assessment_id', $ca->id)
-                    ->where('user_id', $enr->user_id)
-                    ->first();
+                /** @var CollegeAssessmentAssignment|null $assignment */
+                $assignment = $assignmentsByCa->get($ca->id);
 
                 if ($assignment) {
+                    $assignment->setRelation('assessment', $ca);
                     $assignment = $this->assessments->lockIfStaleOrAbandonedOnView($assignment, fromViewPage: false);
                 }
 
                 $st = $assignment?->status ?? CollegeAssessmentAssignment::STATUS_ASSIGNED;
                 $isDone = $st === CollegeAssessmentAssignment::STATUS_COMPLETED;
+                $slotScoresPublished = $programScoresPublished || $ca->areScoresPublished();
                 if ($isDone) {
                     $completed++;
                 }
-                if ($assignment?->overall_score_percent !== null) {
+                if ($slotScoresPublished && $assignment?->overall_score_percent !== null) {
                     $scores[] = (float) $assignment->overall_score_percent;
                 }
 
@@ -1189,19 +1270,23 @@ class LaunchpadProgramService
                     'abandoned_lock_reason' => $assignment?->abandoned_lock_reason,
                     'reaccess_granted' => $assignment?->reaccess_granted_at !== null,
                     'lock_reason' => $lockReason,
-                    'overall_score_percent' => $assignment?->overall_score_percent,
-                    'soft_skill_score_percent' => $assignment?->soft_skill_score_percent,
-                    'coding_score_percent' => $assignment?->coding_score_percent,
-                    'interview_score_percent' => $assignment?->interview_score_percent,
+                    'scores_published' => $slotScoresPublished,
+                    'overall_score_percent' => $slotScoresPublished ? $assignment?->overall_score_percent : null,
+                    'raw_overall_score_percent' => $slotScoresPublished ? $assignment?->raw_overall_score_percent : null,
+                    'score_deduction_percent' => $slotScoresPublished ? (float) ($assignment?->score_deduction_percent ?? 0) : 0,
+                    'score_adjustment_reason' => $slotScoresPublished ? $assignment?->score_adjustment_reason : null,
+                    'soft_skill_score_percent' => $slotScoresPublished ? $assignment?->soft_skill_score_percent : null,
+                    'coding_score_percent' => $slotScoresPublished ? $assignment?->coding_score_percent : null,
+                    'interview_score_percent' => $slotScoresPublished ? $assignment?->interview_score_percent : null,
                     'include_soft_skills' => (bool) $ca->include_soft_skills,
                     'include_coding' => (bool) $ca->include_coding,
                     'include_interview' => (bool) $ca->include_interview,
                 ];
             }
 
-            $avgScore = $scores !== [] ? round(array_sum($scores) / count($scores), 2) : null;
+            $avgScore = $programScoresPublished && $scores !== [] ? round(array_sum($scores) / count($scores), 2) : null;
             $readinessMet = $readinessScore >= $p->min_readiness_percent;
-            $qualified = $readinessMet && $completed === 3 && $avgScore !== null && $avgScore >= $p->passing_score_percent;
+            $qualified = $programScoresPublished && $readinessMet && $completed === 3 && $avgScore !== null && $avgScore >= $p->passing_score_percent;
 
             // Keep enrollment status fresh
             $newStatus = $completed === 3
@@ -1221,6 +1306,8 @@ class LaunchpadProgramService
                 'description' => $p->description,
                 'track' => $p->track,
                 'status' => $p->status,
+                'scores_published' => $programScoresPublished,
+                'scores_published_at' => $p->scores_published_at?->toIso8601String(),
                 'is_open' => $p->isOpenForTaking(),
                 'duration_days' => $p->duration_days,
                 'starts_at' => $startsAt?->toIso8601String(),

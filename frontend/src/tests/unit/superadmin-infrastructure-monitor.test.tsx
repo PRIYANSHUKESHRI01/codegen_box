@@ -24,6 +24,10 @@ vi.mock("@/components/ui/Toggle", () => ({
   ),
 }));
 
+vi.mock("@/lib/dialogs", () => ({
+  confirmDialog: vi.fn().mockResolvedValue(true),
+}));
+
 import { InfrastructurePanel } from "@/components/admin/superadmin/InfrastructurePanel";
 
 const sampleHealth = {
@@ -84,6 +88,16 @@ describe("SuperAdmin InfrastructurePanel", () => {
     mockApiGet.mockImplementation((url: string) => {
       if (url === "/superadmin/infrastructure/health") return Promise.resolve(sampleHealth);
       if (url === "/superadmin/feature-flags") return Promise.resolve({ flags: [] });
+      if (url === "/superadmin/infrastructure/client-release") {
+        return Promise.resolve({
+          cache_epoch: 3,
+          force_logout_epoch: 1,
+          notice: null,
+          active_sessions: 42,
+          updated_at: null,
+          server_timestamp: "2026-12-21T09:00:00Z",
+        });
+      }
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
   });
@@ -126,5 +140,56 @@ describe("SuperAdmin InfrastructurePanel", () => {
 
     expect(screen.queryByRole("button", { name: /Run Scheduler Now/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Clean Orphaned/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Clear All Users' Cache/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Force Cache Clear & Logout Everyone/i })).toBeNull();
+  });
+
+  it("lets SuperAdmin trigger global browser cache clear and force logout", async () => {
+    mockApiPost
+      .mockResolvedValueOnce({
+        message: "Browser cache epoch bumped to v4. All active clients will refresh cleanly.",
+        release: {
+          cache_epoch: 4,
+          force_logout_epoch: 1,
+          notice: "Release 4",
+          active_sessions: 42,
+          updated_at: "2026-12-21T09:05:00Z",
+          server_timestamp: "2026-12-21T09:05:00Z",
+        },
+      })
+      .mockResolvedValueOnce({
+        message: "Global cache cleared (v5) and 41 active session(s) signed out.",
+        revoked_tokens: 41,
+        release: {
+          cache_epoch: 5,
+          force_logout_epoch: 2,
+          notice: "Force logout",
+          active_sessions: 1,
+          updated_at: "2026-12-21T09:06:00Z",
+          server_timestamp: "2026-12-21T09:06:00Z",
+        },
+      });
+
+    render(<InfrastructurePanel triggerToast={mockToast} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("infra-client-release-panel")).toBeTruthy();
+      expect(screen.getByText("v3")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear All Users' Cache/i }));
+
+    await waitFor(() => {
+      expect(mockApiPost).toHaveBeenCalledWith("/superadmin/infrastructure/clear-client-cache", {});
+      expect(screen.getByText("v4")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Force Cache Clear & Logout Everyone/i }));
+
+    await waitFor(() => {
+      expect(mockApiPost).toHaveBeenCalledWith("/superadmin/infrastructure/force-logout-all", {});
+      expect(screen.getByText("v5")).toBeTruthy();
+      expect(screen.getByText("#2")).toBeTruthy();
+    });
   });
 });

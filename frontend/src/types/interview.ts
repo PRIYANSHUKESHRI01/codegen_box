@@ -246,7 +246,7 @@ export interface AnswerInterviewResponse {
   feedback?: StudyFeedback;
 }
 
-export type InterviewResultStatus = "scoring" | "scored" | "needs_human_review";
+export type InterviewResultStatus = "scoring" | "scored" | "needs_human_review" | "pending_review";
 
 export interface InterviewResultQuestion {
   question_text: string;
@@ -269,6 +269,7 @@ export interface InterviewResult {
   /** A study set only: where this sitting stands among the student's sittings of the set, and what to download the report with. */
   attempt?: StudyAttemptStanding | null;
   status: InterviewResultStatus;
+  hide_score?: boolean;
   answers_saved?: boolean;
   answers_count?: number;
   composite_score_percent: number | null;

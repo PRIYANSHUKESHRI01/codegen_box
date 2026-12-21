@@ -93,6 +93,8 @@ class SuperAdminCollegeAssessmentController extends Controller
                 'starts_at' => $a->starts_at?->toIso8601String(),
                 'ends_at' => $a->ends_at?->toIso8601String(),
                 'published_at' => $a->published_at?->toIso8601String(),
+                'scores_published' => $a->areScoresPublished(),
+                'scores_published_at' => $a->scores_published_at?->toIso8601String(),
                 'enforce_sequence' => $a->enforce_sequence,
                 'passing_score_percent' => $a->passing_score_percent,
                 'target_scope' => $a->target_scope,
@@ -175,7 +177,10 @@ class SuperAdminCollegeAssessmentController extends Controller
         ]);
 
         return response()->json([
-            'assessment' => $collegeAssessment,
+            'assessment' => [
+                ...$collegeAssessment->toArray(),
+                'scores_published' => $collegeAssessment->areScoresPublished(),
+            ],
             'summary' => [
                 'assigned' => $assignments->count(),
                 'in_progress' => $assignments->where('status', CollegeAssessmentAssignment::STATUS_IN_PROGRESS)->count(),
@@ -196,6 +201,10 @@ class SuperAdminCollegeAssessmentController extends Controller
                 'coding_max_points' => $a->coding_max_points,
                 'coding_score_percent' => $a->coding_score_percent,
                 'interview_score_percent' => $a->interview_score_percent,
+                'raw_overall_score_percent' => $a->raw_overall_score_percent,
+                'score_deduction_percent' => (float) ($a->score_deduction_percent ?? 0),
+                'score_adjustment_reason' => $a->score_adjustment_reason,
+                'score_adjusted_at' => $a->score_adjusted_at?->toIso8601String(),
                 'overall_score_percent' => $a->overall_score_percent,
                 'passed' => $a->overall_score_percent !== null ? $a->overall_score_percent >= $collegeAssessment->passing_score_percent : null,
                 'started_at' => $a->started_at?->toIso8601String(),
@@ -271,6 +280,41 @@ class SuperAdminCollegeAssessmentController extends Controller
         ]);
     }
 
+    public function adjustScore(Request $request, CollegeAssessment $collegeAssessment, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'soft_skill_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'coding_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'interview_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'score_deduction_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:240'],
+            'reset_to_raw' => ['sometimes', 'boolean'],
+        ]);
+
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('college_assessment_id', $collegeAssessment->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $updated = $this->service->adjustScores($assignment, $request->user(), $validated);
+
+        return response()->json([
+            'message' => "Marks updated for {$user->name} ({$collegeAssessment->title}).",
+            'assignment' => [
+                'id' => $updated->id,
+                'status' => $updated->status,
+                'soft_skill_score_percent' => $updated->soft_skill_score_percent,
+                'coding_score_percent' => $updated->coding_score_percent,
+                'interview_score_percent' => $updated->interview_score_percent,
+                'raw_overall_score_percent' => $updated->raw_overall_score_percent,
+                'score_deduction_percent' => (float) ($updated->score_deduction_percent ?? 0),
+                'score_adjustment_reason' => $updated->score_adjustment_reason,
+                'score_adjusted_at' => $updated->score_adjusted_at?->toIso8601String(),
+                'overall_score_percent' => $updated->overall_score_percent,
+            ],
+        ]);
+    }
+
     public function unpublish(CollegeAssessment $collegeAssessment): JsonResponse
     {
         $unpublished = $this->service->unpublish($collegeAssessment);
@@ -278,6 +322,32 @@ class SuperAdminCollegeAssessmentController extends Controller
         return response()->json([
             'message' => 'Assessment unpublished and hidden from students.',
             'assessment' => $unpublished,
+        ]);
+    }
+
+    public function publishScores(CollegeAssessment $collegeAssessment): JsonResponse
+    {
+        $updated = $this->service->publishScores($collegeAssessment);
+
+        return response()->json([
+            'message' => 'Scores published! Students can now see their assessment scores.',
+            'assessment' => [
+                ...$updated->toArray(),
+                'scores_published' => $updated->areScoresPublished(),
+            ],
+        ]);
+    }
+
+    public function unpublishScores(CollegeAssessment $collegeAssessment): JsonResponse
+    {
+        $updated = $this->service->unpublishScores($collegeAssessment);
+
+        return response()->json([
+            'message' => 'Scores hidden from students while under review.',
+            'assessment' => [
+                ...$updated->toArray(),
+                'scores_published' => $updated->areScoresPublished(),
+            ],
         ]);
     }
 

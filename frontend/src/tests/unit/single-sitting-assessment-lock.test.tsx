@@ -69,6 +69,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import StudentAssessmentDetailPage from "@/app/dashboard/assessments/view/page";
+import StudentAssessmentsPage from "@/app/dashboard/assessments/page";
 import { LaunchpadProgramsSection } from "@/components/admin/superadmin/LaunchpadProgramsSection";
 
 function baseAssessment(overrides: Record<string, unknown> = {}) {
@@ -365,5 +366,102 @@ describe("Single-Sitting Assessment Lock & SuperAdmin Re-access Flow", () => {
         "/superadmin/launchpad-programs/lp-2026/students/101/reaccess/50"
       );
     });
+  });
+
+  it("lets SuperAdmin deduct marks for proctoring violations with real-time update and shows adjustment on Student Scorecard", async () => {
+    mockGet.mockResolvedValue({
+      assessment: baseAssessment({
+        assignment_status: "completed",
+        scores_published: true,
+        overall_score_percent: 65,
+        raw_overall_score_percent: 80,
+        score_deduction_percent: 15,
+        score_adjustment_reason: "Phone seen in back camera",
+        modules_completed: 3,
+      }),
+    });
+
+    render(<StudentAssessmentDetailPage />);
+
+    const badge = await screen.findByTestId("student-score-adjustment-badge");
+    expect(badge.textContent).toContain("Penalty -15%");
+    expect(badge.textContent).toContain("from 80%");
+    expect(screen.getByText(/Phone seen in back camera/i)).toBeTruthy();
+  });
+
+  it("hides completed scores from students until SuperAdmin clicks Publish Scores", async () => {
+    mockGet.mockResolvedValue({
+      assessment: baseAssessment({
+        assignment_status: "completed",
+        scores_published: false,
+        overall_score_percent: null,
+        modules_completed: 3,
+        modules: {
+          soft_skills: {
+            enabled: true,
+            weight: 30,
+            slug: "ss-set-1",
+            title: "Soft Skills Set 1",
+            duration_minutes: 30,
+            pass_percentage: 60,
+            locked: false,
+            score_percent: null,
+            completed: true,
+            in_progress: false,
+          },
+          coding: {
+            enabled: true,
+            weight: 40,
+            slug: "coding-set-1",
+            title: "Coding Round Set 1",
+            locked: false,
+            points: null,
+            max_points: null,
+            score_percent: null,
+            completed: true,
+            in_progress: false,
+          },
+          interview: {
+            enabled: true,
+            weight: 30,
+            slug: "interview-set-1",
+            title: "AI Interview Set 1",
+            locked: false,
+            score_percent: null,
+            completed: true,
+            scoring_pending: false,
+            in_progress: false,
+          },
+        },
+      }),
+    });
+
+    render(<StudentAssessmentDetailPage />);
+
+    expect(await screen.findByTestId("student-scores-pending-badge")).toBeTruthy();
+    expect(screen.getByText("Under Review")).toBeTruthy();
+    expect(screen.getAllByText(/Submitted — Result Under Review/i).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("shows Locked with lock icon instead of Open Assessment CTA when card is abandoned_locked or sequential-locked", async () => {
+    mockGet.mockResolvedValue({
+      campaigns: [],
+      assessments: [
+        baseAssessment({
+          slug: "locked-assessment-3",
+          title: "Launchpad — Assessment 3",
+          assignment_status: "in_progress",
+          abandoned_locked: true,
+          modules_completed: 1,
+        }),
+      ],
+    });
+
+    render(<StudentAssessmentsPage />);
+
+    const lockedPill = await screen.findByTestId("assessment-card-locked-locked-assessment-3");
+    expect(lockedPill.textContent).toContain("Locked");
+    expect(lockedPill.querySelector("svg")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Open Assessment/i })).toBeNull();
   });
 });

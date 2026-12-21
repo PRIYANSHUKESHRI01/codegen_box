@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, BellOff, BellRing, CreditCard, Layers, Pencil, KeyRound, ShieldCheck, ShieldOff, Trash2, Upload, UserCog, Users, Settings2 } from "lucide-react";
+import { Ban, BellOff, BellRing, CreditCard, Layers, Mail, Pencil, KeyRound, ShieldCheck, ShieldOff, Trash2, Upload, UserCog, Users, Settings2 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import type { College } from "./partnerColleges";
 
@@ -11,6 +11,7 @@ export interface CollegeCardActions {
   onAdjustSeats: () => void;
   onEndPlan?: () => void;
   onImportStudents: () => void;
+  onPushStudentMail?: () => void;
   onDepartments: () => void;
   onCoordinators: () => void;
   onToggleTpoBlock: () => void;
@@ -43,6 +44,7 @@ export function CollegeManageMenu({ college, actions, className }: { college: Co
         ],
         [
           { key: "import", label: "Import Students", icon: Upload, onSelect: actions.onImportStudents },
+          actions.onPushStudentMail && { key: "student-push-mail", label: "Student Push Mail", icon: Mail, onSelect: actions.onPushStudentMail },
           { key: "departments", label: "Departments", icon: Layers, badge: college.departments.length, onSelect: actions.onDepartments },
           { key: "coordinators", label: "Coordinators", icon: UserCog, onSelect: actions.onCoordinators },
         ],

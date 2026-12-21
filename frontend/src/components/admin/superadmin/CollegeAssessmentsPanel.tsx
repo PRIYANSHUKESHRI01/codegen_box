@@ -174,6 +174,56 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   const [filterSearch, setFilterSearch] = useState<string>("");
   const [exportingCsv, setExportingCsv] = useState(false);
   const [grantingUserId, setGrantingUserId] = useState<number | null>(null);
+  const [adjustingRowId, setAdjustingRowId] = useState<number | null>(null);
+  const [adjustRowDeduction, setAdjustRowDeduction] = useState<string>("0");
+  const [adjustRowReason, setAdjustRowReason] = useState<string>("");
+  const [savingRowAdjust, setSavingRowAdjust] = useState<boolean>(false);
+
+  const handleSaveRowAdjustment = async (row: CollegeAssessmentAssignmentRow) => {
+    if (!resultsSlug || !row.user_id) return;
+    try {
+      setSavingRowAdjust(true);
+      const res = await api.post<{
+        message: string;
+        assignment: {
+          status: CollegeAssessmentAssignmentRow["status"];
+          raw_overall_score_percent: number | null;
+          score_deduction_percent: number;
+          score_adjustment_reason: string | null;
+          score_adjusted_at: string | null;
+          overall_score_percent: number | null;
+        };
+      }>(`/superadmin/college-assessments/${encodeURIComponent(resultsSlug)}/students/${row.user_id}/adjust-score`, {
+        score_deduction_percent: Number(adjustRowDeduction || 0),
+        reason: adjustRowReason.trim() || null,
+      });
+      triggerToast(res.message || "Marks updated.", "success");
+      setAdjustingRowId(null);
+      setAssignments((prev) =>
+        prev.map((item) =>
+          item.id === row.id
+            ? {
+                ...item,
+                status: res.assignment.status,
+                raw_overall_score_percent: res.assignment.raw_overall_score_percent,
+                score_deduction_percent: res.assignment.score_deduction_percent,
+                score_adjustment_reason: res.assignment.score_adjustment_reason,
+                score_adjusted_at: res.assignment.score_adjusted_at,
+                overall_score_percent: res.assignment.overall_score_percent,
+                passed:
+                  res.assignment.overall_score_percent !== null && resultsAssessment
+                    ? res.assignment.overall_score_percent >= resultsAssessment.passing_score_percent
+                    : item.passed,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update marks.", "error");
+    } finally {
+      setSavingRowAdjust(false);
+    }
+  };
 
   const handleGrantReaccess = async (row: CollegeAssessmentAssignmentRow) => {
     if (!resultsSlug || !row.user_id) return;
@@ -540,6 +590,22 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
       await loadAssessments();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to unpublish assessment.", "error");
+    }
+  };
+
+  const handleToggleScoresPublished = async (slug: string, publish: boolean) => {
+    try {
+      const endpoint = publish ? "publish-scores" : "unpublish-scores";
+      const res = await api.post<{ message: string }>(`/superadmin/college-assessments/${slug}/${endpoint}`);
+      triggerToast(res.message || (publish ? "Scores published to students." : "Scores hidden from students."), "success");
+      setAssessments((prev) =>
+        prev.map((item) => (item.slug === slug ? { ...item, scores_published: publish } : item))
+      );
+      if (resultsSlug === slug) {
+        setResultsAssessment((prev) => (prev ? { ...prev, scores_published: publish } : prev));
+      }
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update score visibility.", "error");
     }
   };
 
@@ -984,6 +1050,16 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   >
                     {a.status}
                   </span>
+                  {a.status !== "draft" && (
+                    <span
+                      className={cn(
+                        "rounded-pill px-2.5 py-0.5 text-[10px] font-bold uppercase",
+                        a.scores_published ? "bg-emerald-500/15 text-emerald-700" : "bg-amber-500/15 text-amber-700"
+                      )}
+                    >
+                      {a.scores_published ? "Scores Published" : "Scores Hidden"}
+                    </span>
+                  )}
                   {a.enforce_sequence && (
                     <span className="inline-flex items-center gap-1 rounded-pill bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
                       <Lock className="h-3 w-3" /> Sequential Order
@@ -1068,6 +1144,20 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Publish
+                  </button>
+                )}
+                {a.status !== "draft" && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleScoresPublished(a.slug, !a.scores_published)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-pill px-3 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.98]",
+                      a.scores_published
+                        ? "border border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20"
+                        : "bg-indigo-600 text-white hover:bg-indigo-700"
+                    )}
+                  >
+                    {a.scores_published ? "Hide Scores" : "Publish Scores"}
                   </button>
                 )}
                 {a.status !== "draft" && (
@@ -2149,6 +2239,20 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {resultsAssessment && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleScoresPublished(resultsAssessment.slug, !resultsAssessment.scores_published)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-pill px-4 py-2 text-xs font-bold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                      resultsAssessment.scores_published
+                        ? "border border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20"
+                        : "bg-indigo-600 text-white hover:bg-indigo-700"
+                    )}
+                  >
+                    {resultsAssessment.scores_published ? "Hide Student Scores" : "Publish Scores to Students"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={exportingCsv}
@@ -2369,29 +2473,84 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                             {row.interview_score_percent !== null ? `${row.interview_score_percent}%` : "—"}
                           </td>
                           <td className="p-3 font-extrabold text-primary">
-                            {row.overall_score_percent !== null ? `${row.overall_score_percent}%` : "—"}
+                            <div>{row.overall_score_percent !== null ? `${row.overall_score_percent}%` : "—"}</div>
+                            {(row.score_deduction_percent ?? 0) > 0 && (
+                              <div className="text-[10px] font-bold text-rose-600">
+                                Penalty -{row.score_deduction_percent}%
+                              </div>
+                            )}
                           </td>
                           <td className="p-3">
-                            {row.abandoned_locked ? (
-                              <button
-                                type="button"
-                                disabled={grantingUserId === row.user_id}
-                                onClick={() => void handleGrantReaccess(row)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
-                              >
-                                {grantingUserId === row.user_id ? "Unlocking..." : "Grant Re-access"}
-                              </button>
-                            ) : row.passed === null ? (
-                              <span className="text-text-muted">Pending</span>
-                            ) : row.passed ? (
-                              <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                                Pass
-                              </span>
-                            ) : (
-                              <span className="rounded-pill bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                                Below Benchmark
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {row.abandoned_locked ? (
+                                <button
+                                  type="button"
+                                  disabled={grantingUserId === row.user_id}
+                                  onClick={() => void handleGrantReaccess(row)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                                >
+                                  {grantingUserId === row.user_id ? "Unlocking..." : "Grant Re-access"}
+                                </button>
+                              ) : row.passed === null ? (
+                                <span className="text-text-muted">Pending</span>
+                              ) : row.passed ? (
+                                <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                                  Pass
+                                </span>
+                              ) : (
+                                <span className="rounded-pill bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                                  Below Benchmark
+                                </span>
+                              )}
+                              {adjustingRowId === row.id ? (
+                                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-indigo-500/30 bg-surface p-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    value={adjustRowDeduction}
+                                    onChange={(e) => setAdjustRowDeduction(e.target.value)}
+                                    className="w-14 rounded border border-border-subtle px-1.5 py-0.5 text-[11px]"
+                                    placeholder="-%"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={adjustRowReason}
+                                    onChange={(e) => setAdjustRowReason(e.target.value)}
+                                    className="w-32 rounded border border-border-subtle px-1.5 py-0.5 text-[11px]"
+                                    placeholder="Reason"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingRowAdjust}
+                                    onClick={() => void handleSaveRowAdjustment(row)}
+                                    className="cursor-pointer rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAdjustingRowId(null)}
+                                    className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-text-muted"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAdjustingRowId(row.id);
+                                    setAdjustRowDeduction(String(row.score_deduction_percent ?? 0));
+                                    setAdjustRowReason(row.score_adjustment_reason ?? "");
+                                  }}
+                                  className="cursor-pointer rounded-pill border border-border-subtle px-2 py-0.5 text-[10px] font-bold text-text-secondary hover:border-indigo-500/40 hover:text-indigo-700"
+                                >
+                                  Deduct Marks
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

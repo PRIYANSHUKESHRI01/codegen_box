@@ -906,6 +906,44 @@ class CollegeAssessmentService
         return $synced;
     }
 
+    public function unpublishScores(CollegeAssessment $assessment): CollegeAssessment
+    {
+        $assessment->update(['scores_published_at' => null]);
+
+        return $assessment->fresh();
+    }
+
+    public function publishScores(CollegeAssessment $assessment): CollegeAssessment
+    {
+        $now = now();
+        $assessment->update(['scores_published_at' => $now]);
+        $this->syncProgressForAssessment($assessment);
+
+        $userIds = $assessment->assignments()
+            ->pluck('user_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($userIds !== []) {
+            $this->notifications->notifyMany(
+                $userIds,
+                NotificationType::AssessmentScheduled,
+                "Result Published: {$assessment->title}",
+                "SuperAdmin has published scores for {$assessment->title}. Open Campus Assessments to view your scorecard.",
+                [
+                    'url' => '/dashboard/assessments/view?slug='.urlencode($assessment->slug),
+                    'group_key' => "college_assessment.scores_published:{$assessment->id}:{$now->timestamp}",
+                    'data' => ['college_assessment_id' => $assessment->id],
+                ]
+            );
+        }
+
+        return $assessment->fresh();
+    }
+
     public function grantReaccess(CollegeAssessmentAssignment $assignment, User $actor): CollegeAssessmentAssignment
     {
         $synced = $this->syncAssignment($assignment);
@@ -940,6 +978,83 @@ class CollegeAssessmentService
         }
 
         return $synced->fresh();
+    }
+
+    /**
+     * Real-time SuperAdmin score deduction / adjustment after auditing front & back proctoring photos.
+     * Persists manual overrides & penalty deduction so subsequent syncAssignment() calls preserve them
+     * across Student, TPO, and SuperAdmin views immediately.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function adjustScores(CollegeAssessmentAssignment $assignment, User $actor, array $payload): CollegeAssessmentAssignment
+    {
+        if (! empty($payload['reset_to_raw'])) {
+            $assignment->update([
+                'score_deduction_percent' => 0.0,
+                'manual_soft_skill_score_percent' => null,
+                'manual_coding_score_percent' => null,
+                'manual_interview_score_percent' => null,
+                'score_adjustment_reason' => null,
+                'score_adjusted_by' => $actor->id,
+                'score_adjusted_at' => now(),
+            ]);
+
+            return $this->syncAssignment($assignment->fresh());
+        }
+
+        $updates = [
+            'score_adjusted_by' => $actor->id,
+            'score_adjusted_at' => now(),
+        ];
+
+        if (array_key_exists('soft_skill_score_percent', $payload)) {
+            $updates['manual_soft_skill_score_percent'] = $payload['soft_skill_score_percent'] !== null && $payload['soft_skill_score_percent'] !== ''
+                ? round(max(0.0, min(100.0, (float) $payload['soft_skill_score_percent'])), 2)
+                : null;
+        }
+        if (array_key_exists('coding_score_percent', $payload)) {
+            $updates['manual_coding_score_percent'] = $payload['coding_score_percent'] !== null && $payload['coding_score_percent'] !== ''
+                ? round(max(0.0, min(100.0, (float) $payload['coding_score_percent'])), 2)
+                : null;
+        }
+        if (array_key_exists('interview_score_percent', $payload)) {
+            $updates['manual_interview_score_percent'] = $payload['interview_score_percent'] !== null && $payload['interview_score_percent'] !== ''
+                ? round(max(0.0, min(100.0, (float) $payload['interview_score_percent'])), 2)
+                : null;
+        }
+        if (array_key_exists('score_deduction_percent', $payload)) {
+            $updates['score_deduction_percent'] = round(max(0.0, min(100.0, (float) ($payload['score_deduction_percent'] ?? 0))), 2);
+        }
+        if (array_key_exists('reason', $payload)) {
+            $reason = is_string($payload['reason']) ? trim($payload['reason']) : '';
+            $updates['score_adjustment_reason'] = $reason !== '' ? substr($reason, 0, 240) : null;
+        }
+
+        $assignment->update($updates);
+        $synced = $this->syncAssignment($assignment->fresh());
+
+        $assessment = $synced->assessment;
+        if ($assessment && $synced->user_id && $assessment->areScoresPublished()) {
+            $deduction = (float) ($synced->score_deduction_percent ?? 0);
+            $scoreText = $synced->overall_score_percent !== null ? "{$synced->overall_score_percent}%" : 'updated';
+            $reasonSuffix = $synced->score_adjustment_reason ? " ({$synced->score_adjustment_reason})" : '';
+            $deductionNote = $deduction > 0 ? " (-{$deduction}% proctoring penalty)" : '';
+
+            $this->notifications->notify(
+                $synced->user_id,
+                NotificationType::AssessmentScheduled,
+                "Assessment Score Updated: {$assessment->title}",
+                "SuperAdmin reviewed your proctoring record and updated your score to {$scoreText}{$deductionNote}{$reasonSuffix}.",
+                [
+                    'url' => '/dashboard/assessments/view?slug='.urlencode($assessment->slug),
+                    'group_key' => "college_assessment.score_adjusted:{$assessment->id}:".now()->timestamp,
+                    'data' => ['college_assessment_id' => $assessment->id],
+                ]
+            );
+        }
+
+        return $synced;
     }
 
     /**
@@ -1034,6 +1149,23 @@ class CollegeAssessmentService
             }
         }
 
+        // Preserve any explicit SuperAdmin round overrides
+        if ($assessment->include_soft_skills && $assignment->manual_soft_skill_score_percent !== null) {
+            $softScore = round((float) $assignment->manual_soft_skill_score_percent, 2);
+            $softDone = true;
+            $softStarted = true;
+        }
+        if ($assessment->include_coding && $assignment->manual_coding_score_percent !== null) {
+            $codingScore = round((float) $assignment->manual_coding_score_percent, 2);
+            $codingDone = true;
+            $codingStarted = true;
+        }
+        if ($assessment->include_interview && $assignment->manual_interview_score_percent !== null) {
+            $intScore = round((float) $assignment->manual_interview_score_percent, 2);
+            $intDone = true;
+            $intStarted = true;
+        }
+
         $proctoringBlocked = ($soft?->proctoringSession?->isLocked() ?? false)
             || ($part?->proctoringSession?->isLocked() ?? false)
             || ($int?->proctoringSession?->isLocked() ?? false);
@@ -1050,6 +1182,7 @@ class CollegeAssessmentService
                 'coding_score_percent' => $assessment->include_coding ? 0.0 : null,
                 'interview_session_id' => $int?->id,
                 'interview_score_percent' => $assessment->include_interview ? 0.0 : null,
+                'raw_overall_score_percent' => 0.0,
                 'overall_score_percent' => 0.0,
                 'started_at' => $startedAt,
                 'completed_at' => $assignment->completed_at ?? now(),
@@ -1082,11 +1215,16 @@ class CollegeAssessmentService
             + ($assessment->include_coding ? $assessment->coding_weight : 0)
             + ($assessment->include_interview ? $assessment->interview_weight : 0);
 
-        $overallScore = null;
+        $rawOverallScore = null;
         if ($scoredWeight > 0) {
             $denom = $allCompleted ? max(1, $totalEnabledWeight) : $scoredWeight;
-            $overallScore = round($weightedSum / $denom, 2);
+            $rawOverallScore = round($weightedSum / $denom, 2);
         }
+
+        $deduction = max(0.0, (float) ($assignment->score_deduction_percent ?? 0));
+        $overallScore = $rawOverallScore !== null
+            ? round(max(0.0, min(100.0, $rawOverallScore - $deduction)), 2)
+            : null;
 
         $status = $allCompleted
             ? CollegeAssessmentAssignment::STATUS_COMPLETED
@@ -1110,6 +1248,7 @@ class CollegeAssessmentService
             'coding_score_percent' => $codingScore,
             'interview_session_id' => $int?->id,
             'interview_score_percent' => $intScore,
+            'raw_overall_score_percent' => $rawOverallScore,
             'overall_score_percent' => $overallScore,
             'started_at' => $startedAt,
             'completed_at' => $completedAt,

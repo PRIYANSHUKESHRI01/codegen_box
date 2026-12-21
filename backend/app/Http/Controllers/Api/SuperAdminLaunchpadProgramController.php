@@ -98,6 +98,8 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'starts_at' => $p->starts_at?->toIso8601String(),
                 'ends_at' => $p->ends_at?->toIso8601String(),
                 'published_at' => $p->published_at?->toIso8601String(),
+                'scores_published' => $p->areScoresPublished(),
+                'scores_published_at' => $p->scores_published_at?->toIso8601String(),
                 'enrolled_count' => (int) $p->enrolled_count,
                 'in_progress_count' => (int) $p->in_progress_count,
                 'completed_count' => (int) $p->completed_count,
@@ -158,7 +160,10 @@ class SuperAdminLaunchpadProgramController extends Controller
         $dataset = $this->service->resultsDataset($launchpadProgram, $filters);
 
         return response()->json([
-            'program' => $launchpadProgram,
+            'program' => [
+                ...$launchpadProgram->toArray(),
+                'scores_published' => $launchpadProgram->areScoresPublished(),
+            ],
             'summary' => $dataset['summary'],
             'rows' => $dataset['rows'],
         ]);
@@ -212,6 +217,32 @@ class SuperAdminLaunchpadProgramController extends Controller
         return response()->json([
             'message' => 'Program unpublished. Publishing again will restart the full countdown timer.',
             'program' => $unpublished,
+        ]);
+    }
+
+    public function publishScores(LaunchpadProgram $launchpadProgram): JsonResponse
+    {
+        $updated = $this->service->publishScores($launchpadProgram);
+
+        return response()->json([
+            'message' => 'Scores published! Students can now see their live assessment results & scores.',
+            'program' => [
+                ...$updated->toArray(),
+                'scores_published' => $updated->areScoresPublished(),
+            ],
+        ]);
+    }
+
+    public function unpublishScores(LaunchpadProgram $launchpadProgram): JsonResponse
+    {
+        $updated = $this->service->unpublishScores($launchpadProgram);
+
+        return response()->json([
+            'message' => 'Scores hidden from students while under review.',
+            'program' => [
+                ...$updated->toArray(),
+                'scores_published' => $updated->areScoresPublished(),
+            ],
         ]);
     }
 
@@ -317,6 +348,59 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'abandoned_locked' => $updated->isAbandonedLocked(),
                 'reaccess_granted' => $updated->reaccess_granted_at !== null,
                 'reaccess_count' => (int) $updated->reaccess_count,
+            ],
+        ]);
+    }
+
+    public function adjustScore(
+        Request $request,
+        LaunchpadProgram $launchpadProgram,
+        User $user,
+        CollegeAssessment $collegeAssessment,
+        CollegeAssessmentService $assessments
+    ): JsonResponse {
+        $enrollment = LaunchpadProgramEnrollment::query()
+            ->where('launchpad_program_id', $launchpadProgram->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $allowedIds = array_filter([
+            $enrollment->assessment_1_id,
+            $enrollment->assessment_2_id,
+            $enrollment->assessment_3_id,
+        ]);
+        abort_unless(in_array($collegeAssessment->id, $allowedIds, true), 404);
+
+        $validated = $request->validate([
+            'soft_skill_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'coding_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'interview_score_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'score_deduction_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:240'],
+            'reset_to_raw' => ['sometimes', 'boolean'],
+        ]);
+
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('college_assessment_id', $collegeAssessment->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $updated = $assessments->adjustScores($assignment, $request->user(), $validated);
+        $this->service->syncProgramProgress($launchpadProgram);
+
+        return response()->json([
+            'message' => "Marks updated for {$user->name} ({$collegeAssessment->title}). Live scorecards & student dashboard updated.",
+            'assignment' => [
+                'id' => $updated->id,
+                'status' => $updated->status,
+                'soft_skill_score_percent' => $updated->soft_skill_score_percent,
+                'coding_score_percent' => $updated->coding_score_percent,
+                'interview_score_percent' => $updated->interview_score_percent,
+                'raw_overall_score_percent' => $updated->raw_overall_score_percent,
+                'score_deduction_percent' => (float) ($updated->score_deduction_percent ?? 0),
+                'score_adjustment_reason' => $updated->score_adjustment_reason,
+                'score_adjusted_at' => $updated->score_adjusted_at?->toIso8601String(),
+                'overall_score_percent' => $updated->overall_score_percent,
             ],
         ]);
     }

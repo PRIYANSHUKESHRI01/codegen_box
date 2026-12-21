@@ -44,6 +44,7 @@ class LaunchpadProgram extends Model
         'starts_at',
         'ends_at',
         'published_at',
+        'scores_published_at',
         'created_by',
     ];
 
@@ -58,6 +59,7 @@ class LaunchpadProgram extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'published_at' => 'datetime',
+            'scores_published_at' => 'datetime',
         ];
     }
 
@@ -84,6 +86,11 @@ class LaunchpadProgram extends Model
     public function isPublished(): bool
     {
         return $this->status === self::STATUS_PUBLISHED;
+    }
+
+    public function areScoresPublished(): bool
+    {
+        return $this->scores_published_at !== null;
     }
 
     public function isClosed(): bool

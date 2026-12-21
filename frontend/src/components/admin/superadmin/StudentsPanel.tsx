@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Ban, CheckCircle2, RefreshCw, AlertTriangle, Download, KeyRound, FileSpreadsheet, ArrowRightLeft, X, Loader2 } from "lucide-react";
+import { Search, Ban, CheckCircle2, RefreshCw, AlertTriangle, Download, KeyRound, FileSpreadsheet, ArrowRightLeft, X, Loader2, Mail, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { downloadApiFile } from "@/lib/download";
 import { UserManageDrawer } from "./UserManageDrawer";
 import { ReadinessReportModal } from "./ReadinessReportModal";
+import { CollegePushMailModal } from "./CollegePushMailModal";
 import { formatDateTime, type ApiPage, type ApiPlatformUser } from "./types";
 import { MvProfileBadge } from "./MvProfileBadge";
 import { UniversityPicker, useDirectoryFacets } from "./DirectoryFilters";
@@ -59,6 +60,8 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
   const [mvSource, setMvSource] = useState<"" | "mellow_vault" | "aptrun_only">("");
   const [syncingMv, setSyncingMv] = useState(false);
   const [showReadinessModal, setShowReadinessModal] = useState(false);
+  const [activationStatus, setActivationStatus] = useState<"" | "pending" | "not_received" | "sent_pending" | "activated">("");
+  const [showPushMailModal, setShowPushMailModal] = useState(false);
 
   const filterBranches = useMemo(() => {
     if (!catalog) return [];
@@ -106,8 +109,9 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
     else if (readinessFilter === "needs_training") params.set("readiness_tier", "Needs Training");
     if (sortOrder) params.set("sort", sortOrder);
     if (mvSource) params.set("mv_source", mvSource);
+    if (activationStatus) params.set("activation_status", activationStatus);
     return params;
-  }, [affiliation, searchDebounced, collegeId, department, branchCode, readinessFilter, sortOrder, mvSource]);
+  }, [affiliation, searchDebounced, collegeId, department, branchCode, readinessFilter, sortOrder, mvSource, activationStatus]);
 
   const handleDownloadReport = async () => {
     setDownloading(true);
@@ -129,7 +133,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
 
   const load = useCallback(() => {
     const ticket = ++latest.current;
-    const askedFiltered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || mvSource);
+    const askedFiltered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || mvSource || activationStatus);
     setFetching(true);
     setError(null);
 
@@ -185,7 +189,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
       .finally(() => setLoadingMore(false));
   };
 
-  const filtered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || sortOrder || mvSource);
+  const filtered = Boolean(searchDebounced || collegeId || department || branchCode || affiliation !== "all" || readinessFilter || sortOrder || mvSource || activationStatus);
   const clearFilters = () => {
     setSearch("");
     setSearchDebounced("");
@@ -196,6 +200,7 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
     setReadinessFilter("");
     setSortOrder("");
     setMvSource("");
+    setActivationStatus("");
   };
 
   const handleSyncMvProfiles = async () => {
@@ -376,6 +381,29 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
             <option value="mellow_vault">Mellow Vault Synced</option>
             <option value="aptrun_only">AptRun Only (Null MV)</option>
           </select>
+          <select
+            aria-label="Filter by login activation state"
+            value={activationStatus}
+            onChange={(e) => setActivationStatus(e.target.value as "" | "pending" | "not_received" | "sent_pending" | "activated")}
+            className="rounded-control border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-primary outline-none focus:border-accent-primary"
+          >
+            <option value="">All Login States</option>
+            <option value="pending">Login Not Set (Pending)</option>
+            <option value="not_received">Email Not Received</option>
+            <option value="sent_pending">Email Sent · Login Pending</option>
+            <option value="activated">Login Set (Activated)</option>
+          </select>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowPushMailModal(true)}
+              title="Send 1-click password setup push emails college-wise to students who have not set their password yet (skips activated logins)"
+              className="inline-flex items-center gap-1.5 rounded-control bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-indigo-700 transition-colors cursor-pointer"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              <span>Push Password Mail</span>
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -574,15 +602,35 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
                     </td>
                     <td className="px-4 py-3 text-text-muted">{formatDateTime(s.created_at)}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 text-3xs font-bold px-2 py-0.5 rounded-full",
-                          s.is_blocked ? "bg-status-danger/15 text-status-danger" : "bg-status-success/15 text-status-success"
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-3xs font-bold px-2 py-0.5 rounded-full",
+                            s.is_blocked ? "bg-status-danger/15 text-status-danger" : "bg-status-success/15 text-status-success"
+                          )}
+                        >
+                          {s.is_blocked ? <Ban className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
+                          <span>{s.is_blocked ? "Blocked" : "Active"}</span>
+                        </span>
+                        {s.must_change_password === true && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                              s.credentials_email_sent_at
+                                ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                                : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                            )}
+                          >
+                            <Clock className="w-2.5 h-2.5" />
+                            {s.credentials_email_sent_at ? "Email Sent · Login Pending" : "Email Not Received"}
+                          </span>
                         )}
-                      >
-                        {s.is_blocked ? <Ban className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
-                        <span>{s.is_blocked ? "Blocked" : "Active"}</span>
-                      </span>
+                        {s.must_change_password === false && (
+                          <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Login Set
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -715,6 +763,23 @@ export function StudentsPanel({ triggerToast, readOnly = false }: { triggerToast
           affiliation={affiliation}
           onClose={() => setShowReadinessModal(false)}
           triggerToast={triggerToast}
+        />
+      )}
+
+      {showPushMailModal && (
+        <CollegePushMailModal
+          initialCollege={
+            collegeId && collegeId !== "none"
+              ? (() => {
+                  const found = facets?.colleges.find((c) => String(c.id) === collegeId);
+                  return found ? { id: found.id, name: found.name } : null;
+                })()
+              : null
+          }
+          initialDepartment={department}
+          onClose={() => setShowPushMailModal(false)}
+          triggerToast={triggerToast}
+          onSent={load}
         />
       )}
     </div>

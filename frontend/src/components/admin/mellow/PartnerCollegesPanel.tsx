@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/mellow/partnerColleges";
 import { ResetPasswordModal } from "@/components/admin/superadmin/ResetPasswordModal";
 import { DeleteCollegeModal } from "@/components/admin/superadmin/DeleteCollegeModal";
+import { CollegePushMailModal } from "@/components/admin/superadmin/CollegePushMailModal";
 import { Modal } from "@/components/ui/Modal";
 import { useBranchCatalog } from "@/lib/branches";
 import { cn } from "@/lib/utils";
@@ -135,6 +136,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
   const [editTarget, setEditTarget] = useState<College | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<College | null>(null);
   const [importCollege, setImportCollege] = useState<{ id: number; name: string } | null>(null);
+  const [pushMailCollege, setPushMailCollege] = useState<{ id: number; name: string } | null>(null);
   const [coordinatorsCollege, setCoordinatorsCollege] = useState<{ id: number; name: string } | null>(null);
   const [departmentsCollege, setDepartmentsCollege] = useState<{ id: number; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
@@ -261,6 +263,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
     onAdjustSeats: () => setSeatsCollege(col),
     onEndPlan: col.subscriptionStatus === "active" || col.subscriptionDaysRemaining !== null ? () => setEndPlanCollege({ id: Number(col.id), name: col.name }) : undefined,
     onImportStudents: () => setImportCollege({ id: Number(col.id), name: col.name }),
+    onPushStudentMail: canManageDetails ? () => setPushMailCollege({ id: Number(col.id), name: col.name }) : undefined,
     onDepartments: () => setDepartmentsCollege({ id: Number(col.id), name: col.name }),
     onCoordinators: () => setCoordinatorsCollege({ id: Number(col.id), name: col.name }),
     onToggleTpoBlock: () => handleToggleTpoBlock(col),
@@ -568,6 +571,15 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
         <Modal onClose={() => setImportCollege(null)} title={`Bulk Import for ${importCollege.name}`} subtitle="Add students to this college's roster" icon={Upload} size="2xl" closeOnBackdrop={false} bodyClassName="px-4 py-4 sm:px-6">
           <BulkImportStudentsPanel collegeId={importCollege.id} collegeName={importCollege.name} onCompleted={loadColleges} />
         </Modal>
+      )}
+
+      {pushMailCollege && (
+        <CollegePushMailModal
+          initialCollege={pushMailCollege}
+          onClose={() => setPushMailCollege(null)}
+          triggerToast={triggerToast}
+          onSent={loadColleges}
+        />
       )}
 
       <CollegeDepartmentsModal

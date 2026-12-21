@@ -330,9 +330,21 @@ class SoftSkillController extends Controller
         }
 
         $isCampusDrive = $driveAssignment !== null || ! empty($campusDriveSlug);
+        $collegeAssessmentScoresHidden = false;
+        if ($assessmentSlug) {
+            $ca = CollegeAssessment::where('slug', $assessmentSlug)->first(['id', 'scores_published_at']);
+            $collegeAssessmentScoresHidden = $ca === null || ! $ca->areScoresPublished();
+        } elseif ($graded->soft_skill_assessment_id) {
+            $collegeAssessmentScoresHidden = CollegeAssessment::query()
+                ->where('soft_skill_assessment_id', $graded->soft_skill_assessment_id)
+                ->where('status', '!=', CollegeAssessment::STATUS_DRAFT)
+                ->whereNull('scores_published_at')
+                ->exists();
+        }
+
         $minimal = (bool) ($validated['minimal'] ?? false) || $assessmentSlug !== null;
 
-        $sessionPayload = $isCampusDrive
+        $sessionPayload = ($isCampusDrive || $collegeAssessmentScoresHidden)
             ? [
                 'id' => $graded->id,
                 'status' => $graded->status,
@@ -500,7 +512,13 @@ class SoftSkillController extends Controller
             })
             ->exists();
 
-        if ($isCampusDrive) {
+        $isHiddenCollegeAssessment = CollegeAssessment::query()
+            ->where('soft_skill_assessment_id', $softSkillSession->soft_skill_assessment_id)
+            ->where('status', '!=', CollegeAssessment::STATUS_DRAFT)
+            ->whereNull('scores_published_at')
+            ->exists();
+
+        if ($isCampusDrive || $isHiddenCollegeAssessment) {
             $softSkillSession->loadMissing('assessment', 'proctoringSession');
 
             return response()->json([

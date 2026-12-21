@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -12,6 +13,7 @@ import {
   Lock,
   Mic,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Trophy,
 } from "lucide-react";
@@ -37,29 +39,46 @@ function AssessmentDetailContent() {
   const [error, setError] = useState<string | null>(null);
   const [startingModule, setStartingModule] = useState<"enter" | "soft_skills" | "coding" | "interview" | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!slug) {
       setError("Assessment link is missing a valid identifier.");
       setLoading(false);
       return;
     }
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get<{ assessment: StudentCollegeAssessment }>(
         `/assessments/${encodeURIComponent(slug)}`
       );
       setAssessment(res.assessment);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not load this assessment.");
+      if (!silent) setError(err instanceof ApiError ? err.message : "Could not load this assessment.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [slug]);
 
   useEffect(() => {
-    if (status === "ready") load();
+    if (status === "ready") load(false);
   }, [status, load]);
+
+  // Real-time refresh when student waits for SuperAdmin to publish scores
+  useEffect(() => {
+    if (status !== "ready" || !assessment) return;
+    const waitingPublication = !assessment.scores_published && (assessment.assignment_status === "completed" || assessment.modules_completed > 0);
+    if (!waitingPublication) return;
+
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, 10_000);
+    const onFocus = () => void load(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [status, assessment, load]);
 
   const handleEnterAssessment = async () => {
     if (!assessment) return;
@@ -160,7 +179,9 @@ function AssessmentDetailContent() {
   const blockedByProctoring = Boolean(assessment.blocked_by_proctoring);
   const abandonedLocked = Boolean(assessment.abandoned_locked);
   const reaccessGranted = Boolean(assessment.reaccess_granted);
+  const scoresPublished = Boolean(assessment.scores_published);
   const passedOverall =
+    scoresPublished &&
     !blockedByProctoring &&
     assessment.overall_score_percent !== null &&
     assessment.overall_score_percent >= assessment.passing_score_percent;
@@ -174,6 +195,20 @@ function AssessmentDetailContent() {
 
   const mainStageContent = (
     <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/dashboard/assessments"
+            className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface px-3.5 py-1.5 text-xs font-bold text-text-secondary shadow-subtle transition-all duration-150 hover:-translate-x-0.5 hover:border-indigo-500/40 hover:text-primary"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Campus Assessments
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-pill border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Dual-Camera Proctored · Single Sitting
+          </span>
+        </div>
+
         {abandonedLocked && (
           <div
             data-testid="assessment-abandoned-locked-banner"
@@ -276,17 +311,36 @@ function AssessmentDetailContent() {
               <div className="text-[11px] font-bold uppercase text-text-muted">Overall Score</div>
               <div className="flex items-center justify-end gap-1.5 text-2xl font-extrabold text-primary">
                 <Trophy className="h-5 w-5 text-amber-500" />
-                {assessment.overall_score_percent !== null ? `${assessment.overall_score_percent}%` : "Pending"}
+                {scoresPublished && assessment.overall_score_percent !== null
+                  ? `${assessment.overall_score_percent}%`
+                  : assessment.modules_completed > 0 || assessment.assignment_status === "completed"
+                    ? "Under Review"
+                    : "Pending"}
               </div>
-              {assessment.overall_score_percent !== null && (
+              {scoresPublished && assessment.overall_score_percent !== null && (
                 <div className={cn("text-[11px] font-bold", passedOverall ? "text-emerald-600" : "text-amber-600")}>
                   {passedOverall ? "Qualified" : "Below Benchmark"}
+                </div>
+              )}
+              {!scoresPublished && (assessment.modules_completed > 0 || assessment.assignment_status === "completed") && (
+                <div data-testid="student-scores-pending-badge" className="text-[11px] font-bold text-amber-600">
+                  Awaiting SuperAdmin Publication
+                </div>
+              )}
+              {scoresPublished && (assessment.score_deduction_percent ?? 0) > 0 && (
+                <div
+                  data-testid="student-score-adjustment-badge"
+                  className="text-[10px] font-bold text-rose-600"
+                  title={assessment.score_adjustment_reason ?? undefined}
+                >
+                  Penalty -{assessment.score_deduction_percent}%
+                  {assessment.raw_overall_score_percent != null ? ` (from ${assessment.raw_overall_score_percent}%)` : ""}
                 </div>
               )}
             </div>
             <button
               type="button"
-              onClick={load}
+              onClick={() => void load(false)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs font-bold text-text-secondary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary active:scale-[0.98]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -310,6 +364,15 @@ function AssessmentDetailContent() {
           </div>
         </div>
 
+        {scoresPublished && (assessment.score_deduction_percent ?? 0) > 0 && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2">
+            <span>
+              <strong>Proctoring Score Adjustment:</strong> -{assessment.score_deduction_percent}% deducted by SuperAdmin
+              {assessment.score_adjustment_reason ? ` (${assessment.score_adjustment_reason})` : ""}.
+            </span>
+          </div>
+        )}
+
         {!abandonedLocked && !blockedByProctoring && assessment.assignment_status !== "completed" && (
           <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 px-4 py-3 text-xs text-text-secondary flex items-start gap-2.5">
             <Lock className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
@@ -319,11 +382,82 @@ function AssessmentDetailContent() {
           </div>
         )}
 
+        {/* Single-Sitting Flow Stepper */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 rounded-2xl border border-border-subtle bg-surface/80 p-3.5 shadow-subtle">
+          {[
+            {
+              show: ss.enabled,
+              num: 1,
+              label: "Soft Skills",
+              done: ss.enabled && ss.completed,
+              active: ss.enabled && !ss.completed && !abandonedLocked && !blockedByProctoring,
+            },
+            {
+              show: coding.enabled,
+              num: ss.enabled ? 2 : 1,
+              label: "Coding Round",
+              done: coding.enabled && coding.completed,
+              active: (!ss.enabled || ss.completed) && coding.enabled && !coding.completed && !abandonedLocked && !blockedByProctoring,
+            },
+            {
+              show: iv.enabled,
+              num: (ss.enabled ? 1 : 0) + (coding.enabled ? 1 : 0) + 1,
+              label: "AI Interview",
+              done: iv.enabled && iv.completed,
+              active: (!ss.enabled || ss.completed) && (!coding.enabled || coding.completed) && iv.enabled && !iv.completed && !abandonedLocked && !blockedByProctoring,
+            },
+          ]
+            .filter((step) => step.show)
+            .map((step) => (
+              <div
+                key={step.label}
+                className={cn(
+                  "flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition-all",
+                  step.done
+                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800"
+                    : step.active
+                      ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-800 shadow-xs"
+                      : abandonedLocked || blockedByProctoring
+                        ? "border-rose-500/30 bg-rose-500/5 text-rose-700"
+                        : "border-border-subtle bg-surface-muted/40 text-text-muted"
+                )}
+              >
+                <div className="flex items-center gap-2 font-bold">
+                  <span
+                    className={cn(
+                      "inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold",
+                      step.done
+                        ? "bg-emerald-600 text-white"
+                        : step.active
+                          ? "bg-indigo-600 text-white"
+                          : abandonedLocked || blockedByProctoring
+                            ? "bg-rose-600 text-white"
+                            : "bg-surface text-text-muted border border-border-subtle"
+                    )}
+                  >
+                    {step.num}
+                  </span>
+                  <span>{step.label}</span>
+                </div>
+                <span className="text-[10px] font-extrabold uppercase">
+                  {step.done
+                    ? "Submitted"
+                    : abandonedLocked || blockedByProctoring
+                      ? "Locked"
+                      : step.active
+                        ? "Next Up"
+                        : "Auto-Starts"}
+                </span>
+              </div>
+            ))}
+        </div>
+
         {/* Stage Cards */}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-3">
           {ss.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-blue-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-blue-500/40 hover:shadow-md">
-              <div className="space-y-3">
+            <div className="group relative overflow-hidden flex flex-col justify-between rounded-2xl border border-blue-500/25 bg-gradient-to-br from-blue-50/60 via-surface to-indigo-50/30 p-5 shadow-[0_12px_28px_-14px_rgba(59,130,246,0.22)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-[0_20px_38px_-14px_rgba(59,130,246,0.3)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-500 to-indigo-500" />
+              <div className="space-y-3 pt-0.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-blue-500/10 px-2.5 py-1 text-xs font-bold text-blue-700">
                     <Sparkles className="h-3.5 w-3.5" /> Soft Skills
@@ -341,10 +475,12 @@ function AssessmentDetailContent() {
                   <div className="flex items-center gap-1.5 rounded-lg bg-rose-500/10 p-2.5 text-xs font-bold text-rose-700">
                     <Lock className="h-3.5 w-3.5" /> Locked by Proctoring (Score: 0%)
                   </div>
-                ) : ss.completed && ss.score_percent !== null ? (
+                ) : ss.completed ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 p-2.5 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-4 w-4" />
-                    Completed: {ss.score_percent}%
+                    {scoresPublished && ss.score_percent !== null
+                      ? `Completed: ${ss.score_percent}%`
+                      : "Submitted — Result Under Review"}
                   </div>
                 ) : null}
               </div>
@@ -374,8 +510,9 @@ function AssessmentDetailContent() {
           )}
 
           {coding.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-violet-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-violet-500/40 hover:shadow-md">
-              <div className="space-y-3">
+            <div className="group relative overflow-hidden flex flex-col justify-between rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-50/60 via-surface to-fuchsia-50/25 p-5 shadow-[0_12px_28px_-14px_rgba(139,92,246,0.22)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-violet-500/50 hover:shadow-[0_20px_38px_-14px_rgba(139,92,246,0.3)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-violet-500 to-fuchsia-500" />
+              <div className="space-y-3 pt-0.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-violet-500/10 px-2.5 py-1 text-xs font-bold text-violet-700">
                     <Code2 className="h-3.5 w-3.5" /> Coding Test
@@ -391,10 +528,12 @@ function AssessmentDetailContent() {
                   <div className="flex items-center gap-1.5 rounded-lg bg-surface-muted p-2.5 text-xs text-text-muted">
                     <Lock className="h-3.5 w-3.5" /> Auto-starts immediately on the same screen after Soft Skills.
                   </div>
-                ) : coding.score_percent !== null ? (
+                ) : coding.completed ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 p-2.5 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-4 w-4" />
-                    Score: {coding.score_percent}% ({coding.points ?? 0}/{coding.max_points ?? 0} pts)
+                    {scoresPublished && coding.score_percent !== null
+                      ? `Score: ${coding.score_percent}% (${coding.points ?? 0}/${coding.max_points ?? 0} pts)`
+                      : "Submitted — Result Under Review"}
                   </div>
                 ) : (
                   <p className="text-xs text-text-muted">Runs seamlessly inside your continuous proctored workspace.</p>
@@ -430,8 +569,9 @@ function AssessmentDetailContent() {
           )}
 
           {iv.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-emerald-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-emerald-500/40 hover:shadow-md">
-              <div className="space-y-3">
+            <div className="group relative overflow-hidden flex flex-col justify-between rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-50/60 via-surface to-teal-50/25 p-5 shadow-[0_12px_28px_-14px_rgba(16,185,129,0.22)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-[0_20px_38px_-14px_rgba(16,185,129,0.3)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-emerald-500 to-teal-500" />
+              <div className="space-y-3 pt-0.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700">
                     <Mic className="h-3.5 w-3.5" /> AI Interview
@@ -450,9 +590,11 @@ function AssessmentDetailContent() {
                 ) : iv.completed ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 p-2.5 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-4 w-4" />
-                    {iv.scoring_pending
-                      ? "Submitted — AI evaluation in progress"
-                      : `Completed: ${iv.score_percent ?? 0}%`}
+                    {!scoresPublished
+                      ? "Submitted — Result Under Review"
+                      : iv.scoring_pending
+                        ? "Submitted — AI evaluation in progress"
+                        : `Completed: ${iv.score_percent ?? 0}%`}
                   </div>
                 ) : (
                   <p className="text-xs text-text-muted">Voice-based AI technical &amp; HR interview round.</p>

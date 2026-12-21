@@ -13,10 +13,13 @@ import {
   HardDrive,
   Layers,
   Loader2,
+  LogOut,
   RefreshCw,
+  Rocket,
   Server,
   ShieldAlert,
   Sliders,
+  Sparkles,
   Terminal,
   Wrench,
   Zap,
@@ -26,6 +29,8 @@ import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { Toggle } from "@/components/ui/Toggle";
 import { type ToastTrigger } from "@/lib/toast";
+import { confirmDialog } from "@/lib/dialogs";
+import { CURRENT_BUILD_ID, purgeBrowserCaches } from "@/lib/releaseSync";
 
 interface JudgeNodeStatus {
   name: string;
@@ -96,6 +101,15 @@ interface FeatureFlag {
   updated_at: string;
 }
 
+interface ClientReleaseSummary {
+  cache_epoch: number;
+  force_logout_epoch: number;
+  notice: string | null;
+  active_sessions: number;
+  updated_at: string | null;
+  server_timestamp: string;
+}
+
 const TELEMETRY_REFRESH_MS = 10_000;
 
 const SERVICE_ICON: Record<string, LucideIcon> = {
@@ -140,6 +154,10 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
   const [flagsLoading, setFlagsLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
+  const [clientRelease, setClientRelease] = useState<ClientReleaseSummary | null>(null);
+  const [releaseActionLoading, setReleaseActionLoading] = useState<"cache" | "logout" | null>(null);
+  const [releaseNoticeInput, setReleaseNoticeInput] = useState("");
+
   const loadHealth = useCallback(
     (silent = false) => {
       if (!silent) setLoading(true);
@@ -163,10 +181,20 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
       .finally(() => setFlagsLoading(false));
   }, [triggerToast]);
 
+  const loadClientRelease = useCallback(() => {
+    api
+      .get<ClientReleaseSummary>("/superadmin/infrastructure/client-release")
+      .then(setClientRelease)
+      .catch(() => {
+        /* keep UI smooth if endpoint unavailable in legacy/mocked environment */
+      });
+  }, []);
+
   useEffect(() => {
     loadHealth();
     loadFlags();
-  }, [loadHealth, loadFlags]);
+    loadClientRelease();
+  }, [loadHealth, loadFlags, loadClientRelease]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -200,6 +228,51 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
       triggerToast(err instanceof ApiError ? err.message : "Failed to update flag.", "error");
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleGlobalCacheClear = async () => {
+    if (readOnly || releaseActionLoading) return;
+    setReleaseActionLoading("cache");
+    try {
+      const res = await api.post<{ message: string; release: ClientReleaseSummary }>(
+        "/superadmin/infrastructure/clear-client-cache",
+        releaseNoticeInput.trim() ? { notice: releaseNoticeInput.trim() } : {}
+      );
+      setClientRelease(res.release);
+      await purgeBrowserCaches({ clearAuth: false });
+      triggerToast(res.message);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to trigger global browser cache clear.", "error");
+    } finally {
+      setReleaseActionLoading(null);
+    }
+  };
+
+  const handleForceLogoutAll = async () => {
+    if (readOnly || releaseActionLoading) return;
+    const confirmed = await confirmDialog({
+      title: "Force Clear Cache & Sign Out Everyone?",
+      message:
+        "This will revoke all active user tokens across AptRun (keeping your current SuperAdmin session active), wipe cached browser data on all clients, and send everyone back to the login screen to boot fresh production code.",
+      confirmLabel: "Yes, Clear Cache & Sign Out All",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    setReleaseActionLoading("logout");
+    try {
+      const res = await api.post<{ message: string; revoked_tokens: number; release: ClientReleaseSummary }>(
+        "/superadmin/infrastructure/force-logout-all",
+        releaseNoticeInput.trim() ? { notice: releaseNoticeInput.trim() } : {}
+      );
+      setClientRelease(res.release);
+      await purgeBrowserCaches({ clearAuth: false });
+      triggerToast(res.message);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to force-logout active sessions.", "error");
+    } finally {
+      setReleaseActionLoading(null);
     }
   };
 
@@ -522,6 +595,102 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
             )}
           </>
         ) : null}
+      </section>
+
+      {/* Global Browser Cache & Release Rollout Control */}
+      <section
+        data-testid="infra-client-release-panel"
+        className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-4"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-primary flex items-center gap-2">
+              <Rocket className="w-4 h-4 text-indigo-500" />
+              <span>Browser Cache &amp; Release Rollout Control</span>
+            </h2>
+            <p className="text-2xs text-text-muted mt-1 leading-relaxed">
+              Every frontend deploy automatically stamps <code className="font-mono text-primary">/build-meta.json</code> and sets{" "}
+              <code className="font-mono text-primary">no-store</code> on HTML shells. Trigger an instant global browser refresh or
+              emergency session reset across all connected users below.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadClientRelease}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-border-subtle bg-elevated hover:bg-surface-hover text-xs font-semibold text-primary transition-colors self-start"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Sync Status
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle">
+            <span className="text-3xs font-semibold text-text-muted uppercase tracking-wider block">Active Build ID</span>
+            <span className="text-xs font-bold font-mono text-primary mt-1 block truncate" title={CURRENT_BUILD_ID}>
+              {CURRENT_BUILD_ID}
+            </span>
+          </div>
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle">
+            <span className="text-3xs font-semibold text-text-muted uppercase tracking-wider block">Cache Epoch</span>
+            <span className="text-sm font-black font-mono text-indigo-600 dark:text-indigo-300 mt-1 block">
+              v{clientRelease?.cache_epoch ?? 1}
+            </span>
+          </div>
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle">
+            <span className="text-3xs font-semibold text-text-muted uppercase tracking-wider block">Force-Logout Epoch</span>
+            <span className="text-sm font-black font-mono text-rose-600 dark:text-rose-300 mt-1 block">
+              #{clientRelease?.force_logout_epoch ?? 1}
+            </span>
+          </div>
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle">
+            <span className="text-3xs font-semibold text-text-muted uppercase tracking-wider block">Active Login Tokens</span>
+            <span className="text-sm font-black font-mono text-primary mt-1 block">
+              {clientRelease ? clientRelease.active_sessions : "—"}
+            </span>
+          </div>
+        </div>
+
+        {!readOnly && (
+          <div className="pt-2 border-t border-border-subtle flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <input
+              type="text"
+              value={releaseNoticeInput}
+              onChange={(e) => setReleaseNoticeInput(e.target.value)}
+              maxLength={250}
+              placeholder="Optional release note shown to users (e.g. Updated contest & assessment engine)"
+              className="flex-1 px-3 py-2 rounded-control border border-border-subtle bg-elevated/50 text-xs text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={releaseActionLoading !== null}
+                onClick={() => void handleGlobalCacheClear()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {releaseActionLoading === "cache" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>Clear All Users&apos; Cache</span>
+              </button>
+              <button
+                type="button"
+                disabled={releaseActionLoading !== null}
+                onClick={() => void handleForceLogoutAll()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control border border-rose-500/35 bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {releaseActionLoading === "logout" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="w-3.5 h-3.5" />
+                )}
+                <span>Force Cache Clear &amp; Logout Everyone</span>
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Platform Feature Flags */}

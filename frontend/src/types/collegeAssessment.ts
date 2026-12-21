@@ -118,6 +118,8 @@ export interface CollegeAssessmentSummaryItem {
   title: string;
   description: string | null;
   status: CollegeAssessmentStatus;
+  scores_published?: boolean;
+  scores_published_at?: string | null;
   starts_at: string | null;
   ends_at: string | null;
   published_at: string | null;
@@ -127,6 +129,10 @@ export interface CollegeAssessmentSummaryItem {
   abandoned_lock_reason?: string | null;
   reaccess_granted?: boolean;
   reaccess_count?: number;
+  raw_overall_score_percent?: number | null;
+  score_deduction_percent?: number;
+  score_adjustment_reason?: string | null;
+  score_adjusted_at?: string | null;
   campaign_locked?: boolean;
   campaign_lock_reason?: string | null;
   passing_score_percent: number;
@@ -156,6 +162,10 @@ export interface CollegeAssessmentAssignmentRow {
   abandoned_lock_reason?: string | null;
   reaccess_granted?: boolean;
   reaccess_count?: number;
+  raw_overall_score_percent?: number | null;
+  score_deduction_percent?: number;
+  score_adjustment_reason?: string | null;
+  score_adjusted_at?: string | null;
   soft_skill_score_percent: number | null;
   coding_points: number | null;
   coding_max_points: number | null;
@@ -184,6 +194,8 @@ export interface StudentCollegeAssessment {
   title: string;
   description: string | null;
   status: CollegeAssessmentStatus;
+  scores_published?: boolean;
+  scores_published_at?: string | null;
   is_open: boolean;
   starts_at: string | null;
   ends_at: string | null;
@@ -193,6 +205,10 @@ export interface StudentCollegeAssessment {
   abandoned_lock_reason?: string | null;
   reaccess_granted?: boolean;
   reaccess_count?: number;
+  raw_overall_score_percent?: number | null;
+  score_deduction_percent?: number;
+  score_adjustment_reason?: string | null;
+  score_adjusted_at?: string | null;
   campaign_locked?: boolean;
   campaign_lock_reason?: string | null;
   passing_score_percent: number;
@@ -258,6 +274,8 @@ export interface LaunchpadProgramSummary {
   description: string | null;
   track: LaunchpadTrack;
   status: LaunchpadStatus;
+  scores_published?: boolean;
+  scores_published_at?: string | null;
   duration_days: number;
   min_readiness_percent: number;
   passing_score_percent: number;
@@ -281,6 +299,10 @@ export interface LaunchpadAssessmentSlotSummary {
   abandoned_lock_reason?: string | null;
   reaccess_granted?: boolean;
   reaccess_count?: number;
+  raw_overall_score_percent?: number | null;
+  score_deduction_percent?: number;
+  score_adjustment_reason?: string | null;
+  score_adjusted_at?: string | null;
   overall_score_percent: number | null;
   soft_skill_score_percent: number | null;
   coding_score_percent: number | null;
@@ -361,6 +383,10 @@ export interface LaunchpadStudentProctoringPayload {
     abandoned_lock_reason?: string | null;
     reaccess_granted?: boolean;
     reaccess_count?: number;
+    raw_overall_score_percent?: number | null;
+    score_deduction_percent?: number;
+    score_adjustment_reason?: string | null;
+    score_adjusted_at?: string | null;
     overall_score_percent: number | null;
     rounds: LaunchpadProctoringRoundBreakdown[];
   }>;
@@ -375,6 +401,8 @@ export interface StudentLaunchpadCampaign {
   description: string | null;
   track: LaunchpadTrack;
   status: LaunchpadStatus;
+  scores_published?: boolean;
+  scores_published_at?: string | null;
   is_open: boolean;
   duration_days: number;
   starts_at: string | null;
@@ -400,7 +428,11 @@ export interface StudentLaunchpadCampaign {
     abandoned_locked?: boolean;
     abandoned_lock_reason?: string | null;
     reaccess_granted?: boolean;
+    scores_published?: boolean;
     lock_reason?: string | null;
+    raw_overall_score_percent?: number | null;
+    score_deduction_percent?: number;
+    score_adjustment_reason?: string | null;
     overall_score_percent: number | null;
     soft_skill_score_percent: number | null;
     coding_score_percent: number | null;

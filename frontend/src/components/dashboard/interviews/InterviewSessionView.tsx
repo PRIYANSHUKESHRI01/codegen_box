@@ -1578,6 +1578,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
                     elapsedSeconds={completionElapsedSeconds}
                     reattempting={reattempting}
                     disableReattempt={isCampusFlow}
+                    hideScore={isCampusFlow || Boolean(result?.hide_score)}
                     onReattempt={handleReattempt}
                     onRetryScoring={handleRetryScoring}
                     onBack={() => {

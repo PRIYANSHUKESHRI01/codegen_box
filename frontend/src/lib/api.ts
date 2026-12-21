@@ -1,4 +1,5 @@
 import { getToken } from "./auth";
+import { observeReleaseHeaders, syncReleaseBaselineFromHeaders } from "./releaseSync";
 import { ACCOUNT_BLOCKED_CODE, OFFICE_WIFI_REQUIRED_CODE, OUTSIDE_WORKING_HOURS_CODE, announceSessionEnded } from "./sessionEvents";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api";
@@ -72,6 +73,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
   });
 
+  if (
+    path === "/superadmin/infrastructure/clear-client-cache" ||
+    path === "/superadmin/infrastructure/force-logout-all"
+  ) {
+    syncReleaseBaselineFromHeaders(res.headers);
+  } else {
+    observeReleaseHeaders(res.headers);
+  }
+
   if (!res.ok) return throwForFailedResponse(res, !!token);
 
   maybeNotifyStatsChanged(path, options.method);
@@ -93,6 +103,15 @@ async function requestFormData<T>(path: string, formData: FormData): Promise<T> 
     body: formData,
   });
 
+  if (
+    path === "/superadmin/infrastructure/clear-client-cache" ||
+    path === "/superadmin/infrastructure/force-logout-all"
+  ) {
+    syncReleaseBaselineFromHeaders(res.headers);
+  } else {
+    observeReleaseHeaders(res.headers);
+  }
+
   if (!res.ok) return throwForFailedResponse(res, !!token);
 
   return (await res.json().catch(() => null)) as T;
@@ -107,6 +126,15 @@ async function requestBlob(path: string): Promise<Blob> {
   const res = await fetch(`${API_URL}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+
+  if (
+    path === "/superadmin/infrastructure/clear-client-cache" ||
+    path === "/superadmin/infrastructure/force-logout-all"
+  ) {
+    syncReleaseBaselineFromHeaders(res.headers);
+  } else {
+    observeReleaseHeaders(res.headers);
+  }
 
   if (!res.ok) return throwForFailedResponse(res, !!token);
 

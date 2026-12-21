@@ -41,7 +41,10 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => [
+        'X-AptRun-Cache-Epoch',
+        'X-AptRun-Logout-Epoch',
+    ],
 
     'max_age' => 0,
 

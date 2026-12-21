@@ -10,6 +10,8 @@ export type CredentialEmailStatus = "not_received" | "sent" | "failed" | "activa
 export interface CredentialSummary {
   total_students: number;
   email_sent: number;
+  pending_activation?: number;
+  sent_pending?: number;
   not_received: number;
   failed: number;
   activated: number;
@@ -51,9 +53,12 @@ interface CredentialDeliveryTrackerProps {
   collegeId?: number;
   collegeName: string;
   premium?: boolean;
+  initialStatus?: "not_received" | "pending_activation" | "sent" | "activated" | "all";
+  departmentFilter?: string;
   selectedImportId: number | null;
   onSelectImportId: (importId: number | null) => void;
   refreshKey?: number;
+  onChanged?: () => void;
 }
 
 function basePath(collegeId?: number) {
@@ -65,8 +70,9 @@ function formatShortDate(iso: string | null) {
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-const STATUS_TABS: { id: "not_received" | "sent" | "activated" | "all"; label: string }[] = [
+const STATUS_TABS: { id: "not_received" | "pending_activation" | "sent" | "activated" | "all"; label: string }[] = [
   { id: "not_received", label: "Not Received" },
+  { id: "pending_activation", label: "Login Not Set" },
   { id: "sent", label: "Email Sent" },
   { id: "activated", label: "Password Reset Done" },
   { id: "all", label: "All Students" },
@@ -76,19 +82,23 @@ export function CredentialDeliveryTracker({
   collegeId,
   collegeName,
   premium = false,
+  initialStatus = "not_received",
+  departmentFilter = "",
   selectedImportId,
   onSelectImportId,
   refreshKey = 0,
+  onChanged,
 }: CredentialDeliveryTrackerProps) {
   const [summary, setSummary] = useState<CredentialSummary | null>(null);
   const [importOptions, setImportOptions] = useState<CredentialImportOption[]>([]);
   const [students, setStudents] = useState<CredentialStudentRow[]>([]);
-  const [statusFilter, setStatusFilter] = useState<"not_received" | "sent" | "activated" | "all">("not_received");
+  const [statusFilter, setStatusFilter] = useState<"not_received" | "pending_activation" | "sent" | "activated" | "all">(initialStatus);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [resendingAll, setResendingAll] = useState(false);
+  const [pushingMode, setPushingMode] = useState<"not_received" | "pending_activation" | null>(null);
   const [resendingIds, setResendingIds] = useState<Record<number, boolean>>({});
   const [notice, setNotice] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
 
@@ -100,6 +110,7 @@ export function CredentialDeliveryTracker({
       params.set("page", String(page));
       params.set("per_page", "20");
       if (selectedImportId) params.set("import_id", String(selectedImportId));
+      if (departmentFilter) params.set("department", departmentFilter);
       if (search.trim()) params.set("search", search.trim());
 
       const res = await api.get<CredentialStatusResponse>(`${basePath(collegeId)}/credential-status?${params.toString()}`);
@@ -116,27 +127,35 @@ export function CredentialDeliveryTracker({
     } finally {
       setLoading(false);
     }
-  }, [collegeId, page, search, selectedImportId, statusFilter]);
+  }, [collegeId, departmentFilter, page, search, selectedImportId, statusFilter]);
 
   useEffect(() => {
     void fetchStatus();
   }, [fetchStatus, refreshKey]);
 
-  const handleBulkResend = async () => {
+  const handleBulkResend = async (mode: "not_received" | "pending_activation" = "not_received") => {
     setResendingAll(true);
+    setPushingMode(mode);
     setNotice(null);
     try {
+      const body: Record<string, unknown> = {};
+      if (selectedImportId) body.import_id = selectedImportId;
+      if (departmentFilter) body.department = departmentFilter;
+      if (mode === "pending_activation") body.target_mode = "pending_activation";
+
       const res = await api.post<{ queued: number; summary?: CredentialSummary; message: string }>(
         `${basePath(collegeId)}/resend-credentials`,
-        selectedImportId ? { import_id: selectedImportId } : {}
+        body
       );
       if (res.summary) setSummary(res.summary);
       setNotice({ text: res.message, tone: "ok" });
+      onChanged?.();
       await fetchStatus();
     } catch (err) {
       setNotice({ text: err instanceof ApiError ? err.message : "Failed to re-send login emails.", tone: "warn" });
     } finally {
       setResendingAll(false);
+      setPushingMode(null);
     }
   };
 
@@ -152,6 +171,7 @@ export function CredentialDeliveryTracker({
       }>(`${basePath(collegeId)}/${student.id}/resend-credentials`, {});
       if (res.summary) setSummary(res.summary);
       setNotice({ text: res.message, tone: res.emailed ? "ok" : "warn" });
+      onChanged?.();
       await fetchStatus();
     } catch (err) {
       setNotice({ text: err instanceof ApiError ? err.message : `Could not re-send to ${student.email}.`, tone: "warn" });
@@ -161,6 +181,8 @@ export function CredentialDeliveryTracker({
   };
 
   if (!summary) return null;
+
+  const pendingActivationCount = summary.pending_activation ?? Math.max(0, summary.total_students - summary.activated);
 
   return (
     <div
@@ -194,12 +216,24 @@ export function CredentialDeliveryTracker({
           {summary.not_received > 0 && (
             <button
               type="button"
-              onClick={() => void handleBulkResend()}
+              onClick={() => void handleBulkResend("not_received")}
               disabled={resendingAll}
               className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-accent-primary-hover disabled:opacity-50"
             >
-              {resendingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              {pushingMode === "not_received" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               <span>Re-send to All Not Received ({summary.not_received})</span>
+            </button>
+          )}
+          {pendingActivationCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleBulkResend("pending_activation")}
+              disabled={resendingAll}
+              title={`Send password setup push email to all ${pendingActivationCount} students who have not set their password yet (${summary.activated} already activated will be skipped).`}
+              className="inline-flex items-center gap-1.5 rounded-control bg-indigo-600 px-3 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {pushingMode === "pending_activation" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+              <span>Push Mail to Not Activated ({pendingActivationCount})</span>
             </button>
           )}
         </div>

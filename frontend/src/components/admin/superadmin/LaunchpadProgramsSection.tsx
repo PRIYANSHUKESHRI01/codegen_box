@@ -86,6 +86,93 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
   const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedStudentRow, setSelectedStudentRow] = useState<LaunchpadResultRow | null>(null);
   const [grantingReaccessKey, setGrantingReaccessKey] = useState<string | null>(null);
+  const [adjustingSlotIdx, setAdjustingSlotIdx] = useState<number | null>(null);
+  const [adjustSoftSkill, setAdjustSoftSkill] = useState("");
+  const [adjustCoding, setAdjustCoding] = useState("");
+  const [adjustInterview, setAdjustInterview] = useState("");
+  const [adjustDeduction, setAdjustDeduction] = useState("0");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [savingAdjustment, setSavingAdjustment] = useState(false);
+
+  const openAdjustSlot = (idx: number, slot: LaunchpadResultRow["assessment_1"]) => {
+    setAdjustingSlotIdx(idx);
+    setAdjustSoftSkill(slot.soft_skill_score_percent !== null ? String(slot.soft_skill_score_percent) : "");
+    setAdjustCoding(slot.coding_score_percent !== null ? String(slot.coding_score_percent) : "");
+    setAdjustInterview(slot.interview_score_percent !== null ? String(slot.interview_score_percent) : "");
+    setAdjustDeduction(String(slot.score_deduction_percent ?? 0));
+    setAdjustReason(slot.score_adjustment_reason ?? "");
+  };
+
+  const handleSaveSlotAdjustment = async (
+    userId: number,
+    collegeAssessmentId: number,
+    slotNum: number,
+    resetToRaw = false
+  ) => {
+    if (!resultsSlug) return;
+    try {
+      setSavingAdjustment(true);
+      const payload = resetToRaw
+        ? { reset_to_raw: true }
+        : {
+            ...(adjustSoftSkill.trim() !== "" ? { soft_skill_score_percent: Number(adjustSoftSkill) } : {}),
+            ...(adjustCoding.trim() !== "" ? { coding_score_percent: Number(adjustCoding) } : {}),
+            ...(adjustInterview.trim() !== "" ? { interview_score_percent: Number(adjustInterview) } : {}),
+            score_deduction_percent: Number(adjustDeduction || 0),
+            reason: adjustReason.trim() || null,
+          };
+      const res = await api.post<{
+        message: string;
+        assignment: {
+          status: LaunchpadResultRow["assessment_1"]["status"];
+          soft_skill_score_percent: number | null;
+          coding_score_percent: number | null;
+          interview_score_percent: number | null;
+          raw_overall_score_percent: number | null;
+          score_deduction_percent: number;
+          score_adjustment_reason: string | null;
+          score_adjusted_at: string | null;
+          overall_score_percent: number | null;
+        };
+      }>(
+        `/superadmin/launchpad-programs/${encodeURIComponent(resultsSlug)}/students/${userId}/adjust-score/${collegeAssessmentId}`,
+        payload
+      );
+      triggerToast(res.message || `Marks updated for Assessment ${slotNum}.`, "success");
+      setAdjustingSlotIdx(null);
+      await loadResults(resultsSlug);
+      setSelectedStudentRow((prev) => {
+        if (!prev || prev.student.id !== userId) return prev;
+        const slotKey = `assessment_${slotNum}` as "assessment_1" | "assessment_2" | "assessment_3";
+        const updatedSlot = {
+          ...prev[slotKey],
+          status: res.assignment.status,
+          soft_skill_score_percent: res.assignment.soft_skill_score_percent,
+          coding_score_percent: res.assignment.coding_score_percent,
+          interview_score_percent: res.assignment.interview_score_percent,
+          raw_overall_score_percent: res.assignment.raw_overall_score_percent,
+          score_deduction_percent: res.assignment.score_deduction_percent,
+          score_adjustment_reason: res.assignment.score_adjustment_reason,
+          score_adjusted_at: res.assignment.score_adjusted_at,
+          overall_score_percent: res.assignment.overall_score_percent,
+        };
+        const updatedRow = { ...prev, [slotKey]: updatedSlot };
+        const scores = [
+          updatedRow.assessment_1.overall_score_percent,
+          updatedRow.assessment_2.overall_score_percent,
+          updatedRow.assessment_3.overall_score_percent,
+        ].filter((v): v is number => v !== null);
+        updatedRow.program_avg_score = scores.length
+          ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100
+          : null;
+        return updatedRow;
+      });
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update marks.", "error");
+    } finally {
+      setSavingAdjustment(false);
+    }
+  };
 
   const handleGrantReaccess = async (
     userId: number,
@@ -279,6 +366,27 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
       await loadPrograms();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to unpublish campaign.", "error");
+    } finally {
+      setBusyActionKey(null);
+    }
+  };
+
+  const handleToggleScoresPublished = async (slug: string, publish: boolean) => {
+    try {
+      setBusyActionKey(`scores:${slug}`);
+      const endpoint = publish ? "publish-scores" : "unpublish-scores";
+      const res = await api.post<{ message: string; program?: LaunchpadProgramSummary }>(
+        `/superadmin/launchpad-programs/${slug}/${endpoint}`
+      );
+      triggerToast(res.message || (publish ? "Scores published to students." : "Scores hidden from students."), "success");
+      setPrograms((prev) =>
+        prev.map((item) => (item.slug === slug ? { ...item, scores_published: publish } : item))
+      );
+      if (resultsSlug === slug) {
+        setResultsProgram((prev) => (prev ? { ...prev, scores_published: publish } : prev));
+      }
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to update score visibility.", "error");
     } finally {
       setBusyActionKey(null);
     }
@@ -529,19 +637,31 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                       {isTech ? <Code2 className="h-3 w-3" /> : <Briefcase className="h-3 w-3" />}
                       {isTech ? "Tech Track (21 Days)" : "Non-Tech Track (5 Days)"}
                     </span>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
-                        p.status === "published" && "bg-emerald-500/15 text-emerald-700",
-                        p.status === "draft" && "bg-amber-500/15 text-amber-700",
-                        p.status === "closed" && "bg-slate-500/15 text-slate-600"
-                      )}
-                    >
-                      {p.status === "published" && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                      )}
-                      {p.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-[10px] font-bold uppercase",
+                          p.scores_published
+                            ? "bg-emerald-500/15 text-emerald-700"
+                            : "bg-amber-500/15 text-amber-700"
+                        )}
+                      >
+                        {p.scores_published ? "Scores Published" : "Scores Hidden"}
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
+                          p.status === "published" && "bg-emerald-500/15 text-emerald-700",
+                          p.status === "draft" && "bg-amber-500/15 text-amber-700",
+                          p.status === "closed" && "bg-slate-500/15 text-slate-600"
+                        )}
+                      >
+                        {p.status === "published" && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                        )}
+                        {p.status}
+                      </span>
+                    </div>
                   </div>
 
                   <div>
@@ -623,6 +743,22 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                     <Users className="h-3 w-3" />
                     Scorecard &amp; CSV
                   </button>
+                  {p.status !== "draft" && (
+                    <button
+                      type="button"
+                      disabled={busyActionKey !== null}
+                      onClick={() => void handleToggleScoresPublished(p.slug, !p.scores_published)}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1 rounded-pill px-3 py-1.5 text-[11px] font-bold shadow-subtle transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
+                        p.scores_published
+                          ? "border border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20"
+                          : "bg-indigo-600 text-white hover:bg-indigo-700"
+                      )}
+                    >
+                      {busyActionKey === `scores:${p.slug}` && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {p.scores_published ? "Hide Scores" : "Publish Scores"}
+                    </button>
+                  )}
                   {p.status !== "draft" && (
                     <button
                       type="button"
@@ -1048,6 +1184,22 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {resultsProgram && (
+                  <button
+                    type="button"
+                    disabled={busyActionKey !== null}
+                    onClick={() => void handleToggleScoresPublished(resultsProgram.slug, !resultsProgram.scores_published)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-pill px-4 py-2 text-xs font-bold shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
+                      resultsProgram.scores_published
+                        ? "border border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20"
+                        : "bg-indigo-600 text-white hover:bg-indigo-700"
+                    )}
+                  >
+                    {busyActionKey === `scores:${resultsProgram.slug}` && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {resultsProgram.scores_published ? "Hide Student Scores" : "Publish Scores to Students"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={exportingCsv}
@@ -1291,6 +1443,11 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                                     Re-access Ready
                                   </span>
                                 )}
+                                {(slot.score_deduction_percent ?? 0) > 0 && (
+                                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-700">
+                                    -{slot.score_deduction_percent}%
+                                  </span>
+                                )}
                               </div>
                               <div className="font-bold text-primary">
                                 {slot.overall_score_percent !== null
@@ -1410,7 +1567,10 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedStudentRow(null)}
+                  onClick={() => {
+                    setAdjustingSlotIdx(null);
+                    setSelectedStudentRow(null);
+                  }}
                   className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
                 >
                   <X className="h-5 w-5" />
@@ -1530,12 +1690,137 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                           {slot.overall_score_percent !== null ? `${slot.overall_score_percent}%` : "—"}
                         </span>
                       </div>
+                      {(slot.score_deduction_percent ?? 0) > 0 && (
+                        <div className="text-[10px] font-bold text-rose-600">
+                          Penalty -{slot.score_deduction_percent}%
+                          {slot.raw_overall_score_percent != null ? ` (raw ${slot.raw_overall_score_percent}%)` : ""}
+                          {slot.score_adjustment_reason ? ` · ${slot.score_adjustment_reason}` : ""}
+                        </div>
+                      )}
                       <div className="flex items-center justify-between pt-1 text-[10px] text-text-muted">
                         <span>Front:{slot.front_photos ?? 0} · Back:{slot.back_photos ?? 0}</span>
                         {(slot.violations_count ?? 0) > 0 && (
                           <span className="font-bold text-rose-600">Violations:{slot.violations_count}</span>
                         )}
                       </div>
+                      {selectedStudentRow.student.id && slot.college_assessment_id && !slot.blocked_by_proctoring && (
+                        <div className="pt-2 border-t border-border-subtle/70">
+                          {adjustingSlotIdx === idx ? (
+                            <div className="space-y-2 rounded-lg border border-indigo-500/30 bg-surface p-2.5 text-[11px]">
+                              <div className="font-bold text-primary">Deduct / Adjust Marks</div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <label className="space-y-0.5">
+                                  <span className="text-[10px] text-text-muted">Soft Skills %</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={0.5}
+                                    value={adjustSoftSkill}
+                                    onChange={(e) => setAdjustSoftSkill(e.target.value)}
+                                    className="w-full rounded border border-border-subtle bg-surface px-1.5 py-1 text-[11px]"
+                                  />
+                                </label>
+                                {(resultsProgram?.track === "tech" || slot.coding_score_percent !== null) && (
+                                  <label className="space-y-0.5">
+                                    <span className="text-[10px] text-text-muted">Coding %</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      step={0.5}
+                                      value={adjustCoding}
+                                      onChange={(e) => setAdjustCoding(e.target.value)}
+                                      className="w-full rounded border border-border-subtle bg-surface px-1.5 py-1 text-[11px]"
+                                    />
+                                  </label>
+                                )}
+                                <label className="space-y-0.5">
+                                  <span className="text-[10px] text-text-muted">AI Interview %</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={0.5}
+                                    value={adjustInterview}
+                                    onChange={(e) => setAdjustInterview(e.target.value)}
+                                    className="w-full rounded border border-border-subtle bg-surface px-1.5 py-1 text-[11px]"
+                                  />
+                                </label>
+                                <label className="space-y-0.5">
+                                  <span className="text-[10px] font-bold text-rose-600">Deduct Penalty (%)</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    value={adjustDeduction}
+                                    onChange={(e) => setAdjustDeduction(e.target.value)}
+                                    className="w-full rounded border border-rose-500/40 bg-surface px-1.5 py-1 text-[11px] font-bold text-rose-700"
+                                  />
+                                </label>
+                              </div>
+                              <input
+                                type="text"
+                                value={adjustReason}
+                                onChange={(e) => setAdjustReason(e.target.value)}
+                                placeholder="Reason (e.g. phone seen in back cam)"
+                                className="w-full rounded border border-border-subtle bg-surface px-2 py-1 text-[11px]"
+                              />
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <button
+                                  type="button"
+                                  disabled={savingAdjustment}
+                                  onClick={() =>
+                                    void handleSaveSlotAdjustment(
+                                      selectedStudentRow.student.id as number,
+                                      slot.college_assessment_id as number,
+                                      idx + 1,
+                                      false
+                                    )
+                                  }
+                                  className="cursor-pointer rounded-md bg-indigo-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                >
+                                  {savingAdjustment ? "Saving..." : "Save Marks"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingAdjustment}
+                                  onClick={() => setAdjustingSlotIdx(null)}
+                                  className="cursor-pointer rounded-md border border-border-subtle px-2 py-1 text-[10px] font-semibold text-text-muted hover:text-primary"
+                                >
+                                  Cancel
+                                </button>
+                                {(slot.score_deduction_percent ?? 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={savingAdjustment}
+                                    onClick={() =>
+                                      void handleSaveSlotAdjustment(
+                                        selectedStudentRow.student.id as number,
+                                        slot.college_assessment_id as number,
+                                        idx + 1,
+                                        true
+                                      )
+                                    }
+                                    className="cursor-pointer rounded-md px-2 py-1 text-[10px] font-semibold text-rose-600 hover:underline"
+                                  >
+                                    Reset
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAdjustSlot(idx, slot)}
+                              className="w-full cursor-pointer rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-500/20"
+                            >
+                              Deduct / Adjust Marks
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Jobs\ScoreInterviewSessionJob;
 use App\Services\Interviews\StudyFeedbackService;
+use App\Models\CollegeAssessment;
 use App\Models\Interview;
 use App\Models\InterviewQuestion;
 use App\Models\InterviewResponse;
@@ -593,6 +594,27 @@ class InterviewController extends Controller
         }
 
         abort_unless($session->status === InterviewSession::STATUS_COMPLETED, 422, 'This interview is not complete yet.');
+
+        $collegeAssessmentPendingPublication = CollegeAssessment::query()
+            ->where('interview_id', $interview->id)
+            ->where('status', '!=', CollegeAssessment::STATUS_DRAFT)
+            ->whereNull('scores_published_at')
+            ->exists();
+
+        if ($collegeAssessmentPendingPublication) {
+            return response()->json([
+                'hide_score' => true,
+                'status' => 'pending_review',
+                'answers_saved' => true,
+                'answers_count' => $session->responses()->whereNotNull('transcript_text')->count(),
+                'composite_score_percent' => null,
+                'passed' => null,
+                'is_qualification' => false,
+                'reattemptable' => false,
+                'study' => false,
+                'responses' => [],
+            ]);
+        }
 
         $status = match (true) {
             $session->hasScoreAvailable() => 'scored',

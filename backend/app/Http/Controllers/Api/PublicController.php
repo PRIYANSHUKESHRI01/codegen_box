@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Problem;
 use App\Models\ProblemTestCase;
+use App\Services\ClientReleaseService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -74,6 +75,19 @@ class PublicController extends Controller
         });
 
         return $this->cacheablePublicJson($request, $payload, 300);
+    }
+
+    /**
+     * Uncached release & cache-busting epoch check for active browsers (even logged-out ones).
+     */
+    public function clientVersion(ClientReleaseService $release): JsonResponse
+    {
+        return response()
+            ->json([
+                ...$release->current(),
+                'server_timestamp' => now()->toIso8601String(),
+            ])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     private function cacheablePublicJson(Request $request, array $payload, int $maxAgeSeconds): JsonResponse

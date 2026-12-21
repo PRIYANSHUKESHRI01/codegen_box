@@ -25,6 +25,7 @@ use App\Models\Submission;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\VaultInterviewQualification;
+use App\Services\ClientReleaseService;
 use App\Services\CollegePurgeService;
 use App\Services\InfrastructureHealthService;
 use App\Services\IssuedCredentialVault;
@@ -97,6 +98,17 @@ class SuperAdminController extends Controller
             }
         } elseif ($request->has('is_blocked')) {
             $query->where('is_blocked', $request->boolean('is_blocked'));
+        }
+
+        // Login/password setup state filter for CSV-imported & provisioned students
+        if ($activationStatus = $request->query('activation_status')) {
+            match ($activationStatus) {
+                'pending' => $query->where('must_change_password', true),
+                'not_received' => $query->where('must_change_password', true)->whereNull('credentials_email_sent_at'),
+                'sent_pending' => $query->where('must_change_password', true)->whereNotNull('credentials_email_sent_at'),
+                'activated' => $query->where('must_change_password', false),
+                default => null,
+            };
         }
 
         // Narrow to one university's roster (every role that belongs to one: students, TPOs, coordinators), or `none` for the
@@ -598,6 +610,17 @@ class SuperAdminController extends Controller
             $query->where('is_blocked', $request->boolean('is_blocked'));
         }
 
+        // Login/password setup state filter for CSV-imported & provisioned students
+        if ($activationStatus = $request->query('activation_status')) {
+            match ($activationStatus) {
+                'pending' => $query->where('must_change_password', true),
+                'not_received' => $query->where('must_change_password', true)->whereNull('credentials_email_sent_at'),
+                'sent_pending' => $query->where('must_change_password', true)->whereNotNull('credentials_email_sent_at'),
+                'activated' => $query->where('must_change_password', false),
+                default => null,
+            };
+        }
+
         $this->applyCollege($query, $request);
 
         if (($department = $request->query('department')) && is_string($department)) {
@@ -811,6 +834,17 @@ class SuperAdminController extends Controller
             }
         } elseif ($request->has('is_blocked')) {
             $query->where('is_blocked', $request->boolean('is_blocked'));
+        }
+
+        // Login/password setup state filter for CSV-imported & provisioned students
+        if ($activationStatus = $request->query('activation_status')) {
+            match ($activationStatus) {
+                'pending' => $query->where('must_change_password', true),
+                'not_received' => $query->where('must_change_password', true)->whereNull('credentials_email_sent_at'),
+                'sent_pending' => $query->where('must_change_password', true)->whereNotNull('credentials_email_sent_at'),
+                'activated' => $query->where('must_change_password', false),
+                default => null,
+            };
         }
 
         $students = $query->latest()->limit(10000)->get();
@@ -1959,6 +1993,51 @@ class SuperAdminController extends Controller
         ]);
 
         return response()->json($health->runFix($validated['action'], $request->user()));
+    }
+
+    /**
+     * Live browser release / cache epoch status and active token count.
+     */
+    public function clientReleaseState(ClientReleaseService $release)
+    {
+        return response()->json($release->adminSummary());
+    }
+
+    /**
+     * Clear browser UI caches across all active users (without logging them out).
+     */
+    public function clearAllClientCaches(Request $request, ClientReleaseService $release)
+    {
+        $validated = $request->validate([
+            'notice' => ['nullable', 'string', 'max:250'],
+        ]);
+
+        $summary = $release->bumpCacheEpoch($request->user(), $validated['notice'] ?? null);
+
+        return response()->json([
+            'message' => "Browser cache epoch bumped to v{$summary['cache_epoch']}. All active clients will refresh cleanly.",
+            'release' => $summary,
+        ]);
+    }
+
+    /**
+     * Revoke all active sessions (except the acting SuperAdmin's current token),
+     * clear browser caches globally, and force everyone onto fresh code on next request.
+     */
+    public function forceLogoutAllClients(Request $request, ClientReleaseService $release)
+    {
+        $validated = $request->validate([
+            'notice' => ['nullable', 'string', 'max:250'],
+        ]);
+
+        $result = $release->forceLogoutAndClearCache($request->user(), $validated['notice'] ?? null);
+        $summary = $result['summary'];
+
+        return response()->json([
+            'message' => "Global cache cleared (v{$summary['cache_epoch']}) and {$result['revoked_tokens']} active session(s) signed out.",
+            'revoked_tokens' => $result['revoked_tokens'],
+            'release' => $summary,
+        ]);
     }
 
     /**

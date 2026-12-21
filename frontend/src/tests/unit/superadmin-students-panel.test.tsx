@@ -299,4 +299,28 @@ describe("Students tab — branch filter & bulk shift", () => {
     );
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Successfully processed 2 users."));
   });
+
+  it("filters by activation_status so SuperAdmin can isolate unactivated students and open Push Password Mail", async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/public/branches")) return Promise.resolve(CATALOG);
+      if (path.startsWith("/superadmin/users/facets")) return Promise.resolve(FACETS);
+      if (path.startsWith("/superadmin/users?")) return Promise.resolve(page(ALL));
+      if (path.startsWith("/superadmin/colleges/credential-overview")) {
+        return Promise.resolve({
+          colleges: [],
+          totals: { colleges: 0, total_students: 0, activated: 0, pending_activation: 0, sent_pending: 0, not_received: 0, failed: 0 },
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(<StudentsPanel triggerToast={toast} />);
+    await screen.findByText("Asha Rao");
+
+    fireEvent.change(screen.getByLabelText("Filter by login activation state"), { target: { value: "pending" } });
+    await waitFor(() => expect(usersCalls().at(-1)).toContain("activation_status=pending"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Push Password Mail/i }));
+    expect(await screen.findByRole("dialog", { name: /College-Wise Student Push Mail/i })).toBeTruthy();
+  });
 });

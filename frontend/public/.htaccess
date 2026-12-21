@@ -32,6 +32,18 @@
     Header always set X-Robots-Tag "noindex, nofollow, noarchive"
   </If>
 
+  # NEVER cache HTML shells or release build-meta.json — otherwise browsers keep pointing at deleted JS chunks after deploy.
+  <FilesMatch "(\.html$|^build-meta\.json$)">
+    Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+
+  # Content-hashed Next.js chunks under /_next/static/ change hashes on every code edit — safe to cache long-term.
+  <If "%{REQUEST_URI} =~ m#^/_next/static/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+
   # Long-lived immutable caching on hashed static bundles & static brand assets for faster Core Web Vitals
   <FilesMatch "\.(woff2|woff|ttf|png|jpg|jpeg|webp|avif|svg|ico)$">
     Header set Cache-Control "public, max-age=2592000, stale-while-revalidate=86400"

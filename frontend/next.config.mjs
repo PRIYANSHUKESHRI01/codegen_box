@@ -1,11 +1,34 @@
+import fs from "node:fs";
+import path from "node:path";
 import bundleAnalyzer from "@next/bundle-analyzer";
 
 const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.ANALYZE === "true",
 });
 
+function resolveAppBuildId() {
+  if (process.env.NEXT_PUBLIC_APP_BUILD_ID?.trim()) {
+    return process.env.NEXT_PUBLIC_APP_BUILD_ID.trim();
+  }
+  try {
+    const metaPath = path.join(process.cwd(), "public", "build-meta.json");
+    if (fs.existsSync(metaPath)) {
+      const parsed = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+      if (typeof parsed?.buildId === "string" && parsed.buildId.trim()) {
+        return parsed.buildId.trim();
+      }
+    }
+  } catch {
+    // Fall back safely when running tools outside build context.
+  }
+  return "dev";
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_BUILD_ID: resolveAppBuildId(),
+  },
   reactStrictMode: true,
   productionBrowserSourceMaps: false,
 

@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { getStoredUser } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import type { StudentCollegeAssessment, StudentLaunchpadCampaign } from "@/types/collegeAssessment";
 
@@ -41,35 +42,101 @@ function formatTimeRemaining(endsAtIso: string | null): string | null {
 }
 
 export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: Props) {
-  const [campaigns, setCampaigns] = useState<StudentLaunchpadCampaign[]>([]);
-  const [assessments, setAssessments] = useState<StudentCollegeAssessment[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const cacheKey = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const uid = getStoredUser()?.id ?? "anon";
+      return `aptrun:launchpad-overview:${uid}`;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const initialCache = useMemo(() => {
+    if (!cacheKey || typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(cacheKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        campaigns?: StudentLaunchpadCampaign[];
+        assessments?: StudentCollegeAssessment[];
+      };
+      if (parsed && (Array.isArray(parsed.campaigns) || Array.isArray(parsed.assessments))) {
+        return {
+          campaigns: parsed.campaigns ?? [],
+          assessments: parsed.assessments ?? [],
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, [cacheKey]);
+
+  const [campaigns, setCampaigns] = useState<StudentLaunchpadCampaign[]>(() => initialCache?.campaigns ?? []);
+  const [assessments, setAssessments] = useState<StudentCollegeAssessment[]>(() => initialCache?.assessments ?? []);
+  const [loaded, setLoaded] = useState(() => Boolean(initialCache));
 
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
 
-    Promise.allSettled([
-      api.get<{ campaigns: StudentLaunchpadCampaign[] }>("/assessments/campaigns"),
-      api.get<{ assessments: StudentCollegeAssessment[] }>("/assessments"),
-    ])
-      .then(([campRes, assessRes]) => {
-        if (cancelled) return;
-        if (campRes.status === "fulfilled") {
-          setCampaigns(campRes.value.campaigns ?? []);
-        }
-        if (assessRes.status === "fulfilled") {
-          setAssessments(assessRes.value.assessments ?? []);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
+    const refreshData = () => {
+      Promise.allSettled([
+        api.get<{ campaigns: StudentLaunchpadCampaign[] }>("/assessments/campaigns"),
+        api.get<{ assessments: StudentCollegeAssessment[] }>("/assessments"),
+      ])
+        .then(([campRes, assessRes]) => {
+          if (cancelled) return;
+          const nextCampaigns = campRes.status === "fulfilled" ? (campRes.value.campaigns ?? []) : null;
+          const nextAssessments = assessRes.status === "fulfilled" ? (assessRes.value.assessments ?? []) : null;
+
+          if (nextCampaigns !== null) {
+            setCampaigns(nextCampaigns);
+          }
+          if (nextAssessments !== null) {
+            setAssessments(nextAssessments);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("aptrun:assessments-count", { detail: nextAssessments.length }));
+              try {
+                const uid = getStoredUser()?.id ?? "anon";
+                window.localStorage.setItem(`aptrun:student-assessments-count:${uid}`, String(nextAssessments.length));
+              } catch {
+                /* ignore storage quota */
+              }
+            }
+          }
+
+          if (cacheKey && typeof window !== "undefined" && (nextCampaigns !== null || nextAssessments !== null)) {
+            try {
+              window.localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                  campaigns: nextCampaigns ?? campaigns,
+                  assessments: nextAssessments ?? assessments,
+                })
+              );
+            } catch {
+              /* ignore storage quota */
+            }
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoaded(true);
+        });
+    };
+
+    refreshData();
+    const timer = window.setInterval(refreshData, 15_000);
+    window.addEventListener("focus", refreshData);
 
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshData);
     };
-  }, [enabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, cacheKey]);
 
   const campaignSlotSlugs = useMemo(() => {
     const slugs = new Set<string>();
@@ -123,21 +190,22 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
         return (
           <div
             key={c.id}
-            className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-50/60 via-surface to-emerald-50/35 p-6 shadow-[0_12px_32px_-12px_rgba(79,70,229,0.18),0_2px_8px_-2px_rgba(15,23,42,0.06)] space-y-5 transition-all duration-300 ease-out hover:border-indigo-500/45 hover:shadow-[0_18px_40px_-14px_rgba(79,70,229,0.26),0_4px_12px_-2px_rgba(15,23,42,0.08)]"
+            className="group/banner relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-indigo-50/75 via-surface to-emerald-50/45 p-6 shadow-[0_20px_48px_-18px_rgba(79,70,229,0.24),0_4px_14px_-4px_rgba(15,23,42,0.06)] space-y-5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-indigo-500/45 hover:shadow-[0_26px_60px_-18px_rgba(79,70,229,0.34),0_8px_20px_-4px_rgba(15,23,42,0.09)]"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500" />
-            <div className="pointer-events-none -right-12 -top-12 absolute h-40 w-40 rounded-full bg-indigo-500/10 blur-2xl" />
+            <div className="pointer-events-none -right-14 -top-14 absolute h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl transition-opacity duration-500 group-hover/banner:opacity-90" />
+            <div className="pointer-events-none -left-12 -bottom-12 absolute h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl" />
 
             <div className="relative flex flex-wrap items-start justify-between gap-4 pt-1">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-pill bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-[0_4px_12px_-2px_rgba(79,70,229,0.45)]">
+                  <span className="inline-flex items-center gap-1.5 rounded-pill bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-[0_6px_16px_-3px_rgba(79,70,229,0.5)]">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
                     <Rocket className="h-3 w-3" /> Launchpad 2026 &middot; Live
                   </span>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide shadow-sm",
+                      "inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide shadow-xs",
                       isTech
                         ? "border-violet-500/25 bg-violet-500/10 text-violet-700"
                         : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700"
@@ -146,18 +214,18 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
                     {isTech ? "Tech Track" : "Non-Tech Track"} &middot; {c.duration_days} Days
                   </span>
                   {timeLeft && (
-                    <span className="inline-flex items-center gap-1 rounded-pill border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-800 tabular-nums shadow-sm">
+                    <span className="inline-flex items-center gap-1 rounded-pill border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-800 tabular-nums shadow-xs">
                       <Clock className="h-3 w-3 text-amber-600" /> {timeLeft}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-sm">
+                  <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-xs">
                     <ShieldCheck className="h-3 w-3 text-emerald-600" /> Dual-Camera Proctored
                   </span>
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-extrabold tracking-tight text-primary">{c.title}</h3>
-                  {c.subtitle && <p className="mt-0.5 text-xs text-text-muted">{c.subtitle}</p>}
+                  <h3 className="text-lg sm:text-xl font-black tracking-tight text-primary">{c.title}</h3>
+                  {c.subtitle && <p className="mt-0.5 text-xs font-medium text-text-muted">{c.subtitle}</p>}
                 </div>
               </div>
 
@@ -165,28 +233,36 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
                 {mode === "overview" && (
                   <Link
                     href="/dashboard/assessments"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-border-subtle bg-surface px-4 py-2 text-xs font-bold text-primary shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/60 hover:bg-indigo-50/70 hover:text-indigo-700 hover:shadow-sm active:scale-[0.98]"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-border-subtle bg-surface/95 px-4 py-2 text-xs font-bold text-primary shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/60 hover:bg-indigo-50/70 hover:text-indigo-700 hover:shadow-md active:scale-[0.98]"
                   >
                     View All
                   </Link>
                 )}
-                <Link
-                  href={ctaHref}
-                  className="group/cta inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_8px_20px_-4px_rgba(79,70,229,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_-4px_rgba(79,70,229,0.68)] hover:brightness-105 active:scale-[0.98]"
-                >
-                  {nextOpenSlot
-                    ? `${nextOpenSlot.reaccess_granted ? "Resume" : nextOpenSlot.status === "in_progress" ? "Resume" : "Start"} Assessment ${nextOpenSlot.number}`
-                    : lockedAbandonedSlot
-                      ? `Assessment ${lockedAbandonedSlot.number} Locked · Contact Admin`
-                    : c.assessments_completed === c.assessments_total
-                      ? "Completed · Review Assessments"
-                      : "Open Assessments"}
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/cta:translate-x-0.5" />
-                </Link>
+                {!nextOpenSlot && lockedAbandonedSlot ? (
+                  <span
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-pill border border-rose-500/35 bg-gradient-to-r from-rose-500/15 to-amber-500/10 px-4 py-2.5 text-xs font-extrabold text-rose-700 shadow-[0_6px_18px_-6px_rgba(244,63,94,0.3)]"
+                    title={lockedAbandonedSlot.abandoned_lock_reason || "Contact Admin / SuperAdmin for re-access."}
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    Assessment {lockedAbandonedSlot.number} Locked · Contact Admin
+                  </span>
+                ) : (
+                  <Link
+                    href={ctaHref}
+                    className="group/cta inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_10px_24px_-6px_rgba(79,70,229,0.58)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-6px_rgba(79,70,229,0.7)] hover:brightness-105 active:scale-[0.98]"
+                  >
+                    {nextOpenSlot
+                      ? `${nextOpenSlot.reaccess_granted ? "Resume" : nextOpenSlot.status === "in_progress" ? "Resume" : "Start"} Assessment ${nextOpenSlot.number}`
+                      : c.assessments_completed === c.assessments_total
+                        ? "Completed · Review Assessments"
+                        : "Open Assessments"}
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/cta:translate-x-0.5" />
+                  </Link>
+                )}
               </div>
             </div>
 
-            <div className="relative grid gap-3.5 sm:grid-cols-3">
+            <div className="relative grid gap-4 sm:grid-cols-3">
               {c.assessments.map((slot) => {
                 const isBlocked = Boolean(slot.blocked_by_proctoring);
                 const isAbandonedLocked = !isBlocked && Boolean(slot.abandoned_locked);
@@ -198,28 +274,40 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
                   <div
                     key={slot.slug}
                     className={cn(
-                      "group rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out",
+                      "group relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-3.5 backdrop-blur-sm transition-all duration-300 ease-out",
                       isBlocked || isAbandonedLocked
-                        ? "border-rose-500/35 bg-gradient-to-b from-rose-50/70 to-surface shadow-subtle hover:border-rose-500/55 hover:shadow-sm"
+                        ? "border-rose-500/35 bg-gradient-to-br from-rose-50/85 via-surface to-amber-50/25 shadow-[0_8px_24px_-12px_rgba(244,63,94,0.28)] hover:-translate-y-1 hover:border-rose-500/60 hover:shadow-[0_16px_32px_-12px_rgba(244,63,94,0.36)]"
                         : isDone
-                          ? "border-emerald-500/35 bg-gradient-to-b from-emerald-50/60 to-surface shadow-subtle hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md"
+                          ? "border-emerald-500/35 bg-gradient-to-br from-emerald-50/80 via-surface to-teal-50/30 shadow-[0_8px_24px_-12px_rgba(16,185,129,0.28)] hover:-translate-y-1 hover:border-emerald-500/60 hover:shadow-[0_18px_34px_-12px_rgba(16,185,129,0.36)]"
                           : isLocked
-                            ? "border-border-subtle bg-surface-muted/40 opacity-80"
-                            : "border-indigo-500/35 bg-surface shadow-[0_6px_18px_-8px_rgba(79,70,229,0.28)] hover:-translate-y-1 hover:border-indigo-500/70 hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.38)]"
+                            ? "border-border-subtle bg-surface-muted/50 opacity-85 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-sm"
+                            : "border-indigo-500/35 bg-gradient-to-br from-indigo-50/75 via-surface to-violet-50/30 shadow-[0_10px_28px_-12px_rgba(79,70,229,0.34)] hover:-translate-y-1.5 hover:border-indigo-500/70 hover:shadow-[0_20px_38px_-12px_rgba(79,70,229,0.44)]"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={cn(
+                        "pointer-events-none absolute inset-x-0 top-0 h-1 transition-opacity duration-300",
+                        isBlocked || isAbandonedLocked
+                          ? "bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500"
+                          : isDone
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                            : isLocked
+                              ? "bg-slate-300/60"
+                              : "bg-gradient-to-r from-indigo-600 via-violet-500 to-blue-500"
+                      )}
+                    />
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="inline-flex items-center gap-2 text-xs font-extrabold text-primary">
                         <span
                           className={cn(
-                            "inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold shadow-sm transition-transform duration-200 group-hover:scale-105",
+                            "inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black shadow-sm transition-transform duration-300 group-hover:scale-110",
                             isBlocked || isAbandonedLocked
-                              ? "bg-rose-600 text-white"
+                              ? "bg-rose-600 bg-gradient-to-br from-rose-500 to-red-600 text-white ring-4 ring-rose-500/15"
                               : isDone
-                                ? "bg-emerald-600 text-white"
+                                ? "bg-emerald-600 bg-gradient-to-br from-emerald-500 to-teal-600 text-white ring-4 ring-emerald-500/15"
                                 : isLocked
                                   ? "bg-surface-muted text-text-muted border border-border-subtle"
-                                  : "bg-gradient-to-br from-indigo-600 to-violet-600 text-white"
+                                  : "bg-indigo-600 bg-gradient-to-br from-indigo-600 to-violet-600 text-white ring-4 ring-indigo-500/20"
                           )}
                         >
                           {slot.number}
@@ -227,17 +315,19 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
                         Assessment {slot.number}
                       </span>
                       {isBlocked ? (
-                        <span className="rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
-                          Blocked · 0%
+                        <span className="inline-flex items-center gap-1 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                          <Lock className="h-2.5 w-2.5" /> Blocked · 0%
                         </span>
                       ) : isAbandonedLocked ? (
-                        <span className="inline-flex items-center gap-1 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
+                        <span className="inline-flex items-center gap-1 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-700">
                           <Lock className="h-3 w-3" /> Locked · Admin
                         </span>
                       ) : isDone ? (
                         <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
                           <CheckCircle2 className="h-3 w-3" />{" "}
-                          {slot.overall_score_percent !== null ? `${slot.overall_score_percent}%` : "Done"}
+                          {(slot.scores_published ?? c.scores_published) && slot.overall_score_percent !== null
+                            ? `${slot.overall_score_percent}%`
+                            : "Done · Pending"}
                         </span>
                       ) : isLocked ? (
                         <span className="inline-flex items-center gap-1 rounded-pill border border-border-subtle bg-surface px-2.5 py-0.5 text-[10px] font-bold text-text-muted">
@@ -253,17 +343,17 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
 
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-text-muted">
                       {slot.include_soft_skills && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 font-semibold text-blue-700">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-blue-500/25 bg-blue-500/10 px-2 py-0.5 font-semibold text-blue-700 transition-transform duration-200 group-hover:-translate-y-0.5">
                           <Sparkles className="h-2.5 w-2.5" /> Soft Skills
                         </span>
                       )}
                       {slot.include_coding && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/20 bg-violet-500/10 px-2 py-0.5 font-semibold text-violet-700">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 font-semibold text-violet-700 transition-transform duration-200 group-hover:-translate-y-0.5">
                           <Code2 className="h-2.5 w-2.5" /> Coding
                         </span>
                       )}
                       {slot.include_interview && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-700 transition-transform duration-200 group-hover:-translate-y-0.5">
                           <Mic className="h-2.5 w-2.5" /> AI Interview
                         </span>
                       )}
@@ -271,22 +361,30 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
 
                     <div className="border-t border-border-subtle/70 pt-2.5">
                       {isBlocked ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-600">
                           <Lock className="h-3 w-3" /> Closed due to proctoring violation
                         </span>
                       ) : isAbandonedLocked ? (
-                        <Link
-                          href={`/dashboard/assessments/view?slug=${encodeURIComponent(slot.slug)}`}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                        <span
+                          className="inline-flex cursor-not-allowed items-center gap-1.5 text-[11px] font-bold text-rose-600"
+                          title={slot.abandoned_lock_reason || "Contact Admin / SuperAdmin to unlock."}
                         >
-                          <Lock className="h-3 w-3" /> Locked · Contact Admin for Re-access
-                        </Link>
+                          <Lock className="h-3 w-3" /> Locked · Contact Admin
+                        </span>
                       ) : isInteractive ? (
                         <Link
                           href={`/dashboard/assessments/view?slug=${encodeURIComponent(slot.slug)}`}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
                         >
-                          {isDone ? "View Scorecard" : slot.reaccess_granted ? "Resume Assessment" : slot.status === "in_progress" ? "Resume Now" : "Start Assessment"}
+                          {isDone
+                            ? (slot.scores_published ?? c.scores_published)
+                              ? "View Scorecard"
+                              : "Submitted · Pending Score"
+                            : slot.reaccess_granted
+                              ? "Resume Assessment"
+                              : slot.status === "in_progress"
+                                ? "Resume Now"
+                                : "Start Assessment"}
                           <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-1" />
                         </Link>
                       ) : (
@@ -300,7 +398,7 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
               })}
             </div>
 
-            <div className="relative rounded-xl border border-indigo-500/15 bg-gradient-to-r from-surface via-indigo-50/40 to-emerald-50/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] text-text-muted tabular-nums shadow-sm">
+            <div className="relative rounded-2xl border border-indigo-500/20 bg-gradient-to-r from-surface/95 via-indigo-50/45 to-emerald-50/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] text-text-muted tabular-nums shadow-sm backdrop-blur-sm">
               <div className="flex flex-wrap items-center gap-5">
                 <span className="inline-flex items-center gap-1.5">
                   <Gauge className="h-4 w-4 text-indigo-600" />
@@ -350,28 +448,40 @@ export function LaunchpadOverviewBanner({ enabled = true, mode = "overview" }: P
             </Link>
           </div>
           <div className="grid gap-2.5 md:grid-cols-2">
-            {standaloneAssessments.map((a) => (
-              <div
-                key={a.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-primary">{a.title}</div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
-                    <span className="capitalize">{a.assignment_status.replace("_", " ")}</span>
-                    <span>&middot; {a.modules_completed}/{a.modules_total} rounds</span>
-                    {a.ends_at && <span>&middot; Due {new Date(a.ends_at).toLocaleDateString()}</span>}
-                  </div>
-                </div>
-                <Link
-                  href={`/dashboard/assessments/view?slug=${encodeURIComponent(a.slug)}`}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-pill bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white transition-all duration-150 hover:bg-indigo-700"
+            {standaloneAssessments.map((a) => {
+              const isCardLocked = Boolean(a.abandoned_locked || a.blocked_by_proctoring || a.campaign_locked);
+              return (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3"
                 >
-                  {a.assignment_status === "completed" ? "Scorecard" : "Open"}
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-primary">{a.title}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
+                      <span className="capitalize">
+                        {isCardLocked ? "Locked" : a.assignment_status.replace("_", " ")}
+                      </span>
+                      <span>&middot; {a.modules_completed}/{a.modules_total} rounds</span>
+                      {a.ends_at && <span>&middot; Due {new Date(a.ends_at).toLocaleDateString()}</span>}
+                    </div>
+                  </div>
+                  {isCardLocked ? (
+                    <span className="inline-flex shrink-0 cursor-not-allowed items-center gap-1 rounded-pill border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-bold text-rose-700">
+                      <Lock className="h-3.5 w-3.5" />
+                      Locked
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/dashboard/assessments/view?slug=${encodeURIComponent(a.slug)}`}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-pill bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white transition-all duration-150 hover:bg-indigo-700"
+                    >
+                      {a.assignment_status === "completed" ? (a.scores_published ? "Scorecard" : "Status") : "Open"}
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

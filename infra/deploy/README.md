@@ -56,6 +56,7 @@ Laravel serves from those caches: **a route added since then answers 404 until t
 php artisan migrate --force
 php artisan optimize:clear     # drops the old route/config/view/event caches
 php artisan optimize           # rebuilds them from the new code (or: config:cache && route:cache)
+php artisan aptrun:release-bump # tells all open browsers to clear stale caches & reload into the new release
 sudo systemctl restart php8.2-fpm   # or your PHP service / `apachectl graceful`: clears opcache so the new code is what runs
 ```
 
@@ -73,6 +74,14 @@ On **Nginx** the same thing is:
 
 ```nginx
 location / { try_files $uri $uri.html $uri/ =404; }
+location ~* (\.html$|/build-meta\.json$) {
+    add_header Cache-Control "no-cache, no-store, must-revalidate, max-age=0" always;
+    add_header Pragma "no-cache" always;
+    add_header Expires "0" always;
+}
+location ^~ /_next/static/ {
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+}
 error_page 404 /404.html;
 ```
 

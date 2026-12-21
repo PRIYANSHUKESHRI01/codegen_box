@@ -225,20 +225,57 @@ export function DashboardSidebar({
   const vaultEnabled: boolean | null = myPlanRes?.entitlements ? myPlanRes.entitlements.vault_access : null;
   const { access: vaultAi } = useVaultAiAccess(currentRole === "user" && capabilitiesOf(storedUser).ai_interviews);
   const coreAvailable = !!myPlanRes?.entitlements?.core_prep?.available;
-  const [assessmentsCount, setAssessmentsCount] = useState(0);
+  const [assessmentsCount, setAssessmentsCount] = useState<number>(() => {
+    if (typeof window === "undefined" || currentRole !== "user") return 0;
+    try {
+      const uid = storedUser?.id ?? "anon";
+      const cached = window.localStorage.getItem(`aptrun:student-assessments-count:${uid}`);
+      const n = cached ? Number(cached) : 0;
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  });
   useEffect(() => {
     if (currentRole !== "user") return;
     let cancelled = false;
+    const uid = storedUser?.id ?? "anon";
+    const cacheKey = `aptrun:student-assessments-count:${uid}`;
+
+    const applyCount = (next: number) => {
+      const safe = Number.isFinite(next) && next > 0 ? next : 0;
+      setAssessmentsCount(safe);
+      try {
+        window.localStorage.setItem(cacheKey, String(safe));
+      } catch {
+        /* ignore storage quota */
+      }
+    };
+
+    const onExternalCount = (e: Event) => {
+      const detail = (e as CustomEvent<number>).detail;
+      if (typeof detail === "number" && !cancelled) applyCount(detail);
+    };
+    window.addEventListener("aptrun:assessments-count", onExternalCount);
+
     api
-      .get<{ assessments: unknown[] }>("/assessments")
+      .get<{ count?: number; assessments?: unknown[] }>("/assessments?summary=1")
       .then((res) => {
-        if (!cancelled) setAssessmentsCount(Array.isArray(res?.assessments) ? res.assessments.length : 0);
+        if (cancelled) return;
+        const count =
+          typeof res?.count === "number"
+            ? res.count
+            : Array.isArray(res?.assessments)
+              ? res.assessments.length
+              : 0;
+        applyCount(count);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      window.removeEventListener("aptrun:assessments-count", onExternalCount);
     };
-  }, [currentRole]);
+  }, [currentRole, storedUser?.id]);
   const [tpoCoreLive, setTpoCoreLive] = useState(false);
   const tpoDepartments = (storedUser?.college?.departments ?? null) as string[] | null;
   const tpoRunsOnlyEngineering = !tpoDepartments || (tpoDepartments.length === 1 && tpoDepartments[0] === "engineering");

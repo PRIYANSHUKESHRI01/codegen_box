@@ -267,6 +267,7 @@ Route::get('/public/plans', [PublicPlanController::class, 'index'])->middleware(
 // one request, but a campus lab shares an address. See LandingDataService for what is exposed (aggregates only).
 Route::get('/public/landing', [PublicLandingController::class, 'show'])->middleware('throttle:public-landing');
 Route::get('/public/festival', [PublicLandingController::class, 'festival'])->middleware('throttle:public-landing');
+Route::get('/public/client-version', [PublicController::class, 'clientVersion'])->middleware('throttle:public-landing');
 
 // Public certificate & credential verification + global search (HR / employers verify APTCERT... or APTUSR... IDs).
 Route::get('/public/verify', [PublicVerifyController::class, 'verify'])->middleware('throttle:public-verify');
@@ -469,6 +470,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::put('/colleges/{college}/departments', [CollegeDepartmentController::class, 'updateForCollege']);
 
                 Route::get('/students/import-template', [StudentImportController::class, 'template']);
+                Route::get('/colleges/credential-overview', [StudentImportController::class, 'collegesCredentialOverview']);
                 Route::post('/colleges/{college}/students/import', [StudentImportController::class, 'storeForCollege']);
                 Route::get('/colleges/{college}/students/imports', [StudentImportController::class, 'indexForCollege']);
                 Route::get('/colleges/{college}/students/imports/{studentImport}', [StudentImportController::class, 'showForCollege']);
@@ -893,6 +895,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
             Route::get('/judge-nodes', [SuperAdminController::class, 'judgeNodes']);
             Route::get('/infrastructure/health', [SuperAdminController::class, 'infrastructureHealth']);
+            Route::get('/infrastructure/client-release', [SuperAdminController::class, 'clientReleaseState']);
             Route::get('/feature-flags', [SuperAdminController::class, 'featureFlags']);
             Route::get('/festivals', [SuperAdminFestivalController::class, 'index']);
             Route::get('/voice-verification', [VoiceVerificationController::class, 'adminIndex']);
@@ -920,6 +923,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'show']);
             Route::get('/launchpad-programs/{launchpadProgram}/students/{user}/proctoring', [SuperAdminLaunchpadProgramController::class, 'studentProctoring']);
             Route::get('/launchpad-programs/{launchpadProgram}/export', [SuperAdminLaunchpadProgramController::class, 'exportCsv']);
+            Route::get('/colleges/credential-overview', [StudentImportController::class, 'collegesCredentialOverview']);
+            Route::get('/colleges/{college}/students/credential-status', [StudentImportController::class, 'credentialStatusForCollege']);
             Route::get('/weekly-rewards', [SuperAdminWeeklyRewardController::class, 'index']);
             Route::get('/weekly-rewards/winners', [SuperAdminWeeklyRewardController::class, 'winners']);
             Route::get('/departments', [SuperAdminDepartmentController::class, 'index']);
@@ -961,6 +966,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::put('/colleges/{college}', [SuperAdminCollegeController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/colleges/{college}/push-mail/toggle', [SuperAdminCollegeController::class, 'togglePushMail']);
+            Route::post('/colleges/{college}/students/resend-credentials', [StudentImportController::class, 'bulkResendForCollege']);
+            Route::post('/colleges/{college}/students/{student}/resend-credentials', [StudentImportController::class, 'resendOneForCollege'])->whereNumber('student');
             Route::post('/tpo-push-mail/toggle', [SuperAdminController::class, 'toggleTpoPushMail']);
             Route::get('/colleges/{college}/deletion-preview', [SuperAdminController::class, 'collegeDeletionPreview']);
             Route::delete('/colleges/{college}', [SuperAdminController::class, 'destroyCollege'])
@@ -994,6 +1001,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
 
             Route::post('/feature-flags/{flag}/toggle', [SuperAdminController::class, 'toggleFeatureFlag']);
             Route::post('/infrastructure/fix', [SuperAdminController::class, 'fixInfrastructure'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/infrastructure/clear-client-cache', [SuperAdminController::class, 'clearAllClientCaches'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/infrastructure/force-logout-all', [SuperAdminController::class, 'forceLogoutAllClients'])
                 ->middleware('throttle:superadmin-sensitive');
 
             // One account, any role: the 360° "Manage" drawer and its hand tools. Everything that
@@ -1169,19 +1180,25 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::put('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'update']);
             Route::post('/college-assessments/{collegeAssessment}/publish', [SuperAdminCollegeAssessmentController::class, 'publish']);
             Route::post('/college-assessments/{collegeAssessment}/unpublish', [SuperAdminCollegeAssessmentController::class, 'unpublish']);
+            Route::post('/college-assessments/{collegeAssessment}/publish-scores', [SuperAdminCollegeAssessmentController::class, 'publishScores']);
+            Route::post('/college-assessments/{collegeAssessment}/unpublish-scores', [SuperAdminCollegeAssessmentController::class, 'unpublishScores']);
             Route::post('/college-assessments/{collegeAssessment}/close', [SuperAdminCollegeAssessmentController::class, 'close']);
             Route::post('/college-assessments/{collegeAssessment}/assignments', [SuperAdminCollegeAssessmentController::class, 'syncAssignments']);
             Route::post('/college-assessments/{collegeAssessment}/students/{user}/reaccess', [SuperAdminCollegeAssessmentController::class, 'grantReaccess']);
+            Route::post('/college-assessments/{collegeAssessment}/students/{user}/adjust-score', [SuperAdminCollegeAssessmentController::class, 'adjustScore']);
             Route::delete('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'destroy']);
 
             // Mellow Vault Launchpad 2026 Multi-Assessment Campaigns mutations
             Route::post('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'store']);
             Route::post('/launchpad-programs/{launchpadProgram}/publish', [SuperAdminLaunchpadProgramController::class, 'publish']);
             Route::post('/launchpad-programs/{launchpadProgram}/unpublish', [SuperAdminLaunchpadProgramController::class, 'unpublish']);
+            Route::post('/launchpad-programs/{launchpadProgram}/publish-scores', [SuperAdminLaunchpadProgramController::class, 'publishScores']);
+            Route::post('/launchpad-programs/{launchpadProgram}/unpublish-scores', [SuperAdminLaunchpadProgramController::class, 'unpublishScores']);
             Route::post('/launchpad-programs/{launchpadProgram}/close', [SuperAdminLaunchpadProgramController::class, 'close']);
             Route::post('/launchpad-programs/{launchpadProgram}/remind', [SuperAdminLaunchpadProgramController::class, 'remind']);
             Route::post('/launchpad-programs/{launchpadProgram}/assignments', [SuperAdminLaunchpadProgramController::class, 'syncAssignments']);
             Route::post('/launchpad-programs/{launchpadProgram}/students/{user}/reaccess/{collegeAssessment}', [SuperAdminLaunchpadProgramController::class, 'grantReaccess']);
+            Route::post('/launchpad-programs/{launchpadProgram}/students/{user}/adjust-score/{collegeAssessment}', [SuperAdminLaunchpadProgramController::class, 'adjustScore']);
             Route::delete('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'destroy']);
 
             // Campus Drive Studio mutations (round-wise scheduling & roll-number rotating question sets)

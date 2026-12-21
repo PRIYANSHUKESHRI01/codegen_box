@@ -13,9 +13,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "integrity:assets": "node scripts/copy-integrity-assets.mjs",
-    "predev": "node scripts/copy-integrity-assets.mjs",
-    "prebuild": "node scripts/copy-integrity-assets.mjs",
-    "postinstall": "node scripts/copy-integrity-assets.mjs"
+    "release:meta": "node scripts/generate-build-meta.mjs",
+    "predev": "node scripts/copy-integrity-assets.mjs && node scripts/generate-build-meta.mjs --dev",
+    "prebuild": "node scripts/copy-integrity-assets.mjs && node scripts/generate-build-meta.mjs",
+    "postinstall": "node scripts/copy-integrity-assets.mjs && node scripts/generate-build-meta.mjs --dev --if-missing"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.21",

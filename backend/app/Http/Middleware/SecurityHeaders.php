@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ClientReleaseService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class SecurityHeaders
 {
@@ -40,6 +42,18 @@ class SecurityHeaders
         // HSTS (HTTP Strict Transport Security): enforce HTTPS on production / secure connections
         if ($request->isSecure() || app()->environment('production')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+        }
+
+        // Broadcast current cache & session epochs on every API response so live browsers
+        // detect new deployments or admin cache purges without extra polling overhead.
+        if ($request->is('api/*')) {
+            try {
+                foreach (app(ClientReleaseService::class)->currentHeaders() as $header => $value) {
+                    $response->headers->set($header, $value);
+                }
+            } catch (Throwable) {
+                // Never block API responses if cache/DB is momentarily initializing.
+            }
         }
 
         return $response;

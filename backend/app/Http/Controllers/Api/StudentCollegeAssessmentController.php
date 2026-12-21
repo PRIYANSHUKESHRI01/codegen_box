@@ -22,13 +22,22 @@ class StudentCollegeAssessmentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $assignments = CollegeAssessmentAssignment::query()
+        $baseQuery = CollegeAssessmentAssignment::query()
             ->where('user_id', $request->user()->id)
-            ->whereHas('assessment', fn ($q) => $q->where('status', '!=', CollegeAssessment::STATUS_DRAFT))
+            ->whereHas('assessment', fn ($q) => $q->where('status', '!=', CollegeAssessment::STATUS_DRAFT));
+
+        if ($request->boolean('summary')) {
+            return response()->json(['count' => (clone $baseQuery)->count()]);
+        }
+
+        $assignments = $baseQuery
             ->with([
                 'assessment.softSkillAssessment:id,slug,title,duration_minutes,pass_percentage',
                 'assessment.contest:id,slug,title,start_at,end_at',
                 'assessment.interview:id,slug,title',
+                'softSkillSession.proctoringSession',
+                'contestParticipant.proctoringSession',
+                'interviewSession.proctoringSession',
             ])
             ->latest('id')
             ->get();
@@ -431,12 +440,16 @@ class StudentCollegeAssessmentController extends Controller
             + (int) ($assessment->include_coding && $a->coding_score_percent !== null)
             + (int) ($assessment->include_interview && $a->interview_session_id !== null && $a->interviewSession?->status === 'completed');
 
+        $scoresPublished = $assessment->areScoresPublished();
+
         return [
             'id' => $assessment->id,
             'slug' => $assessment->slug,
             'title' => $assessment->title,
             'description' => $assessment->description,
             'status' => $assessment->status,
+            'scores_published' => $scoresPublished,
+            'scores_published_at' => $assessment->scores_published_at?->toIso8601String(),
             'is_open' => $assessment->isOpenForTaking(),
             'starts_at' => $assessment->starts_at?->toIso8601String(),
             'ends_at' => $assessment->ends_at?->toIso8601String(),
@@ -450,7 +463,11 @@ class StudentCollegeAssessmentController extends Controller
             'campaign_lock_reason' => $campaignLockReason,
             'passing_score_percent' => $assessment->passing_score_percent,
             'assignment_status' => $a->status,
-            'overall_score_percent' => $a->overall_score_percent,
+            'raw_overall_score_percent' => $scoresPublished ? $a->raw_overall_score_percent : null,
+            'score_deduction_percent' => $scoresPublished ? (float) ($a->score_deduction_percent ?? 0) : 0,
+            'score_adjustment_reason' => $scoresPublished ? $a->score_adjustment_reason : null,
+            'score_adjusted_at' => $scoresPublished ? $a->score_adjusted_at?->toIso8601String() : null,
+            'overall_score_percent' => $scoresPublished ? $a->overall_score_percent : null,
             'modules_total' => $modulesTotal,
             'modules_completed' => $modulesCompleted,
             'started_at' => $a->started_at?->toIso8601String(),
@@ -464,7 +481,7 @@ class StudentCollegeAssessmentController extends Controller
                     'duration_minutes' => $assessment->softSkillAssessment->duration_minutes,
                     'pass_percentage' => $assessment->softSkillAssessment->pass_percentage,
                     'locked' => $locks['soft_skills'],
-                    'score_percent' => $a->soft_skill_score_percent,
+                    'score_percent' => $scoresPublished ? $a->soft_skill_score_percent : null,
                     'completed' => $a->soft_skill_score_percent !== null,
                     'in_progress' => $a->soft_skill_session_id !== null && $a->soft_skill_score_percent === null,
                 ] : ['enabled' => false],
@@ -474,9 +491,9 @@ class StudentCollegeAssessmentController extends Controller
                     'slug' => $assessment->contest->slug,
                     'title' => $assessment->contest->title,
                     'locked' => $locks['coding'],
-                    'points' => $a->coding_points,
-                    'max_points' => $a->coding_max_points,
-                    'score_percent' => $a->coding_score_percent,
+                    'points' => $scoresPublished ? $a->coding_points : null,
+                    'max_points' => $scoresPublished ? $a->coding_max_points : null,
+                    'score_percent' => $scoresPublished ? $a->coding_score_percent : null,
                     'completed' => $a->coding_score_percent !== null,
                     'in_progress' => $a->contest_participant_id !== null && $a->coding_score_percent === null,
                 ] : ['enabled' => false],
@@ -486,9 +503,9 @@ class StudentCollegeAssessmentController extends Controller
                     'slug' => $assessment->interview->slug,
                     'title' => $assessment->interview->title,
                     'locked' => $locks['interview'],
-                    'score_percent' => $a->interview_score_percent,
+                    'score_percent' => $scoresPublished ? $a->interview_score_percent : null,
                     'completed' => $a->interview_session_id !== null && $a->interviewSession?->status === 'completed',
-                    'scoring_pending' => $a->interview_session_id !== null && $a->interviewSession?->status === 'completed' && $a->interview_score_percent === null,
+                    'scoring_pending' => $scoresPublished && $a->interview_session_id !== null && $a->interviewSession?->status === 'completed' && $a->interview_score_percent === null,
                     'in_progress' => $a->interview_session_id !== null && $a->interviewSession?->status === 'in_progress',
                 ] : ['enabled' => false],
             ],

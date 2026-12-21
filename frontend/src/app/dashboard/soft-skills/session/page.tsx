@@ -279,6 +279,8 @@ function SoftSkillSessionContent() {
     }
   }, [dualCamEnabled, dualCam, stage, proctoring, proctoredSessionId]);
 
+  const autoBeganCampusRef = useRef(false);
+
   const loadOverview = useCallback(async () => {
     if (!slug) {
       setStage("not_found");
@@ -308,17 +310,23 @@ function SoftSkillSessionContent() {
     if (status === "ready") loadOverview();
   }, [status, loadOverview]);
 
-  // Background-warm Monaco Editor, routes, and the first Coding problem while the candidate takes Soft Skills
-  // in a Launchpad / Campus Assessment so switching to Coding Test happens almost instantaneously.
+  // Background-warm Monaco Editor, routes, integrity policies, Coding problems, and Interview summary while
+  // the candidate is in Soft Skills so transitioning to Coding & AI Interview happens with zero delay.
   useEffect(() => {
-    if (!isCampusFlow || stage !== "taking") return;
+    if (!isCampusFlow || (stage !== "proctoring" && stage !== "taking")) return;
     warmUpEditor();
     router.prefetch("/dashboard/assessments/coding");
     router.prefetch("/dashboard/interviews/session");
+    void api.get("/integrity/policy?surface=contest").catch(() => undefined);
+    void api.get("/integrity/policy?surface=interview").catch(() => undefined);
     try {
       const raw = sessionStorage.getItem(`aptrun:launchpad-prefetch:${assessmentSlug}`);
       if (raw) {
-        const meta = JSON.parse(raw) as { contest_slug?: string | null; first_problem_id?: number | null };
+        const meta = JSON.parse(raw) as {
+          contest_slug?: string | null;
+          first_problem_id?: number | null;
+          interview_slug?: string | null;
+        };
         if (meta.contest_slug) {
           if (meta.first_problem_id) {
             prefetchContestProblem(meta.contest_slug, meta.first_problem_id);
@@ -333,6 +341,9 @@ function SoftSkillSessionContent() {
               }
             })
             .catch(() => undefined);
+        }
+        if (meta.interview_slug) {
+          void api.get(`/interviews/${encodeURIComponent(meta.interview_slug)}`).catch(() => undefined);
         }
       }
     } catch {
@@ -585,6 +596,14 @@ function SoftSkillSessionContent() {
       setStartingSession(false);
     }
   };
+
+  useEffect(() => {
+    if (isCampusFlow && stage === "intro" && overview && !startingSession && !autoBeganCampusRef.current) {
+      autoBeganCampusRef.current = true;
+      void beginOrResume();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCampusFlow, stage, overview]);
 
   // Preload questions if somehow on proctoring stage without cached payload
   useEffect(() => {

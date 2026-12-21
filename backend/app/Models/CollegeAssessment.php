@@ -54,6 +54,7 @@ class CollegeAssessment extends Model
         'interview_config',
         'created_by',
         'published_at',
+        'scores_published_at',
     ];
 
     protected function casts(): array
@@ -62,6 +63,7 @@ class CollegeAssessment extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'published_at' => 'datetime',
+            'scores_published_at' => 'datetime',
             'enforce_sequence' => 'boolean',
             'passing_score_percent' => 'float',
             'target_scope' => 'array',
@@ -110,6 +112,11 @@ class CollegeAssessment extends Model
     public function isPublished(): bool
     {
         return $this->status === self::STATUS_PUBLISHED;
+    }
+
+    public function areScoresPublished(): bool
+    {
+        return $this->scores_published_at !== null;
     }
 
     public function isClosed(): bool

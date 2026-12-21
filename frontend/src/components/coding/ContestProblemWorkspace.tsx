@@ -647,6 +647,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
   useEffect(() => {
     if (isLaunchpadFlow) {
       router.prefetch("/dashboard/interviews/session");
+      void api.get("/integrity/policy?surface=interview").catch(() => undefined);
     }
   }, [isLaunchpadFlow, router]);
 

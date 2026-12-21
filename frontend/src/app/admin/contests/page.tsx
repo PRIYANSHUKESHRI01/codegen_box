@@ -2,10 +2,11 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Code2, Building2, Users } from "lucide-react";
+import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { DriveVisibilityPanel } from "@/components/admin/contests/DriveVisibilityPanel";
+import { SimpleQuestionBankPicker } from "@/components/admin/contests/SimpleQuestionBankPicker";
 import { ContestProblemCreatorModal } from "@/components/admin/problems/ContestProblemCreatorModal";
 import { ContestParticipantsModal } from "@/components/dashboard/ContestParticipantsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
@@ -13,6 +14,13 @@ import { userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { localDatetimeInputToUtcIso } from "@/lib/datetime";
+import {
+  DURATION_PRESETS,
+  applyDurationToStart,
+  defaultContestSchedule,
+  formatContestWindow,
+  validateScheduleRange,
+} from "@/lib/contestBuilder";
 import type { ProblemSummary } from "@/types/problem";
 import { Modal } from "@/components/ui/Modal";
 import { AudienceChip, audienceForRequest, BranchAudienceField, EVERYONE, type BranchAudience } from "@/components/branches/BranchAudienceField";
@@ -307,11 +315,16 @@ export default function AdminContestsPage() {
       {showCreate && (
         <CreateContestModal
           onClose={() => setShowCreate(false)}
-          onCreated={(created) => {
+          onCreated={(created, meta) => {
             setShowCreate(false);
             loadContests();
-            if (created) {
-              triggerToast("Contest draft created — now add Coding or SQL questions!", "success");
+            if (!created) return;
+            if (meta.published) {
+              triggerToast(`"${created.title}" created & published with ${meta.addedCount} question(s)!`, "success");
+            } else if (meta.addedCount > 0) {
+              triggerToast(`Contest draft created with ${meta.addedCount} question(s).`, "success");
+            } else {
+              triggerToast("Contest draft created — select questions below.", "success");
               setManagingContest(created);
             }
           }}
@@ -323,6 +336,10 @@ export default function AdminContestsPage() {
         <ManageProblemsModal
           contest={managingContest}
           onClose={() => setManagingContest(null)}
+          onPublished={() => {
+            setManagingContest(null);
+            loadContests();
+          }}
           onToast={triggerToast}
         />
       )}
@@ -539,18 +556,26 @@ function CreateContestModal({
   onToast,
 }: {
   onClose: () => void;
-  onCreated: (contest?: AdminContest) => void;
+  onCreated: (contest: AdminContest | undefined, meta: { addedCount: number; published: boolean }) => void;
   onToast: ToastTrigger;
 }) {
+  const initialSchedule = useMemo(() => defaultContestSchedule(90), []);
   const [contestType, setContestType] = useState<"general" | "company">("general");
   const [audienceScope, setAudienceScope] = useState<"all" | "college" | "direct">("all");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [startAt, setStartAt] = useState("");
-  const [endAt, setEndAt] = useState("");
+  const [startAt, setStartAt] = useState(initialSchedule.startAt);
+  const [endAt, setEndAt] = useState(initialSchedule.endAt);
+  const [activeDuration, setActiveDuration] = useState<number | null>(90);
   const [isRated, setIsRated] = useState(true);
   const [audience, setAudience] = useState<BranchAudience>(EVERYONE);
-  const [saving, setSaving] = useState(false);
+  const [pointsPerQuestion, setPointsPerQuestion] = useState("100");
+  const [catalog, setCatalog] = useState<ProblemSummary[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [companyTaggedSlugs, setCompanyTaggedSlugs] = useState<Set<string> | null>(null);
+  const [selectedProblemIds, setSelectedProblemIds] = useState<number[]>([]);
+  const [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
@@ -559,6 +584,23 @@ function CreateContestModal({
   const [selectedDriveId, setSelectedDriveId] = useState("");
   const [drivesLoading, setDrivesLoading] = useState(false);
   const [selectedCollegeIds, setSelectedCollegeIds] = useState<number[]>([]);
+
+  const loadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await api.get<{ problems: ProblemSummary[] }>("/problems");
+      setCatalog(res?.problems ?? []);
+    } catch (err) {
+      setCatalogError(err instanceof ApiError ? err.message : "Failed to load question bank.");
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     if (contestType !== "company" || companies.length > 0) return;
@@ -572,6 +614,7 @@ function CreateContestModal({
   useEffect(() => {
     if (!selectedCompanyId) {
       setDrives([]);
+      setCompanyTaggedSlugs(null);
       return;
     }
     setDrivesLoading(true);
@@ -580,21 +623,80 @@ function CreateContestModal({
       .then((res) => setDrives(res.drives))
       .catch(() => setDrives([]))
       .finally(() => setDrivesLoading(false));
+
+    api
+      .get<{ recommended_problems: { problem_slug: string }[] }>(`/admin/companies/${selectedCompanyId}/recommended-problems`)
+      .then((res) => {
+        const slugs = new Set((res?.recommended_problems ?? []).map((p) => p.problem_slug));
+        setCompanyTaggedSlugs(slugs);
+        setSelectedProblemIds((prev) => prev.filter((id) => {
+          const item = catalog.find((p) => p.id === id);
+          return item ? slugs.has(item.slug) : false;
+        }));
+      })
+      .catch(() => setCompanyTaggedSlugs(new Set()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompanyId]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDurationPreset = (minutes: number) => {
+    setActiveDuration(minutes);
+    if (startAt) {
+      const nextEnd = applyDurationToStart(startAt, minutes);
+      if (nextEnd) setEndAt(nextEnd);
+    }
+    setError(null);
+  };
+
+  const handleStartChange = (value: string) => {
+    setStartAt(value);
+    if (activeDuration !== null) {
+      const nextEnd = applyDurationToStart(value, activeDuration);
+      if (nextEnd) setEndAt(nextEnd);
+    }
+  };
+
+  const toggleProblem = (id: number) => {
+    setSelectedProblemIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const availableCatalog = useMemo(() => {
+    if (contestType !== "company") return catalog;
+    if (!selectedCompanyId || !companyTaggedSlugs) return [];
+    return catalog.filter((p) => companyTaggedSlugs.has(p.slug));
+  }, [catalog, contestType, selectedCompanyId, companyTaggedSlugs]);
+
+  const windowMs = startAt && endAt ? new Date(endAt).getTime() - new Date(startAt).getTime() : NaN;
+  const saving = savingMode !== null;
+
+  const submitContest = async (publishNow: boolean) => {
+    if (!title.trim()) {
+      setError("Please enter a contest title.");
+      return;
+    }
+    const rangeError = validateScheduleRange(startAt, endAt);
+    if (rangeError) {
+      setError(rangeError);
+      return;
+    }
     if (contestType === "general" && audienceScope === "college" && selectedCollegeIds.length === 0) {
-      setError("Select at least one college, or switch Target Audience to All Platform Students.");
+      setError("Select at least one college, or switch Target Audience to All Students.");
+      return;
+    }
+    if (contestType === "company" && !selectedDriveId) {
+      setError("Please select a company and placement drive.");
+      return;
+    }
+    if (publishNow && selectedProblemIds.length === 0) {
+      setError("Select at least 1 question before publishing.");
       return;
     }
 
-    setSaving(true);
+    setSavingMode(publishNow ? "publish" : "draft");
     setError(null);
     try {
       const res = await api.post<{ contest?: AdminContest }>("/admin/contests", {
-        title,
-        description: description || undefined,
+        title: title.trim(),
+        description: description.trim() || undefined,
         start_at: localDatetimeInputToUtcIso(startAt),
         end_at: localDatetimeInputToUtcIso(endAt),
         is_rated: isRated,
@@ -607,146 +709,214 @@ function CreateContestModal({
             : undefined,
         branch_audience: audienceForRequest(audience),
       });
-      onCreated(res.contest);
+
+      const created = res?.contest;
+      let addedCount = 0;
+      if (created && selectedProblemIds.length > 0) {
+        const pts = Math.max(1, Number(pointsPerQuestion) || 100);
+        await Promise.all(
+          selectedProblemIds.map((problemId, index) =>
+            api.post(`/admin/contests/${created.slug}/problems`, {
+              problem_id: problemId,
+              points: pts,
+              display_order: index,
+            })
+          )
+        );
+        addedCount = selectedProblemIds.length;
+      }
+
+      if (created && publishNow) {
+        await api.post(`/admin/contests/${created.slug}`, { status: "published" });
+      }
+
+      onCreated(created, { addedCount, published: Boolean(created && publishNow) });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create contest.");
     } finally {
-      setSaving(false);
+      setSavingMode(null);
     }
   };
 
   return (
     <Modal
       onClose={onClose}
+      closeOnBackdrop={false}
       title="New Contest"
       icon={Swords}
       iconClassName="bg-accent-primary/10 text-accent-primary"
-      size="lg"
+      size="2xl"
       footer={
-        <>
-          <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors">
-            Cancel
-          </button>
-          <button type="submit" form="create-contest-form" disabled={saving} className="px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold transition-colors disabled:opacity-60">
-            {saving ? "Creating..." : "Create Draft"}
-          </button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <span className="text-2xs text-text-muted">
+            {selectedProblemIds.length > 0 ? `${selectedProblemIds.length} question(s) selected` : "Select questions above or add later"}
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void submitContest(false)}
+              className={cn(
+                "px-4 py-2 rounded-control font-bold transition-colors disabled:opacity-60",
+                selectedProblemIds.length > 0
+                  ? "border border-border-subtle bg-elevated text-primary hover:bg-surface-hover"
+                  : "bg-accent-primary hover:bg-accent-primary-hover text-white"
+              )}
+            >
+              {savingMode === "draft" ? "Saving..." : selectedProblemIds.length > 0 ? "Save Draft" : "Create Draft"}
+            </button>
+            {selectedProblemIds.length > 0 && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void submitContest(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold transition-colors disabled:opacity-60"
+              >
+                {savingMode === "publish" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
+                {savingMode === "publish" ? "Publishing..." : "Create & Publish"}
+              </button>
+            )}
+          </div>
+        </div>
       }
     >
-      <p className="text-2xs text-text-muted mb-3">
-        Starts as a draft — invisible to students until you add problems and click Publish. The daily
-        Challenge contest is auto-generated and never created here.
-      </p>
+      <form
+        id="create-contest-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submitContest(false);
+        }}
+        className="space-y-3.5"
+      >
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Type *</label>
+          <div className="flex gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
+            {(["general", "company"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setContestType(t)}
+                className={cn(
+                  "px-3 py-1.5 rounded-control text-2xs font-bold transition-all",
+                  contestType === t ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary"
+                )}
+              >
+                {t === "general" ? "General" : "Company / Drive"}
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <form id="create-contest-form" onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="block font-semibold text-text-secondary mb-1">Type *</label>
-            <div className="flex gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
-              {(["general", "company"] as const).map((t) => (
+        {contestType === "company" && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Company *</label>
+              <select
+                required
+                value={selectedCompanyId}
+                onChange={(e) => {
+                  setSelectedCompanyId(e.target.value);
+                  setSelectedDriveId("");
+                  setSelectedCollegeIds([]);
+                }}
+                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+              >
+                <option value="">Select company...</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Drive *</label>
+              <select
+                required
+                value={selectedDriveId}
+                onChange={(e) => {
+                  setSelectedDriveId(e.target.value);
+                  setSelectedCollegeIds([]);
+                }}
+                disabled={!selectedCompanyId || drivesLoading}
+                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary disabled:opacity-50"
+              >
+                <option value="">{drivesLoading ? "Loading..." : "Select drive..."}</option>
+                {drives.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {contestType === "company" && selectedDriveId && (
+          <DriveVisibilityPanel
+            key={selectedDriveId}
+            driveId={Number(selectedDriveId)}
+            onToast={onToast}
+            targeting={{ selectedIds: selectedCollegeIds, onChange: setSelectedCollegeIds }}
+            onLiveCollegeIdsLoaded={setSelectedCollegeIds}
+          />
+        )}
+
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Title *</label>
+          <input
+            required
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Weekly Contest 12"
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Description</label>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Optional instructions..."
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+
+        <div className="space-y-2 rounded-control border border-border-subtle bg-elevated/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-2xs font-bold text-primary">Schedule</span>
+            <div className="flex items-center gap-1">
+              {DURATION_PRESETS.map((d) => (
                 <button
-                  key={t}
+                  key={d.minutes}
                   type="button"
-                  onClick={() => setContestType(t)}
+                  onClick={() => handleDurationPreset(d.minutes)}
                   className={cn(
-                    "px-3 py-1.5 rounded-control text-2xs font-bold transition-all",
-                    contestType === t ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary"
+                    "rounded-control border px-2 py-0.5 text-3xs font-bold transition-colors",
+                    activeDuration === d.minutes
+                      ? "border-accent-primary bg-accent-primary text-white"
+                      : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
                   )}
                 >
-                  {t === "general" ? "General" : "Company / Drive"}
+                  {d.label}
                 </button>
               ))}
             </div>
-            {contestType === "company" && (
-              <p className="text-3xs text-text-muted mt-1">
-                Only visible to students at colleges where this drive is mapped &amp; approved. Problems must
-                already be tagged to the company (Placement Drives → Recommended Problems).
-              </p>
-            )}
           </div>
-
-          {contestType === "company" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-text-secondary mb-1">Company *</label>
-                <select
-                  required
-                  value={selectedCompanyId}
-                  onChange={(e) => {
-                    setSelectedCompanyId(e.target.value);
-                    setSelectedDriveId("");
-                    setSelectedCollegeIds([]);
-                  }}
-                  className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
-                >
-                  <option value="">Select company...</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-text-secondary mb-1">Drive *</label>
-                <select
-                  required
-                  value={selectedDriveId}
-                  onChange={(e) => {
-                    setSelectedDriveId(e.target.value);
-                    setSelectedCollegeIds([]);
-                  }}
-                  disabled={!selectedCompanyId || drivesLoading}
-                  className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary disabled:opacity-50"
-                >
-                  <option value="">{drivesLoading ? "Loading..." : "Select drive..."}</option>
-                  {drives.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-
-          {contestType === "company" && selectedDriveId && (
-            <DriveVisibilityPanel
-              key={selectedDriveId}
-              driveId={Number(selectedDriveId)}
-              onToast={onToast}
-              targeting={{ selectedIds: selectedCollegeIds, onChange: setSelectedCollegeIds }}
-              onLiveCollegeIdsLoaded={setSelectedCollegeIds}
-            />
-          )}
-
-          <div>
-            <label className="block font-semibold text-text-secondary mb-1">Title *</label>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Weekly Contest 12"
-              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-text-secondary mb-1">Description</label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block font-semibold text-text-secondary mb-1">Start *</label>
               <input
                 required
                 type="datetime-local"
                 value={startAt}
-                onChange={(e) => setStartAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+                onChange={(e) => handleStartChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-control bg-surface border border-border-subtle text-primary outline-none focus:border-accent-primary"
               />
             </div>
             <div>
@@ -755,70 +925,106 @@ function CreateContestModal({
                 required
                 type="datetime-local"
                 value={endAt}
-                onChange={(e) => setEndAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+                onChange={(e) => {
+                  setEndAt(e.target.value);
+                  setActiveDuration(null);
+                }}
+                className="w-full px-3 py-2 rounded-control bg-surface border border-border-subtle text-primary outline-none focus:border-accent-primary"
               />
             </div>
           </div>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} className="rounded border-border-subtle" />
-            <span className="text-text-secondary">Rated — affects participants&apos; ratings when finalized</span>
-          </label>
-
-          {contestType === "general" && (
-            <div className="space-y-2.5">
-              <div>
-                <label className="block font-semibold text-text-secondary mb-1">Who Can See This Contest? *</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: "all", label: "All Students" },
-                      { id: "college", label: "Specific Colleges Only" },
-                      { id: "direct", label: "Direct Learners Only" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setAudienceScope(opt.id);
-                        if (opt.id !== "college") setSelectedCollegeIds([]);
-                      }}
-                      className={cn(
-                        "px-3 py-1.5 rounded-control border text-2xs font-bold transition-colors",
-                        audienceScope === opt.id
-                          ? "border-accent-primary bg-accent-primary text-white"
-                          : "border-border-subtle bg-elevated text-text-secondary hover:text-primary"
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-3xs text-text-muted mt-1">
-                  {audienceScope === "college"
-                    ? "Appears ONLY on dashboards of students belonging to the colleges selected below."
-                    : audienceScope === "direct"
-                    ? "Appears ONLY to direct platform learners (students not attached to any college)."
-                    : "Appears on every student's dashboard (subject to branch filters below)."}
-                </p>
-              </div>
-              {audienceScope === "college" && (
-                <GeneralCollegePicker selectedIds={selectedCollegeIds} onChange={setSelectedCollegeIds} />
-              )}
+          {Number.isFinite(windowMs) && windowMs > 0 && (
+            <div className="flex items-center gap-1.5 text-3xs text-text-muted">
+              <Timer className="h-3 w-3 text-sky-400" />
+              <span>{formatContestWindow(windowMs)} window</span>
             </div>
           )}
+        </div>
 
-          <BranchAudienceField value={audience} onChange={setAudience} />
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} className="rounded border-border-subtle" />
+          <span className="text-text-secondary">Rated — affects participants&apos; ratings when finalized</span>
+        </label>
 
-          <div className="rounded-control border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-2xs text-text-secondary flex items-center gap-2">
-            <Database className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span>
-              Contests support <strong className="text-primary">SQL Queries</strong>, <strong className="text-primary">Coding (DSA)</strong>, or mixed rounds — problem selection opens automatically next.
-            </span>
+        {contestType === "general" && (
+          <div className="space-y-2.5">
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Who Can See This Contest? *</label>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "all", label: "All Students" },
+                    { id: "college", label: "Specific Colleges Only" },
+                    { id: "direct", label: "Direct Learners Only" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setAudienceScope(opt.id);
+                      if (opt.id !== "college") setSelectedCollegeIds([]);
+                    }}
+                    className={cn(
+                      "px-3 py-1.5 rounded-control border text-2xs font-bold transition-colors",
+                      audienceScope === opt.id
+                        ? "border-accent-primary bg-accent-primary text-white"
+                        : "border-border-subtle bg-elevated text-text-secondary hover:text-primary"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {audienceScope === "college" && (
+              <GeneralCollegePicker selectedIds={selectedCollegeIds} onChange={setSelectedCollegeIds} />
+            )}
+          </div>
+        )}
+
+        <BranchAudienceField value={audience} onChange={setAudience} />
+
+        <div className="space-y-2 border-t border-border-subtle pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-primary">Select Questions from Question Bank</p>
+              <p className="text-3xs text-text-muted">
+                {contestType === "company"
+                  ? "Select a company above to pick from its recommended problems, or add/create after saving."
+                  : "Check the Coding or SQL questions you want in this contest."}
+              </p>
+            </div>
+            <label className="flex items-center gap-1.5 text-3xs text-text-secondary">
+              <span>Points each</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={pointsPerQuestion}
+                onChange={(e) => setPointsPerQuestion(e.target.value)}
+                className="w-16 px-2 py-1 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
+              />
+            </label>
           </div>
 
-          {error && <p className="text-2xs text-status-danger">{error}</p>}
+          <SimpleQuestionBankPicker
+            problems={availableCatalog}
+            selectedIds={selectedProblemIds}
+            onToggle={toggleProblem}
+            onClearSelection={() => setSelectedProblemIds([])}
+            loading={catalogLoading}
+            error={catalogError}
+            onRetry={loadCatalog}
+            emptyHint={
+              contestType === "company" && !selectedCompanyId
+                ? "Select a company first to see its tagged questions."
+                : "No questions available."
+            }
+          />
+        </div>
+
+        {error && <p className="text-2xs text-status-danger">{error}</p>}
       </form>
     </Modal>
   );
@@ -827,50 +1033,64 @@ function CreateContestModal({
 function ManageProblemsModal({
   contest,
   onClose,
+  onPublished,
   onToast,
 }: {
   contest: AdminContest;
   onClose: () => void;
+  onPublished: () => void;
   onToast: ToastTrigger;
 }) {
   const [problems, setProblems] = useState<AdminContestProblem[]>([]);
   const [catalog, setCatalog] = useState<ProblemSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [trackFilter, setTrackFilter] = useState<"all" | "coding" | "sql">("all");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [pointsInput, setPointsInput] = useState("100");
-  const [addingId, setAddingId] = useState<number | null>(null);
+  const [addingSelected, setAddingSelected] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [creatorType, setCreatorType] = useState<"sql" | "coding" | null>(null);
 
-  const isCompanyContest = contest.contest_type === "company" && contest.company !== null;
+  const isCompanyContest = contest.contest_type === "company" && Boolean(contest.company);
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const [problemsRes, catalogRes] = await Promise.all([
-        api.get<{ problems: AdminContestProblem[] }>(`/admin/contests/${contest.slug}/problems`),
-        api.get<{ problems: ProblemSummary[] }>("/problems"),
-      ]);
-      setProblems(problemsRes.problems);
+    setLoadError(null);
+    const [problemsRes, catalogRes] = await Promise.allSettled([
+      api.get<{ problems: AdminContestProblem[] }>(`/admin/contests/${contest.slug}/problems`),
+      api.get<{ problems: ProblemSummary[] }>("/problems"),
+    ]);
 
-      if (isCompanyContest) {
-        // A company contest may only pick from problems already tagged to
-        // that company — filter the full catalog down by slug rather than
-        // letting the picker suggest anything, matching what the backend
-        // will actually accept (see AdminContestController::storeProblem).
-        const tagged = await api.get<{ recommended_problems: { problem_slug: string }[] }>(
-          `/admin/companies/${contest.company!.id}/recommended-problems`
-        );
-        const taggedSlugs = new Set(tagged.recommended_problems.map((p) => p.problem_slug));
-        setCatalog(catalogRes.problems.filter((p) => taggedSlugs.has(p.slug)));
-      } else {
-        setCatalog(catalogRes.problems);
-      }
-    } catch {
-      onToast("Failed to load problems.", "error");
-    } finally {
-      setLoading(false);
+    if (problemsRes.status === "fulfilled") {
+      setProblems(problemsRes.value?.problems ?? []);
     }
+
+    if (catalogRes.status === "fulfilled") {
+      const list = catalogRes.value?.problems ?? [];
+      if (isCompanyContest) {
+        try {
+          const tagged = await api.get<{ recommended_problems: { problem_slug: string }[] }>(
+            `/admin/companies/${contest.company!.id}/recommended-problems`
+          );
+          const taggedSlugs = new Set(tagged.recommended_problems.map((p) => p.problem_slug));
+          setCatalog(list.filter((p) => taggedSlugs.has(p.slug)));
+        } catch (err) {
+          const msg = err instanceof ApiError ? err.message : "Failed to load company recommended problems.";
+          setLoadError(msg);
+          onToast(msg, "error");
+        }
+      } else {
+        setCatalog(list);
+      }
+    }
+
+    const firstFailure = [problemsRes, catalogRes].find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (firstFailure) {
+      const msg = firstFailure.reason instanceof ApiError ? firstFailure.reason.message : "Failed to load problems.";
+      setLoadError(msg);
+      onToast(msg, "error");
+    }
+    setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contest.slug]);
 
@@ -878,105 +1098,103 @@ function ManageProblemsModal({
     load();
   }, [load]);
 
-  const handleAdd = async (problemId: number) => {
-    setAddingId(problemId);
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleAddSelected = async () => {
+    if (selectedIds.length === 0) return;
+    setAddingSelected(true);
+    const pts = Math.max(1, Number(pointsInput) || 100);
+    const baseOrder = problems.length;
     try {
-      await api.post(`/admin/contests/${contest.slug}/problems`, {
-        problem_id: problemId,
-        points: Number(pointsInput) || 100,
-      });
-      load();
+      const responses = await Promise.all(
+        selectedIds.map((problemId, index) =>
+          api.post<{ contest_problem: AdminContestProblem }>(`/admin/contests/${contest.slug}/problems`, {
+            problem_id: problemId,
+            points: pts,
+            display_order: baseOrder + index,
+          })
+        )
+      );
+      const added = responses.map((r) => r.contest_problem).filter(Boolean);
+      setProblems((prev) => [...prev, ...added]);
+      setSelectedIds([]);
+      onToast(`Added ${added.length} question(s) to contest.`);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : "Failed to add problem.", "error");
+      onToast(err instanceof ApiError ? err.message : "Failed to add selected questions.", "error");
+      void load();
     } finally {
-      setAddingId(null);
+      setAddingSelected(false);
     }
   };
 
   const handleRemove = async (contestProblemId: number) => {
+    const previous = problems;
+    setProblems((prev) => prev.filter((cp) => cp.id !== contestProblemId));
     try {
       await api.delete(`/admin/contests/${contest.slug}/problems/${contestProblemId}`);
-      load();
     } catch (err) {
+      setProblems(previous);
       onToast(err instanceof ApiError ? err.message : "Failed to remove problem.", "error");
     }
   };
 
+  const handlePublishFromModal = async () => {
+    setPublishing(true);
+    try {
+      await api.post(`/admin/contests/${contest.slug}`, { status: "published" });
+      onToast(`"${contest.title}" is now published!`);
+      onPublished();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : "Failed to publish contest.", "error");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   const notAddedCatalog = useMemo(
-    () => catalog.filter((p) => !problems.some((cp) => cp.problem.id === p.id)),
+    () => catalog.filter((p) => !problems.some((cp) => cp.problem?.id === p.id)),
     [catalog, problems]
   );
 
-  const trackCounts = useMemo(() => {
-    const sql = notAddedCatalog.filter((p) => p.problem_type === "sql").length;
-    return { all: notAddedCatalog.length, sql, coding: notAddedCatalog.length - sql };
-  }, [notAddedCatalog]);
-
-  const attachedCounts = useMemo(() => {
-    const sql = problems.filter((cp) => cp.problem.problem_type === "sql").length;
-    return { sql, coding: problems.length - sql, totalPts: problems.reduce((s, cp) => s + cp.points, 0) };
-  }, [problems]);
-
-  const availableProblems = useMemo(() => {
-    const byTrack = notAddedCatalog.filter((p) => {
-      if (trackFilter === "sql") return p.problem_type === "sql";
-      if (trackFilter === "coding") return p.problem_type !== "sql";
-      return true;
-    });
-    const query = search.trim().toLowerCase();
-    if (!query) return byTrack;
-    return byTrack.filter(
-      (p) =>
-        p.title.toLowerCase().includes(query) ||
-        p.difficulty.toLowerCase().includes(query) ||
-        p.tags?.some((t) => t.toLowerCase().includes(query))
-    );
-  }, [notAddedCatalog, trackFilter, search]);
+  const totalPts = problems.reduce((s, cp) => s + cp.points, 0);
 
   return (
-    <Modal onClose={onClose} title={`Problems — ${contest.title}`} size="2xl">
-      <div className="space-y-4">
-        {/* Top Action Bar: Track summary + quick Create SQL / Coding question */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-subtle bg-elevated/50 px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-2xs">
-            <span className="font-bold text-primary">
-              {problems.length} Problem{problems.length === 1 ? "" : "s"}
-            </span>
-            <span className="text-text-muted">·</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-3xs font-bold text-indigo-400">
-              <Code2 className="h-3 w-3" /> {attachedCounts.coding} Coding
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-3xs font-bold text-sky-400">
-              <Database className="h-3 w-3" /> {attachedCounts.sql} SQL
-            </span>
-            <span className="font-mono text-3xs font-bold text-accent-primary">{attachedCounts.totalPts} pts</span>
-          </div>
-          <div className="flex items-center gap-1.5">
+    <Modal
+      onClose={onClose}
+      title={`Questions — ${contest.title}`}
+      size="2xl"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <span className="text-2xs text-text-muted">
+            <strong className="text-primary">{problems.length}</strong> question{problems.length === 1 ? "" : "s"} · {totalPts} pts
+          </span>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setCreatorType("sql")}
-              className="inline-flex items-center gap-1 rounded-control bg-sky-600 hover:bg-sky-500 px-2.5 py-1.5 text-3xs font-bold text-white transition-colors"
+              onClick={onClose}
+              disabled={publishing}
+              className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors"
             >
-              <Database className="h-3 w-3" />
-              + Create SQL Question
+              Done
             </button>
-            <button
-              type="button"
-              onClick={() => setCreatorType("coding")}
-              className="inline-flex items-center gap-1 rounded-control bg-accent-primary/15 hover:bg-accent-primary hover:text-white border border-accent-primary/30 px-2.5 py-1.5 text-3xs font-bold text-accent-primary transition-colors"
-            >
-              <Plus className="h-3 w-3" />
-              Create Coding Question
-            </button>
+            {contest.status === "draft" && (
+              <button
+                type="button"
+                onClick={handlePublishFromModal}
+                disabled={publishing || problems.length === 0 || loading}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold transition-colors disabled:opacity-50"
+              >
+                {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
+                {publishing ? "Publishing..." : "Publish"}
+              </button>
+            )}
           </div>
         </div>
-
-        {isCompanyContest && !loading && (
-          <p className="text-2xs text-text-muted">
-            Showing catalog problems tagged to {contest.company!.name}. Creating a new SQL/Coding question above automatically tags it to {contest.company!.name} and attaches it to this contest.
-          </p>
-        )}
-
+      }
+    >
+      <div className="space-y-4">
         {loading ? (
           <div className="py-8 flex items-center justify-center gap-2 text-xs text-text-muted">
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -985,127 +1203,103 @@ function ManageProblemsModal({
         ) : (
           <>
             <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-primary">Selected in this contest ({problems.length})</h4>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCreatorType("sql")}
+                    className="inline-flex items-center gap-1 rounded-control bg-sky-600 hover:bg-sky-500 px-2.5 py-1 text-3xs font-bold text-white transition-colors"
+                  >
+                    <Database className="h-3 w-3" />
+                    New SQL Question
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreatorType("coding")}
+                    className="inline-flex items-center gap-1 rounded-control bg-accent-primary/15 hover:bg-accent-primary hover:text-white border border-accent-primary/30 px-2.5 py-1 text-3xs font-bold text-accent-primary transition-colors"
+                  >
+                    <Plus className="h-3 w-3" />
+                    New Coding Question
+                  </button>
+                </div>
+              </div>
+
               {problems.length === 0 ? (
-                <p className="text-xs text-text-muted text-center py-4">
-                  No problems added yet — pick from Coding or SQL catalog below, or create a new SQL question above.
+                <p className="text-xs text-text-muted text-center py-4 rounded-control border border-dashed border-border-subtle">
+                  No questions added yet — check questions from the bank below and click Add Selected.
                 </p>
               ) : (
-                problems.map((cp) => (
-                  <div key={cp.id} className="flex items-center justify-between gap-3 p-3 rounded-control bg-elevated/60 border border-border-subtle text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={cn(
-                          "px-1.5 py-0.5 text-3xs font-bold rounded capitalize shrink-0",
-                          cp.problem.difficulty === "easy" ? "bg-status-success/15 text-status-success" : cp.problem.difficulty === "medium" ? "bg-status-warning/15 text-status-warning" : "bg-status-danger/15 text-status-danger"
-                        )}
-                      >
-                        {cp.problem.difficulty}
-                      </span>
-                      {cp.problem.problem_type === "sql" && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-3xs font-bold rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 shrink-0">
-                          <Database className="w-2.5 h-2.5" />
-                          SQL
-                        </span>
-                      )}
-                      <span className="font-semibold text-primary truncate">{cp.problem.title}</span>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono font-bold text-accent-primary">{cp.points} pts</span>
-                      <button onClick={() => handleRemove(cp.id)} className="text-text-muted hover:text-status-danger transition-colors">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="pt-3 border-t border-border-subtle space-y-2.5">
-              {/* Track Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: "all", label: `All (${trackCounts.all})` },
-                    { id: "sql", label: `SQL Queries (${trackCounts.sql})` },
-                    { id: "coding", label: `DSA & Coding (${trackCounts.coding})` },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTrackFilter(t.id)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-control text-3xs font-bold border transition-colors",
-                      trackFilter === t.id
-                        ? t.id === "sql"
-                          ? "bg-sky-500 text-white border-sky-500"
-                          : "bg-accent-primary text-white border-accent-primary"
-                        : "bg-elevated text-text-secondary border-border-subtle hover:text-primary"
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={
-                      trackFilter === "sql"
-                        ? "Search SQL problems (e.g. Joins, Rank, Salary)..."
-                        : "Search problems by name, difficulty, or tag..."
-                    }
-                    className="w-full pl-8 pr-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
-                  />
-                </div>
-                <input
-                  type="number"
-                  value={pointsInput}
-                  onChange={(e) => setPointsInput(e.target.value)}
-                  className="w-20 px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
-                  placeholder="Points"
-                />
-              </div>
-              <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
-                {availableProblems.length === 0 ? (
-                  <p className="text-3xs text-text-muted text-center py-4">
-                    {search ? "No problems match your search." : "No more problems available in this filter."}
-                  </p>
-                ) : (
-                  availableProblems.map((p) => (
-                    <div key={p.id} className="flex items-center justify-between gap-3 p-2.5 rounded-control bg-elevated/60 border border-border-subtle text-xs">
+                <div className="space-y-1.5">
+                  {problems.map((cp) => (
+                    <div key={cp.id} className="flex items-center justify-between gap-3 p-2.5 rounded-control bg-elevated/60 border border-border-subtle text-xs">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className={cn(
                             "px-1.5 py-0.5 text-3xs font-bold rounded capitalize shrink-0",
-                            p.difficulty === "easy" ? "bg-status-success/15 text-status-success" : p.difficulty === "medium" ? "bg-status-warning/15 text-status-warning" : "bg-status-danger/15 text-status-danger"
+                            cp.problem?.difficulty === "easy" ? "bg-status-success/15 text-status-success" : cp.problem?.difficulty === "medium" ? "bg-status-warning/15 text-status-warning" : "bg-status-danger/15 text-status-danger"
                           )}
                         >
-                          {p.difficulty}
+                          {cp.problem?.difficulty ?? "unknown"}
                         </span>
-                        {p.problem_type === "sql" && (
+                        {cp.problem?.problem_type === "sql" && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-3xs font-bold rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 shrink-0">
                             <Database className="w-2.5 h-2.5" />
                             SQL
                           </span>
                         )}
-                        <span className="text-primary truncate">{p.title}</span>
+                        <span className="font-semibold text-primary truncate">{cp.problem?.title ?? `Problem #${cp.id}`}</span>
                       </div>
-                      <button
-                        onClick={() => handleAdd(p.id)}
-                        disabled={addingId === p.id}
-                        className="px-2.5 py-1 rounded-control bg-accent-primary/10 text-accent-primary hover:bg-accent-primary hover:text-white text-3xs font-bold transition-colors disabled:opacity-50 shrink-0"
-                      >
-                        {addingId === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Add"}
-                      </button>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono font-bold text-accent-primary">{cp.points} pts</span>
+                        <button onClick={() => handleRemove(cp.id)} className="text-text-muted hover:text-status-danger transition-colors">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  ))
-                )}
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-border-subtle space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-primary">
+                  Add from Question Bank {isCompanyContest && `(${contest.company!.name} tagged)`}
+                </h4>
+                <div className="flex items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-3xs text-text-secondary">
+                    <span>Points</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={pointsInput}
+                      onChange={(e) => setPointsInput(e.target.value)}
+                      className="w-16 px-2 py-1 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={selectedIds.length === 0 || addingSelected}
+                    onClick={handleAddSelected}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-3xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    {addingSelected ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                    Add Selected ({selectedIds.length})
+                  </button>
+                </div>
               </div>
+
+              <SimpleQuestionBankPicker
+                problems={notAddedCatalog}
+                selectedIds={selectedIds}
+                onToggle={toggleSelect}
+                onClearSelection={() => setSelectedIds([])}
+                error={loadError}
+                onRetry={load}
+                emptyHint="All available questions are already in this contest."
+              />
             </div>
           </>
         )}

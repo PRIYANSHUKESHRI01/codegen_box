@@ -26,7 +26,11 @@ class AdminProblemController extends Controller
         }
 
         if ($type = $request->query('problem_type')) {
-            $query->where('problem_type', $type);
+            if (Problem::hasSqlColumns()) {
+                $query->where('problem_type', $type);
+            } elseif ($type !== Problem::TYPE_CODING) {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         $problems = $query

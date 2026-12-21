@@ -77,7 +77,7 @@ class ContestController extends Controller
                 && ($contest->hasEnded() || ($isRegistered && ! $participant->proctoringSession?->isLocked()));
 
             $contestProblems = $contest->contestProblems()
-                ->with($includeDetails ? ['problem.sampleTestCases'] : ['problem:id,slug,title,difficulty,problem_type'])
+                ->with($includeDetails ? ['problem.sampleTestCases'] : [\App\Models\Problem::contestSummaryRelation(includeOwnership: false)])
                 ->orderBy('display_order')
                 ->get();
 

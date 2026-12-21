@@ -5,8 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class Problem extends Model
 {
@@ -29,12 +31,69 @@ class Problem extends Model
         static::deleted($flush);
     }
 
+    /** Whether SQL-problem columns exist on `problems` (safe when code deploys ahead of `migrate`); only positive answers are memoized. */
+    public static function hasSqlColumns(): bool
+    {
+        static $present = false;
+
+        return $present || ($present = Schema::hasColumn('problems', 'problem_type'));
+    }
+
+    /** Whether ownership/visibility columns exist on `problems` (safe when code deploys ahead of `migrate`); only positive answers are memoized. */
+    public static function hasOwnershipColumns(): bool
+    {
+        static $present = false;
+
+        return $present || ($present = Schema::hasColumn('problems', 'is_public') && Schema::hasColumn('problems', 'created_by_college_id'));
+    }
+
+    /**
+     * Column list safe to eager-load on `ContestProblem::problem` regardless of whether
+     * SQL/ownership migrations have already run on the target database.
+     *
+     * @return list<string>
+     */
+    public static function contestSummaryColumns(bool $includeOwnership = true): array
+    {
+        $columns = ['id', 'slug', 'title', 'difficulty'];
+        if (self::hasSqlColumns()) {
+            $columns[] = 'problem_type';
+        }
+        if ($includeOwnership && self::hasOwnershipColumns()) {
+            $columns[] = 'is_public';
+            $columns[] = 'created_by_college_id';
+        }
+
+        return $columns;
+    }
+
+    public static function contestSummaryRelation(bool $includeOwnership = true): string
+    {
+        return 'problem:'.implode(',', self::contestSummaryColumns($includeOwnership));
+    }
+
+    private static function applyPublicPracticeScope(QueryBuilder $query): QueryBuilder
+    {
+        if (! self::hasOwnershipColumns()) {
+            return $query;
+        }
+
+        return $query
+            ->where(function (QueryBuilder $pub): void {
+                $pub->where('is_public', true)->orWhereNull('is_public');
+            })
+            ->whereNull('created_by_college_id');
+    }
+
     public static function flushCatalogCache(?int $problemId = null): void
     {
         Cache::forget(self::CACHE_DIFFICULTY_TOTALS);
         Cache::forget(self::CACHE_TAGS_CATALOG);
         Cache::forget(self::CACHE_READINESS_CATALOG);
         Cache::forget(self::CACHE_INDEX_CATALOG);
+        foreach (['00', '01', '10', '11'] as $suffix) {
+            Cache::forget(self::CACHE_INDEX_CATALOG.':'.$suffix);
+        }
         if ($problemId !== null) {
             Cache::forget("problems:meta:v1:{$problemId}");
             Cache::forget("problems:cases:run:{$problemId}");
@@ -50,9 +109,7 @@ class Problem extends Model
     public static function difficultyTotals(): array
     {
         return Cache::remember(self::CACHE_DIFFICULTY_TOTALS, self::CATALOG_TTL_SECONDS, function () {
-            return DB::table('problems')
-                ->where('is_public', true)
-                ->whereNull('created_by_college_id')
+            return self::applyPublicPracticeScope(DB::table('problems'))
                 ->select('difficulty')
                 ->selectRaw('COUNT(*) as total')
                 ->groupBy('difficulty')
@@ -69,7 +126,7 @@ class Problem extends Model
             $tagsById = [];
             $tagTotals = [];
 
-            foreach (DB::table('problems')->where('is_public', true)->whereNull('created_by_college_id')->select(['id', 'tags'])->cursor() as $row) {
+            foreach (self::applyPublicPracticeScope(DB::table('problems'))->select(['id', 'tags'])->cursor() as $row) {
                 $tags = is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [];
                 $tagsById[(int) $row->id] = $tags;
                 foreach ($tags as $tag) {
@@ -90,7 +147,7 @@ class Problem extends Model
             $tags = [];
             $allTags = [];
 
-            foreach (DB::table('problems')->where('is_public', true)->whereNull('created_by_college_id')->select(['id', 'difficulty', 'tags'])->cursor() as $row) {
+            foreach (self::applyPublicPracticeScope(DB::table('problems'))->select(['id', 'difficulty', 'tags'])->cursor() as $row) {
                 $id = (int) $row->id;
                 $diff = (string) $row->difficulty;
                 $rowTags = is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [];
@@ -115,14 +172,21 @@ class Problem extends Model
     /** @return list<array<string, mixed>> */
     public static function indexCatalog(): array
     {
-        return Cache::remember(self::CACHE_INDEX_CATALOG, self::CATALOG_TTL_SECONDS, function () {
+        $hasSql = self::hasSqlColumns();
+        $hasOwnership = self::hasOwnershipColumns();
+        $cacheKey = self::CACHE_INDEX_CATALOG.':'.($hasSql ? '1' : '0').($hasOwnership ? '1' : '0');
+
+        return Cache::remember($cacheKey, self::CATALOG_TTL_SECONDS, function () use ($hasSql) {
             $out = [];
-            $rows = DB::table('problems')
-                ->where('is_public', true)
-                ->whereNull('created_by_college_id')
+            $columns = ['id', 'slug', 'title', 'difficulty', 'tags', 'companies', 'acceptance_rate', 'total_submissions', 'display_order'];
+            if ($hasSql) {
+                $columns[] = 'problem_type';
+            }
+
+            $rows = self::applyPublicPracticeScope(DB::table('problems'))
                 ->orderBy('display_order')
                 ->orderBy('id')
-                ->get(['id', 'slug', 'title', 'difficulty', 'problem_type', 'tags', 'companies', 'acceptance_rate', 'total_submissions', 'display_order']);
+                ->get($columns);
 
             foreach ($rows as $row) {
                 $out[] = self::formatCatalogRow($row);
@@ -140,34 +204,46 @@ class Problem extends Model
      */
     public static function catalogForCollege(int $collegeId): array
     {
-        $rows = DB::table('problems')
-            ->where(function ($q) use ($collegeId) {
+        $hasSql = self::hasSqlColumns();
+        $hasOwnership = self::hasOwnershipColumns();
+
+        $columns = [
+            'id',
+            'slug',
+            'title',
+            'difficulty',
+            'tags',
+            'companies',
+            'acceptance_rate',
+            'total_submissions',
+            'display_order',
+        ];
+        if ($hasSql) {
+            $columns[] = 'problem_type';
+        }
+        if ($hasOwnership) {
+            $columns[] = 'is_public';
+            $columns[] = 'created_by_college_id';
+        }
+
+        $query = DB::table('problems');
+        if ($hasOwnership) {
+            $query->where(function ($q) use ($collegeId) {
                 $q->where(function ($pub) {
-                    $pub->where('is_public', true)->whereNull('created_by_college_id');
+                    $pub->where(function ($w) {
+                        $w->where('is_public', true)->orWhereNull('is_public');
+                    })->whereNull('created_by_college_id');
                 })->orWhere('created_by_college_id', $collegeId);
-            })
-            ->orderByRaw('CASE WHEN created_by_college_id = ? THEN 0 ELSE 1 END', [$collegeId])
-            ->orderByDesc('id')
-            ->get([
-                'id',
-                'slug',
-                'title',
-                'difficulty',
-                'problem_type',
-                'is_public',
-                'created_by_college_id',
-                'tags',
-                'companies',
-                'acceptance_rate',
-                'total_submissions',
-                'display_order',
-            ]);
+            })->orderByRaw('CASE WHEN created_by_college_id = ? THEN 0 ELSE 1 END', [$collegeId]);
+        }
+
+        $rows = $query->orderByDesc('id')->get($columns);
 
         $out = [];
         foreach ($rows as $row) {
             $item = self::formatCatalogRow($row);
-            $item['is_public'] = (bool) $row->is_public;
-            $item['is_custom'] = $row->created_by_college_id !== null && (int) $row->created_by_college_id === $collegeId;
+            $item['is_public'] = $hasOwnership ? (bool) ($row->is_public ?? true) : true;
+            $item['is_custom'] = $hasOwnership && $row->created_by_college_id !== null && (int) $row->created_by_college_id === $collegeId;
             $out[] = $item;
         }
 
@@ -182,7 +258,7 @@ class Problem extends Model
             'slug' => $row->slug,
             'title' => $row->title,
             'difficulty' => $row->difficulty,
-            'problem_type' => $row->problem_type ?: self::TYPE_CODING,
+            'problem_type' => ($row->problem_type ?? null) ?: self::TYPE_CODING,
             'tags' => is_string($row->tags) ? (json_decode($row->tags, true) ?? []) : [],
             'companies' => is_string($row->companies) ? json_decode($row->companies, true) : null,
             'acceptance_rate' => $row->acceptance_rate !== null ? number_format((float) $row->acceptance_rate, 2, '.', '') : null,

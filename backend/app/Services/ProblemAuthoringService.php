@@ -308,7 +308,7 @@ class ProblemAuthoringService
                 'points' => (int) ($validated['points'] ?? 100),
                 'display_order' => $attachContest->contestProblems()->count(),
             ]);
-            $contestProblem->load('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id');
+            $contestProblem->load(Problem::contestSummaryRelation());
         }
 
         DB::commit();

@@ -207,7 +207,7 @@ class AdminContestController extends Controller
     {
         return response()->json([
             'problems' => $contest->contestProblems()
-                ->with('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id')
+                ->with(Problem::contestSummaryRelation())
                 ->orderBy('display_order')
                 ->get(),
         ]);
@@ -248,7 +248,7 @@ class AdminContestController extends Controller
         ]);
 
         return response()->json([
-            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id'),
+            'contest_problem' => $contestProblem->load(Problem::contestSummaryRelation()),
         ], 201);
     }
 

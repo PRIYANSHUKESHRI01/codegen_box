@@ -4,13 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\NotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Contest;
 use App\Models\ContestProblem;
 use App\Models\ContestSubmission;
 use App\Models\PlacementDrive;
 use App\Models\Problem;
 use App\Models\User;
-use App\Services\ActivityLog;
 use App\Services\ContestFinalizeService;
 use App\Services\ContestReportService;
 use App\Services\NotificationService;
@@ -116,7 +116,7 @@ class TpoContestController extends Controller
 
         return response()->json([
             'problems' => $contest->contestProblems()
-                ->with('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id')
+                ->with(Problem::contestSummaryRelation())
                 ->orderBy('display_order')
                 ->get(),
         ]);
@@ -147,7 +147,7 @@ class TpoContestController extends Controller
         ]);
 
         return response()->json([
-            'contest_problem' => $contestProblem->load('problem:id,slug,title,difficulty,problem_type,is_public,created_by_college_id'),
+            'contest_problem' => $contestProblem->load(Problem::contestSummaryRelation()),
         ], 201);
     }
 
@@ -251,12 +251,12 @@ class TpoContestController extends Controller
             'branch_audience' => $contest->branch_audience,
         ]);
 
-        foreach ($contest->contestProblems()->orderBy('order_index')->get() as $cp) {
+        foreach ($contest->contestProblems()->orderBy('display_order')->get() as $cp) {
             ContestProblem::create([
                 'contest_id' => $copy->id,
                 'problem_id' => $cp->problem_id,
                 'points' => $cp->points,
-                'order_index' => $cp->order_index,
+                'display_order' => $cp->display_order,
             ]);
         }
 

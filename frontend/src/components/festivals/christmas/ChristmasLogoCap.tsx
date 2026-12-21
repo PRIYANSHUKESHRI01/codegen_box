@@ -1,19 +1,29 @@
 "use client";
 
 import { useId } from "react";
+import { cn } from "@/lib/utils";
+
+interface ChristmasLogoCapProps {
+  /** Override `data-testid`, or pass `false` to omit (e.g., secondary footer lockups). */
+  testId?: string | false;
+  className?: string;
+}
 
 /**
  * Google-Doodle-inspired bespoke vector Santa cap + micro-star accent
  * perched on the top-left post of the AptRun monogram and tilted to the left.
  */
-export function ChristmasLogoCap() {
+export function ChristmasLogoCap({ testId = "christmas-logo-cap", className }: ChristmasLogoCapProps = {}) {
   const gradientId = useId();
 
   return (
     <span
       aria-hidden="true"
-      data-testid="christmas-logo-cap"
-      className="pointer-events-none absolute -left-1 -top-3 z-10 h-6 w-6 origin-[56%_67%] -rotate-[14deg] drop-shadow-[0_2px_4px_rgba(190,18,60,0.28)] transition-transform duration-300 ease-out group-hover:-rotate-[22deg] group-hover:-translate-y-0.5"
+      {...(testId ? { "data-testid": testId } : {})}
+      className={cn(
+        "pointer-events-none absolute -left-1 -top-3 z-10 h-6 w-6 origin-[56%_67%] -rotate-[14deg] drop-shadow-[0_2px_4px_rgba(190,18,60,0.28)] transition-transform duration-300 ease-out group-hover:-rotate-[22deg] group-hover:-translate-y-0.5",
+        className
+      )}
     >
       <svg viewBox="0 0 32 32" fill="none" className="h-full w-full">
         <defs>

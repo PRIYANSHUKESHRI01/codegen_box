@@ -1,7 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Cpu, Server, RefreshCw, Sliders, Loader2 } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  Bot,
+  Box,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Database,
+  HardDrive,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Server,
+  ShieldAlert,
+  Sliders,
+  Terminal,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { Toggle } from "@/components/ui/Toggle";
@@ -38,7 +58,32 @@ interface JudgeTelemetry {
   };
 }
 
-const TELEMETRY_REFRESH_MS = 5000;
+interface InfraFixAction {
+  action: string;
+  label: string;
+  tone: "primary" | "secondary" | "ghost" | "danger";
+}
+
+interface InfraServiceStatus {
+  key: string;
+  name: string;
+  category: string;
+  status: "healthy" | "degraded" | "offline" | "disabled";
+  latency_ms: number | null;
+  summary: string;
+  details: Record<string, string | number | boolean | null>;
+  diagnostic: string | null;
+  fix_actions: InfraFixAction[];
+}
+
+interface InfrastructureHealthResponse {
+  overall_status: "operational" | "degraded" | "incident";
+  counts: { healthy: number; degraded: number; offline: number; disabled: number };
+  total_services: number;
+  services: InfraServiceStatus[];
+  judge: JudgeTelemetry;
+  server_timestamp: string;
+}
 
 interface FeatureFlag {
   id: number;
@@ -51,30 +96,60 @@ interface FeatureFlag {
   updated_at: string;
 }
 
+const TELEMETRY_REFRESH_MS = 10_000;
+
+const SERVICE_ICON: Record<string, LucideIcon> = {
+  database: Database,
+  cache_redis: Zap,
+  scheduler: Clock,
+  queue_workers: Layers,
+  piston_judge: Cpu,
+  sql_sandbox: Terminal,
+  gemini_ai: Bot,
+  workspaces: Box,
+  storage_mail: HardDrive,
+};
+
+const STATUS_BADGE: Record<InfraServiceStatus["status"], { label: string; cls: string }> = {
+  healthy: { label: "Running", cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30" },
+  degraded: { label: "Degraded", cls: "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30" },
+  offline: { label: "Offline", cls: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30" },
+  disabled: { label: "Disabled", cls: "bg-slate-500/15 text-text-muted border-border-subtle" },
+};
+
+const FIX_BTN_CLS: Record<InfraFixAction["tone"], string> = {
+  primary: "bg-accent-primary text-white hover:brightness-110 border-transparent",
+  secondary: "bg-elevated text-primary border-border-subtle hover:bg-surface-hover",
+  ghost: "bg-transparent text-text-secondary border-border-subtle hover:text-primary hover:bg-elevated/70",
+  danger: "bg-rose-500/12 text-rose-600 dark:text-rose-300 border-rose-500/30 hover:bg-rose-500/20",
+};
+
 /**
- * Judge telemetry is live: every node is probed and every queue measured at
- * request time (see JudgeStatusService), then refreshed every few seconds.
- * Nothing here is stored or hand-entered - this replaced a table of invented
- * "clusters" that implied capacity the platform never had. Feature flags are
- * real, persisted toggles; application code does not branch on them yet.
+ * Live full-stack infrastructure telemetry + self-healing control plane:
+ * monitors MySQL, Redis/Cache, Cron Scheduler heartbeat, Queue Workers & Failed Jobs,
+ * Piston nodes, SQL Sandbox, Gemini keys, Storage/Mail/Vault sync, Project Lab workspaces,
+ * and Feature Flags in one place.
  */
 export function InfrastructurePanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
-  const [telemetry, setTelemetry] = useState<JudgeTelemetry | null>(null);
-  const [nodesLoading, setNodesLoading] = useState(true);
+  const [health, setHealth] = useState<InfrastructureHealthResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [fixingAction, setFixingAction] = useState<string | null>(null);
+
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
   const [flagsLoading, setFlagsLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
-  const loadNodes = useCallback(
+  const loadHealth = useCallback(
     (silent = false) => {
-      if (!silent) setNodesLoading(true);
+      if (!silent) setLoading(true);
       api
-        .get<JudgeTelemetry>("/superadmin/judge-nodes")
-        .then(setTelemetry)
+        .get<InfrastructureHealthResponse>("/superadmin/infrastructure/health")
+        .then(setHealth)
         .catch((err) => {
-          if (!silent) triggerToast(err instanceof ApiError ? err.message : "Failed to load judge telemetry.", "error");
+          if (!silent) triggerToast(err instanceof ApiError ? err.message : "Failed to load infrastructure health.", "error");
         })
-        .finally(() => setNodesLoading(false));
+        .finally(() => setLoading(false));
     },
     [triggerToast]
   );
@@ -89,15 +164,32 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
   }, [triggerToast]);
 
   useEffect(() => {
-    loadNodes();
+    loadHealth();
     loadFlags();
-  }, [loadNodes, loadFlags]);
+  }, [loadHealth, loadFlags]);
 
-  // Live: keep the pool + queue numbers fresh while this tab is open.
   useEffect(() => {
-    const timer = setInterval(() => loadNodes(true), TELEMETRY_REFRESH_MS);
+    if (!autoRefresh) return;
+    const timer = setInterval(() => loadHealth(true), TELEMETRY_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [loadNodes]);
+  }, [loadHealth, autoRefresh]);
+
+  const handleRunFix = async (action: string) => {
+    if (readOnly || fixingAction) return;
+    setFixingAction(action);
+    try {
+      const res = await api.post<{ action: string; message: string; health: InfrastructureHealthResponse }>(
+        "/superadmin/infrastructure/fix",
+        { action }
+      );
+      setHealth(res.health);
+      triggerToast(res.message);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to execute infrastructure fix.", "error");
+    } finally {
+      setFixingAction(null);
+    }
+  };
 
   const handleToggleFlag = async (flag: FeatureFlag) => {
     setTogglingId(flag.id);
@@ -111,10 +203,210 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
     }
   };
 
+  const telemetry = health?.judge ?? null;
+  const overall = health?.overall_status ?? "operational";
+
   return (
     <div className="space-y-6">
+      {/* Unified System Health & Heartbeat Monitor */}
+      <section className="space-y-4">
+        <div
+          className={cn(
+            "p-4 sm:p-5 rounded-panel border shadow-subtle flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between",
+            overall === "incident"
+              ? "bg-rose-500/[0.06] border-rose-500/30"
+              : overall === "degraded"
+              ? "bg-amber-500/[0.06] border-amber-500/30"
+              : "bg-emerald-500/[0.05] border-emerald-500/25"
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={cn(
+                "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border",
+                overall === "incident"
+                  ? "bg-rose-500/15 text-rose-500 border-rose-500/30"
+                  : overall === "degraded"
+                  ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
+                  : "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+              )}
+            >
+              {overall === "incident" ? (
+                <ShieldAlert className="w-5 h-5" />
+              ) : overall === "degraded" ? (
+                <AlertTriangle className="w-5 h-5" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5" />
+              )}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-extrabold text-primary">
+                  {loading && !health
+                    ? "Probing AptRun Infrastructure..."
+                    : overall === "incident"
+                    ? "Infrastructure Incident Detected"
+                    : overall === "degraded"
+                    ? "Infrastructure Degraded"
+                    : "All Systems Operational"}
+                </h2>
+                <span className="inline-flex items-center gap-1 text-3xs px-2 py-0.5 rounded-full bg-surface border border-border-subtle font-bold uppercase tracking-wide text-text-secondary">
+                  <Activity className="w-3 h-3 text-emerald-500" />
+                  Live Heartbeat
+                </span>
+              </div>
+              {health && (
+                <p className="text-xs text-text-secondary mt-0.5">
+                  <strong className="text-emerald-600 dark:text-emerald-300">{health.counts.healthy} running</strong>
+                  {health.counts.degraded > 0 && (
+                    <span className="text-amber-600 dark:text-amber-300 font-semibold"> · {health.counts.degraded} degraded</span>
+                  )}
+                  {health.counts.offline > 0 && (
+                    <span className="text-rose-600 dark:text-rose-300 font-semibold"> · {health.counts.offline} offline</span>
+                  )}
+                  {health.counts.disabled > 0 && <span> · {health.counts.disabled} disabled</span>}
+                  {" · "}Checked at {new Date(health.server_timestamp).toLocaleTimeString("en-IN")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={cn(
+                "px-2.5 py-1.5 rounded-control border text-2xs font-semibold transition-colors",
+                autoRefresh
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300"
+                  : "bg-surface border-border-subtle text-text-muted"
+              )}
+            >
+              {autoRefresh ? "Auto-Refresh: 10s" : "Auto-Refresh: Paused"}
+            </button>
+            <button
+              type="button"
+              onClick={() => loadHealth()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-border-subtle bg-surface hover:bg-surface-hover text-xs font-semibold text-primary transition-colors"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+              <span>Probe Now</span>
+            </button>
+          </div>
+        </div>
+
+        {loading && !health ? (
+          <div className="p-8 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Checking database, Redis, scheduler heartbeat, queues, Piston, SQL sandbox &amp; AI pools...
+          </div>
+        ) : health ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {health.services.map((svc) => {
+              const Icon = SERVICE_ICON[svc.key] ?? Server;
+              const badge = STATUS_BADGE[svc.status] ?? STATUS_BADGE.healthy;
+              return (
+                <div
+                  key={svc.key}
+                  data-testid={`infra-card-${svc.key}`}
+                  className={cn(
+                    "p-4 rounded-panel bg-surface border shadow-subtle flex flex-col justify-between gap-3 transition-all",
+                    svc.status === "offline"
+                      ? "border-rose-500/35"
+                      : svc.status === "degraded"
+                      ? "border-amber-500/35"
+                      : "border-border-subtle hover:border-border-strong"
+                  )}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-elevated border border-border-subtle flex items-center justify-center shrink-0 text-accent-primary">
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-xs font-bold text-primary truncate">{svc.name}</h3>
+                          <span className="text-3xs font-semibold uppercase tracking-wider text-text-muted">
+                            {svc.category}
+                          </span>
+                        </div>
+                      </div>
+                      <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 text-3xs font-bold rounded-full border uppercase shrink-0", badge.cls)}>
+                        <span
+                          className={cn(
+                            "w-1.5 h-1.5 rounded-full",
+                            svc.status === "healthy"
+                              ? "bg-emerald-500 animate-pulse"
+                              : svc.status === "degraded"
+                              ? "bg-amber-500"
+                              : svc.status === "offline"
+                              ? "bg-rose-500"
+                              : "bg-slate-400"
+                          )}
+                        />
+                        {badge.label}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-text-secondary leading-snug">{svc.summary}</p>
+
+                    {svc.diagnostic && (
+                      <div
+                        className={cn(
+                          "rounded-lg px-2.5 py-2 text-2xs leading-snug border",
+                          svc.status === "offline"
+                            ? "bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300"
+                            : "bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300"
+                        )}
+                      >
+                        {svc.diagnostic}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2.5 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-3xs font-mono text-text-muted">
+                      {svc.latency_ms !== null ? `Ping: ${svc.latency_ms}ms` : "Passive / State Probe"}
+                    </span>
+
+                    {!readOnly && svc.fix_actions.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {svc.fix_actions.map((fa) => {
+                          const busy = fixingAction === fa.action;
+                          return (
+                            <button
+                              key={fa.action}
+                              type="button"
+                              disabled={Boolean(fixingAction)}
+                              onClick={() => void handleRunFix(fa.action)}
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-1 rounded-control border text-3xs font-bold transition-all disabled:opacity-50",
+                                FIX_BTN_CLS[fa.tone] ?? FIX_BTN_CLS.secondary
+                              )}
+                            >
+                              {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wrench className="w-3 h-3" />}
+                              <span>{fa.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-6 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
+            Couldn&apos;t load infrastructure health status.
+          </div>
+        )}
+      </section>
+
+      {/* Code Execution Pool (Piston Node Cards + Queues) */}
       <section id="judge-nodes" className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-primary flex items-center gap-2">
               <Cpu className="w-5 h-5 text-accent-primary" />
@@ -125,21 +417,20 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
               Measured right now from the real Piston nodes and judge queues — refreshes every {TELEMETRY_REFRESH_MS / 1000}s.
             </p>
           </div>
-          <button
-            onClick={() => loadNodes()}
-            className="p-1.5 rounded-control border border-border-subtle hover:bg-surface-hover text-text-muted hover:text-primary transition-colors"
-            title="Refresh now"
-          >
-            <RefreshCw className={cn("w-4 h-4", nodesLoading && "animate-spin")} />
-          </button>
+          {!readOnly && telemetry && telemetry.nodes.some((n) => n.breaker_open || n.status === "offline") && (
+            <button
+              type="button"
+              disabled={Boolean(fixingAction)}
+              onClick={() => void handleRunFix("reset_piston_breakers")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary text-white text-xs font-bold hover:brightness-110 disabled:opacity-50"
+            >
+              {fixingAction === "reset_piston_breakers" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
+              <span>Reset Circuit Breakers</span>
+            </button>
+          )}
         </div>
 
-        {nodesLoading && !telemetry ? (
-          <div className="p-8 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Probing execution nodes...
-          </div>
-        ) : telemetry ? (
+        {telemetry ? (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
               {[
@@ -177,7 +468,7 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
 
             {telemetry.nodes.length === 0 ? (
               <div className="p-6 text-center text-xs text-status-danger rounded-panel bg-status-danger/10 border border-status-danger/25">
-                No Piston nodes are configured (PISTON_NODES / PISTON_BASE_URL) — code cannot be executed.
+                No Piston nodes are configured (PISTON_NODES / PISTON_BASE_URL) — compiled code submissions cannot execute until configured.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -210,7 +501,10 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
                           </span>
                         </div>
                         <div className="w-full h-1.5 rounded-full bg-elevated overflow-hidden">
-                          <div className={cn("h-full rounded-full transition-all duration-500", pct >= 100 ? "bg-status-danger" : pct >= 75 ? "bg-status-warning" : "bg-accent-primary")} style={{ width: `${pct}%` }} />
+                          <div
+                            className={cn("h-full rounded-full transition-all duration-500", pct >= 100 ? "bg-status-danger" : pct >= 75 ? "bg-status-warning" : "bg-accent-primary")}
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
                       </div>
 
@@ -227,11 +521,10 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
               </div>
             )}
           </>
-        ) : (
-          <div className="p-6 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">Couldn&apos;t load judge telemetry.</div>
-        )}
+        ) : null}
       </section>
 
+      {/* Platform Feature Flags */}
       <section className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-4">
         <div>
           <h2 className="text-base font-bold text-primary flex items-center gap-2">
@@ -239,7 +532,7 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
             <span>Platform Feature Flags</span>
           </h2>
           <p className="text-2xs text-text-muted mt-1">
-            Real, persisted toggles — they survive a reload. Application code doesn't branch on these yet; that wiring is a separate initiative.
+            Real, persisted toggles — they survive a reload.
           </p>
         </div>
 

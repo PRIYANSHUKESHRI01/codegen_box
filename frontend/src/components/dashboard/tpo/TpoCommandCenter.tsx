@@ -18,6 +18,7 @@ import { BranchScopeBar } from "@/components/branches/BranchScopeBar";
 import { branchGroupKey, branchShortLabel, inBranchScope, SCOPE_ALL, useBranchCatalog } from "@/lib/branches";
 import { departmentCan, useDepartmentScope } from "@/lib/departments";
 import { StudyYearBar } from "@/components/dashboard/tpo/StudyYearBar";
+import { TpoLaunchpadMonitorPanel } from "@/components/dashboard/tpo/TpoLaunchpadMonitorPanel";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -823,6 +824,11 @@ export function TpoCommandCenter({ user }: Props) {
           </div>
         </HpItem>
       )}
+
+      {/* Published Launchpad 2026 programs targeting this college (read-only live stats) */}
+      <HpItem>
+        <TpoLaunchpadMonitorPanel mode="overview" />
+      </HpItem>
 
       {/* Target + funnel */}
       <HpItem>

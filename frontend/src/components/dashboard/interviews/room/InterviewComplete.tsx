@@ -34,7 +34,7 @@ function Stage({ children }: { children: React.ReactNode }) {
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-primary">
       <RoomBackdrop />
       <header className="relative z-10 px-5 pt-4 sm:px-8 sm:pt-5">
-        <Wordmark className="text-xl sm:text-2xl" />
+        <Wordmark withCap className="text-xl sm:text-2xl" />
       </header>
       <div className="relative z-10 min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>

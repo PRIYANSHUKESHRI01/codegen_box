@@ -661,7 +661,7 @@ function ProctorCamContent() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.18),_transparent_60%)] text-slate-100">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3 backdrop-blur-md">
-        <Wordmark className="text-lg text-white" />
+        <Wordmark withCap className="text-lg text-white" />
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-bold text-indigo-200 shadow-sm">
           <ShieldCheck className="h-3.5 w-3.5 text-indigo-300" />
           {pair?.surface === "soft_skill"

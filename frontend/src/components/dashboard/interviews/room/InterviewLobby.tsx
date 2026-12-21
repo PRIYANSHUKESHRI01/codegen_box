@@ -248,7 +248,7 @@ export function InterviewLobby(props: InterviewLobbyProps) {
       <RoomBackdrop />
 
       <header className="relative z-10 flex items-center gap-3 px-5 pt-4 sm:px-8 sm:pt-5">
-        <Wordmark className="text-xl sm:text-2xl" />
+        <Wordmark withCap className="text-xl sm:text-2xl" />
         <span aria-hidden className="hidden h-6 w-px bg-border-strong sm:block" />
         <div className="hidden min-w-0 sm:block">
           <p className="text-2xs font-extrabold leading-tight text-primary">{sessionLabel}</p>

@@ -650,6 +650,7 @@ export function DashboardSidebar({
           title: "Placement Hub",
           items: [
             { label: "TPO Command Center", href: "/admin", icon: LayoutDashboard },
+            { label: "Launchpad 2026", href: "/admin/launchpad", icon: Rocket },
             {
               label: "Campus Drives",
               href: "/admin/drives",

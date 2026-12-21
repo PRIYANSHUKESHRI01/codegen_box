@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
 use App\Models\ContestParticipant;
+use App\Models\VaultPhonePairSession;
 use App\Services\CollegeAssessmentService;
 use App\Services\LaunchpadProgramService;
 use App\Services\Voice\VoiceVerificationService;
@@ -33,7 +34,8 @@ class StudentCollegeAssessmentController extends Controller
             ->get();
 
         $payload = $assignments->map(function (CollegeAssessmentAssignment $assignment) {
-            $synced = $this->service->syncAssignment($assignment);
+            $synced = $this->service->lockIfStaleOrAbandonedOnView($assignment, fromViewPage: false);
+
             return $this->presentAssignment($synced);
         })->values();
 
@@ -55,9 +57,100 @@ class StudentCollegeAssessmentController extends Controller
             'interview:id,slug,title',
         ]);
 
-        $synced = $this->service->syncAssignment($assignment);
+        $synced = $this->service->lockIfStaleOrAbandonedOnView($assignment, fromViewPage: true);
 
         return response()->json(['assessment' => $this->presentAssignment($synced)]);
+    }
+
+    /**
+     * Unified single-sitting entry/resume point for an assessment.
+     * Enforces zero per-round pause/resume unless SuperAdmin granted explicit re-access.
+     */
+    public function enter(Request $request, CollegeAssessment $collegeAssessment): JsonResponse
+    {
+        $assignment = $this->requireOpenAssignment($request, $collegeAssessment);
+        abort_if($this->service->isBlockedByProctoring($assignment), 403, 'This assessment was locked with a 0% score due to proctoring violations. Please continue to your next unlocked assessment.');
+        abort_if($assignment->status === CollegeAssessmentAssignment::STATUS_COMPLETED, 403, 'This assessment has already been completed.');
+
+        if ($assignment->isAbandonedLocked()) {
+            abort(423, 'Assessment locked because you left mid-assessment. Contact Admin / SuperAdmin for re-access.');
+        }
+
+        if ($collegeAssessment->include_interview) {
+            app(VoiceVerificationService::class)->assertEligible($request->user());
+        }
+
+        $targetStage = null;
+        if ($collegeAssessment->include_soft_skills && $collegeAssessment->softSkillAssessment && $assignment->soft_skill_score_percent === null) {
+            $targetStage = 'soft_skills';
+        } elseif ($collegeAssessment->include_coding && $collegeAssessment->contest && $assignment->coding_score_percent === null) {
+            $targetStage = 'coding';
+        } elseif ($collegeAssessment->include_interview && $collegeAssessment->interview) {
+            $targetStage = 'interview';
+        }
+
+        abort_if($targetStage === null, 404, 'No unfinished assessment rounds found.');
+
+        $isResume = $assignment->status === CollegeAssessmentAssignment::STATUS_IN_PROGRESS || $assignment->started_at !== null;
+        $assignment->update([
+            'reaccess_granted_at' => null,
+            'last_heartbeat_at' => now(),
+        ]);
+        $this->service->markHandoffActive($assignment, 180);
+
+        $firstProblemId = null;
+        $contestSlug = null;
+        if ($collegeAssessment->include_coding && $collegeAssessment->contest) {
+            $contest = $collegeAssessment->contest;
+            $contestSlug = $contest->slug;
+            $participant = ContestParticipant::firstOrCreate(
+                ['contest_id' => $contest->id, 'user_id' => $request->user()->id],
+                ['registered_at' => now()]
+            );
+            if ($assignment->contest_participant_id !== $participant->id) {
+                $assignment->update(['contest_participant_id' => $participant->id]);
+            }
+            $firstProblemId = $contest->orderedProblemsFor($request->user())->first()?->id;
+        }
+
+        return response()->json([
+            'target_stage' => $targetStage,
+            'is_resume' => $isResume,
+            'soft_skill_slug' => $collegeAssessment->include_soft_skills ? $collegeAssessment->softSkillAssessment?->slug : null,
+            'contest_slug' => $contestSlug,
+            'first_problem_id' => $firstProblemId,
+            'interview_slug' => $collegeAssessment->include_interview ? $collegeAssessment->interview?->slug : null,
+        ]);
+    }
+
+    /**
+     * Triggered when leaving/closing an in-progress assessment round before finishing all rounds.
+     * Immediately locks the assignment until SuperAdmin grants re-access.
+     */
+    public function abandon(Request $request, CollegeAssessment $collegeAssessment): JsonResponse
+    {
+        abort_if($collegeAssessment->status === CollegeAssessment::STATUS_DRAFT, 404);
+
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('college_assessment_id', $collegeAssessment->id)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if (! $assignment) {
+            return response()->json(['abandoned_locked' => false]);
+        }
+
+        $reason = is_string($request->input('reason')) && trim($request->input('reason')) !== ''
+            ? substr(trim($request->input('reason')), 0, 240)
+            : 'Exited assessment mid-sitting before completing all rounds.';
+
+        $updated = $this->service->markAbandonedIfIncomplete($assignment, $reason);
+
+        return response()->json([
+            'abandoned_locked' => $updated->isAbandonedLocked(),
+            'status' => $updated->status,
+            'abandoned_lock_reason' => $updated->abandoned_lock_reason,
+        ]);
     }
 
     public function startSoftSkill(Request $request, CollegeAssessment $collegeAssessment): JsonResponse
@@ -82,8 +175,14 @@ class StudentCollegeAssessmentController extends Controller
             if ($assignment->contest_participant_id !== $participant->id) {
                 $assignment->update(['contest_participant_id' => $participant->id]);
             }
-            $firstProblemId = $contest->contestProblems()->orderBy('display_order')->value('id');
+            $firstProblemId = $contest->orderedProblemsFor($request->user())->first()?->id;
         }
+
+        $assignment->update([
+            'reaccess_granted_at' => null,
+            'last_heartbeat_at' => now(),
+        ]);
+        $this->service->markHandoffActive($assignment, 180);
 
         return response()->json([
             'soft_skill_slug' => $collegeAssessment->softSkillAssessment->slug,
@@ -99,6 +198,9 @@ class StudentCollegeAssessmentController extends Controller
         abort_unless($collegeAssessment->include_coding && $collegeAssessment->contest, 404);
         abort_if($this->service->isBlockedByProctoring($assignment), 403, 'This assessment was locked with a 0% score due to proctoring violations. Please continue to your next unlocked assessment.');
         abort_if($assignment->coding_score_percent !== null, 403, 'Coding round has already been submitted and cannot be re-attempted.');
+        if ($collegeAssessment->include_soft_skills && ! $this->service->hasActiveHandoff($assignment) && $assignment->reaccess_granted_at === null) {
+            return response()->json(['message' => 'This assessment must be completed in one continuous sitting from Round 1.'], 423);
+        }
         if ($collegeAssessment->include_interview) {
             app(VoiceVerificationService::class)->assertEligible($request->user());
         }
@@ -118,7 +220,7 @@ class StudentCollegeAssessmentController extends Controller
             $assignment->update(['contest_participant_id' => $participant->id]);
         }
 
-        $firstProblemId = $contest->contestProblems()->orderBy('display_order')->value('id');
+        $firstProblemId = $contest->orderedProblemsFor($request->user())->first()?->id;
 
         return response()->json([
             'contest_slug' => $contest->slug,
@@ -142,6 +244,9 @@ class StudentCollegeAssessmentController extends Controller
         if ($locks['interview']) {
             return response()->json(['message' => 'Complete the previous assessment stage(s) first to unlock the AI Interview.'], 423);
         }
+        if (($collegeAssessment->include_soft_skills || $collegeAssessment->include_coding) && ! $this->service->hasActiveHandoff($assignment) && $assignment->reaccess_granted_at === null) {
+            return response()->json(['message' => 'This assessment must be completed in one continuous sitting.'], 423);
+        }
 
         return response()->json([
             'interview_slug' => $collegeAssessment->interview->slug,
@@ -160,6 +265,11 @@ class StudentCollegeAssessmentController extends Controller
 
         $assignment = $this->requireOpenAssignment($request, $collegeAssessment);
         abort_if($this->service->isBlockedByProctoring($assignment), 403, 'This assessment was locked with a 0% score due to proctoring violations. All remaining rounds in this assessment are closed.');
+        $assignment->update([
+            'reaccess_granted_at' => null,
+            'last_heartbeat_at' => now(),
+        ]);
+        $this->service->markHandoffActive($assignment, 180);
         $stage = $validated['completed_stage'];
 
         if ($stage === 'soft_skills' && $collegeAssessment->include_coding && $collegeAssessment->contest) {
@@ -173,20 +283,101 @@ class StudentCollegeAssessmentController extends Controller
                 $assignment->update(['contest_participant_id' => $participant->id]);
             }
 
-            $firstProblemId = $contest->contestProblems()->orderBy('display_order')->value('id');
+            $handoffPair = VaultPhonePairSession::retargetForHandoff(
+                userId: $request->user()->id,
+                fromSurface: VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                fromTargetId: $collegeAssessment->soft_skill_assessment_id,
+                toSurface: VaultPhonePairSession::SURFACE_CONTEST,
+                toAttributes: [
+                    'contest_id' => $contest->id,
+                    'contest_participant_id' => $participant->id,
+                ],
+            );
+
+            $firstProblemId = $contest->orderedProblemsFor($request->user())->first()?->id;
 
             return response()->json([
                 'next_stage' => 'coding',
                 'contest_slug' => $contest->slug,
                 'first_problem_id' => $firstProblemId,
+                'handoff_pair_token' => $handoffPair?->pair_token,
             ]);
         }
 
+        if ($stage === 'coding') {
+            if ($collegeAssessment->include_coding && $collegeAssessment->contest) {
+                $contest = $collegeAssessment->contest;
+                $participant = ContestParticipant::firstOrCreate(
+                    ['contest_id' => $contest->id, 'user_id' => $request->user()->id],
+                    ['registered_at' => now()]
+                );
+
+                if ($assignment->contest_participant_id !== $participant->id) {
+                    $assignment->update(['contest_participant_id' => $participant->id]);
+                }
+
+                $assignment = $this->service->syncAssignment($assignment);
+                if ($assignment->coding_score_percent === null) {
+                    $maxPoints = (int) \App\Models\ContestProblem::where('contest_id', $contest->id)->sum('points');
+                    $codingPoints = (int) $participant->score;
+                    $codingScore = $maxPoints > 0 ? round(min(100, ($codingPoints / $maxPoints) * 100), 2) : 0.0;
+                    $assignment->update([
+                        'coding_points' => $codingPoints,
+                        'coding_max_points' => $maxPoints,
+                        'coding_score_percent' => $codingScore,
+                    ]);
+                    $assignment = $this->service->syncAssignment($assignment);
+                }
+
+                $proc = $participant->proctoringSession;
+                if ($proc !== null && ! $proc->isLocked() && $proc->status !== \App\Models\ProctoringSession::STATUS_COMPLETED) {
+                    $proc->update([
+                        'status' => \App\Models\ProctoringSession::STATUS_COMPLETED,
+                        'ended_at' => now(),
+                    ]);
+                }
+            }
+        }
+
         if ($collegeAssessment->include_interview && $collegeAssessment->interview) {
+            $handoffPair = null;
+            if ($stage === 'coding' && $collegeAssessment->contest_id !== null) {
+                $handoffPair = VaultPhonePairSession::retargetForHandoff(
+                    userId: $request->user()->id,
+                    fromSurface: VaultPhonePairSession::SURFACE_CONTEST,
+                    fromTargetId: $collegeAssessment->contest_id,
+                    toSurface: VaultPhonePairSession::SURFACE_INTERVIEW,
+                    toAttributes: [
+                        'interview_id' => $collegeAssessment->interview->id,
+                        'interview_session_id' => null,
+                    ],
+                );
+            } elseif ($stage === 'soft_skills' && $collegeAssessment->soft_skill_assessment_id !== null) {
+                $handoffPair = VaultPhonePairSession::retargetForHandoff(
+                    userId: $request->user()->id,
+                    fromSurface: VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                    fromTargetId: $collegeAssessment->soft_skill_assessment_id,
+                    toSurface: VaultPhonePairSession::SURFACE_INTERVIEW,
+                    toAttributes: [
+                        'interview_id' => $collegeAssessment->interview->id,
+                        'interview_session_id' => null,
+                    ],
+                );
+            }
+
             return response()->json([
                 'next_stage' => 'interview',
                 'interview_slug' => $collegeAssessment->interview->slug,
+                'handoff_pair_token' => $handoffPair?->pair_token,
             ]);
+        }
+
+        if ($stage === 'coding' && $collegeAssessment->contest_id !== null) {
+            VaultPhonePairSession::expireAllForContestParticipant(
+                $assignment->contest_participant_id,
+                $request->user()->id,
+                $collegeAssessment->contest_id
+            );
         }
 
         return response()->json([
@@ -219,6 +410,10 @@ class StudentCollegeAssessmentController extends Controller
             abort(423, $campaignLock);
         }
 
+        if ($synced->isAbandonedLocked()) {
+            abort(423, 'Assessment locked because you left mid-assessment. Contact Admin / SuperAdmin for re-access.');
+        }
+
         return $synced;
     }
 
@@ -228,6 +423,7 @@ class StudentCollegeAssessmentController extends Controller
         $assessment = $a->assessment;
         $locks = $this->service->moduleLocks($assessment, $a);
         $blockedByProctoring = $this->service->isBlockedByProctoring($a);
+        $abandonedLocked = $a->isAbandonedLocked();
         $campaignLockReason = app(LaunchpadProgramService::class)->campaignLockReasonForAssessment($assessment, $a->user);
 
         $modulesTotal = (int) $assessment->include_soft_skills + (int) $assessment->include_coding + (int) $assessment->include_interview;
@@ -246,6 +442,10 @@ class StudentCollegeAssessmentController extends Controller
             'ends_at' => $assessment->ends_at?->toIso8601String(),
             'enforce_sequence' => $assessment->enforce_sequence,
             'blocked_by_proctoring' => $blockedByProctoring,
+            'abandoned_locked' => $abandonedLocked,
+            'abandoned_lock_reason' => $a->abandoned_lock_reason,
+            'reaccess_granted' => $a->reaccess_granted_at !== null,
+            'reaccess_count' => (int) $a->reaccess_count,
             'campaign_locked' => $campaignLockReason !== null,
             'campaign_lock_reason' => $campaignLockReason,
             'passing_score_percent' => $assessment->passing_score_percent,

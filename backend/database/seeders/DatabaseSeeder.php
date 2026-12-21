@@ -294,5 +294,6 @@ class DatabaseSeeder extends Seeder
         $this->call(SqlProblemsBatch2Seeder::class);
         $this->call(SqlProblemsBatch3Seeder::class);
         $this->call(SqlProblemsBatch4Seeder::class);
+        $this->call(ContestReportBackfillSeeder::class);
     }
 }

@@ -26,6 +26,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\VaultInterviewQualification;
 use App\Services\CollegePurgeService;
+use App\Services\InfrastructureHealthService;
 use App\Services\IssuedCredentialVault;
 use App\Services\Judge\JudgeStatusService;
 use App\Services\LeadAssignmentService;
@@ -1937,6 +1938,27 @@ class SuperAdminController extends Controller
     public function judgeNodes(JudgeStatusService $status)
     {
         return response()->json($status->snapshot());
+    }
+
+    /**
+     * Full platform infrastructure probe: MySQL, Redis/Cache, Scheduler heartbeat,
+     * Queue workers & failed jobs, Piston pool, SQL sandbox, Gemini keys, Storage/Mail, Workspaces.
+     */
+    public function infrastructureHealth(InfrastructureHealthService $health)
+    {
+        return response()->json($health->snapshot());
+    }
+
+    /**
+     * Run a safe self-healing / remediation action for an infrastructure component.
+     */
+    public function fixInfrastructure(Request $request, InfrastructureHealthService $health)
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'string', Rule::in(InfrastructureHealthService::ALLOWED_FIXES)],
+        ]);
+
+        return response()->json($health->runFix($validated['action'], $request->user()));
     }
 
     /**

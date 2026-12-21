@@ -2,7 +2,7 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket } from "lucide-react";
+import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket, Pencil, Copy, Ban, FileSpreadsheet } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { DriveVisibilityPanel } from "@/components/admin/contests/DriveVisibilityPanel";
@@ -13,7 +13,9 @@ import { useAuthGuard } from "@/lib/useAuthGuard";
 import { userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { localDatetimeInputToUtcIso } from "@/lib/datetime";
+import { confirmDialog } from "@/lib/dialogs";
+import { downloadContestExcel } from "@/lib/generateMockContestReport";
+import { localDatetimeInputToUtcIso, utcIsoToLocalDatetimeInput } from "@/lib/datetime";
 import {
   DURATION_PRESETS,
   applyDurationToStart,
@@ -21,6 +23,7 @@ import {
   formatContestWindow,
   validateScheduleRange,
 } from "@/lib/contestBuilder";
+import type { TpoContestDetailedReport } from "@/types/contestReport";
 import type { ProblemSummary } from "@/types/problem";
 import { Modal } from "@/components/ui/Modal";
 import { AudienceChip, audienceForRequest, BranchAudienceField, EVERYONE, type BranchAudience } from "@/components/branches/BranchAudienceField";
@@ -95,12 +98,17 @@ interface AdminContestProblem {
 export default function AdminContestsPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "contests");
+  const isSuperAdmin = user?.role === "superadmin";
   const [contests, setContests] = useState<AdminContest[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingContest, setEditingContest] = useState<AdminContest | null>(null);
   const [managingContest, setManagingContest] = useState<AdminContest | null>(null);
   const [viewingParticipantsOf, setViewingParticipantsOf] = useState<AdminContest | null>(null);
   const [visibilityContest, setVisibilityContest] = useState<AdminContest | null>(null);
+  const [typeFilter, setTypeFilter] = useState<"all" | ContestType>("all");
+  const [search, setSearch] = useState("");
+  const [busySlug, setBusySlug] = useState<string | null>(null);
 
   const triggerToast = useToast();
 
@@ -119,6 +127,21 @@ export default function AdminContestsPage() {
   useEffect(() => {
     if (status === "ready" && hasAccess) loadContests();
   }, [status, hasAccess, loadContests]);
+
+  const filteredContests = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return contests.filter((c) => {
+      if (typeFilter !== "all" && c.contest_type !== typeFilter) return false;
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        (c.owning_college?.name ?? "").toLowerCase().includes(q) ||
+        (c.owning_college?.short_code ?? "").toLowerCase().includes(q) ||
+        (c.company?.name ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [contests, typeFilter, search]);
 
   if (status !== "ready") {
     return (
@@ -156,11 +179,84 @@ export default function AdminContestsPage() {
     }
   };
 
+  const handleCancel = async (contest: AdminContest) => {
+    const ok = await confirmDialog({
+      title: `Cancel "${contest.title}"?`,
+      message: "Students will no longer be able to participate once cancelled.",
+      confirmLabel: "Cancel Contest",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusySlug(contest.slug);
+    try {
+      await api.post(`/admin/contests/${contest.slug}`, { status: "cancelled" });
+      triggerToast(`"${contest.title}" cancelled.`);
+      loadContests();
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to cancel contest.", "error");
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
+  const handleDuplicate = async (contest: AdminContest) => {
+    setBusySlug(contest.slug);
+    try {
+      await api.post(`/admin/contests/${contest.slug}/duplicate`, {});
+      triggerToast(`"${contest.title}" duplicated as draft.`);
+      loadContests();
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to duplicate contest.", "error");
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
+  const handleDelete = async (contest: AdminContest) => {
+    const ok = await confirmDialog({
+      title: `Delete "${contest.title}"?`,
+      message:
+        contest.participants_count > 0
+          ? `This ${CONTEST_TYPE_LABEL[contest.contest_type]} contest has ${contest.participants_count} registered student(s). Deleting it permanently removes all registrations, submissions, and rankings.`
+          : "This action cannot be undone.",
+      confirmLabel: "Delete Permanently",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusySlug(contest.slug);
+    try {
+      await api.delete(`/admin/contests/${contest.slug}`);
+      triggerToast(`"${contest.title}" deleted.`);
+      loadContests();
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to delete contest.", "error");
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
+  const handleExportReport = async (contest: AdminContest) => {
+    setBusySlug(contest.slug);
+    try {
+      const data = await api.get<TpoContestDetailedReport>(`/admin/contests/${contest.slug}/report`);
+      await downloadContestExcel(data);
+      triggerToast(`Excel report downloaded for "${contest.title}".`);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to export contest report.", "error");
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
   return (
     <DashboardShell
-      role="admin_internal"
+      role={isSuperAdmin ? "superadmin" : "admin_internal"}
       title="Contests"
-      subtitle="Create and curate platform-run rated contests — students only ever see published ones."
+      subtitle={
+        isSuperAdmin
+          ? "Full oversight and control over all platform contests and college TPO mock contests."
+          : "Create and curate platform-run rated contests — students only ever see published ones."
+      }
       actionButton={{ label: "New Contest", icon: Plus, onClick: () => setShowCreate(true) }}
     >
       {loading ? (
@@ -173,147 +269,249 @@ export default function AdminContestsPage() {
           No contests yet — click &quot;New Contest&quot; to create one.
         </div>
       ) : (
-        <div className="space-y-3">
-          {contests.map((contest) => {
-            const hasEnded = new Date(contest.end_at) < new Date();
-            return (
-              <div key={contest.id} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex items-center justify-between gap-4 flex-wrap">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
-                    <Swords className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-primary">{contest.title}</span>
-                      <AudienceChip audience={contest.branch_audience} />
-                      <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded", CONTEST_TYPE_BADGE_COLOR[contest.contest_type])}>
-                        {CONTEST_TYPE_LABEL[contest.contest_type]}
-                      </span>
-                      <span
-                        className={cn(
-                          "px-1.5 py-0.5 text-3xs font-bold uppercase rounded",
-                          contest.status === "published"
-                            ? "bg-status-success/15 text-status-success"
-                            : contest.status === "draft"
-                            ? "bg-elevated text-text-muted"
-                            : "bg-status-danger/15 text-status-danger"
-                        )}
-                      >
-                        {contest.status}
-                      </span>
-                      {contest.is_rated && (
-                        <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-amber-500/10 text-amber-500">Rated</span>
-                      )}
-                      {contest.finalized_at && (
-                        <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-status-success/15 text-status-success flex items-center gap-1">
-                          <CheckCircle2 className="w-2.5 h-2.5" />
-                          Finalized
-                        </span>
-                      )}
-                      {contest.visibility_summary && (
-                        <span
-                          className={cn(
-                            "px-1.5 py-0.5 text-3xs font-bold uppercase rounded flex items-center gap-1",
-                            contest.visibility_summary.live > 0
-                              ? "bg-status-success/15 text-status-success"
-                              : "bg-status-warning/15 text-status-warning"
-                          )}
-                        >
-                          {contest.visibility_summary.live > 0 ? <ShieldCheck className="w-2.5 h-2.5" /> : <AlertTriangle className="w-2.5 h-2.5" />}
-                          {contest.visibility_summary.live}/{contest.visibility_summary.selected} targeted college{contest.visibility_summary.selected === 1 ? "" : "s"} live
-                          {contest.visibility_summary.pending > 0 && ` · ${contest.visibility_summary.pending} more pending`}
-                        </span>
-                      )}
-                      {contest.contest_type === "general" && contest.audience_scope === "college" && (
-                        <span
-                          title={contest.colleges?.map((c) => c.name).join(", ") || "Specific colleges"}
-                          className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-indigo-500/15 text-indigo-400 flex items-center gap-1"
-                        >
-                          <Building2 className="w-2.5 h-2.5" />
-                          {contest.colleges && contest.colleges.length > 0
-                            ? `${contest.colleges.slice(0, 2).map((c) => c.short_code).join(", ")}${contest.colleges.length > 2 ? ` +${contest.colleges.length - 2}` : ""} only`
-                            : `${contest.college_ids?.length ?? 0} targeted college(s)`}
-                        </span>
-                      )}
-                      {contest.contest_type === "general" && contest.audience_scope === "direct" && (
-                        <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-sky-500/15 text-sky-400 flex items-center gap-1">
-                          <Users className="w-2.5 h-2.5" />
-                          Direct Learners Only
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-2xs text-text-muted mt-0.5">
-                      {new Date(contest.start_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-                      {" – "}
-                      {new Date(contest.end_at).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit" })} ·{" "}
-                      {contest.participants_count} registered
-                      {contest.company && <> · {contest.company.name}</>}
-                      {contest.owning_college && <> · {contest.owning_college.short_code} (TPO-owned)</>}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* Read-only oversight, deliberately outside the tpo_mock
-                      branch below: viewing who participated and how they
-                      scored is fine for any contest type (index() already
-                      surfaces tpo_mock contests to Mellow staff for exactly
-                      this kind of oversight); only mutating one stays
-                      blocked. */}
-                  <button
-                    onClick={() => setViewingParticipantsOf(contest)}
-                    disabled={contest.participants_count === 0}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50 disabled:hover:bg-elevated disabled:hover:text-text-secondary"
-                  >
-                    <Trophy className="w-3.5 h-3.5" />
-                    Participants
-                  </button>
-                  {contest.contest_type === "tpo_mock" ? (
-                    <span className="text-3xs text-text-muted italic px-1">Managed by {contest.owning_college?.name ?? "the owning college"}'s TPO</span>
-                  ) : (
-                    <>
-                      {((contest.contest_type === "company" && contest.placement_drive) ||
-                        (contest.contest_type === "general" && contest.audience_scope === "college")) && (
-                        <button
-                          onClick={() => setVisibilityContest(contest)}
-                          className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-                        >
-                          Manage Visibility
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setManagingContest(contest)}
-                        className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-                      >
-                        Manage Problems
-                      </button>
-                      {contest.status === "draft" && (
-                        <button
-                          onClick={() => handlePublish(contest)}
-                          className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
-                        >
-                          Publish
-                        </button>
-                      )}
-                      {contest.status === "published" && hasEnded && !contest.finalized_at && (
-                        <button
-                          onClick={() => handleFinalize(contest)}
-                          className="px-3 py-1.5 rounded-control bg-status-success/15 hover:bg-status-success/25 border border-status-success/30 text-2xs font-bold text-status-success transition-colors"
-                        >
-                          Finalize
-                        </button>
-                      )}
-                    </>
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["all", "All", contests.length],
+                  ["tpo_mock", "TPO Mock", contests.filter((c) => c.contest_type === "tpo_mock").length],
+                  ["general", "General", contests.filter((c) => c.contest_type === "general").length],
+                  ["company", "Company", contests.filter((c) => c.contest_type === "company").length],
+                  ["daily", "Daily", contests.filter((c) => c.contest_type === "daily").length],
+                ] as const
+              ).map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTypeFilter(id)}
+                  className={cn(
+                    "rounded-full px-3 py-1 text-2xs font-bold border transition-colors",
+                    typeFilter === id
+                      ? "bg-accent-primary text-white border-transparent"
+                      : "bg-surface text-text-secondary border-border-subtle hover:text-primary"
                   )}
-                </div>
-              </div>
-            );
-          })}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search title, college, company..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-control bg-surface border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+          </div>
+
+          {filteredContests.length === 0 ? (
+            <div className="p-8 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
+              No contests match the active filter.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredContests.map((contest) => {
+                const hasEnded = new Date(contest.end_at) < new Date();
+                const canMutate = contest.contest_type !== "tpo_mock" || isSuperAdmin;
+                const isBusy = busySlug === contest.slug;
+                return (
+                  <div key={contest.id} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex items-center justify-between gap-4 flex-wrap">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
+                        <Swords className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-primary">{contest.title}</span>
+                          <AudienceChip audience={contest.branch_audience} />
+                          <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded", CONTEST_TYPE_BADGE_COLOR[contest.contest_type])}>
+                            {CONTEST_TYPE_LABEL[contest.contest_type]}
+                          </span>
+                          <span
+                            className={cn(
+                              "px-1.5 py-0.5 text-3xs font-bold uppercase rounded",
+                              contest.status === "published"
+                                ? "bg-status-success/15 text-status-success"
+                                : contest.status === "draft"
+                                ? "bg-elevated text-text-muted"
+                                : "bg-status-danger/15 text-status-danger"
+                            )}
+                          >
+                            {contest.status}
+                          </span>
+                          {contest.is_rated && (
+                            <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-amber-500/10 text-amber-500">Rated</span>
+                          )}
+                          {contest.finalized_at && (
+                            <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-status-success/15 text-status-success flex items-center gap-1">
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                              Finalized
+                            </span>
+                          )}
+                          {contest.visibility_summary && (
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 text-3xs font-bold uppercase rounded flex items-center gap-1",
+                                contest.visibility_summary.live > 0
+                                  ? "bg-status-success/15 text-status-success"
+                                  : "bg-status-warning/15 text-status-warning"
+                              )}
+                            >
+                              {contest.visibility_summary.live > 0 ? <ShieldCheck className="w-2.5 h-2.5" /> : <AlertTriangle className="w-2.5 h-2.5" />}
+                              {contest.visibility_summary.live}/{contest.visibility_summary.selected} targeted college{contest.visibility_summary.selected === 1 ? "" : "s"} live
+                              {contest.visibility_summary.pending > 0 && ` · ${contest.visibility_summary.pending} more pending`}
+                            </span>
+                          )}
+                          {contest.contest_type === "general" && contest.audience_scope === "college" && (
+                            <span
+                              title={contest.colleges?.map((c) => c.name).join(", ") || "Specific colleges"}
+                              className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-indigo-500/15 text-indigo-400 flex items-center gap-1"
+                            >
+                              <Building2 className="w-2.5 h-2.5" />
+                              {contest.colleges && contest.colleges.length > 0
+                                ? `${contest.colleges.slice(0, 2).map((c) => c.short_code).join(", ")}${contest.colleges.length > 2 ? ` +${contest.colleges.length - 2}` : ""} only`
+                                : `${contest.college_ids?.length ?? 0} targeted college(s)`}
+                            </span>
+                          )}
+                          {contest.contest_type === "general" && contest.audience_scope === "direct" && (
+                            <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-sky-500/15 text-sky-400 flex items-center gap-1">
+                              <Users className="w-2.5 h-2.5" />
+                              Direct Learners Only
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-2xs text-text-muted mt-0.5">
+                          {new Date(contest.start_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                          {" – "}
+                          {new Date(contest.end_at).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit" })} ·{" "}
+                          {contest.participants_count} registered
+                          {contest.company && <> · {contest.company.name}</>}
+                          {contest.owning_college && <> · {contest.owning_college.name} ({contest.owning_college.short_code})</>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewingParticipantsOf(contest)}
+                        disabled={contest.participants_count === 0}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50 disabled:hover:bg-elevated disabled:hover:text-text-secondary"
+                      >
+                        <Trophy className="w-3.5 h-3.5" />
+                        Participants
+                      </button>
+
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => void handleExportReport(contest)}
+                          disabled={isBusy}
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
+                          title="Download Excel report"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
+                          Report
+                        </button>
+                      )}
+
+                      {!canMutate ? (
+                        <span className="text-3xs text-text-muted italic px-1">Managed by {contest.owning_college?.name ?? "the owning college"}&apos;s TPO</span>
+                      ) : (
+                        <>
+                          {((contest.contest_type === "company" && contest.placement_drive) ||
+                            (contest.contest_type === "general" && contest.audience_scope === "college")) && (
+                            <button
+                              type="button"
+                              onClick={() => setVisibilityContest(contest)}
+                              className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+                            >
+                              Visibility
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setManagingContest(contest)}
+                            className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+                          >
+                            Problems
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingContest(contest)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDuplicate(contest)}
+                            disabled={isBusy}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
+                            title="Duplicate contest"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            Copy
+                          </button>
+                          {contest.status === "draft" && (
+                            <button
+                              type="button"
+                              onClick={() => handlePublish(contest)}
+                              className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
+                            >
+                              Publish
+                            </button>
+                          )}
+                          {contest.status === "published" && !hasEnded && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCancel(contest)}
+                              disabled={isBusy}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-control bg-status-warning/15 hover:bg-status-warning/25 border border-status-warning/30 text-2xs font-bold text-status-warning transition-colors"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              Cancel
+                            </button>
+                          )}
+                          {contest.status === "published" && hasEnded && !contest.finalized_at && (
+                            <button
+                              type="button"
+                              onClick={() => handleFinalize(contest)}
+                              className="px-3 py-1.5 rounded-control bg-status-success/15 hover:bg-status-success/25 border border-status-success/30 text-2xs font-bold text-status-success transition-colors"
+                            >
+                              Finalize
+                            </button>
+                          )}
+                          {(isSuperAdmin || (contest.status === "draft" && contest.participants_count === 0)) && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(contest)}
+                              disabled={isBusy}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-control bg-status-danger/15 hover:bg-status-danger/25 border border-status-danger/30 text-2xs font-bold text-status-danger transition-colors disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {showCreate && (
         <CreateContestModal
+          isSuperAdmin={isSuperAdmin}
           onClose={() => setShowCreate(false)}
           onCreated={(created, meta) => {
             setShowCreate(false);
@@ -327,6 +525,19 @@ export default function AdminContestsPage() {
               triggerToast("Contest draft created — select questions below.", "success");
               setManagingContest(created);
             }
+          }}
+          onToast={triggerToast}
+        />
+      )}
+
+      {editingContest && (
+        <EditAdminContestModal
+          contest={editingContest}
+          isSuperAdmin={isSuperAdmin}
+          onClose={() => setEditingContest(null)}
+          onSaved={() => {
+            setEditingContest(null);
+            loadContests();
           }}
           onToast={triggerToast}
         />
@@ -551,16 +762,18 @@ function ManageVisibilityModal({
 }
 
 function CreateContestModal({
+  isSuperAdmin,
   onClose,
   onCreated,
   onToast,
 }: {
+  isSuperAdmin: boolean;
   onClose: () => void;
   onCreated: (contest: AdminContest | undefined, meta: { addedCount: number; published: boolean }) => void;
   onToast: ToastTrigger;
 }) {
   const initialSchedule = useMemo(() => defaultContestSchedule(90), []);
-  const [contestType, setContestType] = useState<"general" | "company">("general");
+  const [contestType, setContestType] = useState<"general" | "company" | "tpo_mock">("general");
   const [audienceScope, setAudienceScope] = useState<"all" | "college" | "direct">("all");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -584,6 +797,8 @@ function CreateContestModal({
   const [selectedDriveId, setSelectedDriveId] = useState("");
   const [drivesLoading, setDrivesLoading] = useState(false);
   const [selectedCollegeIds, setSelectedCollegeIds] = useState<number[]>([]);
+  const [colleges, setColleges] = useState<TargetCollegeOption[]>([]);
+  const [owningCollegeId, setOwningCollegeId] = useState("");
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -608,6 +823,15 @@ function CreateContestModal({
       .get<{ companies: CompanyOption[] }>("/admin/companies")
       .then((res) => setCompanies(res.companies))
       .catch(() => setCompanies([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contestType]);
+
+  useEffect(() => {
+    if (contestType !== "tpo_mock" || colleges.length > 0) return;
+    api
+      .get<{ colleges: TargetCollegeOption[] }>("/admin/contests/target-colleges")
+      .then((res) => setColleges(res.colleges ?? []))
+      .catch(() => setColleges([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contestType]);
 
@@ -686,6 +910,10 @@ function CreateContestModal({
       setError("Please select a company and placement drive.");
       return;
     }
+    if (contestType === "tpo_mock" && !owningCollegeId) {
+      setError("Please select the college for this mock contest.");
+      return;
+    }
     if (publishNow && selectedProblemIds.length === 0) {
       setError("Select at least 1 question before publishing.");
       return;
@@ -699,10 +927,11 @@ function CreateContestModal({
         description: description.trim() || undefined,
         start_at: localDatetimeInputToUtcIso(startAt),
         end_at: localDatetimeInputToUtcIso(endAt),
-        is_rated: isRated,
+        is_rated: contestType === "tpo_mock" ? false : isRated,
         contest_type: contestType,
         audience_scope: contestType === "general" ? audienceScope : undefined,
         placement_drive_id: contestType === "company" ? Number(selectedDriveId) : undefined,
+        owning_college_id: contestType === "tpo_mock" ? Number(owningCollegeId) : undefined,
         college_ids:
           contestType === "company" || (contestType === "general" && audienceScope === "college")
             ? selectedCollegeIds
@@ -793,22 +1022,48 @@ function CreateContestModal({
       >
         <div>
           <label className="block font-semibold text-text-secondary mb-1">Type *</label>
-          <div className="flex gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
-            {(["general", "company"] as const).map((t) => (
+          <div className="flex flex-wrap gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
+            {(
+              isSuperAdmin
+                ? (["general", "company", "tpo_mock"] as const)
+                : (["general", "company"] as const)
+            ).map((t) => (
               <button
                 key={t}
                 type="button"
-                onClick={() => setContestType(t)}
+                onClick={() => {
+                  setContestType(t);
+                  if (t === "tpo_mock") setIsRated(false);
+                }}
                 className={cn(
                   "px-3 py-1.5 rounded-control text-2xs font-bold transition-all",
                   contestType === t ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary"
                 )}
               >
-                {t === "general" ? "General" : "Company / Drive"}
+                {t === "general" ? "General" : t === "company" ? "Company / Drive" : "Mock Contest (TPO)"}
               </button>
             ))}
           </div>
         </div>
+
+        {contestType === "tpo_mock" && (
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">Target College *</label>
+            <select
+              required
+              value={owningCollegeId}
+              onChange={(e) => setOwningCollegeId(e.target.value)}
+              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+            >
+              <option value="">Select college...</option>
+              {colleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.short_code ? ` (${c.short_code})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {contestType === "company" && (
           <div className="grid grid-cols-2 gap-3">
@@ -941,10 +1196,12 @@ function CreateContestModal({
           )}
         </div>
 
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} className="rounded border-border-subtle" />
-          <span className="text-text-secondary">Rated — affects participants&apos; ratings when finalized</span>
-        </label>
+        {contestType !== "tpo_mock" && (
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} className="rounded border-border-subtle" />
+            <span className="text-text-secondary">Rated — affects participants&apos; ratings when finalized</span>
+          </label>
+        )}
 
         {contestType === "general" && (
           <div className="space-y-2.5">
@@ -1319,6 +1576,158 @@ function ManageProblemsModal({
           onToast={onToast}
         />
       )}
+    </Modal>
+  );
+}
+
+function EditAdminContestModal({
+  contest,
+  isSuperAdmin,
+  onClose,
+  onSaved,
+  onToast,
+}: {
+  contest: AdminContest;
+  isSuperAdmin: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  onToast: ToastTrigger;
+}) {
+  const [title, setTitle] = useState(contest.title);
+  const [description, setDescription] = useState(contest.description ?? "");
+  const [startAt, setStartAt] = useState(utcIsoToLocalDatetimeInput(contest.start_at));
+  const [endAt, setEndAt] = useState(utcIsoToLocalDatetimeInput(contest.end_at));
+  const [status, setStatus] = useState<"draft" | "published" | "cancelled">(contest.status);
+  const [isRated, setIsRated] = useState(contest.is_rated);
+  const [audience, setAudience] = useState<BranchAudience>({
+    disciplines: contest.branch_audience?.disciplines ?? [],
+    branches: contest.branch_audience?.branches ?? [],
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError("Title is required.");
+      return;
+    }
+    const rangeErr = validateScheduleRange(startAt, endAt);
+    if (rangeErr) {
+      setError(rangeErr);
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      await api.post(`/admin/contests/${contest.slug}`, {
+        title: title.trim(),
+        description: description.trim() || null,
+        start_at: localDatetimeInputToUtcIso(startAt),
+        end_at: localDatetimeInputToUtcIso(endAt),
+        status,
+        ...(contest.contest_type !== "tpo_mock" && isSuperAdmin ? { is_rated: isRated } : {}),
+        branch_audience: audienceForRequest(audience),
+      });
+      onToast(`"${title.trim()}" updated.`);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update contest.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      onClose={onClose}
+      title={`Edit Contest — ${contest.title}`}
+      icon={Pencil}
+      size="lg"
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="edit-admin-contest-form"
+            disabled={saving}
+            className="px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
+        </>
+      }
+    >
+      <form id="edit-admin-contest-form" onSubmit={handleSubmit} className="space-y-3.5">
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Title *</label>
+          <input
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Description</label>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">Start *</label>
+            <input
+              required
+              type="datetime-local"
+              value={startAt}
+              onChange={(e) => setStartAt(e.target.value)}
+              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">End *</label>
+            <input
+              required
+              type="datetime-local"
+              value={endAt}
+              onChange={(e) => setEndAt(e.target.value)}
+              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Status</label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as "draft" | "published" | "cancelled")}
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          >
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        {contest.contest_type !== "tpo_mock" && isSuperAdmin && (
+          <label className="flex items-center gap-2 cursor-pointer text-xs text-text-secondary">
+            <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} />
+            Rated contest
+          </label>
+        )}
+        <BranchAudienceField value={audience} onChange={setAudience} />
+        {error && <p className="text-2xs text-status-danger">{error}</p>}
+      </form>
     </Modal>
   );
 }

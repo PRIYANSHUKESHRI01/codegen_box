@@ -123,10 +123,15 @@ export interface CollegeAssessmentSummaryItem {
   published_at: string | null;
   enforce_sequence: boolean;
   blocked_by_proctoring?: boolean;
+  abandoned_locked?: boolean;
+  abandoned_lock_reason?: string | null;
+  reaccess_granted?: boolean;
+  reaccess_count?: number;
   campaign_locked?: boolean;
   campaign_lock_reason?: string | null;
   passing_score_percent: number;
   target_scope: TargetScopeConfig | null;
+  target_colleges?: { id: number; name: string; short_code: string | null }[];
   include_soft_skills: boolean;
   soft_skill_weight: number;
   soft_skill_assessment?: { id: number; slug: string; title: string; status: string; duration_minutes: number; pass_percentage: number } | null;
@@ -147,6 +152,10 @@ export interface CollegeAssessmentAssignmentRow {
   id: number;
   user_id: number;
   status: CollegeAssessmentAssignmentStatus;
+  abandoned_locked?: boolean;
+  abandoned_lock_reason?: string | null;
+  reaccess_granted?: boolean;
+  reaccess_count?: number;
   soft_skill_score_percent: number | null;
   coding_points: number | null;
   coding_max_points: number | null;
@@ -180,6 +189,10 @@ export interface StudentCollegeAssessment {
   ends_at: string | null;
   enforce_sequence: boolean;
   blocked_by_proctoring?: boolean;
+  abandoned_locked?: boolean;
+  abandoned_lock_reason?: string | null;
+  reaccess_granted?: boolean;
+  reaccess_count?: number;
   campaign_locked?: boolean;
   campaign_lock_reason?: string | null;
   passing_score_percent: number;
@@ -250,6 +263,7 @@ export interface LaunchpadProgramSummary {
   passing_score_percent: number;
   enforce_proctoring: boolean;
   target_scope: TargetScopeConfig | null;
+  target_colleges?: { id: number; name: string; short_code: string | null }[];
   starts_at: string | null;
   ends_at: string | null;
   published_at: string | null;
@@ -260,12 +274,21 @@ export interface LaunchpadProgramSummary {
 
 export interface LaunchpadAssessmentSlotSummary {
   set: number;
+  college_assessment_id?: number | null;
   status: CollegeAssessmentAssignmentStatus;
   blocked_by_proctoring?: boolean;
+  abandoned_locked?: boolean;
+  abandoned_lock_reason?: string | null;
+  reaccess_granted?: boolean;
+  reaccess_count?: number;
   overall_score_percent: number | null;
   soft_skill_score_percent: number | null;
   coding_score_percent: number | null;
   interview_score_percent: number | null;
+  front_photos?: number;
+  back_photos?: number;
+  suspicious_photos?: number;
+  violations_count?: number;
 }
 
 export interface LaunchpadResultRow {
@@ -277,10 +300,71 @@ export interface LaunchpadResultRow {
   readiness_score: number;
   readiness_qualified: boolean;
   fully_qualified: boolean;
+  total_front_photos?: number;
+  total_back_photos?: number;
+  total_suspicious_photos?: number;
+  total_violations?: number;
   student: CollegeAssessmentAssignmentRow["student"];
   assessment_1: LaunchpadAssessmentSlotSummary;
   assessment_2: LaunchpadAssessmentSlotSummary;
   assessment_3: LaunchpadAssessmentSlotSummary;
+}
+
+export interface LaunchpadProctoringRoundBreakdown {
+  key: "soft_skills" | "coding" | "interview";
+  label: string;
+  enabled: boolean;
+  score_percent: number | null;
+  front_photos: number;
+  back_photos: number;
+  suspicious_photos: number;
+  violations_count: number;
+  locked: boolean;
+  locked_reason: string | null;
+}
+
+export interface LaunchpadProctoringPhotoItem {
+  id: number;
+  assessment_number: number | null;
+  round: "soft_skills" | "coding" | "interview";
+  round_label: string;
+  camera_source: "front_webcam" | "back_phone";
+  capture_trigger: "scheduled" | "suspicious";
+  suspicious_reason: string | null;
+  slot_index: number | null;
+  width: number | null;
+  height: number | null;
+  size_bytes: number | null;
+  captured_at: string | null;
+}
+
+export interface LaunchpadStudentProctoringPayload {
+  student: {
+    id: number;
+    name: string;
+    email: string;
+  };
+  totals: {
+    front_photos: number;
+    back_photos: number;
+    suspicious_photos: number;
+    total_photos: number;
+  };
+  assessments: Array<{
+    number: number;
+    set: number;
+    college_assessment_id?: number | null;
+    assignment_id?: number | null;
+    status: CollegeAssessmentAssignmentStatus;
+    blocked_by_proctoring: boolean;
+    abandoned_locked?: boolean;
+    abandoned_lock_reason?: string | null;
+    reaccess_granted?: boolean;
+    reaccess_count?: number;
+    overall_score_percent: number | null;
+    rounds: LaunchpadProctoringRoundBreakdown[];
+  }>;
+  photos: LaunchpadProctoringPhotoItem[];
 }
 
 export interface StudentLaunchpadCampaign {
@@ -313,6 +397,9 @@ export interface StudentLaunchpadCampaign {
     status: CollegeAssessmentAssignmentStatus;
     locked?: boolean;
     blocked_by_proctoring?: boolean;
+    abandoned_locked?: boolean;
+    abandoned_lock_reason?: string | null;
+    reaccess_granted?: boolean;
     lock_reason?: string | null;
     overall_score_percent: number | null;
     soft_skill_score_percent: number | null;

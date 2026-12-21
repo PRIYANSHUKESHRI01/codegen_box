@@ -12,6 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 /**
  * One queued job per account — the fan-out unit for a bulk import of
@@ -97,7 +98,26 @@ class SendAccountCredentialsEmail implements ShouldQueue, ShouldBeEncrypted
         if (User::hasWelcomeEmailSentColumn() && $user->welcome_email_sent_at === null) {
             $updates['welcome_email_sent_at'] = now();
         }
+        if (User::hasImportTrackingColumns()) {
+            $updates['credentials_email_error'] = null;
+        }
 
         $user->forceFill($updates)->save();
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        if (! User::hasImportTrackingColumns()) {
+            return;
+        }
+
+        $user = User::find($this->userId);
+        if (! $user || $user->credentials_email_sent_at !== null) {
+            return;
+        }
+
+        $user->forceFill([
+            'credentials_email_error' => Str::limit(trim($exception->getMessage()) ?: 'Email delivery failed.', 240),
+        ])->save();
     }
 }

@@ -154,6 +154,7 @@ use App\Http\Controllers\Api\TpoCoordinatorController;
 use App\Http\Controllers\Api\TpoInterviewController;
 use App\Http\Controllers\Api\TpoInterviewRoleTemplateController;
 use App\Http\Controllers\Api\TpoInterviewTrackController;
+use App\Http\Controllers\Api\TpoLaunchpadProgramController;
 use App\Http\Controllers\Api\TpoDriveApplicationController;
 use App\Http\Controllers\Api\TpoDriveController;
 use App\Http\Controllers\Api\TpoProctoringController;
@@ -471,6 +472,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::post('/colleges/{college}/students/import', [StudentImportController::class, 'storeForCollege']);
                 Route::get('/colleges/{college}/students/imports', [StudentImportController::class, 'indexForCollege']);
                 Route::get('/colleges/{college}/students/imports/{studentImport}', [StudentImportController::class, 'showForCollege']);
+                Route::get('/colleges/{college}/students/credential-status', [StudentImportController::class, 'credentialStatusForCollege']);
+                Route::post('/colleges/{college}/students/resend-credentials', [StudentImportController::class, 'bulkResendForCollege']);
+                Route::post('/colleges/{college}/students/{student}/resend-credentials', [StudentImportController::class, 'resendOneForCollege'])->whereNumber('student');
             });
 
             Route::middleware('permission:'.User::PERM_PLATFORM_USERS)->group(function () {
@@ -541,15 +545,16 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::get('/contests/target-colleges', [AdminContestController::class, 'targetColleges']);
                 Route::post('/contests', [AdminContestController::class, 'store']);
                 Route::post('/contests/{contest}', [AdminContestController::class, 'update']);
+                Route::delete('/contests/{contest}', [AdminContestController::class, 'destroy']);
+                Route::post('/contests/{contest}/duplicate', [AdminContestController::class, 'duplicate']);
                 Route::get('/contests/{contest}/problems', [AdminContestController::class, 'problems']);
                 Route::post('/contests/{contest}/problems', [AdminContestController::class, 'storeProblem']);
                 Route::delete('/contests/{contest}/problems/{contestProblem}', [AdminContestController::class, 'destroyProblem']);
                 Route::post('/contests/{contest}/colleges', [AdminContestController::class, 'updateColleges']);
                 Route::post('/contests/{contest}/finalize', [AdminContestController::class, 'finalize']);
 
-                // Contest report — see TpoContestController's mirror for the
-                // full rationale. Platform-wide here, including oversight of
-                // a college's own tpo_mock contest.
+                Route::get('/contests/{contest}/report', [AdminContestController::class, 'report']);
+                Route::get('/contests/{contest}/report/download', [AdminContestController::class, 'downloadReport']);
                 Route::get('/contests/{contest}/participants', [AdminContestController::class, 'participants']);
                 Route::get('/contests/{contest}/participants/{student}/submissions', [AdminContestController::class, 'participantSubmissions']);
             });
@@ -887,6 +892,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
         Route::middleware('staff.view:'.User::PERM_SA_AUDIT_INFRA)->group(function () {
             Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
             Route::get('/judge-nodes', [SuperAdminController::class, 'judgeNodes']);
+            Route::get('/infrastructure/health', [SuperAdminController::class, 'infrastructureHealth']);
             Route::get('/feature-flags', [SuperAdminController::class, 'featureFlags']);
             Route::get('/festivals', [SuperAdminFestivalController::class, 'index']);
             Route::get('/voice-verification', [VoiceVerificationController::class, 'adminIndex']);
@@ -912,6 +918,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/college-assessments/{collegeAssessment}/export', [SuperAdminCollegeAssessmentController::class, 'exportCsv']);
             Route::get('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'index']);
             Route::get('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'show']);
+            Route::get('/launchpad-programs/{launchpadProgram}/students/{user}/proctoring', [SuperAdminLaunchpadProgramController::class, 'studentProctoring']);
             Route::get('/launchpad-programs/{launchpadProgram}/export', [SuperAdminLaunchpadProgramController::class, 'exportCsv']);
             Route::get('/weekly-rewards', [SuperAdminWeeklyRewardController::class, 'index']);
             Route::get('/weekly-rewards/winners', [SuperAdminWeeklyRewardController::class, 'winners']);
@@ -986,6 +993,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-sensitive');
 
             Route::post('/feature-flags/{flag}/toggle', [SuperAdminController::class, 'toggleFeatureFlag']);
+            Route::post('/infrastructure/fix', [SuperAdminController::class, 'fixInfrastructure'])
+                ->middleware('throttle:superadmin-sensitive');
 
             // One account, any role: the 360° "Manage" drawer and its hand tools. Everything that
             // can lock someone out, impersonate or destroy re-asks for the caller's own password.
@@ -1162,6 +1171,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/college-assessments/{collegeAssessment}/unpublish', [SuperAdminCollegeAssessmentController::class, 'unpublish']);
             Route::post('/college-assessments/{collegeAssessment}/close', [SuperAdminCollegeAssessmentController::class, 'close']);
             Route::post('/college-assessments/{collegeAssessment}/assignments', [SuperAdminCollegeAssessmentController::class, 'syncAssignments']);
+            Route::post('/college-assessments/{collegeAssessment}/students/{user}/reaccess', [SuperAdminCollegeAssessmentController::class, 'grantReaccess']);
             Route::delete('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'destroy']);
 
             // Mellow Vault Launchpad 2026 Multi-Assessment Campaigns mutations
@@ -1171,6 +1181,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/launchpad-programs/{launchpadProgram}/close', [SuperAdminLaunchpadProgramController::class, 'close']);
             Route::post('/launchpad-programs/{launchpadProgram}/remind', [SuperAdminLaunchpadProgramController::class, 'remind']);
             Route::post('/launchpad-programs/{launchpadProgram}/assignments', [SuperAdminLaunchpadProgramController::class, 'syncAssignments']);
+            Route::post('/launchpad-programs/{launchpadProgram}/students/{user}/reaccess/{collegeAssessment}', [SuperAdminLaunchpadProgramController::class, 'grantReaccess']);
             Route::delete('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'destroy']);
 
             // Campus Drive Studio mutations (round-wise scheduling & roll-number rotating question sets)
@@ -1318,6 +1329,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/students/import', [StudentImportController::class, 'storeMine']);
             Route::get('/students/imports', [StudentImportController::class, 'indexMine']);
             Route::get('/students/imports/{studentImport}', [StudentImportController::class, 'showMine']);
+            Route::get('/students/credential-status', [StudentImportController::class, 'credentialStatusMine']);
+            Route::post('/students/resend-credentials', [StudentImportController::class, 'bulkResendMine'])->middleware('throttle:tpo-student-actions');
+            Route::post('/students/{student}/resend-credentials', [StudentImportController::class, 'resendOneMine'])->whereNumber('student')->middleware('throttle:tpo-student-actions');
 
             // Student Cohort page: real roster + readiness scoring + bulk
             // placeholder-template notification emails, plus adding one
@@ -1414,6 +1428,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
 
             Route::get('/reports/data', [TpoReportsController::class, 'data']);
             Route::post('/placement-target', [TpoReportsController::class, 'updateTarget']);
+            Route::get('/launchpad-programs', [TpoLaunchpadProgramController::class, 'index']);
+            Route::get('/launchpad-programs/{launchpadProgram}', [TpoLaunchpadProgramController::class, 'show']);
+            Route::get('/launchpad-programs/{launchpadProgram}/export', [TpoLaunchpadProgramController::class, 'exportCsv']);
 
             // Review flagged proctoring activity across the whole college
             // (every section) — reinstate() is the false-positive override
@@ -1441,6 +1458,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // contests above (see TpoContestController's docblock). Never
             // rated, never visible to any other college.
             Route::get('/contests', [TpoContestController::class, 'index']);
+            Route::get('/contests/reports/overview', [TpoContestController::class, 'reportsOverview']);
             Route::post('/contests', [TpoContestController::class, 'store']);
             Route::post('/contests/{contest}', [TpoContestController::class, 'update']);
             Route::delete('/contests/{contest}', [TpoContestController::class, 'destroy']);
@@ -1456,9 +1474,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/problems/preview-sql', [TpoProblemController::class, 'previewSql']);
             Route::post('/problems', [TpoProblemController::class, 'store']);
 
-            // Contest report: who registered, how they ranked/scored, and
-            // (drilling into one participant) their actual per-problem
-            // submissions including the code they wrote.
+            // Contest report: overview across all mock contests + full contest-wise result & CSV download.
+            Route::get('/contests/{contest}/report', [TpoContestController::class, 'report']);
+            Route::get('/contests/{contest}/report/download', [TpoContestController::class, 'downloadReport']);
+            Route::post('/contests/{contest}/report/exported', [TpoContestController::class, 'markReportExported']);
             Route::get('/contests/{contest}/participants', [TpoContestController::class, 'participants']);
             Route::get('/contests/{contest}/participants/{student}/submissions', [TpoContestController::class, 'participantSubmissions']);
 
@@ -1794,6 +1813,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/assessments', [StudentCollegeAssessmentController::class, 'index']);
             Route::get('/assessments/campaigns', [StudentLaunchpadProgramController::class, 'campaigns']);
             Route::get('/assessments/{collegeAssessment}', [StudentCollegeAssessmentController::class, 'show']);
+            Route::post('/assessments/{collegeAssessment}/enter', [StudentCollegeAssessmentController::class, 'enter']);
+            Route::post('/assessments/{collegeAssessment}/abandon', [StudentCollegeAssessmentController::class, 'abandon']);
             Route::post('/assessments/{collegeAssessment}/start-soft-skill', [StudentCollegeAssessmentController::class, 'startSoftSkill']);
             Route::post('/assessments/{collegeAssessment}/start-coding', [StudentCollegeAssessmentController::class, 'startCoding']);
             Route::post('/assessments/{collegeAssessment}/start-interview', [StudentCollegeAssessmentController::class, 'startInterview']);

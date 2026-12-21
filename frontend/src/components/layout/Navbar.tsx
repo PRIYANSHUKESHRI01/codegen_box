@@ -10,7 +10,6 @@ import { MobileNav } from "@/components/navigation/MobileNav";
 import { MobileMenu } from "@/components/navigation/MobileMenu";
 import { GlobalSearchModal } from "@/components/navigation/GlobalSearchModal";
 import { useFestivalExperience } from "@/lib/useFestivalExperience";
-import { ChristmasLogoCap } from "@/components/festivals/christmas/ChristmasLogoCap";
 import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
 
 export function Navbar() {
@@ -64,10 +63,7 @@ export function Navbar() {
               aria-label="AptRun home"
               className="flex items-center gap-2 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary rounded-control"
             >
-              <span className="relative inline-flex shrink-0">
-                {isChristmas && config.logo_accent !== false && <ChristmasLogoCap />}
-                <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
-              </span>
+              <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
               <Wordmark className="text-lg" />
             </Link>
 

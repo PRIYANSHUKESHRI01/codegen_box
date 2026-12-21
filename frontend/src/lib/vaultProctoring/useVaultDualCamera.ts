@@ -25,6 +25,8 @@ export interface UseVaultDualCameraOptions {
   frontCameraStream: MediaStream | null;
   /** Expected session duration in seconds (default 900s / 15m). */
   estimatedDurationSeconds?: number | null;
+  /** Optional connected pair_token carried over from the previous Launchpad round so the phone stays paired seamlessly. */
+  preferredPairToken?: string | null;
 }
 
 export interface UseVaultDualCameraResult {
@@ -96,6 +98,7 @@ export function useVaultDualCamera({
   interviewEnded,
   frontCameraStream,
   estimatedDurationSeconds,
+  preferredPairToken,
 }: UseVaultDualCameraOptions): UseVaultDualCameraResult {
   const targetSlug =
     surface === "soft_skill"
@@ -124,6 +127,10 @@ export function useVaultDualCamera({
   const stunServersRef = useRef<string[]>(["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]);
   const targetPhotosRef = useRef<number>(240);
   const intervalSecondsRef = useRef<number>(30);
+  const interviewLiveRef = useRef<boolean>(interviewLive);
+  useEffect(() => {
+    interviewLiveRef.current = interviewLive;
+  }, [interviewLive]);
   const frontVideoRef = useRef<HTMLVideoElement | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
@@ -217,6 +224,7 @@ export function useVaultDualCamera({
       const res = await api.post<PairCreateResponse>("/vault-proctoring/pair-session", {
         surface,
         ...slugPayload,
+        ...(preferredPairToken ? { preferred_pair_token: preferredPairToken } : {}),
       });
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -252,7 +260,7 @@ export function useVaultDualCamera({
     } finally {
       setLoading(false);
     }
-  }, [enabled, surface, targetSlug]);
+  }, [enabled, surface, targetSlug, preferredPairToken]);
 
   useEffect(() => {
     if (!enabled || !targetSlug) return;
@@ -328,8 +336,8 @@ export function useVaultDualCamera({
         await pc.setLocalDescription(offer);
         await api.post(`/vault-proctoring/pair-session/${encodeURIComponent(token)}/signal`, {
           offer: { type: offer.type, sdp: offer.sdp },
-          preview_needed: true,
-          interview_live: false,
+          preview_needed: !interviewLiveRef.current,
+          interview_live: interviewLiveRef.current,
         });
       } catch {
         /* Fallback live-frame relay handles it transparently */

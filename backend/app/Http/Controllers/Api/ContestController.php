@@ -76,10 +76,8 @@ class ContestController extends Controller
             $includeDetails = $request->boolean('include_details')
                 && ($contest->hasEnded() || ($isRegistered && ! $participant->proctoringSession?->isLocked()));
 
-            $contestProblems = $contest->contestProblems()
-                ->with($includeDetails ? ['problem.sampleTestCases'] : [\App\Models\Problem::contestSummaryRelation(includeOwnership: false)])
-                ->orderBy('display_order')
-                ->get();
+            $with = $includeDetails ? ['problem.sampleTestCases'] : [\App\Models\Problem::contestSummaryRelation(includeOwnership: false)];
+            $contestProblems = $contest->orderedProblemsFor($request->user(), $with);
 
             // When this contest powers a rotated Campus Drive Coding round (Set 1/2/3), restrict visibility to the candidate's 3 assigned problems.
             $driveRound = CampusDriveRound::where('contest_id', $contest->id)->first();

@@ -3,16 +3,27 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendAccountCredentialsEmail;
+use App\Models\ActivityLog;
 use App\Models\College;
 use App\Models\Department;
 use App\Models\StudentImport;
+use App\Models\User;
 use App\Services\CollegeDepartmentService;
+use App\Services\IssuedCredentialVault;
+use App\Services\MellowVaultUserSyncService;
 use App\Services\StudentImportService;
 use App\Support\AcademicYear;
 use App\Support\BranchCatalog;
+use App\Support\SingleMail;
 use App\Support\StudentImportSheets;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -64,6 +75,36 @@ class StudentImportController extends Controller
         $this->authorizeCollege($studentImport, $college);
 
         return $this->showFor($studentImport);
+    }
+
+    public function credentialStatusMine(Request $request): JsonResponse
+    {
+        return $this->credentialStatusFor($request, $this->ownCollege($request));
+    }
+
+    public function credentialStatusForCollege(Request $request, College $college): JsonResponse
+    {
+        return $this->credentialStatusFor($request, $college);
+    }
+
+    public function resendOneMine(Request $request, User $student): JsonResponse
+    {
+        return $this->resendOneFor($request, $this->ownCollege($request), $student);
+    }
+
+    public function resendOneForCollege(Request $request, College $college, User $student): JsonResponse
+    {
+        return $this->resendOneFor($request, $college, $student);
+    }
+
+    public function bulkResendMine(Request $request): JsonResponse
+    {
+        return $this->bulkResendFor($request, $this->ownCollege($request));
+    }
+
+    public function bulkResendForCollege(Request $request, College $college): JsonResponse
+    {
+        return $this->bulkResendFor($request, $college);
     }
 
     // ---- shared ----
@@ -232,15 +273,367 @@ class StudentImportController extends Controller
         return response()->json(['import' => $studentImport], 201);
     }
 
-    private function indexFor(College $college)
+    private function indexFor(College $college): JsonResponse
     {
+        $imports = StudentImport::where('college_id', $college->id)->latest()->get();
+
         return response()->json([
-            'imports' => StudentImport::where('college_id', $college->id)->latest()->get(),
+            'imports' => $this->attachEmailStats($imports),
         ]);
     }
 
-    private function showFor(StudentImport $studentImport)
+    private function showFor(StudentImport $studentImport): JsonResponse
     {
-        return response()->json(['import' => $studentImport->fresh()]);
+        $fresh = $studentImport->fresh();
+
+        return response()->json([
+            'import' => $this->attachEmailStats(collect([$fresh]))->first(),
+        ]);
+    }
+
+    private function credentialStatusFor(Request $request, College $college): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['sometimes', 'string', Rule::in(['not_received', 'sent', 'failed', 'activated', 'all'])],
+            'import_id' => ['sometimes', 'nullable', 'integer'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $statusFilter = $validated['status'] ?? 'not_received';
+        $importId = isset($validated['import_id']) ? (int) $validated['import_id'] : null;
+        $search = isset($validated['search']) ? trim((string) $validated['search']) : '';
+        $perPage = (int) ($validated['per_page'] ?? 25);
+
+        $hasTracking = User::hasImportTrackingColumns();
+
+        if ($importId !== null && ! $hasTracking) {
+            $importId = null;
+        }
+
+        $query = User::query()
+            ->where('role', User::ROLE_USER)
+            ->where('college_id', $college->id);
+
+        if ($importId !== null) {
+            $query->where('last_import_id', $importId);
+        }
+
+        if ($search !== '') {
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            $query->where(function ($q) use ($like) {
+                $q->where('name', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->orWhere('roll_number', 'like', $like);
+            });
+        }
+
+        match ($statusFilter) {
+            'not_received' => $query->where('must_change_password', true)->whereNull('credentials_email_sent_at'),
+            'failed' => $hasTracking
+                ? $query->where('must_change_password', true)->whereNull('credentials_email_sent_at')->whereNotNull('credentials_email_error')
+                : $query->whereRaw('1 = 0'),
+            'sent' => $query->where('must_change_password', true)->whereNotNull('credentials_email_sent_at'),
+            'activated' => $query->where('must_change_password', false),
+            default => null,
+        };
+
+        $columns = [
+            'id', 'name', 'email', 'roll_number', 'branch', 'graduation_year',
+            'must_change_password', 'credentials_email_sent_at', 'is_blocked', 'last_seen_at', 'created_at',
+        ];
+        if ($hasTracking) {
+            $columns[] = 'last_import_id';
+            $columns[] = 'credentials_email_error';
+        }
+
+        $paginator = $query
+            ->orderByRaw('CASE WHEN credentials_email_sent_at IS NULL AND must_change_password = 1 THEN 0 ELSE 1 END')
+            ->orderByDesc('id')
+            ->paginate($perPage, $columns);
+
+        return response()->json([
+            'college' => ['id' => $college->id, 'name' => $college->name],
+            'summary' => $this->collegeCredentialSummary($college, $importId),
+            'imports' => StudentImport::where('college_id', $college->id)
+                ->latest()
+                ->limit(25)
+                ->get(['id', 'original_filename', 'successful_rows', 'created_at']),
+            'students' => collect($paginator->items())->map(fn (User $u) => $this->formatCredentialRow($u))->values(),
+            'meta' => [
+                'page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        ]);
+    }
+
+    private function resendOneFor(Request $request, College $college, User $student): JsonResponse
+    {
+        abort_unless($student->role === User::ROLE_USER && (int) $student->college_id === (int) $college->id, 404);
+        abort_if($student->is_blocked, 422, 'This student account is blocked. Unblock it before sending login credentials.');
+
+        $plain = $this->prepareCredentialPassword($student, $request->user());
+        $emailed = SingleMail::now(new SendAccountCredentialsEmail($student->id, $plain));
+
+        $fresh = $student->fresh();
+        if (! $emailed && User::hasImportTrackingColumns() && $fresh && $fresh->credentials_email_error === null) {
+            $fresh->forceFill([
+                'credentials_email_error' => 'Mail could not be sent immediately; queued for retry.',
+            ])->save();
+            $fresh = $fresh->fresh();
+        }
+
+        ActivityLog::record($request->user(), 'Re-sent student login credentials', 'User', $student->name, [
+            'college_id' => $college->id,
+            'user_id' => $student->id,
+            'emailed' => $emailed,
+        ]);
+
+        return response()->json([
+            'emailed' => $emailed,
+            'student' => $this->formatCredentialRow($fresh ?? $student),
+            'summary' => $this->collegeCredentialSummary($college),
+            'message' => $emailed
+                ? "Login credentials re-sent to {$student->email}."
+                : "Could not deliver immediately to {$student->email} — queued for automatic retry.",
+        ]);
+    }
+
+    private function bulkResendFor(Request $request, College $college): JsonResponse
+    {
+        $validated = $request->validate([
+            'import_id' => ['sometimes', 'nullable', 'integer'],
+            'user_ids' => ['sometimes', 'nullable', 'array', 'max:500'],
+            'user_ids.*' => ['integer', 'distinct'],
+            'include_already_sent' => ['sometimes', 'boolean'],
+        ]);
+
+        $importId = isset($validated['import_id']) ? (int) $validated['import_id'] : null;
+        $userIds = $validated['user_ids'] ?? null;
+        $includeAlreadySent = (bool) ($validated['include_already_sent'] ?? false);
+
+        $query = User::query()
+            ->where('role', User::ROLE_USER)
+            ->where('college_id', $college->id)
+            ->where('is_blocked', false)
+            ->where('must_change_password', true);
+
+        if (! $includeAlreadySent) {
+            $query->whereNull('credentials_email_sent_at');
+        }
+        if ($importId !== null && User::hasImportTrackingColumns()) {
+            $query->where('last_import_id', $importId);
+        }
+        if (is_array($userIds) && $userIds !== []) {
+            $query->whereIn('id', $userIds);
+        }
+
+        $targets = $query->orderBy('id')->get();
+        if ($targets->isEmpty()) {
+            return response()->json([
+                'queued' => 0,
+                'sent_immediately' => 0,
+                'summary' => $this->collegeCredentialSummary($college, $importId),
+                'message' => 'Every matching student has already received their credentials or set their password.',
+            ]);
+        }
+
+        $jobs = [];
+        foreach ($targets as $student) {
+            $plain = $this->prepareCredentialPassword($student, $request->user());
+            $jobs[] = new SendAccountCredentialsEmail($student->id, $plain);
+        }
+
+        if (count($jobs) === 1) {
+            $sent = SingleMail::now($jobs[0]);
+            ActivityLog::record($request->user(), 'Re-sent student login credentials (single)', 'College', $college->name, [
+                'college_id' => $college->id,
+                'user_id' => $targets->first()->id,
+                'emailed' => $sent,
+            ]);
+
+            return response()->json([
+                'queued' => 1,
+                'sent_immediately' => $sent ? 1 : 0,
+                'summary' => $this->collegeCredentialSummary($college, $importId),
+                'message' => $sent
+                    ? "Re-sent login credentials to {$targets->first()->email}."
+                    : "Queued credential retry for {$targets->first()->email}.",
+            ]);
+        }
+
+        $batch = Bus::batch($jobs)
+            ->name("college-{$college->id}-resend-credentials")
+            ->allowFailures()
+            ->dispatch();
+
+        ActivityLog::record($request->user(), 'Bulk re-sent student login credentials', 'College', $college->name, [
+            'college_id' => $college->id,
+            'import_id' => $importId,
+            'count' => count($jobs),
+            'batch_id' => $batch->id,
+        ]);
+
+        return response()->json([
+            'queued' => count($jobs),
+            'batch_id' => $batch->id,
+            'summary' => $this->collegeCredentialSummary($college, $importId),
+            'message' => 'Queued password setup / login emails for '.count($jobs).' students via Redis queue.',
+        ]);
+    }
+
+    /**
+     * Reuse the unexpired temporary password if the initial email was never sent,
+     * otherwise issue a clean fresh temporary password so the re-sent login works immediately.
+     */
+    private function prepareCredentialPassword(User $student, ?User $actor = null): string
+    {
+        $vault = app(IssuedCredentialVault::class);
+        if ($student->must_change_password && $student->credentials_email_sent_at === null) {
+            $peek = $vault->peek($student, recordReveal: false);
+            if ($peek['state'] === IssuedCredentialVault::STATE_VIEWABLE && is_string($peek['password']) && $peek['password'] !== '') {
+                if (User::hasImportTrackingColumns() && $student->credentials_email_error !== null) {
+                    $student->forceFill(['credentials_email_error' => null])->save();
+                }
+
+                return $peek['password'];
+            }
+        }
+
+        $plain = Str::password(12);
+
+        DB::transaction(function () use ($student, $plain, $actor, $vault) {
+            $updates = [
+                'password' => Hash::make($plain),
+                'must_change_password' => true,
+                'credentials_email_sent_at' => null,
+            ];
+            if (User::hasImportTrackingColumns()) {
+                $updates['credentials_email_error'] = null;
+            }
+            $student->forceFill($updates)->save();
+            $student->tokens()->delete();
+            $vault->keep($student, $plain, 'reset', $actor);
+
+            try {
+                app(MellowVaultUserSyncService::class)->updateCredentials($student, $plain);
+            } catch (\Throwable) {
+                // Fail soft: Mellow Vault sync never aborts a credential resend.
+            }
+        });
+
+        return $plain;
+    }
+
+    /** @return array<string, mixed> */
+    private function collegeCredentialSummary(College $college, ?int $importId = null): array
+    {
+        $hasTracking = User::hasImportTrackingColumns();
+        $base = User::query()->where('role', User::ROLE_USER)->where('college_id', $college->id);
+        if ($importId !== null && $hasTracking) {
+            $base->where('last_import_id', $importId);
+        }
+
+        $errorSelect = $hasTracking
+            ? 'SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NULL AND credentials_email_error IS NOT NULL THEN 1 ELSE 0 END) as failed'
+            : '0 as failed';
+
+        $row = (clone $base)->selectRaw("
+            COUNT(*) as total_students,
+            SUM(CASE WHEN credentials_email_sent_at IS NOT NULL THEN 1 ELSE 0 END) as email_sent,
+            SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NULL THEN 1 ELSE 0 END) as not_received,
+            SUM(CASE WHEN must_change_password = 0 THEN 1 ELSE 0 END) as activated,
+            {$errorSelect}
+        ")->first();
+
+        $total = (int) ($row->total_students ?? 0);
+        $sent = (int) ($row->email_sent ?? 0);
+        $notReceived = (int) ($row->not_received ?? 0);
+        $activated = (int) ($row->activated ?? 0);
+        $failed = (int) ($row->failed ?? 0);
+
+        return [
+            'total_students' => $total,
+            'email_sent' => $sent,
+            'not_received' => $notReceived,
+            'failed' => $failed,
+            'activated' => $activated,
+        ];
+    }
+
+    /** @param  \Illuminate\Support\Collection<int, StudentImport>  $imports */
+    private function attachEmailStats($imports)
+    {
+        if ($imports->isEmpty()) {
+            return $imports;
+        }
+
+        $hasTracking = User::hasImportTrackingColumns();
+        $byImport = collect();
+
+        if ($hasTracking) {
+            $ids = $imports->pluck('id')->all();
+            $byImport = User::query()
+                ->where('role', User::ROLE_USER)
+                ->whereIn('last_import_id', $ids)
+                ->groupBy('last_import_id')
+                ->selectRaw('
+                    last_import_id,
+                    COUNT(*) as total,
+                    SUM(CASE WHEN credentials_email_sent_at IS NOT NULL THEN 1 ELSE 0 END) as sent,
+                    SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NULL THEN 1 ELSE 0 END) as not_received,
+                    SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NULL AND credentials_email_error IS NOT NULL THEN 1 ELSE 0 END) as failed,
+                    SUM(CASE WHEN must_change_password = 0 THEN 1 ELSE 0 END) as activated
+                ')
+                ->get()
+                ->keyBy('last_import_id');
+        }
+
+        return $imports->map(function (StudentImport $imp) use ($byImport) {
+            $stats = $byImport->get($imp->id);
+            $batch = $imp->emailBatch();
+            $arr = $imp->toArray();
+            $arr['email_stats'] = [
+                'tracked_users' => (int) ($stats->total ?? 0),
+                'sent' => (int) ($stats->sent ?? ($batch ? max(0, $batch->processedJobs() - $batch->failedJobs) : 0)),
+                'not_received' => (int) ($stats->not_received ?? ($batch ? $batch->pendingJobs + $batch->failedJobs : 0)),
+                'failed' => (int) ($stats->failed ?? ($batch ? $batch->failedJobs : 0)),
+                'activated' => (int) ($stats->activated ?? 0),
+                'batch_pending' => $batch ? $batch->pendingJobs : 0,
+            ];
+
+            return $arr;
+        })->values();
+    }
+
+    /** @return array<string, mixed> */
+    private function formatCredentialRow(User $u): array
+    {
+        $error = User::hasImportTrackingColumns() ? $u->credentials_email_error : null;
+        $status = ! $u->must_change_password
+            ? 'activated'
+            : ($u->credentials_email_sent_at !== null
+                ? 'sent'
+                : ($error !== null ? 'failed' : 'not_received'));
+
+        return [
+            'id' => $u->id,
+            'name' => $u->name,
+            'email' => $u->email,
+            'roll_number' => $u->roll_number,
+            'branch' => $u->branch,
+            'study_year' => $u->study_year,
+            'last_import_id' => User::hasImportTrackingColumns() ? $u->last_import_id : null,
+            'email_status' => $status,
+            'credentials_email_sent_at' => $u->credentials_email_sent_at?->toIso8601String(),
+            'credentials_email_error' => $error,
+            'must_change_password' => (bool) $u->must_change_password,
+            'is_blocked' => (bool) $u->is_blocked,
+            'last_seen_at' => $u->last_seen_at?->toIso8601String(),
+            'created_at' => $u->created_at?->toIso8601String(),
+        ];
     }
 }

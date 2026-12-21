@@ -16,6 +16,7 @@ use App\Services\ContestReportService;
 use App\Services\NotificationService;
 use App\Support\BranchAudience;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 /**
@@ -188,6 +189,90 @@ class TpoContestController extends Controller
      * nonexistent: the mock-contests list only ever showed a bare
      * `participants_count`.
      */
+    /**
+     * College-wide overview of all mock contests owned by this TPO's college
+     * with participation, avg score, highest score, and proctoring health.
+     */
+    public function reportsOverview(Request $request, ContestReportService $report)
+    {
+        $collegeId = (int) $request->user()->college_id;
+        if (! $collegeId) {
+            return response()->json(['message' => 'Your account is not linked to a college.'], 422);
+        }
+
+        return response()->json($report->collegeContestsOverview($collegeId));
+    }
+
+    /**
+     * Full contest-wise report for one mock contest (strictly college-scoped):
+     * KPIs, per-problem solve rates, branch/section breakdowns, proctoring risk,
+     * per-student Q1..Qn results, and absent college students.
+     */
+    public function report(Request $request, Contest $contest, ContestReportService $report)
+    {
+        $this->authorizeOwnership($request, $contest);
+
+        $branch = $request->query('branch');
+        $section = $request->query('section');
+        $studyYear = $request->query('study_year');
+
+        return response()->json($report->detailedReport($contest, [
+            'branch' => is_string($branch) && $branch !== '' ? $branch : null,
+            'section' => is_string($section) && $section !== '' ? $section : null,
+            'study_year' => is_numeric($studyYear) ? (int) $studyYear : null,
+        ]));
+    }
+
+    /**
+     * Stream a UTF-8 BOM CSV spreadsheet of one mock contest's complete result.
+     */
+    public function downloadReport(Request $request, Contest $contest, ContestReportService $report)
+    {
+        $this->authorizeOwnership($request, $contest);
+
+        $branch = $request->query('branch');
+        $section = $request->query('section');
+        $studyYear = $request->query('study_year');
+
+        $payload = $report->detailedReport($contest, [
+            'branch' => is_string($branch) && $branch !== '' ? $branch : null,
+            'section' => is_string($section) && $section !== '' ? $section : null,
+            'study_year' => is_numeric($studyYear) ? (int) $studyYear : null,
+        ]);
+
+        if (Schema::hasColumn('contests', 'last_report_exported_at')) {
+            $contest->forceFill(['last_report_exported_at' => now()])->save();
+        }
+
+        ActivityLog::record($request->user(), 'Downloaded mock contest report (CSV)', 'Contest', $contest->title);
+
+        $csv = $report->formatCsv($payload);
+        $safeSlug = preg_replace('/[^a-z0-9\-]+/i', '-', $contest->slug) ?: 'mock-contest';
+        $filename = "mock-contest-report-{$safeSlug}.csv";
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * Record last export timestamp when TPO exports client-side Excel/PDF.
+     */
+    public function markReportExported(Request $request, Contest $contest)
+    {
+        $this->authorizeOwnership($request, $contest);
+
+        if (Schema::hasColumn('contests', 'last_report_exported_at')) {
+            $contest->forceFill(['last_report_exported_at' => now()])->save();
+        }
+
+        return response()->json([
+            'last_report_exported_at' => $contest->last_report_exported_at?->toIso8601String(),
+        ]);
+    }
+
     public function participants(Request $request, Contest $contest, ContestReportService $report)
     {
         $this->authorizeOwnership($request, $contest);

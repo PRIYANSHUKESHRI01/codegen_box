@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Compass, DoorOpen, Eye, Rocket, TriangleAlert, Trophy } from "lucide-react";
-import { LogoMark } from "@/components/brand/Logo";
+import { LogoBadge } from "@/components/brand/Logo";
 import { ArenaAvatar } from "@/components/arena/primitives";
 import { homeRouteForRole, type AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -98,7 +98,7 @@ export function ArenaShell({ user, section, accentStyle, children }: ArenaShellP
         <header className="lb-topbar" data-scrolled={scrolled}>
           <div className="mx-auto flex h-full w-full max-w-[1280px] items-center gap-3 px-4 sm:px-6 lg:px-8">
             <Link href="/arena" className="group flex shrink-0 items-center gap-2.5 rounded-xl" aria-label="Hack Arena home">
-              <LogoMark className="h-8 w-8 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" />
+              <LogoBadge className="h-8 w-8 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" />
               <span className="flex flex-col leading-none">
                 <span className="text-[16.5px] font-bold tracking-[-0.02em] text-white">
                   Hack <span className="ar-grad-text">Arena</span>

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\NotificationType;
+use App\Jobs\SendLaunchpadPublishedMail;
+use App\Jobs\SendLaunchpadTpoPublishedMail;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
 use App\Models\Contest;
@@ -15,6 +17,7 @@ use App\Models\Problem;
 use App\Models\SoftSkillAssessment;
 use App\Models\SoftSkillQuestion;
 use App\Models\User;
+use App\Models\VaultProctoringPhoto;
 use App\Services\Vault\CuratedCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -159,7 +162,7 @@ class LaunchpadProgramService
                 $this->syncSlotWindows($program);
             }
 
-            $this->syncEnrollments($program, $scope, pruneUnstarted: true, notifyNew: true);
+            $this->syncEnrollments($program, $scope, pruneUnstarted: true, notifyNew: true, notifyExisting: $isFreshStart);
 
             return $program->fresh(['slots.assessment']);
         });
@@ -226,7 +229,8 @@ class LaunchpadProgramService
         LaunchpadProgram $program,
         array $scope,
         bool $pruneUnstarted = false,
-        bool $notifyNew = true
+        bool $notifyNew = true,
+        bool $notifyExisting = false
     ): int {
         $students = $this->matchingStudentsQuery($scope)
             ->orderBy('college_id')
@@ -348,24 +352,84 @@ class LaunchpadProgramService
             ]);
 
             if ($program->isPublished()) {
-                $this->assessments->publish($ca);
+                $this->assessments->publish($ca, notify: false);
             }
         }
 
-        if ($notifyNew && $program->isPublished() && $newlyEnrolledUserIds !== []) {
+        $notifyIds = $notifyExisting
+            ? array_values(array_unique(array_map('intval', $targetIds)))
+            : array_values(array_unique(array_map('intval', $newlyEnrolledUserIds)));
+
+        if ($notifyNew && $program->isPublished() && $notifyIds !== []) {
             $trackLabel = $program->track === LaunchpadProgram::TRACK_NON_TECH ? 'Non-Tech Track (5 Days)' : 'Tech Track (21 Days)';
             $minReadiness = (int) round($program->min_readiness_percent);
+            $epoch = $program->published_at?->timestamp ?? now()->timestamp;
+
             $this->notifications->notifyMany(
-                $newlyEnrolledUserIds,
+                $notifyIds,
                 NotificationType::AssessmentScheduled,
                 "Campaign Live: {$program->title}",
                 "{$trackLabel} — You have {$program->duration_days} days to complete Assessment 1, 2 & 3 (proctored) and achieve {$minReadiness}%+ Readiness Score to qualify.",
                 [
                     'url' => '/dashboard/assessments',
-                    'group_key' => "launchpad.enrolled:{$program->id}",
+                    'group_key' => "launchpad.live:{$program->id}:{$epoch}",
                     'data' => ['program_id' => $program->id, 'track' => $program->track],
                 ]
             );
+
+            $programId = $program->id;
+            DB::afterCommit(function () use ($notifyIds, $programId): void {
+                foreach ($notifyIds as $uid) {
+                    SendLaunchpadPublishedMail::dispatch($uid, $programId);
+                }
+            });
+        }
+
+        if ($notifyNew && $program->isPublished()) {
+            $tpoCollegeIds = $notifyExisting
+                ? $students->pluck('college_id')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all()
+                : $students->whereIn('id', $newlyEnrolledUserIds)->pluck('college_id')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all();
+
+            if ($tpoCollegeIds === [] && ! empty($scope['college_ids'])) {
+                $tpoCollegeIds = array_values(array_unique(array_filter(array_map('intval', (array) $scope['college_ids']))));
+            }
+
+            if ($tpoCollegeIds !== []) {
+                $tpoUsers = User::query()
+                    ->where('role', User::ROLE_ADMIN_TPO)
+                    ->where('is_blocked', false)
+                    ->whereIn('college_id', $tpoCollegeIds)
+                    ->get(['id', 'college_id']);
+
+                if ($tpoUsers->isNotEmpty()) {
+                    $epoch = $program->published_at?->timestamp ?? now()->timestamp;
+                    $tpoIds = $tpoUsers->pluck('id')->map(fn ($v) => (int) $v)->all();
+                    $trackLabel = $program->track === LaunchpadProgram::TRACK_NON_TECH ? 'Non-Tech Track (5 Days)' : 'Tech Track (21 Days)';
+                    $collegeCounts = $students->groupBy('college_id')->map->count();
+
+                    foreach ($tpoUsers as $tpoUser) {
+                        $cnt = (int) ($collegeCounts->get($tpoUser->college_id) ?? 0);
+                        $this->notifications->notify(
+                            $tpoUser,
+                            NotificationType::AssessmentScheduled,
+                            "Launchpad Live for Your College: {$program->title}",
+                            "{$trackLabel} published for {$cnt} student(s). Open Launchpad Tracker to view participation & attempts (read-only).",
+                            [
+                                'url' => '/admin/launchpad',
+                                'group_key' => "launchpad.tpo.live:{$program->id}:{$epoch}",
+                                'data' => ['program_id' => $program->id, 'track' => $program->track, 'enrolled' => $cnt],
+                            ]
+                        );
+                    }
+
+                    $programId = $program->id;
+                    DB::afterCommit(function () use ($tpoIds, $programId): void {
+                        foreach ($tpoIds as $tpoId) {
+                            SendLaunchpadTpoPublishedMail::dispatch($tpoId, $programId);
+                        }
+                    });
+                }
+            }
         }
 
         return $students->count();
@@ -580,6 +644,8 @@ class LaunchpadProgramService
             ->groupBy('user_id')
             ->map(fn (Collection $g) => $g->keyBy('college_assessment_id'));
 
+        $photoCounts = $this->aggregatePhotoCountsForAssignments($assignments->flatten(1));
+
         $rows = [];
         $qualifiedCount = 0;
         $readinessReadyCount = 0;
@@ -614,6 +680,10 @@ class LaunchpadProgramService
                 $qualifiedCount++;
             }
 
+            $slot1 = $this->formatSlotResult($enr->assessment_1_set, $a1, $photoCounts);
+            $slot2 = $this->formatSlotResult($enr->assessment_2_set, $a2, $photoCounts);
+            $slot3 = $this->formatSlotResult($enr->assessment_3_set, $a3, $photoCounts);
+
             $rows[] = [
                 'enrollment_id' => $enr->id,
                 'status' => $enr->status,
@@ -623,6 +693,10 @@ class LaunchpadProgramService
                 'readiness_score' => $readinessPct,
                 'readiness_qualified' => $readinessQualified,
                 'fully_qualified' => $fullyQualified,
+                'total_front_photos' => $slot1['front_photos'] + $slot2['front_photos'] + $slot3['front_photos'],
+                'total_back_photos' => $slot1['back_photos'] + $slot2['back_photos'] + $slot3['back_photos'],
+                'total_suspicious_photos' => $slot1['suspicious_photos'] + $slot2['suspicious_photos'] + $slot3['suspicious_photos'],
+                'total_violations' => $slot1['violations_count'] + $slot2['violations_count'] + $slot3['violations_count'],
                 'student' => [
                     'id' => $u->id,
                     'name' => $u->name,
@@ -638,33 +712,9 @@ class LaunchpadProgramService
                         'short_code' => $enr->college->short_code,
                     ] : null,
                 ],
-                'assessment_1' => [
-                    'set' => $enr->assessment_1_set,
-                    'status' => $a1?->status ?? 'assigned',
-                    'blocked_by_proctoring' => $a1 ? $this->assessments->isBlockedByProctoring($a1) : false,
-                    'overall_score_percent' => $a1?->overall_score_percent,
-                    'soft_skill_score_percent' => $a1?->soft_skill_score_percent,
-                    'coding_score_percent' => $a1?->coding_score_percent,
-                    'interview_score_percent' => $a1?->interview_score_percent,
-                ],
-                'assessment_2' => [
-                    'set' => $enr->assessment_2_set,
-                    'status' => $a2?->status ?? 'assigned',
-                    'blocked_by_proctoring' => $a2 ? $this->assessments->isBlockedByProctoring($a2) : false,
-                    'overall_score_percent' => $a2?->overall_score_percent,
-                    'soft_skill_score_percent' => $a2?->soft_skill_score_percent,
-                    'coding_score_percent' => $a2?->coding_score_percent,
-                    'interview_score_percent' => $a2?->interview_score_percent,
-                ],
-                'assessment_3' => [
-                    'set' => $enr->assessment_3_set,
-                    'status' => $a3?->status ?? 'assigned',
-                    'blocked_by_proctoring' => $a3 ? $this->assessments->isBlockedByProctoring($a3) : false,
-                    'overall_score_percent' => $a3?->overall_score_percent,
-                    'soft_skill_score_percent' => $a3?->soft_skill_score_percent,
-                    'coding_score_percent' => $a3?->coding_score_percent,
-                    'interview_score_percent' => $a3?->interview_score_percent,
-                ],
+                'assessment_1' => $slot1,
+                'assessment_2' => $slot2,
+                'assessment_3' => $slot3,
             ];
         }
 
@@ -729,6 +779,337 @@ class LaunchpadProgramService
     }
 
     /**
+     * Full per-student dual-camera proctoring photos & round-wise breakdown across Assessments 1-3
+     * for SuperAdmin audit without loading raw JPEG bytes into JSON.
+     *
+     * @return array<string, mixed>
+     */
+    public function studentProctoringDetails(LaunchpadProgram $program, User $user): array
+    {
+        $enrollment = LaunchpadProgramEnrollment::query()
+            ->where('launchpad_program_id', $program->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $slotMap = [
+            1 => ['assessment_id' => $enrollment->assessment_1_id, 'set' => $enrollment->assessment_1_set],
+            2 => ['assessment_id' => $enrollment->assessment_2_id, 'set' => $enrollment->assessment_2_set],
+            3 => ['assessment_id' => $enrollment->assessment_3_id, 'set' => $enrollment->assessment_3_set],
+        ];
+
+        $assessmentIds = array_values(array_filter(array_column($slotMap, 'assessment_id')));
+        $assignments = CollegeAssessmentAssignment::query()
+            ->with([
+                'assessment:id,slug,title,include_soft_skills,include_coding,include_interview',
+                'softSkillSession.proctoringSession',
+                'contestParticipant.proctoringSession',
+                'interviewSession.proctoringSession',
+            ])
+            ->whereIn('college_assessment_id', $assessmentIds)
+            ->where('user_id', $user->id)
+            ->get()
+            ->keyBy('college_assessment_id');
+
+        $photoCounts = $this->aggregatePhotoCountsForAssignments($assignments->values());
+
+        $softSkillToSlot = [];
+        $contestToSlot = [];
+        $interviewToSlot = [];
+
+        foreach ($slotMap as $num => $meta) {
+            $a = $meta['assessment_id'] ? $assignments->get($meta['assessment_id']) : null;
+            if ($a?->soft_skill_session_id) {
+                $softSkillToSlot[(int) $a->soft_skill_session_id] = $num;
+            }
+            if ($a?->contest_participant_id) {
+                $contestToSlot[(int) $a->contest_participant_id] = $num;
+            }
+            if ($a?->interview_session_id) {
+                $interviewToSlot[(int) $a->interview_session_id] = $num;
+            }
+        }
+
+        $photos = collect();
+        if ($softSkillToSlot !== [] || $contestToSlot !== [] || $interviewToSlot !== []) {
+            $photos = VaultProctoringPhoto::query()
+                ->where('user_id', $user->id)
+                ->where(function (Builder $q) use ($softSkillToSlot, $contestToSlot, $interviewToSlot): void {
+                    if ($softSkillToSlot !== []) {
+                        $q->orWhere(function (Builder $sub) use ($softSkillToSlot): void {
+                            $sub->where('surface', 'soft_skill')
+                                ->whereIn('soft_skill_session_id', array_keys($softSkillToSlot));
+                        });
+                    }
+                    if ($contestToSlot !== []) {
+                        $q->orWhere(function (Builder $sub) use ($contestToSlot): void {
+                            $sub->where('surface', 'contest')
+                                ->whereIn('contest_participant_id', array_keys($contestToSlot));
+                        });
+                    }
+                    if ($interviewToSlot !== []) {
+                        $q->orWhere(function (Builder $sub) use ($interviewToSlot): void {
+                            $sub->where('surface', 'interview')
+                                ->whereIn('interview_session_id', array_keys($interviewToSlot));
+                        });
+                    }
+                })
+                ->select([
+                    'id',
+                    'user_id',
+                    'surface',
+                    'soft_skill_session_id',
+                    'contest_participant_id',
+                    'interview_session_id',
+                    'camera_source',
+                    'capture_trigger',
+                    'suspicious_reason',
+                    'slot_index',
+                    'width',
+                    'height',
+                    'size_bytes',
+                    'captured_at',
+                ])
+                ->orderBy('captured_at')
+                ->orderBy('id')
+                ->get()
+                ->map(function (VaultProctoringPhoto $p) use ($softSkillToSlot, $contestToSlot, $interviewToSlot): array {
+                    $assessmentNum = match ($p->surface) {
+                        'soft_skill' => $softSkillToSlot[(int) $p->soft_skill_session_id] ?? null,
+                        'contest' => $contestToSlot[(int) $p->contest_participant_id] ?? null,
+                        default => $interviewToSlot[(int) $p->interview_session_id] ?? null,
+                    };
+                    $roundKey = match ($p->surface) {
+                        'soft_skill' => 'soft_skills',
+                        'contest' => 'coding',
+                        default => 'interview',
+                    };
+                    $roundLabel = match ($roundKey) {
+                        'soft_skills' => 'Soft Skills',
+                        'coding' => 'Coding Round',
+                        default => 'AI Interview',
+                    };
+
+                    return [
+                        'id' => $p->id,
+                        'assessment_number' => $assessmentNum,
+                        'round' => $roundKey,
+                        'round_label' => $roundLabel,
+                        'camera_source' => $p->camera_source,
+                        'capture_trigger' => $p->capture_trigger,
+                        'suspicious_reason' => $p->suspicious_reason,
+                        'slot_index' => $p->slot_index,
+                        'width' => $p->width,
+                        'height' => $p->height,
+                        'size_bytes' => $p->size_bytes,
+                        'captured_at' => $p->captured_at?->toIso8601String(),
+                    ];
+                })
+                ->values();
+        }
+
+        $assessmentsSummary = [];
+        foreach ($slotMap as $num => $meta) {
+            $a = $meta['assessment_id'] ? $assignments->get($meta['assessment_id']) : null;
+            $ssId = $a?->soft_skill_session_id ? (int) $a->soft_skill_session_id : null;
+            $cpId = $a?->contest_participant_id ? (int) $a->contest_participant_id : null;
+            $ivId = $a?->interview_session_id ? (int) $a->interview_session_id : null;
+
+            $ssStats = $ssId ? ($photoCounts['soft_skill'][$ssId] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0]) : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+            $cpStats = $cpId ? ($photoCounts['contest'][$cpId] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0]) : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+            $ivStats = $ivId ? ($photoCounts['interview'][$ivId] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0]) : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+
+            $ssProc = $a?->softSkillSession?->proctoringSession;
+            $cpProc = $a?->contestParticipant?->proctoringSession;
+            $ivProc = $a?->interviewSession?->proctoringSession;
+
+            $assessmentsSummary[] = [
+                'number' => $num,
+                'set' => $meta['set'],
+                'college_assessment_id' => $meta['assessment_id'],
+                'assignment_id' => $a?->id,
+                'status' => $a?->status ?? 'assigned',
+                'blocked_by_proctoring' => $a ? $this->assessments->isBlockedByProctoring($a) : false,
+                'abandoned_locked' => (bool) ($a?->isAbandonedLocked() ?? false),
+                'abandoned_lock_reason' => $a?->abandoned_lock_reason,
+                'reaccess_granted' => $a?->reaccess_granted_at !== null,
+                'reaccess_count' => (int) ($a?->reaccess_count ?? 0),
+                'overall_score_percent' => $a?->overall_score_percent,
+                'rounds' => [
+                    [
+                        'key' => 'soft_skills',
+                        'label' => 'Soft Skills',
+                        'enabled' => (bool) ($a?->assessment?->include_soft_skills ?? true),
+                        'score_percent' => $a?->soft_skill_score_percent,
+                        'front_photos' => $ssStats['front'],
+                        'back_photos' => $ssStats['back'],
+                        'suspicious_photos' => $ssStats['suspicious'],
+                        'violations_count' => (int) ($ssProc?->violation_count ?? 0),
+                        'locked' => (bool) ($ssProc?->isLocked() ?? false),
+                        'locked_reason' => $ssProc?->locked_reason,
+                    ],
+                    [
+                        'key' => 'coding',
+                        'label' => 'Coding Round',
+                        'enabled' => (bool) ($a?->assessment?->include_coding ?? ($program->track === LaunchpadProgram::TRACK_TECH)),
+                        'score_percent' => $a?->coding_score_percent,
+                        'front_photos' => $cpStats['front'],
+                        'back_photos' => $cpStats['back'],
+                        'suspicious_photos' => $cpStats['suspicious'],
+                        'violations_count' => (int) ($cpProc?->violation_count ?? 0),
+                        'locked' => (bool) ($cpProc?->isLocked() ?? false),
+                        'locked_reason' => $cpProc?->locked_reason,
+                    ],
+                    [
+                        'key' => 'interview',
+                        'label' => 'AI Interview',
+                        'enabled' => (bool) ($a?->assessment?->include_interview ?? true),
+                        'score_percent' => $a?->interview_score_percent,
+                        'front_photos' => $ivStats['front'],
+                        'back_photos' => $ivStats['back'],
+                        'suspicious_photos' => $ivStats['suspicious'],
+                        'violations_count' => (int) ($ivProc?->violation_count ?? 0),
+                        'locked' => (bool) ($ivProc?->isLocked() ?? false),
+                        'locked_reason' => $ivProc?->locked_reason,
+                    ],
+                ],
+            ];
+        }
+
+        return [
+            'student' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+            ],
+            'totals' => [
+                'front_photos' => $photos->where('camera_source', VaultProctoringPhoto::SOURCE_FRONT_WEBCAM)->count(),
+                'back_photos' => $photos->where('camera_source', VaultProctoringPhoto::SOURCE_BACK_PHONE)->count(),
+                'suspicious_photos' => $photos->where('capture_trigger', VaultProctoringPhoto::TRIGGER_SUSPICIOUS)->count(),
+                'total_photos' => $photos->count(),
+            ],
+            'assessments' => $assessmentsSummary,
+            'photos' => $photos->all(),
+        ];
+    }
+
+    /**
+     * Aggregate proctoring photo counts grouped by surface & linked session/participant id.
+     *
+     * @param  iterable<CollegeAssessmentAssignment>  $assignments
+     * @return array<string, array<int, array{front: int, back: int, suspicious: int}>>
+     */
+    private function aggregatePhotoCountsForAssignments(iterable $assignments): array
+    {
+        $ssIds = [];
+        $cpIds = [];
+        $ivIds = [];
+
+        foreach ($assignments as $a) {
+            if ($a->soft_skill_session_id) {
+                $ssIds[(int) $a->soft_skill_session_id] = true;
+            }
+            if ($a->contest_participant_id) {
+                $cpIds[(int) $a->contest_participant_id] = true;
+            }
+            if ($a->interview_session_id) {
+                $ivIds[(int) $a->interview_session_id] = true;
+            }
+        }
+
+        $counts = ['soft_skill' => [], 'contest' => [], 'interview' => []];
+        if ($ssIds === [] && $cpIds === [] && $ivIds === []) {
+            return $counts;
+        }
+
+        $rows = VaultProctoringPhoto::query()
+            ->where(function (Builder $q) use ($ssIds, $cpIds, $ivIds): void {
+                if ($ssIds !== []) {
+                    $q->orWhere(function (Builder $sub) use ($ssIds): void {
+                        $sub->where('surface', 'soft_skill')->whereIn('soft_skill_session_id', array_keys($ssIds));
+                    });
+                }
+                if ($cpIds !== []) {
+                    $q->orWhere(function (Builder $sub) use ($cpIds): void {
+                        $sub->where('surface', 'contest')->whereIn('contest_participant_id', array_keys($cpIds));
+                    });
+                }
+                if ($ivIds !== []) {
+                    $q->orWhere(function (Builder $sub) use ($ivIds): void {
+                        $sub->where('surface', 'interview')->whereIn('interview_session_id', array_keys($ivIds));
+                    });
+                }
+            })
+            ->selectRaw("
+                surface,
+                COALESCE(soft_skill_session_id, contest_participant_id, interview_session_id) as target_id,
+                SUM(CASE WHEN camera_source = 'front_webcam' THEN 1 ELSE 0 END) as front_cnt,
+                SUM(CASE WHEN camera_source = 'back_phone' THEN 1 ELSE 0 END) as back_cnt,
+                SUM(CASE WHEN capture_trigger = 'suspicious' THEN 1 ELSE 0 END) as suspicious_cnt
+            ")
+            ->groupByRaw('surface, COALESCE(soft_skill_session_id, contest_participant_id, interview_session_id)')
+            ->get();
+
+        foreach ($rows as $r) {
+            $tid = (int) $r->target_id;
+            if ($tid <= 0) {
+                continue;
+            }
+            $counts[(string) $r->surface][$tid] = [
+                'front' => (int) $r->front_cnt,
+                'back' => (int) $r->back_cnt,
+                'suspicious' => (int) $r->suspicious_cnt,
+            ];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Format one Assessment slot's scores, violation count & dual-camera photo counts.
+     *
+     * @param  array<string, array<int, array{front: int, back: int, suspicious: int}>>  $photoCounts
+     * @return array<string, mixed>
+     */
+    private function formatSlotResult(
+        int $setNumber,
+        ?CollegeAssessmentAssignment $a,
+        array $photoCounts,
+    ): array {
+        $ssStats = $a?->soft_skill_session_id
+            ? ($photoCounts['soft_skill'][(int) $a->soft_skill_session_id] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0])
+            : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+        $cpStats = $a?->contest_participant_id
+            ? ($photoCounts['contest'][(int) $a->contest_participant_id] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0])
+            : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+        $ivStats = $a?->interview_session_id
+            ? ($photoCounts['interview'][(int) $a->interview_session_id] ?? ['front' => 0, 'back' => 0, 'suspicious' => 0])
+            : ['front' => 0, 'back' => 0, 'suspicious' => 0];
+
+        $violations = (int) ($a?->softSkillSession?->proctoringSession?->violation_count ?? 0)
+            + (int) ($a?->contestParticipant?->proctoringSession?->violation_count ?? 0)
+            + (int) ($a?->interviewSession?->proctoringSession?->violation_count ?? 0);
+
+        return [
+            'set' => $setNumber,
+            'college_assessment_id' => $a?->college_assessment_id,
+            'status' => $a?->status ?? 'assigned',
+            'blocked_by_proctoring' => $a ? $this->assessments->isBlockedByProctoring($a) : false,
+            'abandoned_locked' => (bool) ($a?->isAbandonedLocked() ?? false),
+            'abandoned_lock_reason' => $a?->abandoned_lock_reason,
+            'reaccess_granted' => $a?->reaccess_granted_at !== null,
+            'reaccess_count' => (int) ($a?->reaccess_count ?? 0),
+            'overall_score_percent' => $a?->overall_score_percent,
+            'soft_skill_score_percent' => $a?->soft_skill_score_percent,
+            'coding_score_percent' => $a?->coding_score_percent,
+            'interview_score_percent' => $a?->interview_score_percent,
+            'front_photos' => $ssStats['front'] + $cpStats['front'] + $ivStats['front'],
+            'back_photos' => $ssStats['back'] + $cpStats['back'] + $ivStats['back'],
+            'suspicious_photos' => $ssStats['suspicious'] + $cpStats['suspicious'] + $ivStats['suspicious'],
+            'violations_count' => $violations,
+        ];
+    }
+
+    /**
      * Student dashboard view of their active/completed Launchpad Programs + live countdown + readiness.
      *
      * @return list<array<string, mixed>>
@@ -780,7 +1161,7 @@ class LaunchpadProgramService
                     ->first();
 
                 if ($assignment) {
-                    $assignment = $this->assessments->syncAssignment($assignment);
+                    $assignment = $this->assessments->lockIfStaleOrAbandonedOnView($assignment, fromViewPage: false);
                 }
 
                 $st = $assignment?->status ?? CollegeAssessmentAssignment::STATUS_ASSIGNED;
@@ -804,6 +1185,9 @@ class LaunchpadProgramService
                     'status' => $st,
                     'locked' => $locked,
                     'blocked_by_proctoring' => $assignment ? $this->assessments->isBlockedByProctoring($assignment) : false,
+                    'abandoned_locked' => (bool) ($assignment?->isAbandonedLocked() ?? false),
+                    'abandoned_lock_reason' => $assignment?->abandoned_lock_reason,
+                    'reaccess_granted' => $assignment?->reaccess_granted_at !== null,
                     'lock_reason' => $lockReason,
                     'overall_score_percent' => $assignment?->overall_score_percent,
                     'soft_skill_score_percent' => $assignment?->soft_skill_score_percent,
@@ -874,6 +1258,7 @@ class LaunchpadProgramService
                 $slot->assessment->update([
                     'starts_at' => $program->starts_at,
                     'ends_at' => $program->ends_at,
+                    'enforce_sequence' => true,
                 ]);
                 if ($slot->assessment->contest) {
                     $slot->assessment->contest->update([
@@ -956,21 +1341,28 @@ class LaunchpadProgramService
 
         $startsAt = $program->starts_at ?? now();
         $endsAt = $program->ends_at ?? $startsAt->copy()->addDays($program->duration_days);
+        $usedSoftQuestionIds = [];
 
         for ($assessmentNum = 1; $assessmentNum <= 3; $assessmentNum++) {
             for ($setNum = 1; $setNum <= 3; $setNum++) {
                 // Global slice index 0..8 so each of the 9 slots draws a rotated/jumbled question subset
                 $sliceIndex = (($assessmentNum - 1) * 3) + ($setNum - 1);
 
-                // 1. Soft Skills config (universal for Tech & Non-Tech)
+                // 1. Soft Skills config (universal for Tech & Non-Tech), preferring unused bank questions across all 9 slots
                 $pickedSoftQuestions = [];
                 foreach ($softBankByCat as $ids) {
                     if ($ids === []) {
                         continue;
                     }
-                    $count = count($ids);
-                    for ($k = 0; $k < 3; $k++) {
-                        $pickedSoftQuestions[] = $ids[($sliceIndex * 3 + $k) % $count];
+                    $fresh = array_values(array_diff($ids, $usedSoftQuestionIds));
+                    $source = count($fresh) >= 3 ? $fresh : $ids;
+                    $count = count($source);
+                    for ($k = 0; $k < min(3, $count); $k++) {
+                        $qid = $fresh !== [] && count($fresh) >= 3
+                            ? $source[$k]
+                            : $source[($sliceIndex * 3 + $k) % $count];
+                        $pickedSoftQuestions[] = $qid;
+                        $usedSoftQuestionIds[] = $qid;
                     }
                 }
                 $pickedSoftQuestions = array_values(array_unique($pickedSoftQuestions));
@@ -1035,7 +1427,7 @@ class LaunchpadProgramService
                         : "Tech Assessment {$assessmentNum} (Set {$setNum}) — DSA & Web Coding, Soft Skills & Vault-Grade Technical AI Interview. Fully proctored."),
                     'starts_at' => $startsAt->toIso8601String(),
                     'ends_at' => $endsAt->toIso8601String(),
-                    'enforce_sequence' => false,
+                    'enforce_sequence' => true,
                     'passing_score_percent' => $program->passing_score_percent,
                     'publish_now' => false,
                     'include_soft_skills' => true,
@@ -1323,7 +1715,8 @@ class LaunchpadProgramService
         $userIds = array_values(array_filter(array_map('intval', (array) ($scope['user_ids'] ?? []))));
 
         $query = User::query()
-            ->where('role', User::ROLE_USER);
+            ->where('role', User::ROLE_USER)
+            ->where('is_blocked', false);
 
         if ($studentMode === 'selected') {
             return $userIds !== [] ? $query->whereIn('id', $userIds) : $query->whereRaw('1 = 0');

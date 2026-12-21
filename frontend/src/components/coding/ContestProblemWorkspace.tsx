@@ -27,7 +27,8 @@ import { ConsolePanel, ConsoleTab } from "@/components/practice/ConsolePanel";
 import { Button } from "@/components/ui/Button";
 import { ProblemDetail } from "@/types/problem";
 import type { ContestDetail } from "@/types/liveContest";
-import { api, ApiError } from "@/lib/api";
+import { api, API_URL, ApiError } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 import { useJudgedRun } from "@/lib/useJudgedRun";
 import { useResilientNavigation } from "@/lib/useResilientNavigation";
@@ -198,6 +199,11 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
 
+  const handoffPairToken =
+    typeof window !== "undefined" && assessmentSlug
+      ? window.sessionStorage.getItem(`aptrun:launchpad-pair:${assessmentSlug}`)
+      : null;
+
   const dualCamEnabled = Boolean(
     proctoringReady &&
       dualCameraRequired &&
@@ -213,11 +219,15 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     interviewEnded: campusSubmitted || proctoring.phase === "locked" || proctoring.phase === "completed",
     frontCameraStream: proctoring.cameraStream,
     estimatedDurationSeconds,
+    preferredPairToken: handoffPairToken,
   });
 
   useEffect(() => {
-    dualCamStartExtrasRef.current = () => (dualCam.pairToken ? { pair_token: dualCam.pairToken } : null);
-  }, [dualCam.pairToken]);
+    dualCamStartExtrasRef.current = () => {
+      const token = dualCam.pairToken || handoffPairToken;
+      return token ? { pair_token: token } : null;
+    };
+  }, [dualCam.pairToken, handoffPairToken]);
 
   useEffect(() => {
     dualCamSuspiciousRef.current = (type, data) => {
@@ -227,6 +237,79 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
   const prevPhoneLiveRef = useRef(false);
   const backCamBlockedRef = useRef(false);
+  const handedOffRef = useRef(false);
+  const abandonSentRef = useRef(false);
+  const hasEnteredLaunchpadCodingRef = useRef(false);
+
+  useEffect(() => {
+    if (isLaunchpadFlow && status === "ready" && loadState === "ready") {
+      hasEnteredLaunchpadCodingRef.current = true;
+    }
+  }, [isLaunchpadFlow, status, loadState]);
+
+  const sendLaunchpadAbandon = useCallback(
+    (reason = "Exited Coding round mid-sitting") => {
+      if (!isLaunchpadFlow || !assessmentSlug || !hasEnteredLaunchpadCodingRef.current || handedOffRef.current || abandonSentRef.current || campusSubmitted) {
+        return;
+      }
+      abandonSentRef.current = true;
+      const token = getToken?.() ?? null;
+      try {
+        if (typeof fetch === "function") {
+          void fetch(`${API_URL ?? ""}/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ reason }),
+          }).catch(() => undefined);
+        }
+      } catch {
+        /* ignore unload errors */
+      }
+    },
+    [isLaunchpadFlow, assessmentSlug, campusSubmitted]
+  );
+
+  useEffect(() => {
+    if (!isLaunchpadFlow || typeof window === "undefined") return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasEnteredLaunchpadCodingRef.current && !handedOffRef.current) {
+        e.preventDefault();
+        e.returnValue = "Exiting mid-assessment will lock your attempt until SuperAdmin grants re-access.";
+      }
+    };
+    const handlePageHide = () => {
+      sendLaunchpadAbandon();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      sendLaunchpadAbandon();
+    };
+  }, [isLaunchpadFlow, sendLaunchpadAbandon]);
+
+  const handleExitLaunchpadCoding = useCallback(async () => {
+    if (!isLaunchpadFlow || !assessmentSlug) {
+      nav.go(backHref);
+      return;
+    }
+    if (typeof window !== "undefined" && !window.confirm("Exiting mid-assessment will lock this attempt until SuperAdmin grants re-access. Leave anyway?")) {
+      return;
+    }
+    abandonSentRef.current = true;
+    await api
+      .post(`/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+        reason: "Exited Coding round mid-sitting",
+      })
+      .catch(() => undefined);
+    nav.go(backHref);
+  }, [isLaunchpadFlow, assessmentSlug, nav, backHref]);
   useEffect(() => {
     if (!dualCamEnabled) return;
     if (dualCam.isPhoneLive) {
@@ -513,28 +596,59 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       return;
     }
     if (!isCampusFlow || !assessmentSlug || advancingNextStage) return;
+    if (typeof window !== "undefined" && problem && contestProblemId) {
+      flushDraftSave(contestProblemId, language, code);
+    }
     setAdvancingNextStage(true);
     setAutoAdvanceCountdown(null);
     try {
-      const next = await api.post<{ next_stage: "coding" | "interview" | "complete"; interview_slug?: string }>(
+      if (dualCamEnabled) {
+        await Promise.race([
+          dualCam.captureFinalScheduledIfNeeded(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
+      const next = await api.post<{
+        next_stage: "coding" | "interview" | "complete";
+        interview_slug?: string;
+        handoff_pair_token?: string | null;
+      }>(
         `/assessments/${encodeURIComponent(assessmentSlug)}/advance`,
         { completed_stage: "coding" }
       );
       if (next.next_stage === "interview" && next.interview_slug) {
+        handedOffRef.current = true;
+        if (typeof window !== "undefined") {
+          const carryToken = next.handoff_pair_token || dualCam.pairToken || handoffPairToken;
+          if (carryToken) {
+            window.sessionStorage.setItem(`aptrun:launchpad-pair:${assessmentSlug}`, carryToken);
+          }
+        }
         if (proctoring.handOffSession) proctoring.handOffSession();
         else proctoring.endSession();
         toast.success("Coding round submitted! Opening AI Interview...");
         router.push(`/dashboard/interviews/session?slug=${encodeURIComponent(next.interview_slug)}&assessment=${encodeURIComponent(assessmentSlug)}`);
         return;
       }
+      handedOffRef.current = true;
+      if (typeof window !== "undefined" && assessmentSlug) {
+        window.sessionStorage.removeItem(`aptrun:launchpad-pair:${assessmentSlug}`);
+      }
       proctoring.endSession();
       nav.go(backHref);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not launch the AI Interview. Returning to Campus Assessment.");
+      handedOffRef.current = true;
       proctoring.endSession();
       nav.go(backHref);
     }
-  }, [isCampusFlow, advancingNextStage, proctoring, assessmentSlug, router, nav, backHref]);
+  }, [isCampusDrive, handleFinishCampusDriveRound, isCampusFlow, advancingNextStage, problem, contestProblemId, flushDraftSave, language, code, dualCamEnabled, dualCam, handoffPairToken, proctoring, assessmentSlug, router, nav, backHref]);
+
+  useEffect(() => {
+    if (isLaunchpadFlow) {
+      router.prefetch("/dashboard/interviews/session");
+    }
+  }, [isLaunchpadFlow, router]);
 
   useEffect(() => {
     if (autoAdvanceCountdown === null) return;
@@ -937,7 +1051,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               requireVerificationPhoto={true}
               cameraStream={proctoring.cameraStream}
               candidateName={user?.name ?? ""}
-              onLeave={() => nav.go(backHref)}
+              onLeave={() => void handleExitLaunchpadCoding()}
               extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} subjectLabel="coding round" /> : undefined}
               extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
               extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
@@ -963,7 +1077,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
 
             <ProblemHeaderBar
               problem={problem}
-              onBack={() => nav.go(backHref)}
+              onBack={() => void handleExitLaunchpadCoding()}
               backPending={nav.pending}
               onRun={handleRun}
               onSubmit={handleSubmit}
@@ -1032,18 +1146,20 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     </p>
                   </div>
                   <div className="flex gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setAutoAdvanceCountdown(null)}
-                      className="flex-1 rounded-full border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary hover:text-primary"
-                    >
-                      Stay on Coding
-                    </button>
+                    {nextUnsolvedProblem && (
+                      <button
+                        type="button"
+                        onClick={() => setAutoAdvanceCountdown(null)}
+                        className="flex-1 cursor-pointer rounded-full border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary hover:text-primary"
+                      >
+                        Solve Next Question
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleAdvanceToInterview()}
                       disabled={advancingNextStage}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-accent-primary hover:bg-accent-primary-hover px-4 py-2 text-xs font-bold text-white"
+                      className="flex-1 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-primary hover:bg-accent-primary-hover px-4 py-2 text-xs font-bold text-white"
                     >
                       {advancingNextStage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
                       Start AI Interview Now

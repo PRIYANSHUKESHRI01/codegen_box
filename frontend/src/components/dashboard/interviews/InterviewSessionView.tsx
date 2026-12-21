@@ -390,12 +390,15 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
   const isCampusFlow = Boolean(assessmentSlug);
+  const handoffPairToken =
+    typeof window !== "undefined" && assessmentSlug
+      ? window.sessionStorage.getItem(`aptrun:launchpad-pair:${assessmentSlug}`)
+      : null;
   const dualCamEnabled = Boolean(
     status === "ready" &&
       interviewSessionReady &&
       !studyMode &&
-      !isCampusFlow &&
-      (dualCameraRequired ?? vault)
+      (dualCameraRequired ?? (vault || isCampusFlow))
   );
   const dualCamStartExtrasRef = useRef<() => Record<string, unknown> | null>(() => null);
   const dualCamSuspiciousRef = useRef<(type: string, data?: Record<string, unknown>) => void>(() => undefined);
@@ -411,7 +414,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     onSuspiciousEvent: (type, data) => dualCamSuspiciousRef.current(type, data),
   });
 
-  // Dual-camera QR pairing & 30-day photo capture is active for Vault AI and Mock AI interviews (never study mode or campus assessments).
+  // Dual-camera QR pairing & 30-day photo capture is active for Vault AI, Mock AI, and Campus/Launchpad AI interviews (never study mode).
   const dualCam = useVaultDualCamera({
     enabled: dualCamEnabled,
     interviewSlug: slug,
@@ -419,11 +422,25 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
     interviewEnded: phase === "complete" || proctoring.phase === "locked" || proctoring.phase === "completed",
     frontCameraStream: proctoring.cameraStream,
     estimatedDurationSeconds: estimatedSeconds,
+    preferredPairToken: handoffPairToken,
   });
 
   useEffect(() => {
-    dualCamStartExtrasRef.current = () => (dualCam.pairToken ? { pair_token: dualCam.pairToken } : null);
-  }, [dualCam.pairToken]);
+    dualCamStartExtrasRef.current = () => {
+      const token = dualCam.pairToken || handoffPairToken;
+      return token ? { pair_token: token } : null;
+    };
+  }, [dualCam.pairToken, handoffPairToken]);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      assessmentSlug &&
+      (phase === "complete" || proctoring.phase === "locked" || proctoring.phase === "completed")
+    ) {
+      window.sessionStorage.removeItem(`aptrun:launchpad-pair:${assessmentSlug}`);
+    }
+  }, [assessmentSlug, phase, proctoring.phase]);
 
   useEffect(() => {
     dualCamSuspiciousRef.current = (type, data) => {
@@ -484,36 +501,52 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
   }, [phase]);
 
   const sendSessionAbandon = useCallback(() => {
-    if ((!vault && !dualCamEnabled) || !hasEnteredLiveExamRef.current || completedRef.current || abandonSentRef.current) return;
+    if ((!vault && !dualCamEnabled && !isCampusFlow) || !hasEnteredLiveExamRef.current || completedRef.current || abandonSentRef.current) return;
     abandonSentRef.current = true;
     const token = getToken?.() ?? null;
     try {
       if (typeof fetch === "function") {
-        void fetch(`${API_URL ?? ""}${basePath}/abandon`, {
-          method: "POST",
-          keepalive: true,
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ reason: "cut_exam" }),
-        }).catch(() => undefined);
+        if (vault || dualCamEnabled) {
+          void fetch(`${API_URL ?? ""}${basePath}/abandon`, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ reason: "cut_exam" }),
+          }).catch(() => undefined);
+        }
+        if (isCampusFlow && assessmentSlug) {
+          void fetch(`${API_URL ?? ""}/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ reason: "Exited AI Interview round mid-sitting" }),
+          }).catch(() => undefined);
+        }
       }
     } catch {
       /* ignore network errors during page unload */
     }
-  }, [vault, dualCamEnabled, basePath]);
+  }, [vault, dualCamEnabled, isCampusFlow, assessmentSlug, basePath]);
 
   useEffect(() => {
-    if ((!vault && !dualCamEnabled) || typeof window === "undefined") return;
+    if ((!vault && !dualCamEnabled && !isCampusFlow) || typeof window === "undefined") return;
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (hasEnteredLiveExamRef.current && !completedRef.current) {
         e.preventDefault();
-        e.returnValue = vault
-          ? "Exiting this Vault AI Interview before completion will waste your current attempt."
-          : "Exiting this proctored Mock AI Interview mid-session will disconnect your cameras.";
+        e.returnValue = isCampusFlow
+          ? "Exiting mid-assessment will lock your attempt until SuperAdmin grants re-access."
+          : vault
+            ? "Exiting this Vault AI Interview before completion will waste your current attempt."
+            : "Exiting this proctored Mock AI Interview mid-session will disconnect your cameras.";
       }
     };
     const handlePageHide = () => {
@@ -527,7 +560,7 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
       window.removeEventListener("pagehide", handlePageHide);
       sendSessionAbandon();
     };
-  }, [vault, dualCamEnabled, sendSessionAbandon]);
+  }, [vault, dualCamEnabled, isCampusFlow, sendSessionAbandon]);
 
   useEffect(() => {
     // (Reset on every mount: React's dev double-mount runs the cleanup once before the page is really used.)
@@ -1420,7 +1453,20 @@ function InterviewSessionViewContent({ variant }: { variant: InterviewSessionVar
             candidateName={user?.name ?? "Candidate"}
             sessionLabel={sessionLabel}
             sessionNote={sessionNote}
-            onLeave={() => router.push(home)}
+            onLeave={async () => {
+              if (isCampusFlow && assessmentSlug) {
+                if (typeof window !== "undefined" && !window.confirm("Exiting mid-assessment will lock this attempt until SuperAdmin grants re-access. Leave anyway?")) {
+                  return;
+                }
+                abandonSentRef.current = true;
+                await api
+                  .post(`/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+                    reason: "Exited AI Interview round from proctoring gate",
+                  })
+                  .catch(() => undefined);
+              }
+              router.push(home);
+            }}
             extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} /> : undefined}
             extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
             extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."

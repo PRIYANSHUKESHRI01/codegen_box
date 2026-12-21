@@ -402,6 +402,12 @@ class ProcessStudentImportJob implements ShouldQueue
                 if ($graduationYear !== null) {
                     $user->forceFill(['graduation_year' => $graduationYear]);
                 }
+                if (User::hasImportTrackingColumns()) {
+                    $user->forceFill([
+                        'last_import_id' => $import->id,
+                        'credentials_email_error' => null,
+                    ]);
+                }
                 $user->save();
 
                 app(IssuedCredentialVault::class)->keep($user, $plainPassword, 'import');

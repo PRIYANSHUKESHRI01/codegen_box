@@ -123,20 +123,13 @@ const apiOrigin = (() => {
 
 const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api").replace(/\/$/, "");
 
-// Preload active festival theme right in <head> on all pre-auth/public pages, login, and signup so seasonal animations start with the first paint instead of waiting for hydration.
+// Preload active festival theme right in <head> across all pages so logo accents & seasonal animations start with first paint.
 const festivalPreloadScript = `
   (function() {
     try {
-      var p = window.location && window.location.pathname;
-      if (!p) return;
-      var n = p.length > 1 ? p.replace(/\\/+$/, '') : p;
-      var exact = ['/', '/login', '/signup', '/aptrun-staff', '/mellow-internal', '/about', '/colleges', '/contact', '/pricing', '/privacy', '/recruiters', '/rewards', '/students', '/terms', '/vault', '/verify'];
-      var isPreAuth = exact.indexOf(n) !== -1 || n === '/blog' || n.indexOf('/blog/') === 0 || n === '/features' || n.indexOf('/features/') === 0;
-      if (isPreAuth) {
-        window.__aptrunFestivalPreload = fetch(${JSON.stringify(apiBase + "/public/festival")}, {
-          headers: { Accept: 'application/json' }
-        }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
-      }
+      window.__aptrunFestivalPreload = fetch(${JSON.stringify(apiBase + "/public/festival")}, {
+        headers: { Accept: 'application/json' }
+      }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
     } catch (e) {}
   })();
 `;

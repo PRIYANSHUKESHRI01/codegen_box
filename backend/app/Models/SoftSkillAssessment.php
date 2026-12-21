@@ -174,12 +174,16 @@ class SoftSkillAssessment extends Model
     }
 
     /**
-     * Dual-camera proctoring (front webcam + back-side QR phone) is enforced strictly on
-     * placement-drive assessments, never when students practice from the Soft Skills section.
+     * Dual-camera proctoring (front webcam + back-side QR phone) is enforced on
+     * scheduled placement-drive assessments and unified Campus/Launchpad assessments,
+     * never when students practice from the standalone Soft Skills library.
      */
     public function requiresDualCameraProctoring(?User $user = null): bool
     {
-        return $this->isPlacementDriveAssessment($user)
+        $needsDual = $this->isPlacementDriveAssessment($user)
+            || ($this->assessment_type === self::TYPE_COLLEGE_ASSESSMENT && ! $this->is_question_set);
+
+        return $needsDual
             && (bool) config('proctoring.vault_dual_camera.enabled', true)
             && (bool) config('proctoring.vault_dual_camera.back_camera_required', true);
     }

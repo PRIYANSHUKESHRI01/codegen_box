@@ -35,7 +35,7 @@ function AssessmentDetailContent() {
   const [assessment, setAssessment] = useState<StudentCollegeAssessment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [startingModule, setStartingModule] = useState<"soft_skills" | "coding" | "interview" | null>(null);
+  const [startingModule, setStartingModule] = useState<"enter" | "soft_skills" | "coding" | "interview" | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) {
@@ -61,16 +61,19 @@ function AssessmentDetailContent() {
     if (status === "ready") load();
   }, [status, load]);
 
-  const handleStartSoftSkill = async () => {
+  const handleEnterAssessment = async () => {
     if (!assessment) return;
     try {
-      setStartingModule("soft_skills");
+      setStartingModule("enter");
       const res = await api.post<{
-        soft_skill_slug: string;
+        target_stage: "soft_skills" | "coding" | "interview";
+        is_resume?: boolean;
+        soft_skill_slug?: string | null;
         contest_slug?: string | null;
         first_problem_id?: number | null;
         interview_slug?: string | null;
-      }>(`/assessments/${encodeURIComponent(assessment.slug)}/start-soft-skill`);
+      }>(`/assessments/${encodeURIComponent(assessment.slug)}/enter`);
+
       if (typeof window !== "undefined") {
         try {
           sessionStorage.setItem(
@@ -85,63 +88,52 @@ function AssessmentDetailContent() {
           /* ignore storage quota errors */
         }
       }
+
       if (res.contest_slug && res.first_problem_id) {
         warmUpEditor();
-        prefetchContestProblem(res.contest_slug, res.first_problem_id);
-      }
-      router.push(
-        `/dashboard/soft-skills/session?slug=${encodeURIComponent(res.soft_skill_slug)}&assessment=${encodeURIComponent(assessment.slug)}`
-      );
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Unable to start Soft Skills test.");
-      setStartingModule(null);
-    }
-  };
-
-  const handleStartCoding = async () => {
-    if (!assessment) return;
-    try {
-      setStartingModule("coding");
-      warmUpEditor();
-      const res = await api.post<{ contest_slug: string; first_problem_id?: number | null }>(
-        `/assessments/${encodeURIComponent(assessment.slug)}/start-coding`
-      );
-      if (res.first_problem_id) {
         prefetchContestProblem(res.contest_slug, res.first_problem_id);
         void api
           .get<{ problem_details?: Array<{ id: number; points: number; problem: import("@/types/problem").ProblemDetail }> }>(
             `/contests/${res.contest_slug}?include_details=1`
           )
           .then((detail) => {
-            if (detail?.problem_details) seedContestProblems(res.contest_slug, detail.problem_details);
+            if (detail?.problem_details) seedContestProblems(res.contest_slug as string, detail.problem_details);
           })
           .catch(() => undefined);
+      }
+
+      if (res.target_stage === "soft_skills" && res.soft_skill_slug) {
+        router.push(
+          `/dashboard/soft-skills/session?slug=${encodeURIComponent(res.soft_skill_slug)}&assessment=${encodeURIComponent(assessment.slug)}`
+        );
+        return;
+      }
+
+      if (res.target_stage === "coding" && res.contest_slug) {
+        if (!res.first_problem_id) {
+          toast.error("No coding questions are configured in this round yet.");
+          setStartingModule(null);
+          return;
+        }
         router.push(
           `/dashboard/assessments/coding?assessment=${encodeURIComponent(assessment.slug)}&slug=${encodeURIComponent(res.contest_slug)}&contestProblemId=${res.first_problem_id}`
         );
-      } else {
-        toast.error("No coding questions are configured in this round yet.");
-        setStartingModule(null);
+        return;
       }
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Unable to launch Coding Test.");
-      setStartingModule(null);
-    }
-  };
 
-  const handleStartInterview = async () => {
-    if (!assessment) return;
-    try {
-      setStartingModule("interview");
-      const res = await api.post<{ interview_slug: string }>(
-        `/assessments/${encodeURIComponent(assessment.slug)}/start-interview`
-      );
-      router.push(
-        `/dashboard/interviews/session?slug=${encodeURIComponent(res.interview_slug)}&assessment=${encodeURIComponent(assessment.slug)}`
-      );
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Unable to start AI Interview.");
+      if (res.target_stage === "interview" && res.interview_slug) {
+        router.push(
+          `/dashboard/interviews/session?slug=${encodeURIComponent(res.interview_slug)}&assessment=${encodeURIComponent(assessment.slug)}`
+        );
+        return;
+      }
+
+      toast.error("Unable to determine the next round.");
       setStartingModule(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Unable to enter assessment.");
+      setStartingModule(null);
+      void load();
     }
   };
 
@@ -166,23 +158,59 @@ function AssessmentDetailContent() {
   const coding = assessment.modules.coding;
   const iv = assessment.modules.interview;
   const blockedByProctoring = Boolean(assessment.blocked_by_proctoring);
+  const abandonedLocked = Boolean(assessment.abandoned_locked);
+  const reaccessGranted = Boolean(assessment.reaccess_granted);
   const passedOverall =
     !blockedByProctoring &&
     assessment.overall_score_percent !== null &&
     assessment.overall_score_percent >= assessment.passing_score_percent;
 
-  const nextAction = blockedByProctoring || !assessment.is_open || assessment.campaign_locked
-    ? null
-    : ss.enabled && !ss.completed && !ss.locked
-    ? { label: ss.in_progress ? "Resume Soft Skills" : "Start Assessment Flow", run: handleStartSoftSkill, key: "soft_skills" as const }
-    : coding.enabled && !coding.completed && !coding.locked
-    ? { label: coding.in_progress ? "Continue Coding Test" : "Continue to Coding Test", run: handleStartCoding, key: "coding" as const }
-    : iv.enabled && !iv.completed && !iv.locked
-    ? { label: iv.in_progress ? "Resume AI Interview" : "Continue to AI Interview", run: handleStartInterview, key: "interview" as const }
-    : null;
+  const canEnterAssessment =
+    !blockedByProctoring &&
+    !abandonedLocked &&
+    assessment.is_open &&
+    !assessment.campaign_locked &&
+    assessment.assignment_status !== "completed";
 
   const mainStageContent = (
     <div className="space-y-6">
+        {abandonedLocked && (
+          <div
+            data-testid="assessment-abandoned-locked-banner"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-panel border border-rose-500/45 bg-rose-500/10 px-5 py-4 text-xs text-rose-800 dark:text-rose-200 shadow-sm"
+          >
+            <div className="flex items-start gap-3">
+              <Lock className="h-5 w-5 shrink-0 mt-0.5 text-rose-600" />
+              <div className="space-y-1">
+                <p className="text-sm font-extrabold text-rose-700 dark:text-rose-200">
+                  Assessment Locked — Contact Admin / SuperAdmin for Re-access
+                </p>
+                <p className="font-medium leading-relaxed opacity-90">
+                  {assessment.abandoned_lock_reason ||
+                    "You exited or left this assessment before completing all rounds in one continuous sitting. Pausing between rounds is disabled. Contact Admin or SuperAdmin to unlock re-access."}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/dashboard/assessments"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-pill border border-rose-500/40 bg-surface px-4 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 shrink-0"
+            >
+              Back to Assessments
+            </Link>
+          </div>
+        )}
+
+        {reaccessGranted && !abandonedLocked && !blockedByProctoring && assessment.assignment_status !== "completed" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-200">
+            <div className="flex items-center gap-2.5 font-bold">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                SuperAdmin granted re-access. Click Resume Assessment below to finish all remaining rounds in one sitting.
+              </span>
+            </div>
+          </div>
+        )}
+
         {blockedByProctoring && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-panel border border-rose-500/40 bg-rose-500/10 px-4 py-3.5 text-xs text-rose-800 dark:text-rose-200">
             <div className="flex items-start gap-2.5">
@@ -212,15 +240,16 @@ function AssessmentDetailContent() {
         )}
 
         {/* Overall Scorecard Banner */}
-        <div className="rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+        <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-50/50 via-surface to-emerald-50/30 p-6 shadow-[0_12px_32px_-12px_rgba(79,70,229,0.16),0_2px_8px_-2px_rgba(15,23,42,0.05)] flex flex-wrap items-center justify-between gap-4 transition-all duration-300 hover:shadow-[0_16px_38px_-14px_rgba(79,70,229,0.22)]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500" />
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className={cn(
-                  "rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
-                  assessment.assignment_status === "completed" && "bg-emerald-500/15 text-emerald-700",
-                  assessment.assignment_status === "in_progress" && "bg-amber-500/15 text-amber-700",
-                  assessment.assignment_status === "assigned" && "bg-primary/10 text-primary"
+                  "rounded-pill border px-2.5 py-0.5 text-[11px] font-bold uppercase",
+                  assessment.assignment_status === "completed" && "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
+                  assessment.assignment_status === "in_progress" && "border-amber-500/30 bg-amber-500/10 text-amber-700",
+                  assessment.assignment_status === "assigned" && "border-indigo-500/30 bg-indigo-500/10 text-indigo-700"
                 )}
               >
                 {assessment.assignment_status.replace("_", " ")}
@@ -236,16 +265,16 @@ function AssessmentDetailContent() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-text-muted">
+            <p className="text-xs text-text-muted tabular-nums">
               {assessment.modules_completed} of {assessment.modules_total} rounds completed &middot; Passing Benchmark:{" "}
               <strong className="text-primary">{assessment.passing_score_percent}%</strong>
             </p>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-right">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="text-right tabular-nums">
               <div className="text-[11px] font-bold uppercase text-text-muted">Overall Score</div>
-              <div className="flex items-center gap-1.5 text-2xl font-extrabold text-primary">
+              <div className="flex items-center justify-end gap-1.5 text-2xl font-extrabold text-primary">
                 <Trophy className="h-5 w-5 text-amber-500" />
                 {assessment.overall_score_percent !== null ? `${assessment.overall_score_percent}%` : "Pending"}
               </div>
@@ -258,33 +287,42 @@ function AssessmentDetailContent() {
             <button
               type="button"
               onClick={load}
-              className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3 py-2 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs font-bold text-text-secondary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary active:scale-[0.98]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Sync Scores
             </button>
-            {nextAction && (
+            {canEnterAssessment && (
               <button
                 type="button"
                 disabled={startingModule !== null}
-                onClick={nextAction.run}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50"
+                onClick={handleEnterAssessment}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {startingModule === nextAction.key ? (
+                {startingModule !== null ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <ArrowRight className="h-3.5 w-3.5" />
                 )}
-                {nextAction.label}
+                {reaccessGranted ? "Resume Assessment (One Sitting)" : "Start Assessment Flow (One Sitting)"}
               </button>
             )}
           </div>
         </div>
 
+        {!abandonedLocked && !blockedByProctoring && assessment.assignment_status !== "completed" && (
+          <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 px-4 py-3 text-xs text-text-secondary flex items-start gap-2.5">
+            <Lock className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong className="text-primary font-bold">Single-Sitting Proctored Policy:</strong> Clicking start launches all enabled rounds back-to-back on one locked proctored screen (Soft Skills &rarr; Coding &rarr; AI Interview). Leaving or closing the assessment mid-way will immediately lock your attempt until SuperAdmin grants re-access.
+            </p>
+          </div>
+        )}
+
         {/* Stage Cards */}
         <div className="grid gap-4 md:grid-cols-3">
           {ss.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle">
+            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-blue-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-blue-500/40 hover:shadow-md">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-blue-500/10 px-2.5 py-1 text-xs font-bold text-blue-700">
@@ -321,28 +359,22 @@ function AssessmentDetailContent() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Submitted (No Re-attempt)
                 </div>
+              ) : abandonedLocked ? (
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                  <Lock className="h-3.5 w-3.5" />
+                  Locked · Contact Admin
+                </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!assessment.is_open || !!assessment.campaign_locked || ss.locked || startingModule !== null}
-                  onClick={handleStartSoftSkill}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  {startingModule === "soft_skills" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : ss.locked ? (
-                    <Lock className="h-3.5 w-3.5" />
-                  ) : (
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  )}
-                  {ss.locked ? "Locked" : ss.in_progress ? "Resume Soft Skills" : "Start Soft Skills"}
-                </button>
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-indigo-500/25 bg-indigo-500/10 px-4 py-2 text-xs font-bold text-indigo-700">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {reaccessGranted && ss.in_progress ? "Resumes from Top Button" : "Round 1 · Starts from Top CTA"}
+                </div>
               )}
             </div>
           )}
 
           {coding.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle">
+            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-violet-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-violet-500/40 hover:shadow-md">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-violet-500/10 px-2.5 py-1 text-xs font-bold text-violet-700">
@@ -357,7 +389,7 @@ function AssessmentDetailContent() {
                   </div>
                 ) : coding.locked ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-surface-muted p-2.5 text-xs text-text-muted">
-                    <Lock className="h-3.5 w-3.5" /> Complete Soft Skills first to unlock.
+                    <Lock className="h-3.5 w-3.5" /> Auto-starts immediately on the same screen after Soft Skills.
                   </div>
                 ) : coding.score_percent !== null ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 p-2.5 text-xs font-bold text-emerald-700">
@@ -365,7 +397,7 @@ function AssessmentDetailContent() {
                     Score: {coding.score_percent}% ({coding.points ?? 0}/{coding.max_points ?? 0} pts)
                   </div>
                 ) : (
-                  <p className="text-xs text-text-muted">Solve coding challenges inside your proctored assessment workspace.</p>
+                  <p className="text-xs text-text-muted">Runs seamlessly inside your continuous proctored workspace.</p>
                 )}
               </div>
 
@@ -379,28 +411,26 @@ function AssessmentDetailContent() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Submitted (No Re-attempt)
                 </div>
+              ) : abandonedLocked ? (
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                  <Lock className="h-3.5 w-3.5" />
+                  Locked · Contact Admin
+                </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!assessment.is_open || !!assessment.campaign_locked || coding.locked || startingModule !== null}
-                  onClick={handleStartCoding}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  {startingModule === "coding" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : coding.locked ? (
-                    <Lock className="h-3.5 w-3.5" />
-                  ) : (
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  )}
-                  {coding.locked ? "Locked" : coding.in_progress ? "Continue Coding Round" : "Start Coding Round"}
-                </button>
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-4 py-2 text-xs font-bold text-text-secondary">
+                  <Lock className="h-3.5 w-3.5" />
+                  {reaccessGranted && coding.in_progress
+                    ? "Resumes from Top CTA"
+                    : ss.enabled
+                      ? "Auto-starts after Round 1"
+                      : "Starts from Top CTA"}
+                </div>
               )}
             </div>
           )}
 
           {iv.enabled && (
-            <div className="flex flex-col justify-between rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle">
+            <div className="flex flex-col justify-between rounded-panel border border-border-subtle border-t-2 border-t-emerald-500 bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-emerald-500/40 hover:shadow-md">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700">
@@ -415,7 +445,7 @@ function AssessmentDetailContent() {
                   </div>
                 ) : iv.locked ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-surface-muted p-2.5 text-xs text-text-muted">
-                    <Lock className="h-3.5 w-3.5" /> Complete previous stage(s) first to unlock.
+                    <Lock className="h-3.5 w-3.5" /> Auto-starts on the same proctored screen right after previous rounds.
                   </div>
                 ) : iv.completed ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 p-2.5 text-xs font-bold text-emerald-700">
@@ -439,22 +469,18 @@ function AssessmentDetailContent() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Submitted (No Re-attempt)
                 </div>
+              ) : abandonedLocked ? (
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700">
+                  <Lock className="h-3.5 w-3.5" />
+                  Locked · Contact Admin
+                </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!assessment.is_open || !!assessment.campaign_locked || iv.locked || startingModule !== null}
-                  onClick={handleStartInterview}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  {startingModule === "interview" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : iv.locked ? (
-                    <Lock className="h-3.5 w-3.5" />
-                  ) : (
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  )}
-                  {iv.locked ? "Locked" : iv.in_progress ? "Resume AI Interview" : "Start AI Interview"}
-                </button>
+                <div className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-4 py-2 text-xs font-bold text-text-secondary">
+                  <Lock className="h-3.5 w-3.5" />
+                  {reaccessGranted && iv.in_progress
+                    ? "Resumes from Top CTA"
+                    : "Auto-starts after Coding / Soft Skills"}
+                </div>
               )}
             </div>
           )}

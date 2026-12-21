@@ -11,7 +11,7 @@ const flat = (opts: Parameters<typeof buildStudentNav>[0]) => buildStudentNav(op
 const ORIGINAL = [
   {
     title: "Your Arena",
-    items: ["Overview|/dashboard", "Practice Arena|/dashboard/practice", "Learning Centre|/dashboard/learning-centre|AI", "Soft Skills|/dashboard/soft-skills", "Project Lab|/dashboard/projects|New", "Performance Report|/dashboard/reports"],
+    items: ["Overview|/dashboard", "Practice Arena|/dashboard/practice", "Learning Centre|/dashboard/learning-centre|AI", "Soft Skills|/dashboard/soft-skills", "Project Lab|/dashboard/projects", "Performance Report|/dashboard/reports"],
   },
   {
     title: "Placements",
@@ -145,7 +145,7 @@ describe("student navigation", () => {
     expect(locked[0].items).toContain("Project Lab|/dashboard/projects|locked");
     expect(locked[1].items).toContain("Mellow Vault|/dashboard/vault|locked");
     const unknown = flat({ projectLabEnabled: null, vaultEnabled: null });
-    expect(unknown[0].items).toContain("Project Lab|/dashboard/projects|New");
+    expect(unknown[0].items).toContain("Project Lab|/dashboard/projects");
   });
 
   it("adds exactly two items — Core Prep and Skill Drills — after Practice Arena for a student who leads with IT or balances", () => {

@@ -512,6 +512,14 @@ class User extends Authenticatable
         return $present || ($present = Schema::hasColumn('users', 'welcome_email_sent_at'));
     }
 
+    /** Whether `users.last_import_id` and `users.credentials_email_error` exist yet (safe ahead of `migrate`). */
+    public static function hasImportTrackingColumns(): bool
+    {
+        static $present = false;
+
+        return $present || ($present = Schema::hasColumns('users', ['last_import_id', 'credentials_email_error']));
+    }
+
     /** Assigns a unique AptRun ID (e.g. APTUSR260001) to this user if missing and returns it. */
     public function ensureAptrunId(): ?string
     {

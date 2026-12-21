@@ -27,6 +27,12 @@ class CollegeAssessmentAssignment extends Model
         'interview_score_percent',
         'overall_score_percent',
         'started_at',
+        'abandoned_locked_at',
+        'abandoned_lock_reason',
+        'reaccess_granted_at',
+        'reaccess_granted_by',
+        'reaccess_count',
+        'last_heartbeat_at',
         'completed_at',
     ];
 
@@ -40,8 +46,17 @@ class CollegeAssessmentAssignment extends Model
             'interview_score_percent' => 'float',
             'overall_score_percent' => 'float',
             'started_at' => 'datetime',
+            'abandoned_locked_at' => 'datetime',
+            'reaccess_granted_at' => 'datetime',
+            'reaccess_count' => 'integer',
+            'last_heartbeat_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
+    }
+
+    public function isAbandonedLocked(): bool
+    {
+        return $this->status === 'in_progress' && $this->abandoned_locked_at !== null;
     }
 
     public function assessment(): BelongsTo

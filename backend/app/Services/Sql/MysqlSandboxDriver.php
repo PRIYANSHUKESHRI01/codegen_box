@@ -7,21 +7,25 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Sandboxed MySQL/MariaDB SQL execution fallback using per-call private TEMPORARY TABLEs.
+ * Sandboxed MySQL/MariaDB SQL execution fallback using per-call ephemeral isolated tables.
  *
  * Used automatically in environments where PHP's `ext-sqlite3` is not installed (e.g. MySQL-only
  * production PHP builds) or when `SQL_EXECUTOR=mysql`.
  *
  * Security & isolation model:
- *  - Every call opens a dedicated non-persistent PDO connection so TEMPORARY TABLEs stay strictly
- *    isolated to that session and are destroyed immediately when `$pdo = null` runs in `finally`.
- *  - Queries are validated against an explicit whitelist of session-created temporary tables and
+ *  - Every call opens a dedicated non-persistent PDO connection and creates uniquely prefixed
+ *    ephemeral tables (`_sbx_<hex>_<table>`), avoiding MySQL's `ER_CANT_REOPEN_TABLE` restriction
+ *    on TEMPORARY tables during self-joins and correlated subqueries.
+ *  - All ephemeral tables are dropped cleanly in `finally` before closing the connection.
+ *  - Queries are validated against an explicit whitelist of session-created sandbox tables and
  *    CTE aliases before execution, blocking any read from real application tables or system schemas.
  *  - Cross-database dot-qualified table names, file/sleep/lock primitives, DDL/DML outside Judge
  *    read-only rules, and unbounded recursion/execution times are blocked.
  */
 class MysqlSandboxDriver
 {
+    private ?PDO $sandboxPdo = null;
+
     public function __construct(private readonly SqlExecutionService $helper) {}
 
     public function runPlayground(string $setupSql, string $userSql): array
@@ -36,13 +40,16 @@ class MysqlSandboxDriver
 
         $started = hrtime(true);
         $pdo = $this->createIsolatedConnection();
-        /** @var array<string, string> $createdTables lowercased name => original case name */
+        $sandboxTag = bin2hex(random_bytes(4));
+        /** @var array<string, array{real: string, physical: string}> $createdTables */
         $createdTables = [];
+        /** @var array<string, string> $allPhysicalTables */
+        $allPhysicalTables = [];
 
         try {
             if (trim($setupSql) !== '') {
                 foreach ($this->helper->splitStatements($setupSql) as $stmt) {
-                    $this->executeSetupStatement($pdo, $stmt, $createdTables);
+                    $this->executeSetupStatement($pdo, $stmt, $createdTables, $allPhysicalTables, $sandboxTag);
                 }
             }
 
@@ -68,13 +75,18 @@ class MysqlSandboxDriver
             $executed = 0;
 
             foreach ($statements as $rawStmt) {
-                $stmt = $this->normalizeSetupOrUserStatement($rawStmt, $createdTables);
+                $stmt = $this->normalizeSetupOrUserStatement($rawStmt, $createdTables, $allPhysicalTables, $sandboxTag);
                 if ($stmt === '') {
                     continue;
                 }
 
-                $this->assertSafeUserSql($stmt, $createdTables, allowWrite: true);
-                $stmt = $this->rewriteSqlForMysql($stmt);
+                // User DML/SELECT statements (and any CTAS SELECT source) pass strict table-whitelist validation.
+                if (! $this->isSandboxCreateOrDrop($rawStmt)) {
+                    $this->assertSafeUserSql($stmt, $createdTables, allowWrite: true);
+                } elseif (preg_match('/\bAS\s+((?:SELECT|WITH)\b[\s\S]+)$/i', $rawStmt, $ctas) === 1) {
+                    $this->assertSafeUserSql($ctas[1], $createdTables, allowWrite: false);
+                }
+                $stmt = $this->rewriteSqlForMysql($stmt, $createdTables);
                 $executed++;
 
                 if ($this->returnsRows($stmt)) {
@@ -127,7 +139,7 @@ class MysqlSandboxDriver
                 'error' => $this->cleanErrorMessage($e->getMessage()),
             ];
         } finally {
-            $pdo = null;
+            $this->cleanupSandboxTables($pdo, $allPhysicalTables);
         }
     }
 
@@ -147,24 +159,27 @@ class MysqlSandboxDriver
 
         $query = trim($statements[0]);
         $pdo = $this->createIsolatedConnection();
-        /** @var array<string, string> $createdTables */
+        $sandboxTag = bin2hex(random_bytes(4));
+        /** @var array<string, array{real: string, physical: string}> $createdTables */
         $createdTables = [];
+        /** @var array<string, string> $allPhysicalTables */
+        $allPhysicalTables = [];
 
         try {
             if (trim($schemaSql) !== '') {
                 foreach ($this->helper->splitStatements($schemaSql) as $stmt) {
-                    $this->executeSetupStatement($pdo, $stmt, $createdTables);
+                    $this->executeSetupStatement($pdo, $stmt, $createdTables, $allPhysicalTables, $sandboxTag);
                 }
             }
 
             if (trim($seedSql) !== '') {
                 foreach ($this->helper->splitStatements($seedSql) as $stmt) {
-                    $this->executeSetupStatement($pdo, $stmt, $createdTables);
+                    $this->executeSetupStatement($pdo, $stmt, $createdTables, $allPhysicalTables, $sandboxTag);
                 }
             }
 
             $this->assertSafeUserSql($query, $createdTables, allowWrite: false);
-            $rewritten = $this->rewriteSqlForMysql($query);
+            $rewritten = $this->rewriteSqlForMysql($query, $createdTables);
 
             $res = $pdo->query($rewritten);
             [$columns, $rows, $truncated] = $this->collectResult($res, $maxRows);
@@ -188,12 +203,22 @@ class MysqlSandboxDriver
                 'error' => $this->cleanErrorMessage($e->getMessage()),
             ];
         } finally {
-            $pdo = null;
+            $this->cleanupSandboxTables($pdo, $allPhysicalTables);
         }
     }
 
     private function createIsolatedConnection(): PDO
     {
+        if ($this->sandboxPdo instanceof PDO) {
+            try {
+                $this->sandboxPdo->query('SELECT 1');
+
+                return $this->sandboxPdo;
+            } catch (Throwable) {
+                $this->sandboxPdo = null;
+            }
+        }
+
         $connName = (string) (config('sql.mysql_connection') ?: config('database.default', 'mysql'));
         $cfg = config("database.connections.{$connName}");
         if (! is_array($cfg) || ($cfg['driver'] ?? '') !== 'mysql') {
@@ -237,30 +262,84 @@ class MysqlSandboxDriver
             }
         }
 
-        return $pdo;
+        return $this->sandboxPdo = $pdo;
     }
 
     /**
      * Execute trusted schema/seed SQL (or CREATE/INSERT/DROP inside Playground setup).
      *
-     * @param  array<string, string>  $createdTables
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
+     * @param  array<string, string>  $allPhysicalTables
      */
-    private function executeSetupStatement(PDO $pdo, string $rawStmt, array &$createdTables): void
-    {
-        $stmt = $this->normalizeSetupOrUserStatement($rawStmt, $createdTables);
+    private function executeSetupStatement(
+        PDO $pdo,
+        string $rawStmt,
+        array &$createdTables,
+        array &$allPhysicalTables,
+        string $sandboxTag
+    ): void {
+        $stmt = $this->normalizeSetupOrUserStatement($rawStmt, $createdTables, $allPhysicalTables, $sandboxTag);
         if ($stmt === '') {
             return;
         }
+        $stmt = $this->rewriteSqlForMysql($stmt, $createdTables);
+
+        // Prefer ENGINE=MEMORY for ephemeral CREATE TABLE (avoids InnoDB tablespace fsync per call),
+        // transparently falling back to default engine if column types (JSON/TEXT/BLOB) require InnoDB.
+        if (preg_match('/^CREATE\s+TABLE\b/i', $stmt) === 1 && stripos($stmt, 'ENGINE=') === false && stripos($stmt, ' AS ') === false) {
+            try {
+                $pdo->exec(rtrim($stmt, "; \t\r\n").' ENGINE=MEMORY');
+
+                return;
+            } catch (Throwable) {
+                // Retry with server default engine below.
+            }
+        }
+
         $pdo->exec($stmt);
     }
 
-    /**
-     * Rewrite SQLite/PostgreSQL/ANSI DDL into MySQL TEMPORARY TABLE statements and update $createdTables.
-     *
-     * @param  array<string, string>  $createdTables
-     */
-    private function normalizeSetupOrUserStatement(string $rawStmt, array &$createdTables): string
+    private function cleanupSandboxTables(PDO $pdo, array $allPhysicalTables): void
     {
+        if ($allPhysicalTables === []) {
+            return;
+        }
+        $quoted = array_map(
+            static fn (string $name): string => '`'.str_replace('`', '``', $name).'`',
+            array_reverse(array_values($allPhysicalTables))
+        );
+        try {
+            $pdo->exec('DROP TABLE IF EXISTS '.implode(', ', $quoted));
+        } catch (Throwable) {
+            try {
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+                $pdo->exec('DROP TABLE IF EXISTS '.implode(', ', $quoted));
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+            } catch (Throwable) {
+                // Best-effort cleanup; random table prefix ensures zero collision across sessions.
+            }
+        }
+    }
+
+    private function isSandboxCreateOrDrop(string $rawStmt): bool
+    {
+        $cleanHead = preg_replace('/^(?:\s*(?:--[^\r\n]*\r?\n|\/\*[\s\S]*?\*\/)\s*)*/', '', trim($rawStmt));
+
+        return preg_match('/^(?:CREATE|DROP)\s+(?:TEMP|TEMPORARY\s+)?TABLE\b/i', (string) $cleanHead) === 1;
+    }
+
+    /**
+     * Rewrite SQLite/PostgreSQL/ANSI DDL into ephemeral sandbox TABLE statements and update $createdTables.
+     *
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
+     * @param  array<string, string>  $allPhysicalTables
+     */
+    private function normalizeSetupOrUserStatement(
+        string $rawStmt,
+        array &$createdTables,
+        array &$allPhysicalTables,
+        string $sandboxTag
+    ): string {
         $trimmed = trim($rawStmt);
         if ($trimmed === '') {
             return '';
@@ -275,25 +354,33 @@ class MysqlSandboxDriver
         }
 
         if (preg_match('/^CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i', $headUpper) === 1) {
-            throw new RuntimeException('CREATE VIEW is not supported in the MySQL sandbox. Use a CTE (WITH ...) or temporary table instead.');
+            throw new RuntimeException('CREATE VIEW is not supported in the MySQL sandbox. Use a CTE (WITH ...) or table instead.');
         }
 
         if (preg_match('/^CREATE\s+(?:TEMP|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"\[]?[a-zA-Z_][a-zA-Z0-9_]*[`"\]]?)\s*([\s\S]+)$/i', (string) $cleanHead, $m) === 1) {
             $rawName = trim($m[1], "`\"[]");
-            $createdTables[strtolower($rawName)] = $rawName;
+            $lower = strtolower($rawName);
+            $physical = $createdTables[$lower]['physical'] ?? ('_sbx_'.$sandboxTag.'_'.substr($rawName, 0, 48));
+            $createdTables[$lower] = ['real' => $rawName, 'physical' => $physical];
+            $allPhysicalTables[$physical] = $physical;
 
             $ifNotExists = stripos($m[0], 'IF NOT EXISTS') !== false ? 'IF NOT EXISTS ' : '';
-            $body = $this->rewriteDdlBodyForMysql($m[2]);
+            $body = $this->rewriteDdlBodyForMysql($m[2], $createdTables);
 
-            return "CREATE TEMPORARY TABLE {$ifNotExists}`{$rawName}` {$body}";
+            return "CREATE TABLE {$ifNotExists}`{$physical}` {$body}";
         }
 
         if (preg_match('/^DROP\s+(?:TEMP|TEMPORARY\s+)?TABLE\s+(?:IF\s+EXISTS\s+)?([`"\[]?[a-zA-Z_][a-zA-Z0-9_]*[`"\]]?)/i', (string) $cleanHead, $m) === 1) {
             $rawName = trim($m[1], "`\"[]");
-            unset($createdTables[strtolower($rawName)]);
+            $lower = strtolower($rawName);
+            $physical = $createdTables[$lower]['physical'] ?? null;
+            if ($physical === null) {
+                throw new RuntimeException("Table '{$rawName}' does not exist in this sandbox.");
+            }
+            unset($createdTables[$lower]);
             $ifExists = stripos($m[0], 'IF EXISTS') !== false ? 'IF EXISTS ' : '';
 
-            return "DROP TEMPORARY TABLE {$ifExists}`{$rawName}`";
+            return "DROP TABLE {$ifExists}`{$physical}`";
         }
 
         if (preg_match('/^INSERT\s+OR\s+IGNORE\s+INTO\b/i', $trimmed) === 1) {
@@ -304,13 +391,16 @@ class MysqlSandboxDriver
         }
 
         if ($firstWord === 'CREATE' || $firstWord === 'ALTER') {
-            return $this->rewriteDdlBodyForMysql($trimmed);
+            return $this->rewriteDdlBodyForMysql($trimmed, $createdTables);
         }
 
         return $trimmed;
     }
 
-    private function rewriteDdlBodyForMysql(string $ddl): string
+    /**
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
+     */
+    private function rewriteDdlBodyForMysql(string $ddl, array $createdTables): string
     {
         $out = preg_replace('/\b(?:BIGINT|INT|INTEGER|SMALLINT|TINYINT)(?:\(\d+\))?\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/i', 'INT PRIMARY KEY AUTO_INCREMENT', $ddl);
         $out = preg_replace('/\bAUTOINCREMENT\b/i', 'AUTO_INCREMENT', (string) $out);
@@ -320,13 +410,26 @@ class MysqlSandboxDriver
         $out = preg_replace('/\bREAL\b/i', 'DOUBLE', (string) $out);
         $out = preg_replace('/\bBOOLEAN\b/i', 'TINYINT(1)', (string) $out);
 
+        if ($createdTables !== []) {
+            $out = preg_replace_callback(
+                '/\bREFERENCES\s+([`"\[]?[a-zA-Z_][a-zA-Z0-9_]*[`"\]]?)\s*\(/i',
+                static function (array $m) use ($createdTables): string {
+                    $name = trim($m[1], "`\"[]");
+                    $phys = $createdTables[strtolower($name)]['physical'] ?? null;
+
+                    return $phys ? "REFERENCES `{$phys}`(" : $m[0];
+                },
+                (string) $out
+            ) ?? (string) $out;
+        }
+
         return trim((string) $out);
     }
 
     /**
      * Strict read/write & table-whitelist safety validation before executing untrusted SQL on MySQL.
      *
-     * @param  array<string, string>  $createdTables
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
      */
     private function assertSafeUserSql(string $sql, array $createdTables, bool $allowWrite): void
     {
@@ -408,11 +511,14 @@ class MysqlSandboxDriver
     }
 
     /**
-     * Rewrite SQLite / PostgreSQL / ANSI SQL compatibility syntax into valid MySQL/MariaDB SQL.
+     * Rewrite SQLite / PostgreSQL / ANSI SQL compatibility syntax + sandbox table names into valid MySQL/MariaDB SQL.
+     *
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
      */
-    public function rewriteSqlForMysql(string $sql): string
+    public function rewriteSqlForMysql(string $sql, array $createdTables = []): string
     {
         [$masked, $tokens] = $this->maskLiteralsAndComments($sql);
+        $cteNames = $this->extractCteNames($masked);
 
         // Normalize SQLite/Postgres keywords & operators
         $out = preg_replace('/\bILIKE\b/i', 'LIKE', $masked) ?? $masked;
@@ -499,7 +605,169 @@ class MysqlSandboxDriver
             }
         }
 
+        if ($createdTables !== []) {
+            $out = $this->rewriteTableReferences($out, $createdTables, $cteNames, $tokens);
+        }
+
         return strtr($out, $tokens);
+    }
+
+    /**
+     * Rewrite logical sandbox table references (FROM, JOIN, INSERT, UPDATE, DELETE, ALTER, TRUNCATE)
+     * to their isolated `_sbx_<tag>_<table>` physical names while preserving logical aliases for column refs.
+     *
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
+     * @param  array<string, bool>  $cteNames
+     * @param  array<string, string>  $tokens
+     */
+    private function rewriteTableReferences(string $sql, array $createdTables, array $cteNames, array $tokens): string
+    {
+        $mapToken = function (string $identToken) use ($createdTables, $cteNames, $tokens): ?array {
+            $raw = $identToken;
+            if (str_starts_with($raw, '__SQL_TK_') && isset($tokens[$raw])) {
+                $raw = $tokens[$raw];
+            }
+            $name = trim($raw, "`\"[]");
+            $lower = strtolower($name);
+            if ($name === '' || isset($cteNames[$lower]) || ! isset($createdTables[$lower])) {
+                return null;
+            }
+
+            return $createdTables[$lower];
+        };
+
+        // 1. Direct DML / DDL targets: INSERT INTO, REPLACE INTO, DELETE FROM, ALTER TABLE, TRUNCATE [TABLE]
+        $sql = preg_replace_callback(
+            '/\b(INSERT\s+(?:IGNORE\s+)?INTO|INSERT\s+IGNORE\s+INTO|INSERT\s+INTO|INSERT|REPLACE\s+INTO|DELETE\s+FROM|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?)\s+([a-zA-Z_][a-zA-Z0-9_]*|__SQL_TK_\d+__)/i',
+            static function (array $m) use ($mapToken): string {
+                $entry = $mapToken($m[2]);
+
+                return $entry ? $m[1].' `'.$entry['physical'].'`' : $m[0];
+            },
+            $sql
+        ) ?? $sql;
+
+        // 2. UPDATE target (preserve implicit alias before SET if no alias written)
+        $sql = preg_replace_callback(
+            '/\b(UPDATE)\s+([a-zA-Z_][a-zA-Z0-9_]*|__SQL_TK_\d+__)(\s+SET\b)?/i',
+            static function (array $m) use ($mapToken): string {
+                $entry = $mapToken($m[2]);
+                if (! $entry) {
+                    return $m[0];
+                }
+                $setSuffix = $m[3] ?? '';
+
+                return $m[1].' `'.$entry['physical'].'`'.($setSuffix !== '' ? ' AS `'.$entry['real'].'`'.$setSuffix : '');
+            },
+            $sql
+        ) ?? $sql;
+
+        // 3. FROM (including comma-joins and nested subqueries) & JOIN table sources
+        $clauseStopWords = [
+            'WHERE', 'ON', 'USING', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'UNION',
+            'INTERSECT', 'EXCEPT', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS',
+            'NATURAL', 'STRAIGHT_JOIN', 'WINDOW', 'OFFSET', 'FETCH', 'FOR', 'SET',
+        ];
+
+        $out = '';
+        $offset = 0;
+        while (preg_match('/\b(FROM|JOIN)\b/i', $sql, $m, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $kw = strtoupper($m[1][0]);
+            $kwPos = $m[1][1];
+            $afterKw = $kwPos + strlen($m[1][0]);
+
+            // Skip FROM inside EXTRACT(unit FROM expr), TRIM(... FROM expr), SUBSTRING(str FROM pos)
+            if ($kw === 'FROM' && $this->isFunctionInternalFrom($sql, $kwPos)) {
+                $out .= substr($sql, $offset, $afterKw - $offset);
+                $offset = $afterKw;
+                continue;
+            }
+
+            $out .= substr($sql, $offset, $afterKw - $offset);
+            $pos = $afterKw;
+            $len = strlen($sql);
+
+            while (true) {
+                while ($pos < $len && ctype_space($sql[$pos])) {
+                    $out .= $sql[$pos++];
+                }
+                if ($pos >= $len || $sql[$pos] === '(' || $sql[$pos] === ')' || $sql[$pos] === ';') {
+                    break;
+                }
+                if (preg_match('/\G([a-zA-Z_][a-zA-Z0-9_]*|__SQL_TK_\d+__)/', $sql, $im, 0, $pos) !== 1) {
+                    break;
+                }
+                $identToken = $im[1];
+                $afterIdent = $pos + strlen($identToken);
+                $entry = $mapToken($identToken);
+
+                if ($entry) {
+                    // Check if next non-whitespace token is already an explicit alias (not a SQL clause keyword)
+                    $rest = substr($sql, $afterIdent);
+                    $hasAlias = false;
+                    if (preg_match('/^\s+AS\s+([a-zA-Z_][a-zA-Z0-9_]*|__SQL_TK_\d+__)/i', $rest) === 1) {
+                        $hasAlias = true;
+                    } elseif (preg_match('/^\s+([a-zA-Z_][a-zA-Z0-9_]*)/', $rest, $am) === 1) {
+                        $hasAlias = ! in_array(strtoupper($am[1]), $clauseStopWords, true);
+                    }
+                    $out .= '`'.$entry['physical'].'`'.($hasAlias ? '' : ' AS `'.$entry['real'].'`');
+                } else {
+                    $out .= $identToken;
+                }
+
+                $pos = $afterIdent;
+
+                if ($kw === 'JOIN') {
+                    break;
+                }
+
+                // In FROM clause, consume optional alias before checking for a comma-joined next table
+                $rest = substr($sql, $pos);
+                if (preg_match('/^\s+AS\s+(?:[a-zA-Z_][a-zA-Z0-9_]*|__SQL_TK_\d+__)/i', $rest, $am) === 1) {
+                    $out .= $am[0];
+                    $pos += strlen($am[0]);
+                } elseif (preg_match('/^\s+([a-zA-Z_][a-zA-Z0-9_]*)/', $rest, $am) === 1 && ! in_array(strtoupper($am[1]), $clauseStopWords, true)) {
+                    $out .= $am[0];
+                    $pos += strlen($am[0]);
+                }
+
+                while ($pos < $len && ctype_space($sql[$pos])) {
+                    $out .= $sql[$pos++];
+                }
+                if ($pos < $len && $sql[$pos] === ',') {
+                    $out .= $sql[$pos++];
+                    continue;
+                }
+                break;
+            }
+
+            $offset = $pos;
+        }
+
+        return $out.substr($sql, $offset);
+    }
+
+    private function isFunctionInternalFrom(string $sql, int $fromPos): bool
+    {
+        $depth = 0;
+        for ($i = $fromPos - 1; $i >= 0; $i--) {
+            $ch = $sql[$i];
+            if ($ch === ')') {
+                $depth++;
+            } elseif ($ch === '(') {
+                if ($depth === 0) {
+                    $beforeParen = rtrim(substr($sql, 0, $i));
+                    if (preg_match('/([a-zA-Z_]+)$/', $beforeParen, $fn) === 1) {
+                        return in_array(strtoupper($fn[1]), ['EXTRACT', 'TRIM', 'SUBSTRING'], true);
+                    }
+
+                    return false;
+                }
+                $depth--;
+            }
+        }
+
+        return false;
     }
 
     private function mapCastType(string $rawType): string
@@ -857,16 +1125,17 @@ class MysqlSandboxDriver
     }
 
     /**
-     * Inspect live session TEMPORARY TABLEs without querying INFORMATION_SCHEMA (which omits temp tables).
+     * Inspect live session sandbox tables without querying INFORMATION_SCHEMA.
      *
-     * @param  array<string, string>  $createdTables
+     * @param  array<string, array{real: string, physical: string}>  $createdTables
      * @return list<array{name: string, type: string, row_count: int, columns: list<array{name: string, type: string, pk: bool}>, sample_rows: list<list<mixed>>}>
      */
     private function inspectSchema(PDO $pdo, array $createdTables): array
     {
         $tables = [];
-        foreach ($createdTables as $name) {
-            $quoted = '`'.str_replace('`', '``', $name).'`';
+        foreach ($createdTables as $entry) {
+            $displayName = $entry['real'];
+            $quoted = '`'.str_replace('`', '``', $entry['physical']).'`';
 
             $cols = [];
             try {
@@ -889,7 +1158,7 @@ class MysqlSandboxDriver
             $sampleStmt->closeCursor();
 
             $tables[] = [
-                'name' => $name,
+                'name' => $displayName,
                 'type' => 'table',
                 'row_count' => $rowCount,
                 'columns' => $cols,

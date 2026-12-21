@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\College;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
+use App\Models\User;
 use App\Services\CollegeAssessmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,7 @@ class SuperAdminCollegeAssessmentController extends Controller
 
     public function index(): JsonResponse
     {
-        $assessments = CollegeAssessment::query()
+        $rows = CollegeAssessment::query()
             ->with([
                 'softSkillAssessment:id,slug,title,status,duration_minutes,pass_percentage',
                 'contest:id,slug,title,status,start_at,end_at',
@@ -34,8 +36,55 @@ class SuperAdminCollegeAssessmentController extends Controller
             ])
             ->withAvg('assignments as avg_overall_score', 'overall_score_percent')
             ->latest('id')
-            ->get()
-            ->map(fn (CollegeAssessment $a) => [
+            ->get();
+
+        $assessmentIds = $rows->pluck('id')->all();
+        $assignedCollegesByAssessment = $assessmentIds !== []
+            ? CollegeAssessmentAssignment::query()
+                ->join('users', 'users.id', '=', 'college_assessment_assignments.user_id')
+                ->whereIn('college_assessment_assignments.college_assessment_id', $assessmentIds)
+                ->whereNotNull('users.college_id')
+                ->select([
+                    'college_assessment_assignments.college_assessment_id as assessment_id',
+                    'users.college_id as college_id',
+                ])
+                ->distinct()
+                ->get()
+                ->groupBy('assessment_id')
+                ->map(fn ($items) => $items->pluck('college_id')->map(fn ($v) => (int) $v)->unique()->values()->all())
+            : collect();
+
+        $allCollegeIds = $rows
+            ->flatMap(function (CollegeAssessment $a) use ($assignedCollegesByAssessment) {
+                $scopeIds = array_map('intval', $a->target_scope['college_ids'] ?? []);
+                $assignedIds = $assignedCollegesByAssessment->get($a->id, []);
+
+                return array_merge($scopeIds, $assignedIds);
+            })
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $collegeMap = $allCollegeIds !== []
+            ? College::query()->whereIn('id', $allCollegeIds)->get(['id', 'name', 'short_code'])->keyBy('id')
+            : collect();
+
+        $assessments = $rows->map(function (CollegeAssessment $a) use ($assignedCollegesByAssessment, $collegeMap) {
+            $scopeIds = array_values(array_unique(array_filter(array_map('intval', $a->target_scope['college_ids'] ?? []))));
+            $resolvedIds = $scopeIds !== [] ? $scopeIds : ($assignedCollegesByAssessment->get($a->id, []));
+            $targetColleges = collect($resolvedIds)
+                ->map(fn (int $cid) => $collegeMap->get($cid))
+                ->filter()
+                ->values()
+                ->map(fn (College $c) => [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'short_code' => $c->short_code,
+                ])
+                ->all();
+
+            return [
                 'id' => $a->id,
                 'slug' => $a->slug,
                 'title' => $a->title,
@@ -47,6 +96,7 @@ class SuperAdminCollegeAssessmentController extends Controller
                 'enforce_sequence' => $a->enforce_sequence,
                 'passing_score_percent' => $a->passing_score_percent,
                 'target_scope' => $a->target_scope,
+                'target_colleges' => $targetColleges,
                 'include_soft_skills' => $a->include_soft_skills,
                 'soft_skill_weight' => $a->soft_skill_weight,
                 'soft_skill_assessment' => $a->softSkillAssessment,
@@ -61,7 +111,8 @@ class SuperAdminCollegeAssessmentController extends Controller
                 'completed_count' => (int) $a->completed_count,
                 'avg_overall_score' => $a->avg_overall_score !== null ? round((float) $a->avg_overall_score, 2) : null,
                 'created_at' => $a->created_at?->toIso8601String(),
-            ]);
+            ];
+        });
 
         return response()->json(['assessments' => $assessments]);
     }
@@ -136,6 +187,10 @@ class SuperAdminCollegeAssessmentController extends Controller
                 'id' => $a->id,
                 'user_id' => $a->user_id,
                 'status' => $a->status,
+                'abandoned_locked' => $a->isAbandonedLocked(),
+                'abandoned_lock_reason' => $a->abandoned_lock_reason,
+                'reaccess_granted' => $a->reaccess_granted_at !== null,
+                'reaccess_count' => (int) $a->reaccess_count,
                 'soft_skill_score_percent' => $a->soft_skill_score_percent,
                 'coding_points' => $a->coding_points,
                 'coding_max_points' => $a->coding_max_points,
@@ -195,6 +250,27 @@ class SuperAdminCollegeAssessmentController extends Controller
         ]);
     }
 
+    public function grantReaccess(Request $request, CollegeAssessment $collegeAssessment, User $user): JsonResponse
+    {
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('college_assessment_id', $collegeAssessment->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $updated = $this->service->grantReaccess($assignment, $request->user());
+
+        return response()->json([
+            'message' => "Re-access granted to {$user->name} for {$collegeAssessment->title}.",
+            'assignment' => [
+                'id' => $updated->id,
+                'status' => $updated->status,
+                'abandoned_locked' => $updated->isAbandonedLocked(),
+                'reaccess_granted' => $updated->reaccess_granted_at !== null,
+                'reaccess_count' => (int) $updated->reaccess_count,
+            ],
+        ]);
+    }
+
     public function unpublish(CollegeAssessment $collegeAssessment): JsonResponse
     {
         $unpublished = $this->service->unpublish($collegeAssessment);
@@ -223,7 +299,12 @@ class SuperAdminCollegeAssessmentController extends Controller
 
         $scope = $validated['target_scope'];
         $collegeAssessment->update(['target_scope' => $scope]);
-        $count = $this->service->syncTargetAssignments($collegeAssessment, $scope, (bool) ($validated['prune_unstarted'] ?? false));
+        $count = $this->service->syncTargetAssignments(
+            $collegeAssessment,
+            $scope,
+            (bool) ($validated['prune_unstarted'] ?? false),
+            notifyNew: $collegeAssessment->isPublished()
+        );
 
         return response()->json([
             'message' => "Synced {$count} target student(s).",

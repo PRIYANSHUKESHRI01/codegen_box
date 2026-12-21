@@ -171,6 +171,7 @@ export interface CoverageCollege {
 export interface CoverageDiscipline {
   discipline: CoreDiscipline;
   name: string;
+  department?: string | null;
   is_live: boolean;
   live_at: string | null;
   /** live = every college · pilot = only the colleges in `pilots` · off = nobody. */

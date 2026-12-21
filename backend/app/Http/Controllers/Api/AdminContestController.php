@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\College;
 use App\Models\CompanyRecommendedProblem;
 use App\Models\Contest;
@@ -16,6 +17,8 @@ use App\Services\ContestFinalizeService;
 use App\Services\ContestReportService;
 use App\Support\BranchAudience;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 /**
@@ -62,6 +65,11 @@ class AdminContestController extends Controller
 
     public function store(Request $request)
     {
+        $isSuperAdmin = (bool) $request->user()?->isSuperAdmin();
+        $allowedTypes = $isSuperAdmin
+            ? [Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_COMPANY, Contest::CONTEST_TYPE_TPO_MOCK]
+            : [Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_COMPANY];
+
         $validated = $request->validate([
             ...BranchAudience::rules(),
             'title' => ['required', 'string', 'max:255'],
@@ -69,14 +77,10 @@ class AdminContestController extends Controller
             'start_at' => ['required', 'date'],
             'end_at' => ['required', 'date', 'after:start_at'],
             'is_rated' => ['boolean'],
-            // `talent_pool` is retired: nobody needs to pass a special test to get into the Vault any more
-            // (the readiness score does that). Existing talent_pool contests keep working as ordinary ones.
-            'contest_type' => ['sometimes', Rule::in([Contest::CONTEST_TYPE_GENERAL, Contest::CONTEST_TYPE_COMPANY])],
+            'contest_type' => ['sometimes', Rule::in($allowedTypes)],
             'audience_scope' => ['sometimes', Rule::in(Contest::AUDIENCE_SCOPES)],
             'placement_drive_id' => ['required_if:contest_type,company', 'integer', 'exists:placement_drives,id'],
-            // Which colleges this contest targets: for `company` contests, subset
-            // of the drive's live-mapped colleges; for `general` contests with
-            // `audience_scope = college`, any selected platform colleges.
+            'owning_college_id' => ['required_if:contest_type,tpo_mock', 'nullable', 'integer', 'exists:colleges,id'],
             'college_ids' => ['required_if:audience_scope,college', 'array'],
             'college_ids.*' => ['integer'],
         ]);
@@ -87,6 +91,7 @@ class AdminContestController extends Controller
             : null;
         $companyId = null;
         $placementDriveId = null;
+        $owningCollegeId = null;
         $collegeIds = [];
 
         if ($contestType === Contest::CONTEST_TYPE_COMPANY) {
@@ -94,6 +99,8 @@ class AdminContestController extends Controller
             $companyId = $drive->company_id;
             $placementDriveId = $drive->id;
             $collegeIds = $this->validatedLiveCollegeIds($placementDriveId, $validated['college_ids'] ?? []);
+        } elseif ($contestType === Contest::CONTEST_TYPE_TPO_MOCK) {
+            $owningCollegeId = (int) $validated['owning_college_id'];
         } elseif ($audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
             $collegeIds = College::whereIn('id', $validated['college_ids'] ?? [])->pluck('id')->all();
             if ($collegeIds === []) {
@@ -109,12 +116,13 @@ class AdminContestController extends Controller
             'description' => $validated['description'] ?? null,
             'start_at' => $validated['start_at'],
             'end_at' => $validated['end_at'],
-            'is_rated' => $validated['is_rated'] ?? true,
+            'is_rated' => $contestType === Contest::CONTEST_TYPE_TPO_MOCK ? false : ($validated['is_rated'] ?? true),
             'status' => Contest::STATUS_DRAFT,
             'contest_type' => $contestType,
             'audience_scope' => $audienceScope,
             'company_id' => $companyId,
             'placement_drive_id' => $placementDriveId,
+            'owning_college_id' => $owningCollegeId,
             'created_by' => $request->user()->id,
             'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
         ]);
@@ -122,6 +130,8 @@ class AdminContestController extends Controller
         if ($contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
             $contest->colleges()->sync($collegeIds);
             $contest->load(['company:id,name,logo', 'colleges:id,name,short_code']);
+        } elseif ($contestType === Contest::CONTEST_TYPE_TPO_MOCK) {
+            $contest->load(['owningCollege:id,name,short_code']);
         }
 
         return response()->json([
@@ -182,7 +192,7 @@ class AdminContestController extends Controller
 
     public function update(Request $request, Contest $contest)
     {
-        $this->guardNotTpoMock($contest);
+        $this->guardNotTpoMock($request, $contest);
 
         $validated = $request->validate([
             ...BranchAudience::rules(),
@@ -192,7 +202,12 @@ class AdminContestController extends Controller
             'end_at' => ['sometimes', 'date', 'after:start_at'],
             'is_rated' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(Contest::STATUSES)],
+            'owning_college_id' => ['sometimes', 'nullable', 'integer', 'exists:colleges,id'],
         ]);
+
+        if ($contest->isTpoMock()) {
+            unset($validated['is_rated']);
+        }
 
         if (array_key_exists('branch_audience', $validated)) {
             $validated['branch_audience'] = BranchAudience::normalize($validated['branch_audience']);
@@ -200,7 +215,105 @@ class AdminContestController extends Controller
 
         $contest->update($validated);
 
-        return response()->json(['contest' => $contest->fresh()]);
+        if ($contest->isTpoMock()) {
+            ActivityLog::record($request->user(), 'Updated mock contest', 'Contest', $contest->title);
+        }
+
+        return response()->json([
+            'contest' => $contest->fresh(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code']),
+        ]);
+    }
+
+    public function destroy(Request $request, Contest $contest)
+    {
+        $this->guardNotTpoMock($request, $contest);
+
+        $isSuperAdmin = (bool) $request->user()?->isSuperAdmin();
+        if (! $isSuperAdmin && $contest->status !== Contest::STATUS_DRAFT && $contest->participants()->exists()) {
+            return response()->json([
+                'message' => 'Only draft contests (or contests with zero participants) can be deleted here.',
+            ], 422);
+        }
+
+        $title = $contest->title;
+        $type = $contest->contest_type;
+
+        DB::transaction(function () use ($contest): void {
+            $contest->contestSubmissions()->delete();
+            $contest->participants()->delete();
+            $contest->contestProblems()->delete();
+            $contest->colleges()->detach();
+            $contest->delete();
+        });
+
+        ActivityLog::record($request->user(), 'Deleted contest', 'Contest', $title, ['contest_type' => $type]);
+
+        return response()->json(['message' => "\"{$title}\" deleted."]);
+    }
+
+    public function duplicate(Request $request, Contest $contest)
+    {
+        $this->guardNotTpoMock($request, $contest);
+
+        $title = $contest->title.' (Copy)';
+        $copy = Contest::create([
+            'title' => $title,
+            'slug' => Contest::uniqueSlug($title),
+            'description' => $contest->description,
+            'start_at' => now()->addDays(7)->setTime(10, 0),
+            'end_at' => now()->addDays(7)->setTime(12, 0),
+            'is_rated' => $contest->isTpoMock() ? false : $contest->is_rated,
+            'status' => Contest::STATUS_DRAFT,
+            'contest_type' => $contest->contest_type,
+            'audience_scope' => $contest->audience_scope,
+            'company_id' => $contest->company_id,
+            'placement_drive_id' => $contest->placement_drive_id,
+            'owning_college_id' => $contest->owning_college_id,
+            'created_by' => $request->user()->id,
+            'branch_audience' => $contest->branch_audience,
+        ]);
+
+        if ($contest->colleges()->exists()) {
+            $copy->colleges()->sync($contest->colleges()->pluck('colleges.id')->all());
+        }
+
+        foreach ($contest->contestProblems()->orderBy('display_order')->get() as $cp) {
+            ContestProblem::create([
+                'contest_id' => $copy->id,
+                'problem_id' => $cp->problem_id,
+                'points' => $cp->points,
+                'display_order' => $cp->display_order,
+            ]);
+        }
+
+        ActivityLog::record($request->user(), 'Duplicated contest', 'Contest', $copy->title);
+
+        return response()->json([
+            'contest' => $copy->loadCount('participants')->load(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code']),
+        ], 201);
+    }
+
+    public function report(Contest $contest, ContestReportService $report)
+    {
+        return response()->json($report->detailedReport($contest));
+    }
+
+    public function downloadReport(Request $request, Contest $contest, ContestReportService $report)
+    {
+        $payload = $report->detailedReport($contest);
+        if (Schema::hasColumn('contests', 'last_report_exported_at')) {
+            $contest->forceFill(['last_report_exported_at' => now()])->save();
+        }
+        ActivityLog::record($request->user(), 'Downloaded contest report (CSV)', 'Contest', $contest->title);
+
+        $csv = $report->formatCsv($payload);
+        $safeSlug = preg_replace('/[^a-z0-9\-]+/i', '-', $contest->slug) ?: 'contest';
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"contest-report-{$safeSlug}.csv\"",
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 
     public function problems(Contest $contest)
@@ -215,7 +328,7 @@ class AdminContestController extends Controller
 
     public function storeProblem(Request $request, Contest $contest)
     {
-        $this->guardNotTpoMock($contest);
+        $this->guardNotTpoMock($request, $contest);
 
         $validated = $request->validate([
             'problem_id' => ['required', 'integer', 'exists:problems,id'],
@@ -257,13 +370,14 @@ class AdminContestController extends Controller
      * this problem — removing it after either point would silently corrupt
      * graded history for anyone who already attempted it.
      */
-    public function destroyProblem(Contest $contest, ContestProblem $contestProblem)
+    public function destroyProblem(Request $request, Contest $contest, ContestProblem $contestProblem)
     {
-        $this->guardNotTpoMock($contest);
+        $this->guardNotTpoMock($request, $contest);
 
         abort_unless($contestProblem->contest_id === $contest->id, 404);
 
-        if ($contest->hasStarted()) {
+        $isSuperAdmin = (bool) $request->user()?->isSuperAdmin();
+        if (! $isSuperAdmin && $contest->hasStarted()) {
             return response()->json(['message' => 'Cannot remove a problem after the contest has started.'], 422);
         }
 
@@ -282,9 +396,9 @@ class AdminContestController extends Controller
      * for scoring/rating regardless of which path invoked it. Safe to hit
      * more than once (idempotent via Contest::finalized_at).
      */
-    public function finalize(Contest $contest, ContestFinalizeService $service)
+    public function finalize(Request $request, Contest $contest, ContestFinalizeService $service)
     {
-        $this->guardNotTpoMock($contest);
+        $this->guardNotTpoMock($request, $contest);
 
         if (! $contest->hasEnded()) {
             return response()->json(['message' => 'This contest has not ended yet.'], 422);
@@ -294,14 +408,15 @@ class AdminContestController extends Controller
     }
 
     /**
-     * A tpo_mock contest belongs entirely to the owning college's TPO (see
-     * TpoContestController) — Mellow Ops can still see it in index() for
-     * oversight, but must never edit/publish/finalize someone else's
-     * private practice contest through this controller.
+     * A tpo_mock contest belongs primarily to the owning college's TPO,
+     * while SuperAdmin holds full override authority to edit, manage problems,
+     * finalize, duplicate, or delete any mock or platform contest.
      */
-    private function guardNotTpoMock(Contest $contest): void
+    private function guardNotTpoMock(Request $request, Contest $contest): void
     {
-        abort_if($contest->isTpoMock(), 403, 'This is a TPO mock contest — only its owning college can manage it.');
+        if ($contest->isTpoMock() && ! $request->user()?->isSuperAdmin()) {
+            abort(403, 'This is a TPO mock contest — only its owning college TPO or a Superadmin can manage it.');
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Calendar, CheckCircle2, ClipboardCheck, Code2, Lock, Mic, Sparkles } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { LaunchpadOverviewBanner } from "@/components/dashboard/home/LaunchpadOverviewBanner";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
@@ -53,6 +54,10 @@ export default function StudentAssessmentsPage() {
         </div>
       )}
 
+      <div className="mb-6">
+        <LaunchpadOverviewBanner enabled={status === "ready"} mode="assessments" />
+      </div>
+
       {standaloneAssessments.length === 0 ? (
         <div className="rounded-panel border border-dashed border-border-subtle bg-surface p-12 text-center">
           <ClipboardCheck className="mx-auto h-10 w-10 text-text-muted/60" />
@@ -75,12 +80,17 @@ export default function StudentAssessmentsPage() {
                     <span
                       className={cn(
                         "rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
-                        a.assignment_status === "completed" && "bg-emerald-500/15 text-emerald-700",
-                        a.assignment_status === "in_progress" && "bg-amber-500/15 text-amber-700",
-                        a.assignment_status === "assigned" && "bg-primary/10 text-primary"
+                        a.abandoned_locked && "bg-rose-500/15 text-rose-700",
+                        !a.abandoned_locked && a.assignment_status === "completed" && "bg-emerald-500/15 text-emerald-700",
+                        !a.abandoned_locked && a.assignment_status === "in_progress" && "bg-amber-500/15 text-amber-700",
+                        !a.abandoned_locked && a.assignment_status === "assigned" && "bg-primary/10 text-primary"
                       )}
                     >
-                      {a.assignment_status.replace("_", " ")}
+                      {a.abandoned_locked
+                        ? "Locked · Contact Admin"
+                        : a.reaccess_granted && a.assignment_status !== "completed"
+                          ? "Re-access Granted"
+                          : a.assignment_status.replace("_", " ")}
                     </span>
                     {a.overall_score_percent !== null && (
                       <span className="text-sm font-extrabold text-primary">

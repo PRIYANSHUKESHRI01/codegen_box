@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bell,
   Briefcase,
+  Building2,
   CheckCircle2,
   Clock,
   Code2,
@@ -28,16 +29,20 @@ import type {
   TargetScopeConfig,
   TargetStudentOption,
 } from "@/types/collegeAssessment";
+import { LaunchpadStudentProctoringGallery } from "./LaunchpadStudentProctoringGallery";
 
 interface Props {
   options: CollegeAssessmentBuilderOptions | null;
-  ensureOptions: () => Promise<CollegeAssessmentBuilderOptions | null>;
+  optionsError?: string | null;
+  ensureOptions: (force?: boolean) => Promise<CollegeAssessmentBuilderOptions | null>;
+  refreshNonce?: number;
   triggerToast: (msg: string, tone?: "success" | "error") => void;
 }
 
-export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast }: Props) {
+export function LaunchpadProgramsSection({ options, optionsError, ensureOptions, refreshNonce = 0, triggerToast }: Props) {
   const [programs, setPrograms] = useState<LaunchpadProgramSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusTab, setStatusTab] = useState<"all" | "published" | "draft" | "closed">("all");
 
   // Publish / Target Wizard Modal
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -55,6 +60,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
   const [matchingTotal, setMatchingTotal] = useState(0);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
 
   // Results & CSV Drawer
   const [resultsSlug, setResultsSlug] = useState<string | null>(null);
@@ -79,6 +85,43 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
   const [filterSearch, setFilterSearch] = useState("");
   const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedStudentRow, setSelectedStudentRow] = useState<LaunchpadResultRow | null>(null);
+  const [grantingReaccessKey, setGrantingReaccessKey] = useState<string | null>(null);
+
+  const handleGrantReaccess = async (
+    userId: number,
+    collegeAssessmentId: number,
+    studentName: string | null | undefined,
+    slotNum: number
+  ) => {
+    if (!resultsSlug) return;
+    const key = `${userId}:${collegeAssessmentId}`;
+    try {
+      setGrantingReaccessKey(key);
+      const res = await api.post<{ message: string }>(
+        `/superadmin/launchpad-programs/${encodeURIComponent(resultsSlug)}/students/${userId}/reaccess/${collegeAssessmentId}`
+      );
+      triggerToast(res.message || `Re-access granted to ${studentName || "student"} for Assessment ${slotNum}.`, "success");
+      await loadResults(resultsSlug);
+      setSelectedStudentRow((prev) => {
+        if (!prev || prev.student.id !== userId) return prev;
+        const slotKey = `assessment_${slotNum}` as "assessment_1" | "assessment_2" | "assessment_3";
+        return {
+          ...prev,
+          [slotKey]: {
+            ...prev[slotKey],
+            abandoned_locked: false,
+            abandoned_lock_reason: null,
+            reaccess_granted: true,
+            reaccess_count: (prev[slotKey].reaccess_count ?? 0) + 1,
+          },
+        };
+      });
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to grant re-access.", "error");
+    } finally {
+      setGrantingReaccessKey(null);
+    }
+  };
 
   const loadPrograms = useCallback(async () => {
     try {
@@ -93,8 +136,8 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
   }, [triggerToast]);
 
   useEffect(() => {
-    loadPrograms();
-  }, [loadPrograms]);
+    void loadPrograms();
+  }, [loadPrograms, refreshNonce]);
 
   useEffect(() => {
     if (!wizardOpen) return;
@@ -130,8 +173,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
     };
   }, [wizardOpen, collegeIds, departmentCodes, branchCodes, studentSearch]);
 
-  const openPublishWizard = async (program?: LaunchpadProgramSummary) => {
-    await ensureOptions();
+  const openPublishWizard = (program?: LaunchpadProgramSummary) => {
     if (program) {
       const scope: TargetScopeConfig = program.target_scope ?? {};
       setWizardProgramSlug(program.slug);
@@ -155,6 +197,9 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
       setUserIds([]);
     }
     setWizardOpen(true);
+    if (!options) {
+      void ensureOptions();
+    }
   };
 
   const handlePublishWizardSubmit = async () => {
@@ -203,41 +248,53 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
 
   const handleRemind = async (slug: string) => {
     try {
+      setBusyActionKey(`remind:${slug}`);
       const res = await api.post<{ message: string }>(`/superadmin/launchpad-programs/${slug}/remind`);
       triggerToast(res.message, "success");
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to send deadline reminder.", "error");
+    } finally {
+      setBusyActionKey(null);
     }
   };
 
   const handleClose = async (slug: string) => {
     try {
+      setBusyActionKey(`close:${slug}`);
       await api.post(`/superadmin/launchpad-programs/${slug}/close`);
       triggerToast("Campaign closed.", "success");
       await loadPrograms();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to close campaign.", "error");
+    } finally {
+      setBusyActionKey(null);
     }
   };
 
   const handleUnpublish = async (slug: string) => {
     try {
+      setBusyActionKey(`unpublish:${slug}`);
       const res = await api.post<{ message: string }>(`/superadmin/launchpad-programs/${slug}/unpublish`);
       triggerToast(res.message, "success");
       await loadPrograms();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to unpublish campaign.", "error");
+    } finally {
+      setBusyActionKey(null);
     }
   };
 
   const handleDelete = async (slug: string) => {
     if (!window.confirm("Delete this unstarted Launchpad campaign?")) return;
     try {
+      setBusyActionKey(`delete:${slug}`);
       await api.delete(`/superadmin/launchpad-programs/${slug}`);
       triggerToast("Campaign deleted.", "success");
       await loadPrograms();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Unable to delete campaign.", "error");
+    } finally {
+      setBusyActionKey(null);
     }
   };
 
@@ -290,7 +347,9 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
     ) => {
       try {
         setResultsLoading(true);
-        await ensureOptions();
+        if (!options) {
+          void ensureOptions();
+        }
         const qs = buildResultsParams(overrides).toString();
         const res = await api.get<{
           program: LaunchpadProgramSummary;
@@ -363,22 +422,38 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
     return options.branches.filter((b) => departmentCodes.includes(b.department_code));
   }, [options, departmentCodes]);
 
+  const visiblePrograms = useMemo(() => {
+    if (statusTab === "all") return programs;
+    return programs.filter((p) => p.status === statusTab);
+  }, [programs, statusTab]);
+
+  const statusCounts = useMemo(
+    () => ({
+      all: programs.length,
+      published: programs.filter((p) => p.status === "published").length,
+      draft: programs.filter((p) => p.status === "draft").length,
+      closed: programs.filter((p) => p.status === "closed").length,
+    }),
+    [programs]
+  );
+
   return (
-    <div className="rounded-panel border border-indigo-500/30 bg-gradient-to-br from-indigo-500/[0.04] via-surface to-emerald-500/[0.04] p-5 shadow-subtle space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-50/45 via-surface to-emerald-50/30 p-6 shadow-[0_12px_32px_-12px_rgba(79,70,229,0.16),0_2px_8px_-2px_rgba(15,23,42,0.05)] space-y-5 transition-all duration-300 hover:shadow-[0_16px_38px_-14px_rgba(79,70,229,0.22),0_4px_12px_-2px_rgba(15,23,42,0.07)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500" />
+      <div className="relative flex flex-wrap items-start justify-between gap-4 pt-1">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-pill bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-indigo-700">
-              <Rocket className="h-3 w-3" /> Launchpad 2026 Campaign
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 shadow-sm">
+              <Rocket className="h-3.5 w-3.5" /> Launchpad 2026 Campaign
             </span>
-            <span className="inline-flex items-center gap-1 rounded-pill bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-              <Shuffle className="h-3 w-3" /> Set 1 / 2 / 3 Rotation &middot; Proctored
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700 shadow-sm">
+              <Shuffle className="h-3.5 w-3.5" /> Set 1 / 2 / 3 Rotation &middot; Dual-Cam Proctored
             </span>
           </div>
-          <h3 className="mt-1.5 text-base font-extrabold text-primary">
+          <h3 className="mt-2.5 text-lg font-extrabold tracking-tight text-primary">
             Mellow Vault Multi-Disciplinary Internship &amp; Launchpad Program 2026
           </h3>
-          <p className="text-xs text-text-muted max-w-3xl">
+          <p className="mt-1 text-xs leading-relaxed text-text-muted max-w-3xl">
             Publish 3 proctored assessments per track with automatic Set 1 / Set 2 / Set 3 rotation across college cohorts, 60%+ Readiness Score tracking, live student countdown timers (21 days Tech / 5 days Non-Tech), reminders, and CSV export.
           </p>
         </div>
@@ -386,34 +461,69 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
         <button
           type="button"
           onClick={() => openPublishWizard()}
-          className="inline-flex items-center gap-1.5 rounded-pill bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-pill bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_8px_20px_-4px_rgba(79,70,229,0.5)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_-4px_rgba(79,70,229,0.65)] hover:brightness-105 active:scale-[0.98]"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           New Launchpad Campaign
         </button>
       </div>
 
+      {!loading && programs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: "all", label: `All (${statusCounts.all})` },
+              { key: "published", label: `Published (${statusCounts.published})` },
+              { key: "draft", label: `Drafts (${statusCounts.draft})` },
+              { key: "closed", label: `Closed (${statusCounts.closed})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setStatusTab(t.key)}
+              className={cn(
+                "cursor-pointer rounded-pill border px-3 py-1 text-[11px] font-bold transition-all duration-150 active:scale-[0.98]",
+                statusTab === t.key
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-subtle"
+                  : "border-border-subtle bg-surface text-text-secondary hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <div className="p-6 text-center text-xs text-text-muted">Loading Launchpad programs...</div>
-      ) : programs.length === 0 ? (
+      ) : visiblePrograms.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border-subtle bg-surface/60 p-6 text-center text-xs text-text-muted">
-          Click &ldquo;New Launchpad Campaign&rdquo; to publish the Tech (21d) or Non-Tech (5d) campaign for a college cohort.
+          {programs.length === 0
+            ? 'Click "New Launchpad Campaign" to publish the Tech (21d) or Non-Tech (5d) campaign for a college cohort.'
+            : `No ${statusTab} Launchpad campaigns found.`}
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {programs.map((p) => {
+        <div className="grid gap-4 md:grid-cols-2">
+          {visiblePrograms.map((p) => {
             const isTech = p.track === "tech";
+            const colleges = p.target_colleges ?? [];
+            const branches = p.target_scope?.branch_codes ?? [];
+            const depts = p.target_scope?.department_codes ?? [];
             return (
               <div
                 key={p.id}
-                className="rounded-xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between gap-3"
+                className={cn(
+                  "group relative overflow-hidden rounded-xl border border-border-subtle border-t-2 bg-surface p-5 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] flex flex-col justify-between gap-4 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-indigo-500/40 hover:shadow-[0_14px_30px_-10px_rgba(79,70,229,0.2)]",
+                  isTech ? "border-t-violet-500" : "border-t-emerald-500"
+                )}
               >
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-[11px] font-extrabold uppercase",
-                        isTech ? "bg-violet-500/15 text-violet-700" : "bg-emerald-500/15 text-emerald-700"
+                        "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide",
+                        isTech ? "bg-violet-500/10 text-violet-700" : "bg-emerald-500/10 text-emerald-700"
                       )}
                     >
                       {isTech ? <Code2 className="h-3 w-3" /> : <Briefcase className="h-3 w-3" />}
@@ -421,31 +531,74 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                     </span>
                     <span
                       className={cn(
-                        "rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
+                        "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-[11px] font-bold uppercase",
                         p.status === "published" && "bg-emerald-500/15 text-emerald-700",
                         p.status === "draft" && "bg-amber-500/15 text-amber-700",
                         p.status === "closed" && "bg-slate-500/15 text-slate-600"
                       )}
                     >
+                      {p.status === "published" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                      )}
                       {p.status}
                     </span>
                   </div>
 
-                  <div className="text-sm font-extrabold text-primary">{p.title}</div>
-                  {p.subtitle && <p className="text-[11px] text-text-muted">{p.subtitle}</p>}
+                  <div>
+                    <div className="text-sm font-extrabold leading-snug text-primary">{p.title}</div>
+                    {p.subtitle && <p className="mt-0.5 text-[11px] text-text-muted">{p.subtitle}</p>}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border-subtle bg-elevated/60 px-3 py-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-bold text-text-secondary">
+                      <Building2 className="h-3.5 w-3.5 text-indigo-600" />
+                      {p.status === "published" ? "Published for:" : "Target Colleges:"}
+                    </span>
+                    {colleges.length > 0 ? (
+                      colleges.map((c) => (
+                        <span
+                          key={c.id}
+                          className="rounded-pill bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                        >
+                          {c.name}
+                          {c.short_code ? ` (${c.short_code})` : ""}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="rounded-pill bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted border border-border-subtle">
+                        {p.status === "draft" ? "Not targeted yet" : "All Matching Colleges"}
+                      </span>
+                    )}
+                    {depts.length > 0 && (
+                      <span className="text-[10px] text-text-muted">&middot; Depts: {depts.join(", ")}</span>
+                    )}
+                    {branches.length > 0 && (
+                      <span className="text-[10px] text-text-muted">&middot; Branches: {branches.join(", ")}</span>
+                    )}
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-muted">
                     <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="h-3 w-3 text-emerald-600" /> 3 Proctored Assessments
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> 3 Proctored Assessments
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-indigo-600" /> {p.duration_days}d Window &middot; {p.min_readiness_percent}% Readiness Gate
+                      <Clock className="h-3.5 w-3.5 text-indigo-600" /> {p.duration_days}d Window &middot; {p.min_readiness_percent}% Readiness Gate
                     </span>
                   </div>
 
-                  <div className="text-[11px] text-text-secondary">
-                    Enrolled: <strong>{p.enrolled_count}</strong> &middot; In Progress:{" "}
-                    <strong>{p.in_progress_count}</strong> &middot; Completed: <strong>{p.completed_count}</strong>
+                  <div className="grid grid-cols-3 gap-2 tabular-nums">
+                    <div className="rounded-lg border border-border-subtle bg-elevated/50 px-2.5 py-2 text-center">
+                      <div className="text-[10px] font-semibold text-text-muted">Enrolled</div>
+                      <div className="text-sm font-extrabold text-primary">{p.enrolled_count}</div>
+                    </div>
+                    <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/[0.06] px-2.5 py-2 text-center">
+                      <div className="text-[10px] font-semibold text-indigo-700">In Progress</div>
+                      <div className="text-sm font-extrabold text-indigo-700">{p.in_progress_count}</div>
+                    </div>
+                    <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-2.5 py-2 text-center">
+                      <div className="text-[10px] font-semibold text-emerald-700">Completed</div>
+                      <div className="text-sm font-extrabold text-emerald-700">{p.completed_count}</div>
+                    </div>
                   </div>
                 </div>
 
@@ -453,7 +606,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                   <button
                     type="button"
                     onClick={() => openPublishWizard(p)}
-                    className="inline-flex items-center gap-1 rounded-pill bg-primary px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-primary px-3 py-1.5 text-[11px] font-bold text-white shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-sm active:scale-[0.98]"
                   >
                     <CheckCircle2 className="h-3 w-3" />
                     {p.status === "draft"
@@ -465,7 +618,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                   <button
                     type="button"
                     onClick={() => openResults(p.slug)}
-                    className="inline-flex items-center gap-1 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-primary hover:bg-surface-hover"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 hover:shadow-subtle active:scale-[0.98]"
                   >
                     <Users className="h-3 w-3" />
                     Scorecard &amp; CSV
@@ -473,9 +626,11 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                   {p.status !== "draft" && (
                     <button
                       type="button"
+                      disabled={busyActionKey !== null}
                       onClick={() => handleUnpublish(p.slug)}
-                      className="rounded-pill border border-slate-500/40 bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-text-secondary hover:bg-surface-hover"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-slate-500/40 bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-text-secondary transition-all duration-150 hover:border-slate-500/70 hover:bg-surface-hover hover:text-primary active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                     >
+                      {busyActionKey === `unpublish:${p.slug}` && <Loader2 className="h-3 w-3 animate-spin" />}
                       Unpublish
                     </button>
                   )}
@@ -483,28 +638,32 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                     <>
                       <button
                         type="button"
+                        disabled={busyActionKey !== null}
                         onClick={() => handleRemind(p.slug)}
-                        className="inline-flex items-center gap-1 rounded-pill border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-500/20"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] font-bold text-indigo-700 transition-all duration-150 hover:border-indigo-500/60 hover:bg-indigo-500/20 hover:shadow-subtle active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <Bell className="h-3 w-3" />
+                        {busyActionKey === `remind:${p.slug}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bell className="h-3 w-3" />}
                         Remind Pending
                       </button>
                       <button
                         type="button"
+                        disabled={busyActionKey !== null}
                         onClick={() => handleClose(p.slug)}
-                        className="rounded-pill border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 hover:bg-amber-500/10"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 transition-all duration-150 hover:border-amber-500/70 hover:bg-amber-500/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                       >
+                        {busyActionKey === `close:${p.slug}` && <Loader2 className="h-3 w-3 animate-spin" />}
                         Close
                       </button>
                     </>
                   )}
                   <button
                     type="button"
+                    disabled={busyActionKey !== null}
                     onClick={() => handleDelete(p.slug)}
-                    className="rounded-pill border border-rose-500/30 p-1.5 text-rose-600 hover:bg-rose-500/10"
+                    className="cursor-pointer rounded-pill border border-rose-500/30 p-1.5 text-rose-600 transition-all duration-150 hover:border-rose-500/60 hover:bg-rose-500/15 hover:text-rose-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                     title="Delete unstarted campaign"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {busyActionKey === `delete:${p.slug}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </div>
@@ -514,7 +673,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
       )}
 
       {/* PUBLISH & ROTATION WIZARD MODAL */}
-      {wizardOpen && options && (
+      {wizardOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
@@ -529,11 +688,35 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
               <button
                 type="button"
                 onClick={() => setWizardOpen(false)}
-                className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover"
+                className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {!options ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center">
+                {optionsError ? (
+                  <>
+                    <p className="text-xs font-bold text-rose-600">{optionsError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void ensureOptions(true)}
+                      className="cursor-pointer rounded-pill bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white transition-all hover:bg-indigo-700"
+                    >
+                      Retry Loading Colleges &amp; Branches
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                    <p className="text-xs font-semibold text-text-muted">
+                      Loading colleges, departments, branches &amp; student cohorts...
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
 
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {/* Step 1: Ask Tech vs Non-Tech before Publish */}
@@ -551,7 +734,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                     className={cn(
                       "rounded-xl border p-4 text-left transition",
                       wizardTrack === "tech"
-                        ? "border-violet-500 bg-violet-500/10 shadow-xs"
+                        ? "border-violet-500 bg-violet-500/10 shadow-subtle"
                         : "border-border-subtle hover:bg-surface-hover"
                     )}
                   >
@@ -573,7 +756,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                     className={cn(
                       "rounded-xl border p-4 text-left transition",
                       wizardTrack === "non_tech"
-                        ? "border-emerald-500 bg-emerald-500/10 shadow-xs"
+                        ? "border-emerald-500 bg-emerald-500/10 shadow-subtle"
                         : "border-border-subtle hover:bg-surface-hover"
                     )}
                   >
@@ -827,20 +1010,21 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                 </div>
               </div>
             </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setWizardOpen(false)}
-                className="rounded-pill border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+                className="cursor-pointer rounded-pill border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary transition-all duration-150 hover:bg-surface-hover hover:text-primary active:scale-[0.98]"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !options}
                 onClick={handlePublishWizardSubmit}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-indigo-600 px-5 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-indigo-600 px-5 py-2 text-xs font-extrabold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Publish Campaign &amp; Start Countdown
@@ -868,7 +1052,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                   type="button"
                   disabled={exportingCsv}
                   onClick={() => void handleExportCsv()}
-                  className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {exportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                   Export Program CSV
@@ -879,7 +1063,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                     setSelectedStudentRow(null);
                     setResultsSlug(null);
                   }}
-                  className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover"
+                  className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1059,6 +1243,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                         <th className="p-3">Assessment 2</th>
                         <th className="p-3">Assessment 3</th>
                         <th className="p-3">Avg</th>
+                        <th className="p-3">Proctoring</th>
                         <th className="p-3">Qualified</th>
                         <th className="p-3 text-right">Individual</th>
                       </tr>
@@ -1089,11 +1274,21 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                           </td>
                           {[row.assessment_1, row.assessment_2, row.assessment_3].map((slot, idx) => (
                             <td key={idx} className="p-3">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono text-[10px] text-indigo-600">Set {slot.set}</span>
                                 {slot.blocked_by_proctoring && (
                                   <span className="rounded bg-rose-500/15 px-1 py-0.5 text-[9px] font-bold text-rose-700">
                                     Blocked
+                                  </span>
+                                )}
+                                {slot.abandoned_locked && (
+                                  <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-700">
+                                    Exited · Locked
+                                  </span>
+                                )}
+                                {!slot.abandoned_locked && slot.reaccess_granted && slot.status !== "completed" && (
+                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                    Re-access Ready
                                   </span>
                                 )}
                               </div>
@@ -1107,10 +1302,40 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                                 {slot.coding_score_percent !== null && <span>Code:{slot.coding_score_percent}%</span>}
                                 {slot.interview_score_percent !== null && <span>AI:{slot.interview_score_percent}%</span>}
                               </div>
+                              {slot.abandoned_locked && row.student.id && slot.college_assessment_id && (
+                                <button
+                                  type="button"
+                                  disabled={grantingReaccessKey === `${row.student.id}:${slot.college_assessment_id}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleGrantReaccess(
+                                      row.student.id as number,
+                                      slot.college_assessment_id as number,
+                                      row.student.name,
+                                      idx + 1
+                                    );
+                                  }}
+                                  className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-500/20 disabled:opacity-50"
+                                >
+                                  {grantingReaccessKey === `${row.student.id}:${slot.college_assessment_id}`
+                                    ? "Unlocking..."
+                                    : "Grant Re-access"}
+                                </button>
+                              )}
                             </td>
                           ))}
                           <td className="p-3 font-extrabold text-primary">
                             {row.program_avg_score !== null ? `${row.program_avg_score}%` : "—"}
+                          </td>
+                          <td className="p-3 text-[11px]">
+                            <div className="font-semibold text-primary">
+                              Front:{row.total_front_photos ?? 0} · Back:{row.total_back_photos ?? 0}
+                            </div>
+                            {((row.total_suspicious_photos ?? 0) > 0 || (row.total_violations ?? 0) > 0) && (
+                              <div className="text-[10px] font-bold text-rose-600">
+                                Susp:{row.total_suspicious_photos ?? 0} · Viol:{row.total_violations ?? 0}
+                              </div>
+                            )}
                           </td>
                           <td className="p-3">
                             {row.fully_qualified ? (
@@ -1128,7 +1353,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                               <button
                                 type="button"
                                 onClick={() => setSelectedStudentRow(row)}
-                                className="rounded-md border border-border-subtle bg-surface-muted px-2 py-1 text-[11px] font-bold text-primary hover:bg-surface-hover"
+                                className="cursor-pointer rounded-md border border-border-subtle bg-surface-muted px-2 py-1 text-[11px] font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 active:scale-[0.98]"
                               >
                                 Details
                               </button>
@@ -1137,7 +1362,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                                 disabled={exportingCsv}
                                 title="Export this student's Launchpad CSV"
                                 onClick={() => void handleExportCsv(row.student.id, row.student.name)}
-                                className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-bold text-emerald-700 transition-all duration-150 hover:border-emerald-500/60 hover:bg-emerald-500/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Download className="h-3 w-3" />
                                 CSV
@@ -1158,7 +1383,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
       {/* INDIVIDUAL STUDENT LAUNCHPAD SCORECARD MODAL */}
       {resultsSlug && selectedStudentRow && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4">
-          <div className="w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-2xl">
+          <div className="w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-6 py-4">
               <div>
                 <h4 className="text-base font-extrabold text-primary">
@@ -1178,7 +1403,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                   type="button"
                   disabled={exportingCsv}
                   onClick={() => void handleExportCsv(selectedStudentRow.student.id, selectedStudentRow.student.name)}
-                  className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {exportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                   Export Student CSV
@@ -1186,7 +1411,7 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                 <button
                   type="button"
                   onClick={() => setSelectedStudentRow(null)}
-                  className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover"
+                  className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1243,12 +1468,40 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                         <span className="rounded-pill bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700">
                           Blocked · 0%
                         </span>
+                      ) : slot.abandoned_locked ? (
+                        <span className="rounded-pill bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                          Exited · Locked
+                        </span>
                       ) : (
                         <span className="rounded-pill bg-surface px-2 py-0.5 text-[10px] font-bold text-text-secondary capitalize border border-border-subtle">
                           {slot.status.replace("_", " ")}
                         </span>
                       )}
                     </div>
+                    {slot.abandoned_locked && selectedStudentRow.student.id && slot.college_assessment_id && (
+                      <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold text-rose-700 leading-tight">
+                          {slot.abandoned_lock_reason || "Student exited mid-sitting."}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={grantingReaccessKey === `${selectedStudentRow.student.id}:${slot.college_assessment_id}`}
+                          onClick={() =>
+                            void handleGrantReaccess(
+                              selectedStudentRow.student.id as number,
+                              slot.college_assessment_id as number,
+                              selectedStudentRow.student.name,
+                              idx + 1
+                            )
+                          }
+                          className="shrink-0 cursor-pointer rounded-pill bg-indigo-600 px-3 py-1 text-[10px] font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          {grantingReaccessKey === `${selectedStudentRow.student.id}:${slot.college_assessment_id}`
+                            ? "Unlocking..."
+                            : "Grant Re-access"}
+                        </button>
+                      </div>
+                    )}
 
                     <div className="border-t border-border-subtle pt-2.5 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between">
@@ -1257,10 +1510,12 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                           {slot.soft_skill_score_percent !== null ? `${slot.soft_skill_score_percent}%` : "—"}
                         </span>
                       </div>
-                      {slot.coding_score_percent !== null && (
+                      {(resultsProgram?.track === "tech" || slot.coding_score_percent !== null) && (
                         <div className="flex items-center justify-between">
                           <span className="text-text-muted">Coding Round</span>
-                          <span className="font-bold text-primary">{slot.coding_score_percent}%</span>
+                          <span className="font-bold text-primary">
+                            {slot.coding_score_percent !== null ? `${slot.coding_score_percent}%` : "—"}
+                          </span>
                         </div>
                       )}
                       <div className="flex items-center justify-between">
@@ -1275,10 +1530,24 @@ export function LaunchpadProgramsSection({ options, ensureOptions, triggerToast 
                           {slot.overall_score_percent !== null ? `${slot.overall_score_percent}%` : "—"}
                         </span>
                       </div>
+                      <div className="flex items-center justify-between pt-1 text-[10px] text-text-muted">
+                        <span>Front:{slot.front_photos ?? 0} · Back:{slot.back_photos ?? 0}</span>
+                        {(slot.violations_count ?? 0) > 0 && (
+                          <span className="font-bold text-rose-600">Violations:{slot.violations_count}</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
+
+              {selectedStudentRow.student.id && (
+                <LaunchpadStudentProctoringGallery
+                  programSlug={resultsSlug}
+                  track={resultsProgram?.track ?? "tech"}
+                  studentId={selectedStudentRow.student.id}
+                />
+              )}
             </div>
           </div>
         </div>

@@ -142,7 +142,7 @@ export function InterviewRoom(props: InterviewRoomProps) {
 
       <header className="relative z-10 flex items-center gap-x-5 gap-y-3 px-5 pb-1 pt-4 sm:px-8 sm:pt-5">
         <div className="flex shrink-0 items-center gap-3">
-          <Wordmark className="text-xl sm:text-2xl" />
+          <Wordmark withCap className="text-xl sm:text-2xl" />
           <span className="hidden h-6 w-px bg-border-strong sm:block" aria-hidden />
           <div className="hidden min-w-0 sm:block">
             <p className="text-2xs font-extrabold leading-tight text-primary">{sessionLabel}</p>

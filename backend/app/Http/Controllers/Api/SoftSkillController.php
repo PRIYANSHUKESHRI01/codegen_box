@@ -173,6 +173,10 @@ class SoftSkillController extends Controller
     {
         abort_unless($softSkillAssessment->isPublished() && $softSkillAssessment->isVisibleToUser($request->user()), 404);
 
+        if ($softSkillAssessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT) {
+            app(CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'soft_skills', $softSkillAssessment->id);
+        }
+
         $completedSessions = SoftSkillSession::where('soft_skill_assessment_id', $softSkillAssessment->id)
             ->where('user_id', $request->user()->id)
             ->where('status', SoftSkillSession::STATUS_COMPLETED)
@@ -184,14 +188,15 @@ class SoftSkillController extends Controller
             ->first();
 
         $isPlacementDrive = $softSkillAssessment->isPlacementDriveAssessment($request->user());
+        $isCollegeAssessment = $softSkillAssessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
 
         return response()->json([
             'assessment' => $this->summaries(collect([$softSkillAssessment]), $request->user(), $sets)[0],
             'in_progress_session_id' => $inProgressSession?->id,
             'completed_session_ids' => $completedSessions->pluck('id'),
-            // Placement drives always enforce full camera + fullscreen + dual-phone proctoring;
+            // Placement drives and Launchpad / College assessments always enforce full camera + fullscreen + dual-phone proctoring;
             // practice Soft Skills follow config('proctoring.soft_skills_enabled') without dual phone camera.
-            'proctoring_required' => $isPlacementDrive || (bool) config('proctoring.soft_skills_enabled', true),
+            'proctoring_required' => $isPlacementDrive || $isCollegeAssessment || (bool) config('proctoring.soft_skills_enabled', true),
             'dual_camera_required' => $softSkillAssessment->requiresDualCameraProctoring($request->user()),
         ]);
     }
@@ -205,6 +210,10 @@ class SoftSkillController extends Controller
     public function start(Request $request, SoftSkillAssessment $softSkillAssessment)
     {
         abort_unless($softSkillAssessment->isPublished() && $softSkillAssessment->isVisibleToUser($request->user()), 404);
+
+        if ($softSkillAssessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT) {
+            app(CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'soft_skills', $softSkillAssessment->id);
+        }
 
         $existing = SoftSkillSession::where('soft_skill_assessment_id', $softSkillAssessment->id)
             ->where('user_id', $request->user()->id)
@@ -234,6 +243,12 @@ class SoftSkillController extends Controller
 
         $assessmentQuestions = $softSkillAssessment->assessmentQuestions()->orderBy('display_order')->get();
         abort_if($assessmentQuestions->isEmpty(), 422, 'This assessment has no questions yet.');
+
+        // Shuffle question order per student on Campus / Launchpad assessments so adjacent
+        // students landing on the same set never receive identical question numbering.
+        if ($softSkillAssessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT && $assessmentQuestions->count() > 1) {
+            $assessmentQuestions = $assessmentQuestions->shuffle()->values();
+        }
 
         $session = SoftSkillSession::create([
             'soft_skill_assessment_id' => $softSkillAssessment->id,
@@ -297,7 +312,6 @@ class SoftSkillController extends Controller
         // Grading itself lives in SoftSkillGradingService so a proctoring
         // lock (SoftSkillProctoringService) scores an attempt identically.
         $graded = $grader->finalize($softSkillSession);
-        VaultPhonePairSession::expireAllForSoftSkillSession($graded->id);
 
         $assessmentSlug = $validated['assessment_slug'] ?? null;
         $campusDriveSlug = $validated['campus_drive_slug'] ?? null;
@@ -340,6 +354,10 @@ class SoftSkillController extends Controller
         $next = null;
         if ($assessmentSlug) {
             $next = $this->resolveNextLaunchpadStage($request->user(), $graded, $assessmentSlug);
+        }
+
+        if ($next === null || ! in_array($next['next_stage'] ?? null, ['coding', 'interview'], true)) {
+            VaultPhonePairSession::expireAllForSoftSkillSession($graded->id, $request->user()->id, $graded->soft_skill_assessment_id);
         }
 
         return response()->json([
@@ -388,12 +406,19 @@ class SoftSkillController extends Controller
         $updates = [
             'soft_skill_session_id' => $graded->id,
             'soft_skill_score_percent' => (float) $graded->score_percent,
+            'reaccess_granted_at' => null,
+            'last_heartbeat_at' => now(),
         ];
         if ($assignment->started_at === null) {
             $updates['started_at'] = $graded->started_at ?? now();
         }
         if ($assignment->status === CollegeAssessmentAssignment::STATUS_ASSIGNED) {
             $updates['status'] = CollegeAssessmentAssignment::STATUS_IN_PROGRESS;
+        }
+
+        $assessmentService = app(CollegeAssessmentService::class);
+        if ($assessment->include_coding || $assessment->include_interview) {
+            $assessmentService->markHandoffActive($assignment);
         }
 
         if ($assessment->include_coding && $assessment->contest) {
@@ -405,21 +430,51 @@ class SoftSkillController extends Controller
             $updates['contest_participant_id'] = $participant->id;
             $assignment->update($updates);
 
-            $firstProblemId = $contest->contestProblems()->orderBy('display_order')->value('id');
+            $handoffPair = VaultPhonePairSession::retargetForHandoff(
+                userId: $user->id,
+                fromSurface: VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                fromTargetId: $graded->soft_skill_assessment_id,
+                toSurface: VaultPhonePairSession::SURFACE_CONTEST,
+                toAttributes: [
+                    'contest_id' => $contest->id,
+                    'contest_participant_id' => $participant->id,
+                ],
+            );
+            if ($handoffPair === null) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($graded->id, $user->id, $graded->soft_skill_assessment_id);
+            }
+
+            $firstProblemId = $contest->orderedProblemsFor($user)->first()?->id;
 
             return [
                 'next_stage' => 'coding',
                 'contest_slug' => $contest->slug,
                 'first_problem_id' => $firstProblemId,
+                'handoff_pair_token' => $handoffPair?->pair_token,
             ];
         }
 
         $assignment->update($updates);
 
         if ($assessment->include_interview && $assessment->interview) {
+            $handoffPair = VaultPhonePairSession::retargetForHandoff(
+                userId: $user->id,
+                fromSurface: VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                fromTargetId: $graded->soft_skill_assessment_id,
+                toSurface: VaultPhonePairSession::SURFACE_INTERVIEW,
+                toAttributes: [
+                    'interview_id' => $assessment->interview->id,
+                    'interview_session_id' => null,
+                ],
+            );
+            if ($handoffPair === null) {
+                VaultPhonePairSession::expireAllForSoftSkillSession($graded->id, $user->id, $graded->soft_skill_assessment_id);
+            }
+
             return [
                 'next_stage' => 'interview',
                 'interview_slug' => $assessment->interview->slug,
+                'handoff_pair_token' => $handoffPair?->pair_token,
             ];
         }
 
@@ -591,11 +646,13 @@ class SoftSkillController extends Controller
             ? $this->isCampusDriveAssessment($session->user, (int) $session->soft_skill_assessment_id)
             : false;
         $isPlacementDrive = $isCampusDrive || $session->assessment->isPlacementDriveAssessment($session->user);
+        $isCollegeAssessment = $session->assessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
 
+        $perStudentOrder = $session->assessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
         $responses = $session->responses()
             ->with('assessmentQuestion.question:id,category,question_text,options')
             ->get()
-            ->sortBy(fn (SoftSkillResponse $r) => $r->assessmentQuestion->display_order)
+            ->sortBy(fn (SoftSkillResponse $r) => $perStudentOrder ? $r->id : $r->assessmentQuestion->display_order)
             ->values();
 
         return [
@@ -612,7 +669,7 @@ class SoftSkillController extends Controller
                 'is_campus_drive' => $isCampusDrive,
                 'is_placement_drive' => $isPlacementDrive,
             ],
-            'proctoring_required' => $isPlacementDrive || (bool) config('proctoring.soft_skills_enabled', true),
+            'proctoring_required' => $isPlacementDrive || $isCollegeAssessment || (bool) config('proctoring.soft_skills_enabled', true),
             'dual_camera_required' => $session->assessment->requiresDualCameraProctoring($session->user),
             'questions' => $responses->map(fn (SoftSkillResponse $r) => [
                 'response_id' => $r->id,
@@ -628,10 +685,11 @@ class SoftSkillController extends Controller
     {
         $session->loadMissing('assessment', 'proctoringSession');
 
+        $perStudentOrder = $session->assessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
         $responses = $session->responses()
             ->with('assessmentQuestion.question')
             ->get()
-            ->sortBy(fn (SoftSkillResponse $r) => $r->assessmentQuestion->display_order)
+            ->sortBy(fn (SoftSkillResponse $r) => $perStudentOrder ? $r->id : $r->assessmentQuestion->display_order)
             ->values();
 
         return [

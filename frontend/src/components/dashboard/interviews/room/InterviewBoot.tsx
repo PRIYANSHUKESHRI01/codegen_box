@@ -21,7 +21,7 @@ export function InterviewBoot({ label = "Getting your interview ready" }: { labe
     <div role="status" aria-live="polite" className="relative flex min-h-screen flex-1 flex-col items-center justify-center overflow-hidden bg-background text-primary" data-testid="interview-boot">
       <RoomBackdrop />
       <div className="relative z-10 flex flex-col items-center gap-7">
-        <Wordmark className="text-2xl" />
+        <Wordmark withCap className="text-2xl" />
         <AptRunOrb mode="thinking" signal={signal} className="w-40 sm:w-48" />
         <div className="flex flex-col items-center gap-2 text-center">
           <p className="text-base font-extrabold tracking-tight text-primary">{label}</p>

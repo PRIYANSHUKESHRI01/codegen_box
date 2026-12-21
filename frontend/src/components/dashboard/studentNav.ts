@@ -76,7 +76,7 @@ export function buildStudentNav({
             href: "/dashboard/projects",
             icon: FlaskConical,
             matchPrefix: true,
-            ...(projectLabEnabled === false ? { locked: true } : { badge: "New", badgeTone: "new" as const }),
+            ...(projectLabEnabled === false ? { locked: true } : {}),
           },
         ]
       : []),

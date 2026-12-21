@@ -31,7 +31,8 @@ import { Wordmark } from "@/components/brand/Logo";
 import { RoomBackdrop } from "@/components/dashboard/interviews/room/RoomBackdrop";
 import { CameraTile } from "@/components/dashboard/interviews/room/CameraTile";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { api, ApiError } from "@/lib/api";
+import { api, API_URL, ApiError } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 import { prefetchContestProblem, seedContestProblems } from "@/lib/contestProblemPrefetch";
 import { warmUpEditor } from "@/lib/editorWarmup";
 import { toast } from "@/lib/toast";
@@ -69,6 +70,7 @@ interface AdvanceResponse {
   contest_slug?: string;
   first_problem_id?: number | null;
   interview_slug?: string;
+  handoff_pair_token?: string | null;
 }
 
 const CATEGORY_THEMES: Record<string, { bg: string; text: string; border: string }> = {
@@ -192,6 +194,62 @@ function SoftSkillSessionContent() {
 
   const prevPhoneLiveRef = useRef(false);
   const backCamBlockedRef = useRef(false);
+  const handedOffRef = useRef(false);
+  const abandonSentRef = useRef(false);
+  const hasEnteredLiveExamRef = useRef(false);
+
+  useEffect(() => {
+    if (isCampusFlow && (stage === "taking" || Boolean(overview?.in_progress_session_id))) {
+      hasEnteredLiveExamRef.current = true;
+    }
+  }, [isCampusFlow, stage, overview?.in_progress_session_id]);
+
+  const sendAssessmentAbandon = useCallback(
+    (reason = "Exited Soft Skills round mid-sitting") => {
+      if (!isCampusFlow || !assessmentSlug || !hasEnteredLiveExamRef.current || handedOffRef.current || abandonSentRef.current) {
+        return;
+      }
+      abandonSentRef.current = true;
+      const token = getToken?.() ?? null;
+      try {
+        if (typeof fetch === "function") {
+          void fetch(`${API_URL ?? ""}/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ reason }),
+          }).catch(() => undefined);
+        }
+      } catch {
+        /* ignore unload errors */
+      }
+    },
+    [isCampusFlow, assessmentSlug]
+  );
+
+  useEffect(() => {
+    if (!isCampusFlow || typeof window === "undefined") return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasEnteredLiveExamRef.current && !handedOffRef.current) {
+        e.preventDefault();
+        e.returnValue = "Exiting mid-assessment will lock your attempt until SuperAdmin grants re-access.";
+      }
+    };
+    const handlePageHide = () => {
+      sendAssessmentAbandon();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      sendAssessmentAbandon();
+    };
+  }, [isCampusFlow, sendAssessmentAbandon]);
   useEffect(() => {
     if (!dualCamEnabled) return;
     if (dualCam.isPhoneLive) {
@@ -392,6 +450,13 @@ function SoftSkillSessionContent() {
             }));
 
           if (next.next_stage === "coding" && next.contest_slug) {
+            handedOffRef.current = true;
+            if (typeof window !== "undefined") {
+              const carryToken = next.handoff_pair_token || dualCam.pairToken;
+              if (carryToken) {
+                window.sessionStorage.setItem(`aptrun:launchpad-pair:${assessmentSlug}`, carryToken);
+              }
+            }
             if (proctoredSessionId !== null) {
               if (proctoring.handOffSession) proctoring.handOffSession();
               else proctoring.endSession();
@@ -408,6 +473,13 @@ function SoftSkillSessionContent() {
           }
 
           if (next.next_stage === "interview" && next.interview_slug) {
+            handedOffRef.current = true;
+            if (typeof window !== "undefined") {
+              const carryToken = next.handoff_pair_token || dualCam.pairToken;
+              if (carryToken) {
+                window.sessionStorage.setItem(`aptrun:launchpad-pair:${assessmentSlug}`, carryToken);
+              }
+            }
             if (proctoredSessionId !== null) {
               if (proctoring.handOffSession) proctoring.handOffSession();
               else proctoring.endSession();
@@ -419,10 +491,12 @@ function SoftSkillSessionContent() {
             return;
           }
 
+          handedOffRef.current = true;
           if (proctoredSessionId !== null) proctoring.endSession();
           router.push(backHref);
           return;
         } catch {
+          handedOffRef.current = true;
           if (proctoredSessionId !== null) proctoring.endSession();
           router.push(backHref);
           return;
@@ -679,7 +753,11 @@ function SoftSkillSessionContent() {
                             ? "Placement Drive · Soft Skills"
                             : ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
                       </span>
-                      {overview.proctoring_required ? (
+                      {overview.dual_camera_required ? (
+                        <span className="text-3xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3" /> Dual-Phone Camera &amp; Screen Proctored
+                        </span>
+                      ) : overview.proctoring_required ? (
                         <span className="text-3xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1">
                           <ShieldCheck className="w-3 h-3" /> Camera &amp; Fullscreen Proctored
                         </span>
@@ -883,7 +961,20 @@ function SoftSkillSessionContent() {
             cameraStream={proctoring.cameraStream}
             candidateName={user?.name ?? ""}
             startLabel="Begin Assessment"
-            onLeave={() => router.push(resolvedBackHref)}
+            onLeave={async () => {
+              if (isCampusFlow && hasEnteredLiveExamRef.current) {
+                if (typeof window !== "undefined" && !window.confirm("Exiting now will lock this assessment until Admin/SuperAdmin grants re-access. Leave anyway?")) {
+                  return;
+                }
+                abandonSentRef.current = true;
+                await api
+                  .post(`/assessments/${encodeURIComponent(assessmentSlug)}/abandon`, {
+                    reason: "Exited Soft Skills round from proctoring gate",
+                  })
+                  .catch(() => undefined);
+              }
+              router.push(resolvedBackHref);
+            }}
             extraGateSlot={dualCamEnabled ? <VaultBackCameraCard dualCam={dualCam} subjectLabel="assessment" /> : undefined}
             extraGatePassed={!dualCamEnabled || dualCam.isPhoneLive}
             extraGatePendingText="Scan the QR code with your phone and connect your back camera before starting."
@@ -1235,7 +1326,7 @@ function TakingTest({
       {/* ── TOP INTERVIEW-ROOM STYLE HEADER ───────────────────────────────── */}
       <header className="flex items-center gap-x-4 gap-y-2 px-4 sm:px-8 pt-4 pb-2 shrink-0">
         <div className="flex shrink-0 items-center gap-3 min-w-0">
-          <Wordmark className="text-xl sm:text-2xl" />
+          <Wordmark withCap className="text-xl sm:text-2xl" />
           <span className="hidden h-6 w-px bg-border-strong sm:block" aria-hidden />
           <div className="hidden min-w-0 sm:block">
             <p className="text-2xs font-extrabold leading-tight text-primary truncate">

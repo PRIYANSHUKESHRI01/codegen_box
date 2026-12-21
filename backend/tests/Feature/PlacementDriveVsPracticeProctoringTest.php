@@ -290,14 +290,14 @@ class PlacementDriveVsPracticeProctoringTest extends TestCase
             ->assertStatus(428)
             ->assertJsonPath('code', 'back_camera_required');
 
-        // Launchpad AI interview vs Campus Drive AI Interview
+        // Launchpad AI interview & Campus Drive AI Interview both enforce dual-camera proctoring
         $launchpadInterview = Interview::create([
             'title' => 'Launchpad AI',
             'slug' => 'launchpad-ai',
             'interview_type' => Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT,
             'status' => Interview::STATUS_PUBLISHED,
         ]);
-        $this->assertFalse($launchpadInterview->requiresDualCameraProctoring());
+        $this->assertTrue($launchpadInterview->requiresDualCameraProctoring());
 
         $campusDriveInterview = Interview::create([
             'title' => 'Campus Drive AI Round',

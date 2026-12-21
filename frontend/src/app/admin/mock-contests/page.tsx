@@ -2,6 +2,7 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence } from "framer-motion";
 import {
   Swords,
@@ -60,6 +61,7 @@ import {
   HpStagger,
   HpStatCard,
   HpTabs,
+  hpBtn,
   hpInput,
   hpLabel,
   type HpTone,
@@ -323,13 +325,19 @@ export default function MockContestsPage() {
                   { id: "completed", label: "Completed", count: countOf(FILTER_PHASES.completed) },
                 ]}
               />
-              <HpSearch
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search mock contests"
-                aria-label="Search mock contests"
-                wrapperClassName="w-full sm:w-72"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href="/admin/mock-contests/results" className={hpBtn("secondary", "sm")}>
+                  <Trophy className="h-3.5 w-3.5" />
+                  All Contest Reports
+                </Link>
+                <HpSearch
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search mock contests"
+                  aria-label="Search mock contests"
+                  wrapperClassName="w-full sm:w-64"
+                />
+              </div>
             </div>
           </HpItem>
         )}
@@ -579,13 +587,16 @@ function MockContestCard({
 
       {/* Actions */}
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
+        <Link href={`/admin/mock-contests/results?slug=${encodeURIComponent(contest.slug)}`} className={hpBtn("secondary", "sm")}>
+          <Trophy className="h-3.5 w-3.5" />
+          Full Report
+        </Link>
         {/* Who registered, how they ranked, and — drilling in — their
-            actual per-problem code. Previously the only signal here was the
-            bare "N registered" count above. */}
+            actual per-problem code. */}
         <HpButton
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          leftIcon={<Trophy className="h-3.5 w-3.5" />}
+          leftIcon={<Users className="h-3.5 w-3.5" />}
           onClick={onParticipants}
           disabled={noParticipants}
           title={noParticipants ? "No one has registered yet" : undefined}

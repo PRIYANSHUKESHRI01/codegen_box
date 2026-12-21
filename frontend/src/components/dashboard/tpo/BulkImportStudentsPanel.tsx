@@ -23,6 +23,7 @@ import { DepartmentPicker, useCollegeDepartments } from "@/components/branches/D
 import { YearPicker } from "@/components/dashboard/tpo/YearPicker";
 import { BranchPicker } from "@/components/dashboard/tpo/BranchPicker";
 import { yearName } from "@/lib/studyYear";
+import { CredentialDeliveryTracker } from "./CredentialDeliveryTracker";
 import { HP_TONES, HpButton, HpCard, HpIconTile, HpPill, HpSkeleton, hpEase, type HpTone } from "@/components/portal/kit";
 import { HpFormError } from "@/components/portal/pipeline-kit";
 
@@ -82,6 +83,14 @@ interface ApiStudentImport {
   failed_rows: number;
   errors: ImportError[] | null;
   created_at: string;
+  email_stats?: {
+    tracked_users: number;
+    sent: number;
+    not_received: number;
+    failed: number;
+    activated: number;
+    batch_pending: number;
+  };
 }
 
 const STATUS_META: Record<ImportStatus, { label: string; icon: typeof Clock; className: string }> = {
@@ -109,7 +118,7 @@ function formatDate(iso: string) {
 }
 
 /** Fast client-side header check for CSV/TXT files so missing required columns fail instantaneously before upload. */
-async function validateCsvHeader(selectedFile: File): Promise<string | null> {
+async function validateCsvHeader(selectedFile: File, selectedYear: string): Promise<string | null> {
   const name = selectedFile.name.toLowerCase();
   if (!name.endsWith(".csv") && !name.endsWith(".txt")) return null;
   if (selectedFile.size === 0) return "The selected file is empty.";
@@ -123,8 +132,12 @@ async function validateCsvHeader(selectedFile: File): Promise<string | null> {
       .map((h) => h.replace(/^["']|["']$/g, "").trim().toLowerCase().replace(/[\s.\-/()%]+/g, "_").replace(/^_+|_+$/g, ""));
     const hasName = headers.some((h) => ["name", "full_name", "student_name"].includes(h));
     const hasEmail = headers.some((h) => ["email", "email_id", "email_address", "mail"].includes(h));
+    const hasYear = headers.some((h) => ["year", "study_year", "year_of_study", "graduation_year", "passout_year", "passing_out_year", "batch_year"].includes(h));
     if (!hasName || !hasEmail) {
-      return 'CSV must have "name" and "email" columns in the first row. Download the template above to check the format.';
+      return 'CSV must have "name" and "email" columns (plus "year" unless selected above). Download the 5-column template to check the format.';
+    }
+    if (!selectedYear && !hasYear) {
+      return 'CSV must include a "year" column (1st, 2nd, 3rd or 4th year), or select the students\' Year above.';
     }
   } catch {
     // Fall back to server validation if browser File.text() isn't supported.
@@ -209,6 +222,8 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
   const [activeImportId, setActiveImportId] = useState<number | null>(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [expandedErrorsId, setExpandedErrorsId] = useState<number | null>(null);
+  const [selectedImportForEmails, setSelectedImportForEmails] = useState<number | null>(null);
+  const [trackerRefreshKey, setTrackerRefreshKey] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -241,6 +256,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
         if (pollRef.current) clearInterval(pollRef.current);
         setActiveImportId(null);
         if (current.status !== "failed") {
+          setTrackerRefreshKey((k) => k + 1);
           onCompleted?.();
         }
       }
@@ -293,7 +309,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
       return;
     }
 
-    const csvIssue = await validateCsvHeader(file);
+    const csvIssue = await validateCsvHeader(file, year);
     if (csvIssue) {
       setUploadError(csvIssue);
       return;
@@ -368,7 +384,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <div className="min-w-0">
               <h3 className="text-15 font-bold tracking-tight text-primary">Bulk Import Students</h3>
               <p className="mt-0.5 max-w-xl text-2xs leading-relaxed text-text-muted">
-                Select department, year, and branch for {collegeName}, download the matching template, and upload the roster — each new student gets an emailed login automatically.
+                Simple 5-column sheet (<code className="font-mono">name</code>, <code className="font-mono">email</code>, <code className="font-mono">department</code>, <code className="font-mono">branch</code>, <code className="font-mono">year</code>) for {collegeName}. Only <span className="font-semibold text-primary">name, email &amp; year</span> are mandatory — students complete roll no, CGPA &amp; contact details after resetting their password on first login.
               </p>
             </div>
           </div>
@@ -572,6 +588,22 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           {imp.successful_rows} added
                         </span>
+                        {imp.email_stats && imp.email_stats.tracked_users > 0 && (
+                          <>
+                            <span className="tabular font-semibold text-text-secondary">
+                              {imp.email_stats.sent} emails sent
+                            </span>
+                            {imp.email_stats.not_received > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedImportForEmails(imp.id)}
+                                className="tabular inline-flex items-center gap-1 rounded-md font-semibold text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+                              >
+                                {imp.email_stats.not_received} not received — view &amp; re-send
+                              </button>
+                            )}
+                          </>
+                        )}
                         {imp.failed_rows > 0 && (
                           <button
                             type="button"
@@ -612,6 +644,15 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             </div>
           )}
         </div>
+
+        <CredentialDeliveryTracker
+          collegeId={collegeId}
+          collegeName={collegeName}
+          premium={true}
+          selectedImportId={selectedImportForEmails}
+          onSelectImportId={setSelectedImportForEmails}
+          refreshKey={trackerRefreshKey}
+        />
       </HpCard>
     );
   }
@@ -625,7 +666,7 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
             <span>Bulk Import Students</span>
           </h3>
           <p className="text-2xs text-text-muted mt-0.5">
-            Pick department, year, and branch for {collegeName}, download the tailored template, and upload — each new student gets an emailed login automatically.
+            Simple 5-column sheet (<code className="font-mono">name</code>, <code className="font-mono">email</code>, <code className="font-mono">department</code>, <code className="font-mono">branch</code>, <code className="font-mono">year</code>) for {collegeName}. Only <span className="font-semibold text-primary">name, email &amp; year</span> are mandatory — students complete their remaining profile details after resetting their password on first login.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -752,8 +793,22 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
                     </p>
                   </div>
                 ) : (
-                  <div className="mt-2.5 flex items-center gap-4 text-2xs">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-4 text-2xs">
                     <span className="text-status-success font-semibold">{imp.successful_rows} added</span>
+                    {imp.email_stats && imp.email_stats.tracked_users > 0 && (
+                      <>
+                        <span className="text-text-secondary font-semibold">{imp.email_stats.sent} emails sent</span>
+                        {imp.email_stats.not_received > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedImportForEmails(imp.id)}
+                            className="text-status-warning font-semibold hover:underline"
+                          >
+                            {imp.email_stats.not_received} not received — re-send
+                          </button>
+                        )}
+                      </>
+                    )}
                     {imp.failed_rows > 0 && (
                       <button
                         onClick={() => setExpandedErrorsId(expandedErrorsId === imp.id ? null : imp.id)}
@@ -780,6 +835,15 @@ export function BulkImportStudentsPanel({ collegeId, collegeName, variant, onCom
           })}
         </div>
       )}
+
+      <CredentialDeliveryTracker
+        collegeId={collegeId}
+        collegeName={collegeName}
+        premium={false}
+        selectedImportId={selectedImportForEmails}
+        onSelectImportId={setSelectedImportForEmails}
+        refreshKey={trackerRefreshKey}
+      />
     </div>
   );
 }

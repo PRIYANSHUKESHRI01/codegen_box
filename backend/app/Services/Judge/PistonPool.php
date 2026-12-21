@@ -286,6 +286,22 @@ class PistonPool
         return true;
     }
 
+    /**
+     * Manually clear circuit-breaker cooldowns and transient error counters across all nodes.
+     */
+    public function resetBreakers(): int
+    {
+        $reset = 0;
+        foreach ($this->nodes() as $node) {
+            Cache::forget($this->key('fail', $node));
+            Cache::forget($this->key('down', $node));
+            Cache::forget($this->key('inflight', $node));
+            $reset++;
+        }
+
+        return $reset;
+    }
+
     /** @param  array{url: string, slots: int}  $node */
     private function key(string $kind, array $node): string
     {

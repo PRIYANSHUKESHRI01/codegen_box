@@ -85,6 +85,7 @@ class Contest extends Model
         'is_rated',
         'status',
         'finalized_at',
+        'last_report_exported_at',
         'created_by',
         'contest_type',
         'daily_key',
@@ -104,6 +105,7 @@ class Contest extends Model
             'end_at' => 'datetime',
             'is_rated' => 'boolean',
             'finalized_at' => 'datetime',
+            'last_report_exported_at' => 'datetime',
             'is_auto_generated' => 'boolean',
             'qualifying_score_percent' => 'decimal:2',
         ];
@@ -142,6 +144,31 @@ class Contest extends Model
     public function contestProblems(): HasMany
     {
         return $this->hasMany(ContestProblem::class);
+    }
+
+    /**
+     * Returns contest problems in display_order, deterministically rotated per student
+     * when this contest powers a unified Campus / Launchpad Assessment so adjacent students
+     * on the same set never see problems in identical order.
+     *
+     * @param  array<int, string>  $with
+     */
+    public function orderedProblemsFor(?User $user, array $with = []): \Illuminate\Database\Eloquent\Collection
+    {
+        $problems = $this->contestProblems()
+            ->when($with !== [], fn ($q) => $q->with($with))
+            ->orderBy('display_order')
+            ->get();
+
+        if ($user === null || $this->contest_type !== self::CONTEST_TYPE_COLLEGE_ASSESSMENT || $problems->count() <= 1) {
+            return $problems;
+        }
+
+        $cid = $this->id;
+
+        return $problems
+            ->sortBy(fn (ContestProblem $cp) => sprintf('%010u-%010d', crc32("contest:{$cid}:user:{$user->id}:cp:{$cp->id}"), $cp->display_order))
+            ->values();
     }
 
     public function participants(): HasMany
@@ -247,16 +274,16 @@ class Contest extends Model
     }
 
     /**
-     * Dual-camera proctoring (front webcam + back-side QR phone) applies strictly to scheduled
-     * Placement Drive coding rounds — never to AptRun Daily Challenge, general practice contests,
-     * standalone TPO mock contests, or Launchpad rounds.
+     * Dual-camera proctoring (front webcam + back-side QR phone) applies to scheduled
+     * Placement Drive coding rounds and unified Campus/Launchpad assessments — never to
+     * AptRun Daily Challenge, general practice contests, or standalone TPO mock contests.
      */
     public function requiresDualCameraProctoring(): bool
     {
         return ! $this->isDaily()
             && ! $this->isTpoMock()
             && ! $this->isTalentPool()
-            && $this->isPlacementDriveContest()
+            && ($this->isPlacementDriveContest() || $this->contest_type === self::CONTEST_TYPE_COLLEGE_ASSESSMENT)
             && (bool) config('proctoring.vault_dual_camera.enabled', true)
             && (bool) config('proctoring.vault_dual_camera.back_camera_required', true);
     }

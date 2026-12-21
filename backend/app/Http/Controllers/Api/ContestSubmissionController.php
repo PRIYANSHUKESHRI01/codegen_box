@@ -182,6 +182,10 @@ class ContestSubmissionController extends Controller
         abort_unless($contest->hasStarted(), 404);
         abort_unless($contest->isVisibleToUser($request->user()), 404);
 
+        if ($contest->contest_type === Contest::CONTEST_TYPE_COLLEGE_ASSESSMENT && $request->user()) {
+            app(\App\Services\CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'coding', $contest->id);
+        }
+
         $driveRoundId = Cache::remember("contest:drive_round_id:{$contest->id}", 60, static function () use ($contest) {
             return CampusDriveRound::where('contest_id', $contest->id)->value('id') ?: 0;
         });

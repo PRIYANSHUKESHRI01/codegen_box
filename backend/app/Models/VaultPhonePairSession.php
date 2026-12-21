@@ -266,6 +266,68 @@ class VaultPhonePairSession extends Model
         return self::expireMatchingPairs($query);
     }
 
+    /**
+     * Seamlessly carry a live back-side phone camera session from one Launchpad/Campus
+     * stage to the next (Soft Skills -> Coding -> AI Interview) so the student does not
+     * have to rescan the QR code mid-assessment.
+     *
+     * @param  array<string, mixed>  $toAttributes
+     */
+    public static function retargetForHandoff(
+        int $userId,
+        string $fromSurface,
+        ?int $fromTargetId,
+        string $toSurface,
+        array $toAttributes,
+        ?string $preferredPairToken = null,
+    ): ?self {
+        $staleSeconds = (int) config('proctoring.vault_dual_camera.heartbeat_stale_seconds', 35);
+        $ttlMinutes = max(15, (int) config('proctoring.vault_dual_camera.pair_ttl_minutes', 90));
+
+        $query = self::query()
+            ->where('user_id', $userId)
+            ->where('status', self::STATUS_CONNECTED)
+            ->where('expires_at', '>', now());
+
+        if ($preferredPairToken) {
+            $query->where('pair_token', $preferredPairToken);
+        } else {
+            $query->where('surface', $fromSurface);
+            if ($fromTargetId !== null) {
+                if ($fromSurface === self::SURFACE_SOFT_SKILL) {
+                    $query->where('soft_skill_assessment_id', $fromTargetId);
+                } elseif ($fromSurface === self::SURFACE_CONTEST) {
+                    $query->where('contest_id', $fromTargetId);
+                } else {
+                    $query->where('interview_id', $fromTargetId);
+                }
+            }
+        }
+
+        $pair = $query->latest('id')->first();
+        if ($pair === null || ! $pair->isLive($staleSeconds)) {
+            return null;
+        }
+
+        $pair->update([
+            'surface' => $toSurface,
+            'soft_skill_assessment_id' => $toAttributes['soft_skill_assessment_id'] ?? null,
+            'soft_skill_session_id' => $toAttributes['soft_skill_session_id'] ?? null,
+            'contest_id' => $toAttributes['contest_id'] ?? null,
+            'contest_participant_id' => $toAttributes['contest_participant_id'] ?? null,
+            'interview_id' => $toAttributes['interview_id'] ?? null,
+            'interview_session_id' => $toAttributes['interview_session_id'] ?? null,
+            'expires_at' => now()->addMinutes($ttlMinutes),
+        ]);
+
+        Cache::put("vault_cam_owner:{$pair->pair_token}", $userId, $ttlMinutes * 60);
+        Cache::forget("vault_cam_rtc:{$pair->pair_token}:desktop");
+        Cache::forget("vault_cam_rtc:{$pair->pair_token}:phone");
+        Cache::put("vault_cam_live_phase:{$pair->pair_token}", false, 7200);
+
+        return $pair->fresh();
+    }
+
     private static function expireMatchingPairs($query): int
     {
         $query->whereIn('status', [

@@ -39,6 +39,8 @@ use App\Services\Workspaces\SymfonyProcessRunner;
 use App\Services\Workspaces\WorkspaceRuntime;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -514,6 +516,16 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return true;
+        });
+
+        // Stamp worker heartbeat whenever any background job completes so the SuperAdmin
+        // Infrastructure Monitor can distinguish a live queue worker from a stalled queue.
+        Queue::after(function (): void {
+            try {
+                Cache::put(\App\Jobs\InfrastructureHeartbeatJob::WORKER_HEARTBEAT_KEY, now()->toIso8601String(), 3600);
+            } catch (Throwable) {
+                // Non-critical telemetry; never disrupt job completion.
+            }
         });
     }
 }

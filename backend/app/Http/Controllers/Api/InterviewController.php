@@ -107,6 +107,10 @@ class InterviewController extends Controller
         abort_unless($interview->status === Interview::STATUS_PUBLISHED, 404);
         abort_unless($interview->isVisibleToUser($request->user()), 404);
 
+        if ($interview->interview_type === Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT) {
+            app(\App\Services\CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'interview', $interview->id);
+        }
+
         $session = InterviewSession::with('proctoringSession')
             ->where('interview_id', $interview->id)
             ->where('user_id', $request->user()->id)
@@ -142,6 +146,10 @@ class InterviewController extends Controller
     {
         abort_unless($interview->status === Interview::STATUS_PUBLISHED, 404);
         abort_unless($interview->isVisibleToUser($request->user()), 404);
+
+        if ($interview->interview_type === Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT) {
+            app(\App\Services\CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'interview', $interview->id);
+        }
 
         $existingSession = InterviewSession::where('interview_id', $interview->id)->where('user_id', $request->user()->id)->first();
 
@@ -422,7 +430,7 @@ class InterviewController extends Controller
             }
         }
 
-        $questions = $interview->interviewQuestions()->orderBy('display_order')->get();
+        $questions = $this->orderedQuestionsFor($interview, $request->user());
         $submittedQuestionId = (int) $validated['interview_question_id'];
         $submittedQuestionIndex = $questions->search(fn ($q) => $q->id === $submittedQuestionId);
 
@@ -972,7 +980,7 @@ class InterviewController extends Controller
 
     private function sessionPayload(Interview $interview, InterviewSession $session): array
     {
-        $questions = $interview->interviewQuestions()->with('questionBank')->orderBy('display_order')->get();
+        $questions = $this->orderedQuestionsFor($interview, $session->user_id, ['questionBank']);
         $totalQuestions = $questions->count();
         $currentQuestion = $questions->get($session->current_question_order);
 
@@ -994,6 +1002,29 @@ class InterviewController extends Controller
             // Whether the interviewer has a real voice (the page then asks for the audio of each question), and what it says besides questions.
             'speech' => $this->speechInfo(),
         ];
+    }
+
+    /**
+     * Rotates interview questions deterministically per student for unified Campus / Launchpad
+     * assessments while keeping fixed order for standalone/Vault qualification sets.
+     *
+     * @param  array<int, string>  $with
+     */
+    private function orderedQuestionsFor(Interview $interview, User|int|null $userOrId, array $with = []): \Illuminate\Database\Eloquent\Collection
+    {
+        $questions = $interview->interviewQuestions()
+            ->when($with !== [], fn ($q) => $q->with($with))
+            ->orderBy('display_order')
+            ->get();
+
+        $userId = $userOrId instanceof User ? $userOrId->id : $userOrId;
+        if ($userId === null || $interview->interview_type !== Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT || $questions->count() <= 1) {
+            return $questions;
+        }
+
+        return $questions
+            ->sortBy(fn (InterviewQuestion $iq) => sprintf('%010u-%010d', crc32("iv:{$interview->id}:user:{$userId}:iq:{$iq->id}"), $iq->display_order))
+            ->values();
     }
 
     private function speechInfo(): array

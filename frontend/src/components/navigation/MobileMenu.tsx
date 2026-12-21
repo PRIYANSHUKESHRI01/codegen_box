@@ -6,8 +6,6 @@ import { X, LogIn, Search } from "lucide-react";
 import { NAV_LINKS } from "@/data/navigation";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { LogoBadge, Wordmark } from "@/components/brand/Logo";
-import { useFestivalExperience } from "@/lib/useFestivalExperience";
-import { ChristmasLogoCap } from "@/components/festivals/christmas/ChristmasLogoCap";
 
 interface MobileMenuProps {
   isOpen: boolean;
@@ -16,7 +14,6 @@ interface MobileMenuProps {
 }
 
 export function MobileMenu({ isOpen, onClose, onOpenSearch }: MobileMenuProps) {
-  const { isChristmas, config } = useFestivalExperience();
   // Lock body scroll when mobile menu is open
   useEffect(() => {
     if (isOpen) {
@@ -62,10 +59,7 @@ export function MobileMenu({ isOpen, onClose, onOpenSearch }: MobileMenuProps) {
           {/* Header */}
           <div className="flex items-center justify-between pb-6 border-b border-border-subtle">
             <div className="flex items-center gap-2">
-              <span className="relative inline-flex shrink-0">
-                {isChristmas && config.logo_accent !== false && <ChristmasLogoCap />}
-                <LogoBadge className="w-8 h-8" />
-              </span>
+              <LogoBadge className="w-8 h-8" capTestId={false} />
               <Wordmark className="text-lg" />
             </div>
             <button

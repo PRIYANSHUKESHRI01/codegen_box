@@ -225,7 +225,7 @@ export function Footer() {
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-x-8 2xl:gap-x-14">
           <div className="lg:col-span-4 xl:col-span-3">
             <Link href="/" aria-label="AptRun home" className={cn("group flex w-fit items-center gap-3 rounded-md", FOCUS)}>
-              <LogoBadge className="h-11 w-11 drop-shadow-[0_6px_18px_rgba(99,102,241,0.45)] transition-transform duration-200 group-hover:scale-105" />
+              <LogoBadge capTestId={false} className="h-11 w-11 drop-shadow-[0_6px_18px_rgba(99,102,241,0.45)] transition-transform duration-200 group-hover:scale-105" />
               <div className="flex flex-col">
                 <Wordmark className="text-xl" />
                 <span className={cn("mt-0.5 text-3xs font-mono uppercase tracking-wider", INK_FAINT)}>Placement Sandbox</span>

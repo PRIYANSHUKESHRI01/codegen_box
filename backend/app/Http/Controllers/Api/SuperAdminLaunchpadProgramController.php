@@ -3,8 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\College;
+use App\Models\CollegeAssessment;
+use App\Models\CollegeAssessmentAssignment;
 use App\Models\LaunchpadProgram;
 use App\Models\LaunchpadProgramEnrollment;
+use App\Models\User;
+use App\Services\CollegeAssessmentService;
 use App\Services\LaunchpadProgramService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,8 +37,51 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'enrollments as completed_count' => fn ($q) => $q->where('status', LaunchpadProgramEnrollment::STATUS_COMPLETED),
             ])
             ->latest('id')
-            ->get()
-            ->map(fn (LaunchpadProgram $p) => [
+            ->get();
+
+        $programIds = $programs->pluck('id')->all();
+        $enrolledCollegesByProgram = $programIds !== []
+            ? LaunchpadProgramEnrollment::query()
+                ->whereIn('launchpad_program_id', $programIds)
+                ->whereNotNull('college_id')
+                ->select(['launchpad_program_id', 'college_id'])
+                ->distinct()
+                ->get()
+                ->groupBy('launchpad_program_id')
+                ->map(fn ($rows) => $rows->pluck('college_id')->map(fn ($v) => (int) $v)->unique()->values()->all())
+            : collect();
+
+        $allCollegeIds = $programs
+            ->flatMap(function (LaunchpadProgram $p) use ($enrolledCollegesByProgram) {
+                $scopeIds = array_map('intval', $p->target_scope['college_ids'] ?? []);
+                $enrolledIds = $enrolledCollegesByProgram->get($p->id, []);
+
+                return array_merge($scopeIds, $enrolledIds);
+            })
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $collegeMap = $allCollegeIds !== []
+            ? College::query()->whereIn('id', $allCollegeIds)->get(['id', 'name', 'short_code'])->keyBy('id')
+            : collect();
+
+        $payload = $programs->map(function (LaunchpadProgram $p) use ($enrolledCollegesByProgram, $collegeMap) {
+            $scopeIds = array_values(array_unique(array_filter(array_map('intval', $p->target_scope['college_ids'] ?? []))));
+            $resolvedIds = $scopeIds !== [] ? $scopeIds : ($enrolledCollegesByProgram->get($p->id, []));
+            $targetColleges = collect($resolvedIds)
+                ->map(fn (int $cid) => $collegeMap->get($cid))
+                ->filter()
+                ->values()
+                ->map(fn (College $c) => [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'short_code' => $c->short_code,
+                ])
+                ->all();
+
+            return [
                 'id' => $p->id,
                 'slug' => $p->slug,
                 'title' => $p->title,
@@ -46,15 +94,17 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'passing_score_percent' => $p->passing_score_percent,
                 'enforce_proctoring' => $p->enforce_proctoring,
                 'target_scope' => $p->target_scope,
+                'target_colleges' => $targetColleges,
                 'starts_at' => $p->starts_at?->toIso8601String(),
                 'ends_at' => $p->ends_at?->toIso8601String(),
                 'published_at' => $p->published_at?->toIso8601String(),
                 'enrolled_count' => (int) $p->enrolled_count,
                 'in_progress_count' => (int) $p->in_progress_count,
                 'completed_count' => (int) $p->completed_count,
-            ]);
+            ];
+        });
 
-        return response()->json(['programs' => $programs]);
+        return response()->json(['programs' => $payload]);
     }
 
     public function store(Request $request): JsonResponse
@@ -226,6 +276,51 @@ class SuperAdminLaunchpadProgramController extends Controller
         return response()->json(['message' => 'Launchpad program deleted.']);
     }
 
+    public function studentProctoring(LaunchpadProgram $launchpadProgram, User $user): JsonResponse
+    {
+        return response()->json(
+            $this->service->studentProctoringDetails($launchpadProgram, $user)
+        );
+    }
+
+    public function grantReaccess(
+        Request $request,
+        LaunchpadProgram $launchpadProgram,
+        User $user,
+        CollegeAssessment $collegeAssessment,
+        CollegeAssessmentService $assessments
+    ): JsonResponse {
+        $enrollment = LaunchpadProgramEnrollment::query()
+            ->where('launchpad_program_id', $launchpadProgram->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $allowedIds = array_filter([
+            $enrollment->assessment_1_id,
+            $enrollment->assessment_2_id,
+            $enrollment->assessment_3_id,
+        ]);
+        abort_unless(in_array($collegeAssessment->id, $allowedIds, true), 404);
+
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('college_assessment_id', $collegeAssessment->id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $updated = $assessments->grantReaccess($assignment, $request->user());
+
+        return response()->json([
+            'message' => "Re-access granted to {$user->name} for {$collegeAssessment->title}. They can now resume remaining rounds in one sitting.",
+            'assignment' => [
+                'id' => $updated->id,
+                'status' => $updated->status,
+                'abandoned_locked' => $updated->isAbandonedLocked(),
+                'reaccess_granted' => $updated->reaccess_granted_at !== null,
+                'reaccess_count' => (int) $updated->reaccess_count,
+            ],
+        ]);
+    }
+
     public function exportCsv(Request $request, LaunchpadProgram $launchpadProgram): StreamedResponse
     {
         $filters = $request->validate([
@@ -288,6 +383,10 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'Assessments Completed',
                 'Program Avg Score (%)',
                 'Final Qualification',
+                'Front Cam Photos',
+                'Back Phone Photos',
+                'Suspicious Photos',
+                'Proctoring Violations',
             ]);
 
             foreach ($dataset['rows'] as $row) {
@@ -329,6 +428,10 @@ class SuperAdminLaunchpadProgramController extends Controller
                     $row['assessments_completed'].'/3',
                     $fmtScore($row['program_avg_score'] ?? null),
                     $row['fully_qualified'] ? 'Qualified' : 'Pending / Below Benchmark',
+                    (int) ($row['total_front_photos'] ?? 0),
+                    (int) ($row['total_back_photos'] ?? 0),
+                    (int) ($row['total_suspicious_photos'] ?? 0),
+                    (int) ($row['total_violations'] ?? 0),
                 ]);
             }
 

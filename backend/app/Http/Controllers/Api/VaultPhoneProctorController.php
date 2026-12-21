@@ -51,6 +51,7 @@ class VaultPhoneProctorController extends Controller
             'interview_slug' => ['nullable', 'string', 'max:190'],
             'soft_skill_slug' => ['nullable', 'string', 'max:190'],
             'contest_slug' => ['nullable', 'string', 'max:190'],
+            'preferred_pair_token' => ['nullable', 'string', 'max:64'],
         ]);
 
         $surface = $validated['surface'] ?? VaultPhonePairSession::SURFACE_INTERVIEW;
@@ -133,6 +134,20 @@ class VaultPhoneProctorController extends Controller
                 ->latest('id')
                 ->first();
 
+            if ($pair === null && ! empty($validated['preferred_pair_token'])) {
+                $pair = VaultPhonePairSession::retargetForHandoff(
+                    userId: $user->id,
+                    fromSurface: VaultPhonePairSession::SURFACE_SOFT_SKILL,
+                    fromTargetId: null,
+                    toSurface: VaultPhonePairSession::SURFACE_CONTEST,
+                    toAttributes: [
+                        'contest_id' => $contest->id,
+                        'contest_participant_id' => $participant?->id,
+                    ],
+                    preferredPairToken: $validated['preferred_pair_token'],
+                );
+            }
+
             if ($pair === null) {
                 VaultPhonePairSession::expireAllForContestParticipant($participant?->id, $user->id, $contest->id);
                 $pair = VaultPhonePairSession::create([
@@ -175,6 +190,20 @@ class VaultPhoneProctorController extends Controller
                 ->latest('id')
                 ->first();
 
+            if ($pair === null && ! empty($validated['preferred_pair_token'])) {
+                $pair = VaultPhonePairSession::retargetForHandoff(
+                    userId: $user->id,
+                    fromSurface: VaultPhonePairSession::SURFACE_CONTEST,
+                    fromTargetId: null,
+                    toSurface: VaultPhonePairSession::SURFACE_INTERVIEW,
+                    toAttributes: [
+                        'interview_id' => $interview->id,
+                        'interview_session_id' => $session?->id,
+                    ],
+                    preferredPairToken: $validated['preferred_pair_token'],
+                );
+            }
+
             if ($pair === null) {
                 VaultPhonePairSession::expireAllForInterview($session?->id, $user->id, $interview->id);
                 $pair = VaultPhonePairSession::create([
@@ -196,7 +225,9 @@ class VaultPhoneProctorController extends Controller
         $qrPath = '/proctor-cam?t='.$pair->pair_token;
 
         Cache::put("vault_cam_owner:{$pair->pair_token}", (int) $user->id, $ttlMinutes * 60);
-        Cache::put("vault_cam_live_phase:{$pair->pair_token}", false, 7200);
+        if ($pair->wasRecentlyCreated || ! $pair->isLive($staleSeconds)) {
+            Cache::put("vault_cam_live_phase:{$pair->pair_token}", false, 7200);
+        }
 
         $intervalSeconds = max(10, (int) config('proctoring.vault_dual_camera.capture_interval_seconds', 30));
         $durationSeconds = $this->resolveSessionDurationSeconds($pair);
@@ -310,7 +341,9 @@ class VaultPhoneProctorController extends Controller
             $existing = is_array($existing) ? $existing : [];
             if (! empty($validated['offer'])) {
                 $existing['offer'] = $validated['offer'];
+                $existing['ice'] = [];
                 $existing['updated_at'] = now()->timestamp;
+                Cache::forget("vault_cam_rtc:{$pairToken}:phone");
             }
             if (! empty($validated['ice_candidates'])) {
                 $prevIce = is_array($existing['ice'] ?? null) ? $existing['ice'] : [];

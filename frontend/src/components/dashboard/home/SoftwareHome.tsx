@@ -6,6 +6,7 @@ import { Briefcase, CheckCircle2, Flame, Gauge, Mic, Trophy, Zap } from "lucide-
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { HackArenaBanner } from "@/components/arena/HackArenaBanner";
+import { LaunchpadOverviewBanner } from "@/components/dashboard/home/LaunchpadOverviewBanner";
 import { WeeklyRewardsBanner } from "@/components/leaderboard/WeeklyRewardsBanner";
 import { MellowVaultInterviewBanner } from "@/components/dashboard/home/MellowVaultInterviewBanner";
 import { PracticeShelf } from "@/components/dashboard/home/PracticeShelf";
@@ -145,6 +146,9 @@ export function SoftwareHome({ layout = "software", coreHome = null }: { layout?
           onCampusRefresh={() => void reloadCampusDrives()}
         />
       )}
+
+      {/* 1b. Published Launchpad 2026 campaigns & assigned College Assessments for this student's college/branch */}
+      <LaunchpadOverviewBanner enabled={ready} mode="overview" />
 
       {/* 2. The Vault AI Interview: the thing to do first on the way to being hired, so it is the second card a student meets, straight after
           the one urgent thing. */}

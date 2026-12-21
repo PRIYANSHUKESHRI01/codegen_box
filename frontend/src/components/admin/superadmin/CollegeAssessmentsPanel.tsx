@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Briefcase,
+  Building2,
   CheckCircle2,
   Code2,
   Download,
@@ -120,12 +121,17 @@ function toLocalDatetimeInput(iso: string | null): string {
 
 export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   const [assessments, setAssessments] = useState<CollegeAssessmentSummaryItem[]>([]);
+  const [statusTab, setStatusTab] = useState<"all" | "published" | "draft" | "closed">("all");
   const [loading, setLoading] = useState(true);
   const [options, setOptions] = useState<CollegeAssessmentBuilderOptions | null>(null);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const optionsPromiseRef = useRef<Promise<CollegeAssessmentBuilderOptions | null> | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   // Builder Modal state
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
 
@@ -167,6 +173,35 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   const [filterSort, setFilterSort] = useState<string>("overall_desc");
   const [filterSearch, setFilterSearch] = useState<string>("");
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [grantingUserId, setGrantingUserId] = useState<number | null>(null);
+
+  const handleGrantReaccess = async (row: CollegeAssessmentAssignmentRow) => {
+    if (!resultsSlug || !row.user_id) return;
+    try {
+      setGrantingUserId(row.user_id);
+      const res = await api.post<{ message: string }>(
+        `/superadmin/college-assessments/${encodeURIComponent(resultsSlug)}/students/${row.user_id}/reaccess`
+      );
+      triggerToast(res.message || `Re-access granted to ${row.student.name || "student"}.`, "success");
+      setAssignments((prev) =>
+        prev.map((item) =>
+          item.id === row.id
+            ? {
+                ...item,
+                abandoned_locked: false,
+                abandoned_lock_reason: null,
+                reaccess_granted: true,
+                reaccess_count: (item.reaccess_count ?? 0) + 1,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to grant re-access.", "error");
+    } finally {
+      setGrantingUserId(null);
+    }
+  };
 
   const loadAssessments = useCallback(async () => {
     try {
@@ -180,21 +215,37 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
     }
   }, [triggerToast]);
 
-  const ensureBuilderOptions = useCallback(async () => {
-    if (options) return options;
-    try {
-      const res = await api.get<CollegeAssessmentBuilderOptions>("/superadmin/college-assessments/builder-options");
-      setOptions(res);
-      return res;
-    } catch (err) {
-      triggerToast(err instanceof ApiError ? err.message : "Failed to load question pools & colleges.", "error");
-      return null;
-    }
-  }, [options, triggerToast]);
+  const ensureBuilderOptions = useCallback(
+    async (force = false) => {
+      if (options && !force) return options;
+      if (optionsPromiseRef.current && !force) return optionsPromiseRef.current;
+
+      const req = (async () => {
+        try {
+          setOptionsError(null);
+          const res = await api.get<CollegeAssessmentBuilderOptions>("/superadmin/college-assessments/builder-options");
+          setOptions(res);
+          return res;
+        } catch (err) {
+          const msg = err instanceof ApiError ? err.message : "Failed to load question pools & colleges.";
+          setOptionsError(msg);
+          triggerToast(msg, "error");
+          return null;
+        } finally {
+          optionsPromiseRef.current = null;
+        }
+      })();
+
+      optionsPromiseRef.current = req;
+      return req;
+    },
+    [options, triggerToast]
+  );
 
   useEffect(() => {
-    loadAssessments();
-  }, [loadAssessments]);
+    void loadAssessments();
+    void ensureBuilderOptions();
+  }, [loadAssessments, ensureBuilderOptions]);
 
   // Live target student preview whenever college/dept/branch/search changes inside open builder
   useEffect(() => {
@@ -233,15 +284,18 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
     };
   }, [builderOpen, form.college_ids, form.department_codes, form.branch_codes, studentSearch]);
 
-  const openCreateModal = async () => {
-    await ensureBuilderOptions();
+  const openCreateModal = () => {
     setEditingSlug(null);
+    setLoadingEdit(false);
     setTrackPreset("tech");
     setInterviewStream("all");
     setInterviewCategory("all");
     setSoftQCategory("all");
     setForm(DEFAULT_FORM);
     setBuilderOpen(true);
+    if (!options) {
+      void ensureBuilderOptions();
+    }
   };
 
   const applyPreset = (preset: TrackPreset) => {
@@ -311,9 +365,13 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
   };
 
   const openEditModal = async (slug: string) => {
-    await ensureBuilderOptions();
+    setEditingSlug(slug);
+    setLoadingEdit(true);
+    setBuilderOpen(true);
     try {
-      const res = await api.get<{
+      const [, res] = await Promise.all([
+        ensureBuilderOptions(),
+        api.get<{
         assessment: CollegeAssessmentSummaryItem & {
           soft_skill_config?: {
             question_set_ids?: number[];
@@ -332,7 +390,8 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
             custom_questions?: CustomInterviewQuestionDraft[];
           } | null;
         };
-      }>(`/superadmin/college-assessments/${slug}`);
+      }>(`/superadmin/college-assessments/${slug}`),
+      ]);
 
       const a = res.assessment;
       const scope: TargetScopeConfig = a.target_scope ?? {};
@@ -381,7 +440,10 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
       });
       setBuilderOpen(true);
     } catch (err) {
+      setBuilderOpen(false);
       triggerToast(err instanceof ApiError ? err.message : "Failed to load assessment details.", "error");
+    } finally {
+      setLoadingEdit(false);
     }
   };
 
@@ -547,7 +609,9 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
     ) => {
       try {
         setResultsLoading(true);
-        await ensureBuilderOptions();
+        if (!options) {
+          void ensureBuilderOptions();
+        }
         const qs = buildResultsParams(overrides).toString();
 
         const res = await api.get<{
@@ -817,7 +881,13 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
 
   return (
     <div className="space-y-6">
-      <LaunchpadProgramsSection options={options} ensureOptions={ensureBuilderOptions} triggerToast={triggerToast} />
+      <LaunchpadProgramsSection
+        options={options}
+        optionsError={optionsError}
+        ensureOptions={ensureBuilderOptions}
+        refreshNonce={refreshNonce}
+        triggerToast={triggerToast}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle">
         <div>
@@ -829,16 +899,20 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadAssessments}
-            className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3 py-2 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+            disabled={loading}
+            onClick={() => {
+              setRefreshNonce((n) => n + 1);
+              void loadAssessments();
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3 py-2 text-xs font-bold text-text-secondary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary hover:shadow-xs active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
             Refresh
           </button>
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-md active:scale-[0.98]"
           >
             <Plus className="h-3.5 w-3.5" />
             Create Assessment
@@ -846,20 +920,53 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
         </div>
       </div>
 
+      {!loading && assessments.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: "all", label: `All (${assessments.length})` },
+              { key: "published", label: `Published (${assessments.filter((x) => x.status === "published").length})` },
+              { key: "draft", label: `Drafts (${assessments.filter((x) => x.status === "draft").length})` },
+              { key: "closed", label: `Closed (${assessments.filter((x) => x.status === "closed").length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setStatusTab(t.key)}
+              className={cn(
+                "cursor-pointer rounded-pill border px-3 py-1 text-[11px] font-bold transition-all duration-150 active:scale-[0.98]",
+                statusTab === t.key
+                  ? "border-primary bg-primary text-white shadow-xs"
+                  : "border-border-subtle bg-surface text-text-secondary hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center rounded-panel border border-border-subtle bg-surface p-12 text-xs text-text-muted">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading assessments...
         </div>
-      ) : assessments.length === 0 ? (
+      ) : assessments.filter((a) => statusTab === "all" || a.status === statusTab).length === 0 ? (
         <div className="rounded-panel border border-dashed border-border-subtle bg-surface p-12 text-center">
-          <p className="text-sm font-bold text-primary">No college assessments created yet</p>
+          <p className="text-sm font-bold text-primary">
+            {assessments.length === 0 ? "No college assessments created yet" : `No ${statusTab} college assessments found`}
+          </p>
           <p className="mt-1 text-xs text-text-muted">
             Click &ldquo;Create Assessment&rdquo; to combine Soft Skills + Coding + AI Interview and assign it to a college or branch.
           </p>
         </div>
       ) : (
         <div className="grid gap-4">
-          {assessments.map((a) => (
+          {assessments
+            .filter((a) => statusTab === "all" || a.status === statusTab)
+            .map((a) => {
+              const targetColleges = a.target_colleges ?? [];
+              return (
             <div
               key={a.id}
               className="rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
@@ -884,6 +991,27 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   )}
                 </div>
                 {a.description && <p className="text-xs text-text-muted max-w-2xl">{a.description}</p>}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="inline-flex items-center gap-1 font-bold text-text-secondary">
+                    <Building2 className="h-3.5 w-3.5 text-indigo-600" />
+                    {a.status === "published" ? "Published for:" : "Colleges:"}
+                  </span>
+                  {targetColleges.length > 0 ? (
+                    targetColleges.map((c) => (
+                      <span
+                        key={c.id}
+                        className="rounded-pill bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                      >
+                        {c.name}
+                        {c.short_code ? ` (${c.short_code})` : ""}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="rounded-pill bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-text-muted border border-border-subtle">
+                      All Matching Colleges
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   {a.include_soft_skills && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 font-semibold text-blue-700">
@@ -919,7 +1047,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 <button
                   type="button"
                   onClick={() => openResults(a.slug)}
-                  className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-xs font-bold text-primary hover:bg-surface-hover"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-xs font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 hover:shadow-xs active:scale-[0.98]"
                 >
                   <Users className="h-3.5 w-3.5" />
                   Results &amp; CSV
@@ -927,7 +1055,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 <button
                   type="button"
                   onClick={() => openEditModal(a.slug)}
-                  className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle px-3 py-1.5 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle px-3 py-1.5 text-xs font-bold text-text-secondary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-primary hover:shadow-xs active:scale-[0.98]"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   Edit
@@ -936,7 +1064,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   <button
                     type="button"
                     onClick={() => handlePublish(a.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-sm active:scale-[0.98]"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Publish
@@ -946,7 +1074,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   <button
                     type="button"
                     onClick={() => handleUnpublishAssessment(a.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-slate-500/40 bg-surface-muted px-3 py-1.5 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-slate-500/40 bg-surface-muted px-3 py-1.5 text-xs font-bold text-text-secondary transition-all duration-150 hover:border-slate-500/70 hover:bg-surface-hover hover:text-primary active:scale-[0.98]"
                   >
                     Unpublish
                   </button>
@@ -955,7 +1083,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   <button
                     type="button"
                     onClick={() => handleCloseAssessment(a.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-500/20"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 transition-all duration-150 hover:border-amber-500/70 hover:bg-amber-500/20 active:scale-[0.98]"
                   >
                     Close
                   </button>
@@ -964,18 +1092,19 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   type="button"
                   onClick={() => handleDelete(a.slug)}
                   title="Delete unstarted assessment"
-                  className="inline-flex items-center gap-1 rounded-pill border border-rose-500/30 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-500/10"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-rose-500/30 px-2.5 py-1.5 text-xs font-bold text-rose-600 transition-all duration-150 hover:border-rose-500/60 hover:bg-rose-500/15 hover:text-rose-700 active:scale-[0.98]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
-          ))}
+          );
+            })}
         </div>
       )}
 
       {/* BUILDER MODAL */}
-      {builderOpen && options && (
+      {builderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
@@ -990,11 +1119,37 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
               <button
                 type="button"
                 onClick={() => setBuilderOpen(false)}
-                className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover"
+                className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {!options || loadingEdit ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 p-12 text-center">
+                {optionsError && !loadingEdit ? (
+                  <>
+                    <p className="text-xs font-bold text-rose-600">{optionsError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void ensureBuilderOptions(true)}
+                      className="cursor-pointer rounded-pill bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white transition-all hover:bg-indigo-700"
+                    >
+                      Retry Loading Assessment Pools
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                    <p className="text-xs font-semibold text-text-muted">
+                      {loadingEdit
+                        ? "Loading assessment configuration..."
+                        : "Loading Soft Skills sets, Coding problems, AI Interview banks & colleges..."}
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Quick Track Presets */}
@@ -1956,20 +2111,21 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 </div>
               </div>
             </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setBuilderOpen(false)}
-                className="rounded-pill border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary hover:bg-surface-hover"
+                className="cursor-pointer rounded-pill border border-border-subtle px-4 py-2 text-xs font-bold text-text-secondary transition-all duration-150 hover:bg-surface-hover hover:text-primary active:scale-[0.98]"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !options || loadingEdit}
                 onClick={handleSaveAssessment}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-primary px-5 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-primary px-5 py-2 text-xs font-bold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {editingSlug ? "Save Changes" : "Create & Assign"}
@@ -1997,7 +2153,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                   type="button"
                   disabled={exportingCsv}
                   onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1.5 rounded-pill bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {exportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                   Export CSV
@@ -2005,7 +2161,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 <button
                   type="button"
                   onClick={() => setResultsSlug(null)}
-                  className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover"
+                  className="cursor-pointer rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -2144,7 +2300,7 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                 <button
                   type="button"
                   onClick={() => loadResults(resultsSlug)}
-                  className="rounded-lg border border-border-subtle bg-surface-muted px-3 py-1.5 text-xs font-bold text-primary hover:bg-surface-hover"
+                  className="cursor-pointer rounded-lg border border-border-subtle bg-surface-muted px-3 py-1.5 text-xs font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 active:scale-[0.98]"
                 >
                   Apply Filters
                 </button>
@@ -2186,7 +2342,21 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                               {row.student.branch || row.student.branch_code || row.student.department || "—"}
                             </div>
                           </td>
-                          <td className="p-3 capitalize font-semibold">{row.status.replace("_", " ")}</td>
+                          <td className="p-3 capitalize font-semibold">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{row.status.replace("_", " ")}</span>
+                              {row.abandoned_locked && (
+                                <span className="rounded-pill bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 normal-case">
+                                  Exited · Locked
+                                </span>
+                              )}
+                              {!row.abandoned_locked && row.reaccess_granted && row.status !== "completed" && (
+                                <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 normal-case">
+                                  Re-access Granted
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="p-3">
                             {row.soft_skill_score_percent !== null ? `${row.soft_skill_score_percent}%` : "—"}
                           </td>
@@ -2202,7 +2372,16 @@ export function CollegeAssessmentsPanel({ triggerToast }: Props) {
                             {row.overall_score_percent !== null ? `${row.overall_score_percent}%` : "—"}
                           </td>
                           <td className="p-3">
-                            {row.passed === null ? (
+                            {row.abandoned_locked ? (
+                              <button
+                                type="button"
+                                disabled={grantingUserId === row.user_id}
+                                onClick={() => void handleGrantReaccess(row)}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                {grantingUserId === row.user_id ? "Unlocking..." : "Grant Re-access"}
+                              </button>
+                            ) : row.passed === null ? (
                               <span className="text-text-muted">Pending</span>
                             ) : row.passed ? (
                               <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700">

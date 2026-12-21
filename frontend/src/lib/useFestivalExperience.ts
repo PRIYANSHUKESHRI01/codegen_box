@@ -204,12 +204,20 @@ export interface FestivalExperienceState {
   isLandingRoute: boolean;
   isFestivalRoute: boolean;
   isChristmas: boolean;
+  /** True on ANY route (public, auth, dashboard, admin, arena) while Christmas + logo_accent is active. */
+  isChristmasLogoActive: boolean;
   config: LandingFestivalConfig;
   osReducedMotion: boolean;
   userPaused: boolean;
   isMotionPaused: boolean;
   setMotionPaused: (paused: boolean) => void;
   toggleMotionPaused: () => void;
+}
+
+export function useChristmasLogoActive(): boolean {
+  const store = useSyncExternalStore(subscribeFestival, getSnapshot, getServerSnapshot);
+
+  return store.festival?.key === "christmas" && store.festival?.config?.logo_accent !== false;
 }
 
 /**
@@ -255,6 +263,8 @@ export function useFestivalExperience(): FestivalExperienceState {
 
   const festival = festivalRoute ? store.festival : null;
   const isChristmas = festival?.key === "christmas";
+  const isChristmasLogoActive =
+    store.festival?.key === "christmas" && store.festival?.config?.logo_accent !== false;
   const config: LandingFestivalConfig = {
     ...DEFAULT_CONFIG,
     ...(festival?.config ?? {}),
@@ -265,6 +275,7 @@ export function useFestivalExperience(): FestivalExperienceState {
     isLandingRoute,
     isFestivalRoute: festivalRoute,
     isChristmas,
+    isChristmasLogoActive,
     config,
     osReducedMotion,
     userPaused,

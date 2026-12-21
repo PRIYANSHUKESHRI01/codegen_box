@@ -124,6 +124,7 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
   "/admin/interviews/mock-questions": { title: "AI Interviews", parent: "/admin/interviews" },
   "/admin/interviews/tracks": { title: "AI Interviews", parent: "/admin/interviews" },
   "/admin/mock-contests": { title: "Mock contests", parent: "/admin" },
+  "/admin/mock-contests/results": { title: "Contest results", parent: "/admin/mock-contests" },
   "/admin/mock-core-tests": { title: "Core tests", parent: "/admin" },
   "/admin/mock-interviews": { title: "Mock interviews", parent: "/admin" },
   "/admin/mock-interviews/results": { title: "Interview results", parent: "/admin/mock-interviews" },

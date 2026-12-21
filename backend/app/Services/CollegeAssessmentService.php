@@ -2,26 +2,32 @@
 
 namespace App\Services;
 
+use App\Enums\NotificationType;
+use App\Jobs\SendCollegeAssessmentPublishedMail;
 use App\Models\College;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
 use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestProblem;
+use App\Models\IntegritySession;
 use App\Models\Interview;
 use App\Models\InterviewQuestion;
 use App\Models\InterviewQuestionBank;
 use App\Models\InterviewSession;
+use App\Models\LaunchpadProgramSlot;
 use App\Models\Problem;
 use App\Models\SoftSkillAssessment;
 use App\Models\SoftSkillAssessmentQuestion;
 use App\Models\SoftSkillQuestion;
 use App\Models\SoftSkillSession;
 use App\Models\User;
+use App\Models\VaultPhonePairSession;
 use App\Services\Mock\MockInterviewCatalog;
 use App\Services\Vault\CuratedCatalog;
 use App\Support\BranchCatalog;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,6 +43,7 @@ class CollegeAssessmentService
     public function __construct(
         private readonly CuratedCatalog $curatedCatalog,
         private readonly MockInterviewCatalog $mockCatalog,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -341,7 +348,7 @@ class CollegeAssessmentService
 
             $assessment->save();
 
-            $this->syncTargetAssignments($assessment, $targetScope);
+            $this->syncTargetAssignments($assessment, $targetScope, notifyNew: $assessment->isPublished());
 
             if (! empty($data['publish_now']) && $assessment->status === CollegeAssessment::STATUS_DRAFT) {
                 $this->publish($assessment);
@@ -355,9 +362,10 @@ class CollegeAssessmentService
         });
     }
 
-    public function publish(CollegeAssessment $assessment): CollegeAssessment
+    public function publish(CollegeAssessment $assessment, bool $notify = true): CollegeAssessment
     {
-        return DB::transaction(function () use ($assessment) {
+        return DB::transaction(function () use ($assessment, $notify) {
+            $wasNotPublished = $assessment->status !== CollegeAssessment::STATUS_PUBLISHED;
             if ($assessment->include_soft_skills && $assessment->softSkillAssessment) {
                 if (! $assessment->softSkillAssessment->assessmentQuestions()->exists()) {
                     throw ValidationException::withMessages(['soft_skill_config' => ['Add at least one Soft Skill question or question set before publishing.']]);
@@ -388,7 +396,14 @@ class CollegeAssessmentService
                 'published_at' => $assessment->published_at ?? now(),
             ]);
 
-            return $assessment->fresh();
+            $fresh = $assessment->fresh();
+
+            if ($notify && $wasNotPublished) {
+                $userIds = $fresh->assignments()->pluck('user_id')->map(fn ($v) => (int) $v)->all();
+                $this->notifyAndEmailCohort($fresh, $userIds);
+            }
+
+            return $fresh;
         });
     }
 
@@ -438,15 +453,23 @@ class CollegeAssessmentService
      *
      * @param  array<string, mixed>  $targetScope
      */
-    public function syncTargetAssignments(CollegeAssessment $assessment, array $targetScope, bool $pruneUnstarted = false): int
-    {
+    public function syncTargetAssignments(
+        CollegeAssessment $assessment,
+        array $targetScope,
+        bool $pruneUnstarted = false,
+        bool $notifyNew = false
+    ): int {
         $userIds = $this->resolveTargetUserIds($targetScope);
+        $newlyAssignedIds = [];
 
         foreach ($userIds as $userId) {
-            CollegeAssessmentAssignment::firstOrCreate([
+            $assignment = CollegeAssessmentAssignment::firstOrCreate([
                 'college_assessment_id' => $assessment->id,
                 'user_id' => $userId,
             ]);
+            if ($assignment->wasRecentlyCreated) {
+                $newlyAssignedIds[] = (int) $userId;
+            }
         }
 
         if ($pruneUnstarted) {
@@ -457,7 +480,61 @@ class CollegeAssessmentService
                 ->delete();
         }
 
+        if ($notifyNew && $assessment->isPublished() && $newlyAssignedIds !== []) {
+            $this->notifyAndEmailCohort($assessment, $newlyAssignedIds);
+        }
+
         return count($userIds);
+    }
+
+    /**
+     * Send dashboard notification + queued email to targeted students for standalone assessments
+     * (never duplicates notifications/emails for hidden Launchpad slots, which send Launchpad notices).
+     *
+     * @param  list<int>  $userIds
+     */
+    public function notifyAndEmailCohort(CollegeAssessment $assessment, array $userIds): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if ($ids === [] || ! $assessment->isPublished()) {
+            return;
+        }
+
+        if (LaunchpadProgramSlot::where('college_assessment_id', $assessment->id)->exists()) {
+            return;
+        }
+
+        $rounds = [];
+        if ($assessment->include_soft_skills) {
+            $rounds[] = 'Soft Skills';
+        }
+        if ($assessment->include_coding) {
+            $rounds[] = 'Coding Round';
+        }
+        if ($assessment->include_interview) {
+            $rounds[] = 'AI Interview';
+        }
+        $roundsLabel = $rounds !== [] ? implode(' + ', $rounds) : 'Skill Assessment';
+        $epoch = $assessment->published_at?->timestamp ?? now()->timestamp;
+
+        $this->notifications->notifyMany(
+            $ids,
+            NotificationType::AssessmentScheduled,
+            "Assessment Live: {$assessment->title}",
+            "{$roundsLabel} assigned to your cohort. Open your Campus Assessments tab to start.",
+            [
+                'url' => '/dashboard/assessments/view?slug='.urlencode($assessment->slug),
+                'group_key' => "college_assessment.live:{$assessment->id}:{$epoch}",
+                'data' => ['college_assessment_id' => $assessment->id],
+            ]
+        );
+
+        $assessmentId = $assessment->id;
+        DB::afterCommit(function () use ($ids, $assessmentId): void {
+            foreach ($ids as $uid) {
+                SendCollegeAssessmentPublishedMail::dispatch($uid, $assessmentId);
+            }
+        });
     }
 
     /**
@@ -633,6 +710,239 @@ class CollegeAssessmentService
     }
 
     /**
+     * Authoritative backend enforcement so students cannot bypass sequential stages,
+     * proctoring locks, already-submitted coding rounds, or closed Launchpad windows
+     * by hitting `/soft-skills`, `/contests`, or `/interviews` URLs directly.
+     */
+    public function assertStageAccessible(User $user, string $stage, int $targetModelId): void
+    {
+        $column = match ($stage) {
+            'soft_skills' => 'soft_skill_assessment_id',
+            'coding' => 'contest_id',
+            'interview' => 'interview_id',
+            default => null,
+        };
+        if ($column === null) {
+            return;
+        }
+
+        $assignment = CollegeAssessmentAssignment::query()
+            ->where('user_id', $user->id)
+            ->whereHas('assessment', fn (Builder $q) => $q->where($column, $targetModelId)->where('status', '!=', CollegeAssessment::STATUS_DRAFT))
+            ->with('assessment')
+            ->latest('id')
+            ->first();
+
+        if (! $assignment || ! $assignment->assessment) {
+            return;
+        }
+
+        $assessment = $assignment->assessment;
+        if ($assessment->isClosed()) {
+            abort(410, 'This assessment window has closed.');
+        }
+        if ($assessment->starts_at !== null && now()->lt($assessment->starts_at)) {
+            abort(423, 'This assessment has not started yet.');
+        }
+
+        $campaignLock = app(LaunchpadProgramService::class)->campaignLockReasonForAssessment($assessment, $user);
+        if ($campaignLock !== null) {
+            abort(423, $campaignLock);
+        }
+
+        if ($this->isBlockedByProctoring($assignment)) {
+            abort(403, 'This assessment was locked with a 0% score due to proctoring violations. Remaining rounds are closed.');
+        }
+
+        $synced = $this->syncAssignment($assignment);
+        if ($synced->isAbandonedLocked()) {
+            abort(423, 'Assessment locked because you left mid-assessment. Contact Admin / SuperAdmin for re-access.');
+        }
+
+        if ($synced->status === CollegeAssessmentAssignment::STATUS_IN_PROGRESS) {
+            $synced->update(['last_heartbeat_at' => now()]);
+        }
+
+        $locks = $this->moduleLocks($assessment, $synced);
+        if (! empty($locks[$stage])) {
+            abort(423, 'Complete the previous assessment round first to unlock this stage.');
+        }
+
+        if ($stage === 'coding' && $synced->coding_score_percent !== null) {
+            abort(403, 'Coding round has already been submitted and cannot be modified.');
+        }
+    }
+
+    public function handoffCacheKey(CollegeAssessmentAssignment $assignment): string
+    {
+        return "assessment_handoff:{$assignment->id}";
+    }
+
+    public function markHandoffActive(CollegeAssessmentAssignment $assignment, int $ttlSeconds = 180): void
+    {
+        Cache::put($this->handoffCacheKey($assignment), now()->timestamp, $ttlSeconds);
+    }
+
+    public function hasActiveHandoff(CollegeAssessmentAssignment $assignment): bool
+    {
+        return Cache::has($this->handoffCacheKey($assignment));
+    }
+
+    public function clearHandoff(CollegeAssessmentAssignment $assignment): void
+    {
+        Cache::forget($this->handoffCacheKey($assignment));
+    }
+
+    public function hasRecentExamHeartbeat(CollegeAssessmentAssignment $assignment, int $seconds = 90): bool
+    {
+        $cutoff = now()->subSeconds($seconds);
+        if ($assignment->started_at !== null && $assignment->started_at->gte($cutoff)) {
+            return true;
+        }
+        if ($assignment->last_heartbeat_at !== null && $assignment->last_heartbeat_at->gte($cutoff)) {
+            return true;
+        }
+
+        $assessment = $assignment->assessment;
+        if (! $assessment) {
+            return false;
+        }
+
+        return IntegritySession::query()
+            ->where('user_id', $assignment->user_id)
+            ->where('status', IntegritySession::STATUS_ACTIVE)
+            ->where('last_beat_at', '>=', $cutoff)
+            ->where(function (Builder $q) use ($assessment): void {
+                if ($assessment->include_soft_skills && $assessment->soft_skill_assessment_id) {
+                    $q->orWhere(fn (Builder $s) => $s->where('surface', 'soft_skill')->where('surface_id', $assessment->soft_skill_assessment_id));
+                }
+                if ($assessment->include_coding && $assessment->contest_id) {
+                    $q->orWhere(fn (Builder $s) => $s->where('surface', 'contest')->where('surface_id', $assessment->contest_id));
+                }
+                if ($assessment->include_interview && $assessment->interview_id) {
+                    $q->orWhere(fn (Builder $s) => $s->where('surface', 'interview')->where('surface_id', $assessment->interview_id));
+                }
+            })
+            ->exists();
+    }
+
+    public function markAbandonedIfIncomplete(CollegeAssessmentAssignment $assignment, ?string $reason = null): CollegeAssessmentAssignment
+    {
+        $this->clearHandoff($assignment);
+        $synced = $this->syncAssignment($assignment);
+
+        if ($synced->status === CollegeAssessmentAssignment::STATUS_COMPLETED || $this->isBlockedByProctoring($synced)) {
+            return $synced;
+        }
+
+        $hasStarted = $synced->status === CollegeAssessmentAssignment::STATUS_IN_PROGRESS || $synced->started_at !== null;
+        if (! $hasStarted) {
+            return $synced;
+        }
+
+        if (! $synced->isAbandonedLocked()) {
+            $synced->update([
+                'status' => CollegeAssessmentAssignment::STATUS_IN_PROGRESS,
+                'abandoned_locked_at' => now(),
+                'abandoned_lock_reason' => $reason ?: 'Exited assessment mid-sitting before completing all rounds.',
+                'reaccess_granted_at' => null,
+            ]);
+            $synced = $synced->fresh();
+        }
+
+        $assessment = $synced->assessment;
+        if ($assessment) {
+            if ($synced->soft_skill_session_id || $assessment->soft_skill_assessment_id) {
+                VaultPhonePairSession::expireAllForSoftSkillSession(
+                    $synced->soft_skill_session_id,
+                    $synced->user_id,
+                    $assessment->soft_skill_assessment_id
+                );
+            }
+            if ($synced->contest_participant_id || $assessment->contest_id) {
+                VaultPhonePairSession::expireAllForContestParticipant(
+                    $synced->contest_participant_id,
+                    $synced->user_id,
+                    $assessment->contest_id
+                );
+            }
+            if ($synced->interview_session_id || $assessment->interview_id) {
+                VaultPhonePairSession::expireAllForInterview(
+                    $synced->interview_session_id,
+                    $synced->user_id,
+                    $assessment->interview_id
+                );
+            }
+        }
+
+        return $synced;
+    }
+
+    public function lockIfStaleOrAbandonedOnView(CollegeAssessmentAssignment $assignment, bool $fromViewPage = false): CollegeAssessmentAssignment
+    {
+        $synced = $this->syncAssignment($assignment);
+
+        if ($synced->status !== CollegeAssessmentAssignment::STATUS_IN_PROGRESS) {
+            return $synced;
+        }
+        if ($synced->isAbandonedLocked() || $this->isBlockedByProctoring($synced)) {
+            return $synced;
+        }
+        if ($synced->reaccess_granted_at !== null) {
+            return $synced;
+        }
+        if ($this->hasActiveHandoff($synced)) {
+            return $synced;
+        }
+
+        $heartbeatWindow = $fromViewPage ? 15 : 90;
+        if (! $this->hasRecentExamHeartbeat($synced, $heartbeatWindow)) {
+            return $this->markAbandonedIfIncomplete(
+                $synced,
+                'Left assessment before completing all rounds in one sitting.'
+            );
+        }
+
+        return $synced;
+    }
+
+    public function grantReaccess(CollegeAssessmentAssignment $assignment, User $actor): CollegeAssessmentAssignment
+    {
+        $synced = $this->syncAssignment($assignment);
+
+        if ($synced->status === CollegeAssessmentAssignment::STATUS_COMPLETED || $this->isBlockedByProctoring($synced)) {
+            throw ValidationException::withMessages([
+                'assignment' => ['Completed or proctoring-blocked assessments cannot be reopened.'],
+            ]);
+        }
+
+        $synced->update([
+            'abandoned_locked_at' => null,
+            'abandoned_lock_reason' => null,
+            'reaccess_granted_at' => now(),
+            'reaccess_granted_by' => $actor->id,
+            'reaccess_count' => (int) $synced->reaccess_count + 1,
+        ]);
+
+        $assessment = $synced->assessment;
+        if ($assessment && $synced->user_id) {
+            $this->notifications->notify(
+                $synced->user_id,
+                NotificationType::AssessmentScheduled,
+                "Re-access Granted: {$assessment->title}",
+                'SuperAdmin has unlocked your paused assessment. Open Campus Assessments to finish all remaining rounds in one sitting.',
+                [
+                    'url' => '/dashboard/assessments/view?slug='.urlencode($assessment->slug),
+                    'group_key' => "college_assessment.reaccess:{$assessment->id}:{$synced->reaccess_count}",
+                    'data' => ['college_assessment_id' => $assessment->id],
+                ]
+            );
+        }
+
+        return $synced->fresh();
+    }
+
+    /**
      * Builds filtered assignment rows for SuperAdmin results table & CSV export.
      *
      * @param  array<string, mixed>  $filters
@@ -702,11 +1012,12 @@ class CollegeAssessmentService
         $codingPoints = null;
         $codingScore = null;
         if ($assessment->include_coding && $part) {
-            $codingStarted = $hasCodingSub || $part->score > 0;
-            if ($hasCodingSub || $part->score > 0 || $assessment->isClosed()) {
+            $codingAlreadyFinalized = $assignment->coding_score_percent !== null;
+            $codingStarted = $hasCodingSub || $part->score > 0 || $codingAlreadyFinalized;
+            if ($hasCodingSub || $part->score > 0 || $codingAlreadyFinalized || $assessment->isClosed()) {
                 $codingPoints = (int) $part->score;
                 $codingScore = $maxPoints > 0 ? round(min(100, ($codingPoints / $maxPoints) * 100), 2) : 0.0;
-                $codingDone = $hasCodingSub || $part->score > 0;
+                $codingDone = $hasCodingSub || $part->score > 0 || $codingAlreadyFinalized;
             }
         }
 
@@ -1130,6 +1441,7 @@ class CollegeAssessmentService
             }
 
             return User::where('role', User::ROLE_USER)
+                ->where('is_blocked', false)
                 ->whereIn('id', $ids)
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id)
@@ -1162,6 +1474,7 @@ class CollegeAssessmentService
 
         return User::query()
             ->where('role', User::ROLE_USER)
+            ->where('is_blocked', false)
             ->when($collegeIds !== [], fn (Builder $q) => $q->whereIn('college_id', $collegeIds))
             ->when($departmentCodes !== [], fn (Builder $q) => $q->whereIn('department', $departmentCodes))
             ->when($branchCodes !== [], fn (Builder $q) => $q->whereIn('branch_code', $branchCodes))

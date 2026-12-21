@@ -335,8 +335,7 @@ class Interview extends Model
         }
 
         if ($this->interview_type === self::INTERVIEW_TYPE_COLLEGE_ASSESSMENT) {
-            return $this->placement_drive_id !== null
-                || ($this->id !== null && CampusDriveRound::where('interview_id', $this->id)->exists());
+            return true;
         }
 
         return true;

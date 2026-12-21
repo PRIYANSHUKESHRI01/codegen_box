@@ -104,7 +104,7 @@ class IssuedCredentialVault
      *
      * @return array{state: string, password: ?string, source: ?string, issued_at: ?string, expires_at: ?string}
      */
-    public function peek(User $user): array
+    public function peek(User $user, bool $recordReveal = true): array
     {
         $none = fn (string $state) => ['state' => $state, 'password' => null, 'source' => null, 'issued_at' => null, 'expires_at' => null];
 
@@ -140,7 +140,9 @@ class IssuedCredentialVault
             return $none($user->must_change_password ? self::STATE_NOT_RECORDED : self::STATE_OWNER_SET);
         }
 
-        $row->forceFill(['last_revealed_at' => now(), 'reveal_count' => $row->reveal_count + 1])->save();
+        if ($recordReveal) {
+            $row->forceFill(['last_revealed_at' => now(), 'reveal_count' => $row->reveal_count + 1])->save();
+        }
 
         return [
             'state' => self::STATE_VIEWABLE,

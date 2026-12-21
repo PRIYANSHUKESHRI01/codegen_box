@@ -36,6 +36,10 @@ class ContestProctoringController extends Controller
         abort_unless($contestProblem->contest_id === $contest->id, 404);
         abort_unless($contest->isLive(), 422, 'This contest is not currently live.');
 
+        if ($contest->contest_type === Contest::CONTEST_TYPE_COLLEGE_ASSESSMENT) {
+            app(\App\Services\CollegeAssessmentService::class)->assertStageAccessible($request->user(), 'coding', $contest->id);
+        }
+
         $participant = $this->participant($request, $contest);
 
         $validated = $request->validate([

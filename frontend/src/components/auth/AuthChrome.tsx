@@ -8,7 +8,6 @@ import { LogoBadge, Wordmark } from "@/components/brand/Logo";
 import { useFestivalExperience } from "@/lib/useFestivalExperience";
 import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
-import { ChristmasLogoCap } from "@/components/festivals/christmas/ChristmasLogoCap";
 
 interface AuthChromeProps {
   /** e.g. "Create Account" on the login page, "Sign In Instead" on signup. */
@@ -45,10 +44,7 @@ export function AuthChrome({ altLabel, altLabelShort, altHref, children }: AuthC
 
       <header className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
         <Link href="/" aria-label="AptRun home" className="flex items-center gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary rounded-control">
-          <span className="relative inline-flex shrink-0">
-            {isChristmas && config.logo_accent !== false && <ChristmasLogoCap />}
-            <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
-          </span>
+          <LogoBadge className="w-8 h-8 transition-all duration-200 group-hover:scale-105 group-hover:drop-shadow-[0_0_10px_rgba(0,78,239,0.45)]" />
           <Wordmark className="text-lg max-[359px]:text-base" />
         </Link>
 

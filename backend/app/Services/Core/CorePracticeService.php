@@ -12,6 +12,7 @@ use App\Models\CoreTopic;
 use App\Models\User;
 use App\Services\PlanGate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -162,12 +163,18 @@ class CorePracticeService
             abort(404);
         }
 
-        $sets = CoreQuestionSet::query()
-            ->where('subject_id', $subject->id)
-            ->where('is_active', true)
-            ->withCount('items')
-            ->orderBy('set_number')
-            ->get();
+        $hasQuestionSets = Schema::hasTable('core_question_sets')
+            && Schema::hasTable('core_question_set_items')
+            && Schema::hasTable('core_question_set_progress');
+
+        $sets = $hasQuestionSets
+            ? CoreQuestionSet::query()
+                ->where('subject_id', $subject->id)
+                ->where('is_active', true)
+                ->withCount('items')
+                ->orderBy('set_number')
+                ->get()
+            : collect();
 
         $setIds = $sets->pluck('id')->all();
         $progressBySet = $setIds === []
@@ -177,7 +184,7 @@ class CorePracticeService
                 ->get()
                 ->keyBy('core_question_set_id');
 
-        $answersBySetRun = $setIds === []
+        $answersBySetRun = ($setIds === [] || ! Schema::hasColumn('core_practice_answers', 'core_question_set_id'))
             ? collect()
             : CorePracticeAnswer::query()
                 ->where('user_id', $user->id)

@@ -10,6 +10,7 @@ use App\Models\CoreSubject;
 use App\Models\CoreTestResponse;
 use App\Models\CoreTestSession;
 use App\Models\CoreTopic;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * What a student actually knows, measured from what they actually answered — practice and timed tests
@@ -207,26 +208,32 @@ class CoreMasteryService
             ->when($visible !== null, fn ($q) => $q->whereIn('core_subjects.id', $visible))
             ->get(['core_topics.id', 'core_topics.subject_id', 'core_topics.name'])->groupBy('subject_id');
 
-        $setsCount = CoreQuestionSet::query()
-            ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
-            ->where('core_subjects.discipline_code', $discipline)
-            ->where('core_question_sets.is_active', true)
-            ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
-            ->selectRaw('core_question_sets.subject_id, count(*) as n')
-            ->groupBy('core_question_sets.subject_id')
-            ->pluck('n', 'subject_id');
+        $hasQuestionSets = Schema::hasTable('core_question_sets') && Schema::hasTable('core_question_set_progress');
 
-        $setsCompleted = CoreQuestionSetProgress::query()
-            ->join('core_question_sets', 'core_question_sets.id', '=', 'core_question_set_progress.core_question_set_id')
-            ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
-            ->where('core_question_set_progress.user_id', $userId)
-            ->whereNotNull('core_question_set_progress.completed_at')
-            ->where('core_subjects.discipline_code', $discipline)
-            ->where('core_question_sets.is_active', true)
-            ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
-            ->selectRaw('core_question_sets.subject_id, count(*) as n')
-            ->groupBy('core_question_sets.subject_id')
-            ->pluck('n', 'subject_id');
+        $setsCount = $hasQuestionSets
+            ? CoreQuestionSet::query()
+                ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
+                ->where('core_subjects.discipline_code', $discipline)
+                ->where('core_question_sets.is_active', true)
+                ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
+                ->selectRaw('core_question_sets.subject_id, count(*) as n')
+                ->groupBy('core_question_sets.subject_id')
+                ->pluck('n', 'subject_id')
+            : collect();
+
+        $setsCompleted = $hasQuestionSets
+            ? CoreQuestionSetProgress::query()
+                ->join('core_question_sets', 'core_question_sets.id', '=', 'core_question_set_progress.core_question_set_id')
+                ->join('core_subjects', 'core_subjects.id', '=', 'core_question_sets.subject_id')
+                ->where('core_question_set_progress.user_id', $userId)
+                ->whereNotNull('core_question_set_progress.completed_at')
+                ->where('core_subjects.discipline_code', $discipline)
+                ->where('core_question_sets.is_active', true)
+                ->when($visible !== null, fn ($q) => $q->whereIn('core_question_sets.subject_id', $visible))
+                ->selectRaw('core_question_sets.subject_id, count(*) as n')
+                ->groupBy('core_question_sets.subject_id')
+                ->pluck('n', 'subject_id')
+            : collect();
 
         $subjects = [];
         $mastered = 0;

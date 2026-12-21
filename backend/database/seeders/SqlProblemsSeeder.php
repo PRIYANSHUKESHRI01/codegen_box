@@ -8,6 +8,7 @@ use App\Models\Submission;
 use App\Services\Sql\SqlExecutionService;
 use App\Services\Sql\SqlJudgeService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class SqlProblemsSeeder extends Seeder
@@ -45,6 +46,8 @@ class SqlProblemsSeeder extends Seeder
         $sqlExec = app(SqlExecutionService::class);
         $sqlJudge = app(SqlJudgeService::class);
         $nextDisplayOrder = $baseDisplayOrder ?? (int) (Problem::max('display_order') ?? 0);
+        $hasIsPublic = Schema::hasColumn('problems', 'is_public');
+        $hasCollegeOwner = Schema::hasColumn('problems', 'created_by_college_id');
 
         foreach ($definitions as $offset => $def) {
             $problem = Problem::where('slug', $def['slug'])->first();
@@ -53,8 +56,6 @@ class SqlProblemsSeeder extends Seeder
                 'title' => $def['title'],
                 'difficulty' => $def['difficulty'],
                 'problem_type' => Problem::TYPE_SQL,
-                'is_public' => true,
-                'created_by_college_id' => null,
                 'tags' => $def['tags'],
                 'companies' => $def['companies'],
                 'description' => $def['description'],
@@ -72,6 +73,13 @@ class SqlProblemsSeeder extends Seeder
                 'acceptance_rate' => $def['acceptance_rate'],
                 'total_submissions' => 0,
             ];
+
+            if ($hasIsPublic) {
+                $payload['is_public'] = true;
+            }
+            if ($hasCollegeOwner) {
+                $payload['created_by_college_id'] = null;
+            }
 
             if ($problem) {
                 $problem->fill($payload);

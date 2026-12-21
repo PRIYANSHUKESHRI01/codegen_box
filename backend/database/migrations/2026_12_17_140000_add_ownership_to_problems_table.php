@@ -32,9 +32,11 @@ return new class extends Migration
             }
         });
 
-        Schema::table('problems', function (Blueprint $table) {
-            $table->index(['is_public', 'created_by_college_id', 'problem_type'], 'problems_visibility_scope_idx');
-        });
+        if (! Schema::hasIndex('problems', 'problems_visibility_scope_idx')) {
+            Schema::table('problems', function (Blueprint $table) {
+                $table->index(['is_public', 'created_by_college_id', 'problem_type'], 'problems_visibility_scope_idx');
+            });
+        }
     }
 
     public function down(): void

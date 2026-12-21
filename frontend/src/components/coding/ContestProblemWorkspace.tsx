@@ -190,8 +190,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
     basePath: proctoringBasePath,
     activeProblemId: contestProblemId,
     keepKey: isCampusFlow && assessmentSlug ? `assessment:${assessmentSlug}` : undefined,
-    requireScreenShare: isCampusFlow,
-    requireChromium: isCampusFlow,
+    requireScreenShare: true,
+    requireChromium: true,
     enabled: proctoringReady,
     getCurrentCode,
     getStartExtras: () => dualCamStartExtrasRef.current(),
@@ -345,9 +345,9 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
       return;
     }
 
-    // For Campus Drive / Launchpad coding flows, the bulk `/contests/${slug}?include_details=1`
-    // request below fetches all 3 problems in one round-trip, avoiding duplicate serialized requests.
-    if (isCampusFlow) return;
+    // Wait for the bulk `/contests/${slug}?include_details=1` request below to pre-load all
+    // contest problems in one round-trip before falling back to a single-problem fetch.
+    if (!questionsPreloaded) return;
 
     let cancelled = false;
 
@@ -421,8 +421,8 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
           }
         });
         // Fallback single fetch only if bulk response did not hydrate the active problem
-        if ((isCampusFlow || !contestProblemId) && !hydratedActive && resolvedProblemId) {
-          loadContestProblem(slug, resolvedProblemId)
+        if (!hydratedActive && resolvedProblemId) {
+          return loadContestProblem(slug, resolvedProblemId)
             .then((single) => {
               if (!cancelled) applyLoadedProblem(single);
             })
@@ -459,7 +459,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
         }
       })
       .catch((err) => {
-        if (cancelled || !isCampusFlow) return;
+        if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) setLoadState("not_found");
         else if (err instanceof ApiError && err.status === 403) {
           setForbiddenMessage(err.message || null);
@@ -681,7 +681,16 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
         setSolvedProblemIds(updatedSolved);
       }
 
-      if (!isCampusFlow) return;
+      if (!isCampusFlow) {
+        if (contestProblems.length > 1) {
+          toast.success(
+            verdict.all_passed
+              ? "Question solved! Toggle to another question on the left anytime."
+              : "Submission recorded! You can refine or toggle between questions on the left."
+          );
+        }
+        return;
+      }
       setLastSubmittedVerdict(verdict.status ?? (verdict.all_passed ? "Accepted" : "Submitted"));
 
       const allDone =
@@ -893,7 +902,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
               previewVideoRef={proctoring.previewVideoRef}
               onEnableDevices={proctoring.enableDevicePreview}
               onConsent={(photo, descriptor) => {
-                if (loadState !== "ready" || !problem) {
+                if (loadState !== "ready" || !questionsPreloaded || !problem) {
                   toast.info("Still finishing loading all coding questions — please wait a moment.");
                   return;
                 }
@@ -904,16 +913,22 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                 if (photo) proctoring.setBaselineIdentity?.(photo, descriptor);
                 void proctoring.grantConsentAndStart();
               }}
-              badge={isCampusDrive ? "Placement Drive · Coding Assessment" : isCampusFlow ? "Campus Assessment · Coding Round" : undefined}
+              badge={
+                isCampusDrive
+                  ? "Placement Drive · Coding Assessment"
+                  : isCampusFlow
+                    ? "Campus Assessment · Coding Round"
+                    : "Proctored Coding Contest"
+              }
               sessionNote={
-                loadState === "ready" && (questionsPreloaded || !isCampusFlow)
+                loadState === "ready" && questionsPreloaded
                   ? contestProblems.length > 1
                     ? `All ${contestProblems.length} coding questions pre-loaded & ready`
                     : "Coding challenge pre-loaded & ready"
                   : "Pre-loading all coding questions in background…"
               }
               startLabel={
-                loadState !== "ready" || (isCampusFlow && !questionsPreloaded)
+                loadState !== "ready" || !questionsPreloaded
                   ? "Pre-loading Questions…"
                   : isCampusDrive
                     ? "Start Coding Assessment"
@@ -1076,7 +1091,21 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                           </span>
                         </div>
                       </div>
-                    ) : null}
+                    ) : (
+                      <div className="px-3.5 pt-3 pb-2.5 border-b border-border-subtle bg-gradient-to-b from-accent-primary/[0.06] to-transparent space-y-1 shrink-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-accent-primary truncate">
+                            <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{contestTitle || "Proctored Contest"}</span>
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-text-muted leading-tight">
+                          {contestProblems.length > 1
+                            ? `Toggle between Q1–Q${contestProblems.length} anytime. Code saves automatically per question.`
+                            : "Full proctoring active. Code progress saves automatically."}
+                        </p>
+                      </div>
+                    )}
                     <div className="px-3.5 py-3 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5">
                         <ListChecks className="w-4 h-4 text-accent-primary shrink-0" />
@@ -1172,37 +1201,35 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                     </div>
                   </div>
 
-                  {isCampusFlow && (
-                    <div className="p-3 border-t border-border-subtle bg-elevated/40 space-y-2.5 shrink-0">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-text-muted px-0.5">
-                        <span className="inline-flex items-center gap-1 text-emerald-500 font-bold">
-                          <ScanFace className="w-3.5 h-3.5" />
-                          AI Proctor Active
-                        </span>
-                        {proctoring.session && <StrikePill session={proctoring.session} className="py-0.5 px-2 text-[10px]" />}
-                      </div>
-                      {isCampusDrive ? (
-                        <button
-                          type="button"
-                          onClick={handleFinishCampusDriveRound}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Finish &amp; Return to Drive</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void handleAdvanceToInterview()}
-                          disabled={advancingNextStage}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors disabled:opacity-60"
-                        >
-                          {advancingNextStage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
-                          <span>Finish &amp; Start AI Interview</span>
-                        </button>
-                      )}
+                  <div className="p-3 border-t border-border-subtle bg-elevated/40 space-y-2.5 shrink-0">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-text-muted px-0.5">
+                      <span className="inline-flex items-center gap-1 text-emerald-500 font-bold">
+                        <ScanFace className="w-3.5 h-3.5" />
+                        AI Proctor Active
+                      </span>
+                      {proctoring.session && <StrikePill session={proctoring.session} className="py-0.5 px-2 text-[10px]" />}
                     </div>
-                  )}
+                    {isCampusDrive ? (
+                      <button
+                        type="button"
+                        onClick={handleFinishCampusDriveRound}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Finish &amp; Return to Drive</span>
+                      </button>
+                    ) : isLaunchpadFlow ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleAdvanceToInterview()}
+                        disabled={advancingNextStage}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition-colors disabled:opacity-60"
+                      >
+                        {advancingNextStage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
+                        <span>Finish &amp; Start AI Interview</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </aside>
               )}
 
@@ -1374,6 +1401,7 @@ function ContestProblemWorkspaceContent({ mode }: { mode: "contest" | "assessmen
                         startedAt={startedAt}
                         resultKey={resultKey}
                         caseCounts={problem.case_counts}
+                        isSql={problem.problem_type === "sql"}
                         onSubmit={handleSubmit}
                         onRetry={handleRetry}
                       />

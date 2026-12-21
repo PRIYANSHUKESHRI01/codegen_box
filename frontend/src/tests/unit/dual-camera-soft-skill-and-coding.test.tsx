@@ -704,4 +704,128 @@ describe("Dual-Camera Proctoring, Question Preloading & Campus Drive Submit Flow
     const startBtn = screen.getByRole("button", { name: /Accept & Enter Fullscreen/i }) as HTMLButtonElement;
     expect(startBtn.disabled).toBe(false);
   });
+
+  it("preloads all 3 questions on the proctoring gate for TPO mock / general contests with full proctoring, no back camera, and working left-side Q1-Q3 toggle", async () => {
+    currentSearchParams = new URLSearchParams("slug=tpo-mock-contest-1&contestProblemId=701");
+
+    const q1 = {
+      id: 701,
+      serial_number: 1,
+      slug: "mock-q1-array",
+      title: "Mock Array Sum",
+      difficulty: "easy",
+      description: "Find array sum.",
+      examples: [{ input: "3\n1 2 3", output: "6" }],
+      constraints: ["1 <= n <= 10^4"],
+      starter_code: { python: "def solve():\n    pass\n" },
+      case_counts: { samples: 1, total: 5 },
+      hints: [],
+      tags: ["array"],
+      companies: null,
+      acceptance_rate: 72,
+      total_submissions: 14,
+      solved: false,
+    };
+    const q2 = {
+      id: 702,
+      serial_number: 2,
+      slug: "mock-q2-strings",
+      title: "Mock String Palindrome",
+      difficulty: "medium",
+      description: "Check palindrome.",
+      examples: [{ input: "aba", output: "YES" }],
+      constraints: ["1 <= |s| <= 10^4"],
+      starter_code: { python: "def solve():\n    pass\n" },
+      case_counts: { samples: 1, total: 6 },
+      hints: [],
+      tags: ["strings"],
+      companies: null,
+      acceptance_rate: 61,
+      total_submissions: 9,
+      solved: false,
+    };
+    const q3 = {
+      id: 703,
+      serial_number: 3,
+      slug: "mock-q3-graphs",
+      title: "Mock Shortest Hop",
+      difficulty: "hard",
+      description: "Find shortest hop.",
+      examples: [{ input: "2 1\n1 2", output: "1" }],
+      constraints: ["1 <= n <= 10^4"],
+      starter_code: { python: "def solve():\n    pass\n" },
+      case_counts: { samples: 1, total: 8 },
+      hints: [],
+      tags: ["graph"],
+      companies: null,
+      acceptance_rate: 44,
+      total_submissions: 5,
+      solved: false,
+    };
+
+    mockApiGet.mockImplementation((url: string) => {
+      if (url === "/contests/tpo-mock-contest-1?include_details=1") {
+        return Promise.resolve({
+          id: 99,
+          slug: "tpo-mock-contest-1",
+          title: "TPO Weekly Mock #1",
+          description: "Full proctored mock coding contest",
+          contest_type: "tpo_mock",
+          is_placement_drive: false,
+          dual_camera_required: false,
+          start_at: new Date(Date.now() - 60_000).toISOString(),
+          end_at: new Date(Date.now() + 3600_000).toISOString(),
+          status: "live",
+          problems: [
+            { id: 701, points: 100, solved: false, problem: { id: 701, serial_number: 1, slug: "mock-q1-array", title: "Mock Array Sum", difficulty: "easy" } },
+            { id: 702, points: 100, solved: false, problem: { id: 702, serial_number: 2, slug: "mock-q2-strings", title: "Mock String Palindrome", difficulty: "medium" } },
+            { id: 703, points: 100, solved: false, problem: { id: 703, serial_number: 3, slug: "mock-q3-graphs", title: "Mock Shortest Hop", difficulty: "hard" } },
+          ],
+          problem_details: [
+            { id: 701, points: 100, problem: q1 },
+            { id: 702, points: 100, problem: q2 },
+            { id: 703, points: 100, problem: q3 },
+          ],
+        });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    render(<ContestProblemWorkspace mode="contest" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("proctoring-consent-gate")).toBeTruthy();
+      expect(screen.getByTestId("preloaded-questions-badge").textContent).toContain("3 questions preloaded & ready");
+    });
+
+    expect(screen.queryByText(/Back-Side Phone Camera/i)).toBeNull();
+    expect(mockApiPost).not.toHaveBeenCalledWith("/vault-proctoring/pair-session", expect.anything());
+    expect(capturedProctoringOptions?.requireScreenShare).toBe(true);
+    expect(capturedProctoringOptions?.requireChromium).toBe(true);
+
+    const startBtn = screen.getByRole("button", { name: /Accept & Enter Fullscreen/i }) as HTMLButtonElement;
+    expect(startBtn.disabled).toBe(false);
+
+    fireEvent.click(startBtn);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("problem-description")[0].textContent).toBe("Mock Array Sum");
+      expect(screen.getByText("AI Proctor Active")).toBeTruthy();
+      expect(screen.getByText("0/3 Solved")).toBeTruthy();
+    });
+
+    // Switch directly to Q2 and Q3 via the left-side question toggle without hitting network again
+    fireEvent.click(screen.getByRole("button", { name: /Q2.*Mock String Palindrome/i }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId("problem-description")[0].textContent).toBe("Mock String Palindrome");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Q3.*Mock Shortest Hop/i }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId("problem-description")[0].textContent).toBe("Mock Shortest Hop");
+    });
+
+    expect(mockApiGet).toHaveBeenCalledTimes(1);
+    expect(mockApiGet).toHaveBeenCalledWith("/contests/tpo-mock-contest-1?include_details=1");
+  });
 });

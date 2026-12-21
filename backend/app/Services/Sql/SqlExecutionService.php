@@ -20,7 +20,27 @@ use Throwable;
  */
 class SqlExecutionService
 {
+    private ?MysqlSandboxDriver $mysqlDriver = null;
+
     public function __construct(private readonly ?PistonPool $piston = null) {}
+
+    public function shouldUseMysqlSandbox(): bool
+    {
+        $configured = strtolower((string) config('sql.executor', 'sqlite'));
+        if ($configured === 'mysql') {
+            return true;
+        }
+
+        // Automatic production fallback: when PHP lacks ext-sqlite3 (common in MySQL-only deploys),
+        // seamlessly run the isolated TEMPORARY TABLE sandbox on the configured MySQL connection.
+        return ! class_exists(SQLite3::class)
+            && in_array('mysql', \PDO::getAvailableDrivers(), true);
+    }
+
+    private function mysqlSandbox(): MysqlSandboxDriver
+    {
+        return $this->mysqlDriver ??= new MysqlSandboxDriver($this);
+    }
 
     /**
      * Execute SQL in interactive Playground mode (DDL + DML + SELECT allowed in-memory).
@@ -37,6 +57,10 @@ class SqlExecutionService
      */
     public function runPlayground(string $setupSql, string $userSql): array
     {
+        if ($this->shouldUseMysqlSandbox()) {
+            return $this->mysqlSandbox()->runPlayground($setupSql, $userSql);
+        }
+
         $maxLen = (int) config('sql.limits.max_query_length', 32768);
         if (strlen($userSql) > $maxLen) {
             return $this->playgroundError("SQL query exceeds maximum length of {$maxLen} characters.");
@@ -173,6 +197,10 @@ class SqlExecutionService
     {
         if (config('sql.executor', 'sqlite') === 'piston' && $this->piston !== null) {
             return $this->runJudgeViaPiston($schemaSql, $seedSql, $userQuery);
+        }
+
+        if ($this->shouldUseMysqlSandbox()) {
+            return $this->mysqlSandbox()->runJudgeQuery($schemaSql, $seedSql, $userQuery);
         }
 
         $maxRows = (int) config('sql.limits.max_judge_rows', 2000);

@@ -254,6 +254,8 @@ class Contest extends Model
     public function requiresDualCameraProctoring(): bool
     {
         return ! $this->isDaily()
+            && ! $this->isTpoMock()
+            && ! $this->isTalentPool()
             && $this->isPlacementDriveContest()
             && (bool) config('proctoring.vault_dual_camera.enabled', true)
             && (bool) config('proctoring.vault_dual_camera.back_camera_required', true);

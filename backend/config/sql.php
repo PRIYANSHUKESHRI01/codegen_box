@@ -11,11 +11,15 @@ return [
     |               MySQL-compatible scalar UDFs (CONCAT, YEAR, DATEDIFF, IF, ...),
     |               strict row caps, and recursive-CTE safety guards. Runs in <5ms
     |               with zero external container dependency or RDS risk.
+    |   'mysql'  -> Isolated per-call MySQL TEMPORARY TABLE sandbox on the
+    |               configured `mysql` connection (used automatically as a fallback
+    |               when `ext-sqlite3` is not installed in production PHP builds).
     |   'piston' -> Executes the exact same SQLite runner script inside Piston's
     |               isolated Python 3 sandbox node (requires healthy Piston pool).
-    |   'auto'   -> Uses Piston when healthy/reachable, otherwise hardened :memory: SQLite.
+    |   'auto'   -> Uses SQLite3 when available, otherwise falls back to MySQL sandbox.
     */
     'executor' => env('SQL_EXECUTOR', 'sqlite'),
+    'mysql_connection' => env('SQL_MYSQL_CONNECTION', 'mysql'),
 
     'limits' => [
         'max_query_length' => (int) env('SQL_MAX_QUERY_LENGTH', 32768),

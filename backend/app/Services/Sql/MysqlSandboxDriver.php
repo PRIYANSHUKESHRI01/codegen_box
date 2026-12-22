@@ -409,6 +409,7 @@ class MysqlSandboxDriver
         $out = preg_replace('/\bTEXT\b/i', 'VARCHAR(191)', (string) $out);
         $out = preg_replace('/\bREAL\b/i', 'DOUBLE', (string) $out);
         $out = preg_replace('/\bBOOLEAN\b/i', 'TINYINT(1)', (string) $out);
+        $out = $this->quoteReservedDdlColumns((string) $out);
 
         if ($createdTables !== []) {
             $out = preg_replace_callback(
@@ -605,11 +606,73 @@ class MysqlSandboxDriver
             }
         }
 
+        // Quote MySQL 8.0 reserved keywords (e.g. `rank`, `groups`, `system`) when used as aliases, CTEs, or columns.
+        $out = $this->quoteReservedIdentifiers($out);
+
         if ($createdTables !== []) {
             $out = $this->rewriteTableReferences($out, $createdTables, $cteNames, $tokens);
         }
 
         return strtr($out, $tokens);
+    }
+
+    private const MYSQL8_RESERVED_IDENTIFIERS = [
+        'rank', 'dense_rank', 'row_number', 'groups', 'system', 'window',
+        'empty', 'member', 'lead', 'lag', 'first_value', 'last_value',
+        'nth_value', 'ntile', 'cume_dist', 'percent_rank', 'cube',
+        'lateral', 'recursive', 'rows', 'row',
+    ];
+
+    private function isMysql8ReservedIdentifier(string $lower): bool
+    {
+        return in_array($lower, self::MYSQL8_RESERVED_IDENTIFIERS, true);
+    }
+
+    private function quoteReservedDdlColumns(string $ddl): string
+    {
+        $pattern = '/(^|[(,]\s*)(rank|dense_rank|row_number|groups|system|window|empty|member|lead|lag|rows|row|cube|lateral|recursive|of|over)\s+(?=(?:INT|INTEGER|BIGINT|SMALLINT|TINYINT|TEXT|VARCHAR|CHAR|DECIMAL|NUMERIC|FLOAT|DOUBLE|REAL|DATE|DATETIME|TIMESTAMP|TIME|BOOLEAN)\b)/im';
+
+        return preg_replace_callback(
+            $pattern,
+            static fn (array $m): string => $m[1].'`'.$m[2].'` ',
+            $ddl
+        ) ?? $ddl;
+    }
+
+    private function quoteReservedIdentifiers(string $maskedSql): string
+    {
+        $idAlt = implode('|', self::MYSQL8_RESERVED_IDENTIFIERS);
+
+        // 1. Output/table aliases: `AS rank` (never `AS func()` or `CAST(... AS TYPE)`)
+        $out = preg_replace_callback(
+            '/\bAS\s+('.$idAlt.')\b(?!\s*\()/i',
+            static fn (array $m): string => 'AS `'.$m[1].'`',
+            $maskedSql
+        ) ?? $maskedSql;
+
+        // 2. Qualified column names: `g.rank`, `t.system`
+        $out = preg_replace_callback(
+            '/\.('.$idAlt.')\b(?!\s*\()/i',
+            static fn (array $m): string => '.`'.$m[1].'`',
+            $out
+        ) ?? $out;
+
+        // 3. CTE names in WITH clause: `WITH Groups AS (`, `WITH RECURSIVE Groups AS (`, `, Groups AS (`
+        $out = preg_replace_callback(
+            '/(\bWITH(?:\s+RECURSIVE)?\s+|,\s*)('.$idAlt.')(?=\s*(?:\([^)]*\))?\s+AS\s*\()/i',
+            static fn (array $m): string => $m[1].'`'.$m[2].'`',
+            $out
+        ) ?? $out;
+
+        // 4. Bare unqualified identifiers in SELECT / WHERE / ON / GROUP BY / ORDER BY / HAVING / expressions
+        $bareAlt = 'rank|dense_rank|row_number|groups|system|empty|member';
+        $out = preg_replace_callback(
+            '/((?:\bSELECT(?:\s+DISTINCT)?|\bWHERE|\bAND|\bOR|\bON|\bHAVING|\bORDER\s+BY|\bGROUP\s+BY|\bPARTITION\s+BY|\bWHEN|\bTHEN|\bELSE|\bCASE|[(,=<>!+\-*\/])\s+)('.$bareAlt.')\b(?!\s*\()(?!\s+(?:BETWEEN|UNBOUNDED|CURRENT|\d+\s+(?:PRECEDING|FOLLOWING))\b)/i',
+            static fn (array $m): string => $m[1].'`'.$m[2].'`',
+            $out
+        ) ?? $out;
+
+        return $out;
     }
 
     /**
@@ -712,7 +775,13 @@ class MysqlSandboxDriver
                     }
                     $out .= '`'.$entry['physical'].'`'.($hasAlias ? '' : ' AS `'.$entry['real'].'`');
                 } else {
-                    $out .= $identToken;
+                    $cleanIdent = trim($identToken, "`\"[]");
+                    $lowerIdent = strtolower($cleanIdent);
+                    if (isset($cteNames[$lowerIdent]) && $this->isMysql8ReservedIdentifier($lowerIdent) && ! str_starts_with($identToken, '`')) {
+                        $out .= '`'.$cleanIdent.'`';
+                    } else {
+                        $out .= $identToken;
+                    }
                 }
 
                 $pos = $afterIdent;

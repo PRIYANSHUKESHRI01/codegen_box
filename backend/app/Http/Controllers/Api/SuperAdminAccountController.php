@@ -14,6 +14,7 @@ use App\Services\IssuedCredentialVault;
 use App\Services\SubscriptionAdminPresenter;
 use App\Services\SubscriptionPresenter;
 use App\Services\UserPurgeService;
+use App\Support\AcademicYear;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -108,6 +109,7 @@ class SuperAdminAccountController extends Controller
             'branch_code' => ['sometimes', 'nullable', 'string', 'max:40'],
             'branch' => ['sometimes', 'nullable', 'string', 'max:255'],
             'section' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'study_year' => ['sometimes', 'nullable', 'integer', 'between:1,' . AcademicYear::programmeYears()],
             'cgpa' => ['sometimes', 'nullable', 'numeric', 'between:0,10'],
             'backlogs' => ['sometimes', 'nullable', 'integer', 'between:0,99'],
             'college_id' => ['sometimes', 'integer', 'exists:colleges,id'],
@@ -137,10 +139,17 @@ class SuperAdminAccountController extends Controller
 
         $changes = DB::transaction(function () use ($user, $validated, $plainKeys, $shiftRequested, $hasDept, $hasBranchCode, $hasBranchLabel, $request) {
             $before = $user->only(array_keys($validated));
+            $beforeStudyYear = $user->study_year;
             $user->fill(collect($validated)->only($plainKeys)->all());
 
             if (array_key_exists('college_id', $validated)) {
                 $user->college_id = $validated['college_id'];
+            }
+
+            if (array_key_exists('study_year', $validated)) {
+                $user->graduation_year = $validated['study_year'] === null
+                    ? null
+                    : AcademicYear::graduationYearFor((int) $validated['study_year']);
             }
 
             // A changed number is no longer the one that was verified by SMS — they will have to verify it again.
@@ -151,6 +160,10 @@ class SuperAdminAccountController extends Controller
             $changes = [];
             foreach ($user->getDirty() as $field => $after) {
                 if (in_array($field, ['phone_verified_at'], true)) {
+                    continue;
+                }
+                if ($field === 'graduation_year' && array_key_exists('study_year', $validated)) {
+                    $changes['study_year'] = ['from' => $beforeStudyYear, 'to' => $validated['study_year']];
                     continue;
                 }
                 $changes[$field] = ['from' => $before[$field] ?? null, 'to' => $after];
@@ -367,6 +380,8 @@ class SuperAdminAccountController extends Controller
             'college' => $user->college ? ['id' => $user->college->id, 'name' => $user->college->name] : null,
             'company' => $user->company ? ['id' => $user->company->id, 'name' => $user->company->name] : null,
             'section' => $user->section,
+            'study_year' => $user->study_year,
+            'graduation_year' => $user->graduation_year,
             'roll_number' => $user->roll_number,
             'department' => $user->department,
             'branch' => $user->branch,

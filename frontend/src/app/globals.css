@@ -810,6 +810,11 @@ html.dark {
   to { transform: translateX(-50%); }
 }
 
+@keyframes lp-marquee-ltr {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
 .lp-marquee {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
@@ -821,7 +826,14 @@ html.dark {
   animation: lp-marquee 45s linear infinite;
 }
 
-.lp-marquee:hover .lp-marquee-track {
+.lp-marquee-track-ltr {
+  display: flex;
+  width: max-content;
+  animation: lp-marquee-ltr 34s linear infinite;
+}
+
+.lp-marquee:hover .lp-marquee-track,
+.lp-marquee:hover .lp-marquee-track-ltr {
   animation-play-state: paused;
 }
 
@@ -832,7 +844,8 @@ html.dark {
     -webkit-mask-image: none;
     mask-image: none;
   }
-  .lp-marquee-track {
+  .lp-marquee-track,
+  .lp-marquee-track-ltr {
     animation: none;
   }
   .lp-marquee-dup {

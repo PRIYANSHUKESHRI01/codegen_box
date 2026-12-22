@@ -1765,7 +1765,7 @@ class SuperAdminController extends Controller
             return response()->json($this->buildOverviewPayload());
         }
 
-        $payload = Cache::remember('superadmin:overview:v1', now()->addSeconds(20), fn () => $this->buildOverviewPayload());
+        $payload = Cache::remember('superadmin:overview:v1', now()->addSeconds(5), fn () => $this->buildOverviewPayload());
 
         return response()->json($payload);
     }
@@ -2036,6 +2036,30 @@ class SuperAdminController extends Controller
         return response()->json([
             'message' => "Global cache cleared (v{$summary['cache_epoch']}) and {$result['revoked_tokens']} active session(s) signed out.",
             'revoked_tokens' => $result['revoked_tokens'],
+            'release' => $summary,
+        ]);
+    }
+
+    /**
+     * Update Project Lab Cloud Workspace launch toggle and target launch date.
+     */
+    public function updateWorkspaceLaunch(Request $request, ClientReleaseService $release)
+    {
+        $validated = $request->validate([
+            'workspace_live' => ['required', 'boolean'],
+            'workspace_launch_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        $summary = $release->updateWorkspaceLaunch(
+            (bool) $validated['workspace_live'],
+            (string) $validated['workspace_launch_date'],
+            $request->user()
+        );
+
+        return response()->json([
+            'message' => $summary['workspace_live']
+                ? 'Project Lab Workspace is now LIVE for enrolled students.'
+                : 'Workspace Coming Soon page updated (Launch target: ' . \Illuminate\Support\Carbon::parse($summary['workspace_launch_date'])->format('d M Y') . ').',
             'release' => $summary,
         ]);
     }

@@ -143,20 +143,13 @@ function SubjectSetsBody({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/dashboard/core"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-2xs font-bold text-text-secondary shadow-subtle transition-all hover:-translate-y-0.5 hover:border-indigo-500/40 hover:text-primary"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-          Back to Core Prep
-        </Link>
-        {fallbackSubject && (
+      {fallbackSubject && (
+        <div className="flex items-center justify-end gap-3">
           <span className="rounded-full border border-border-subtle bg-surface px-3 py-1 text-2xs font-bold text-text-secondary shadow-subtle">
             {fallbackSubject.topics_mastered}/{fallbackSubject.topics_total} topics mastered
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Hero Card + Top Set Completion Bar */}
       <Reveal>

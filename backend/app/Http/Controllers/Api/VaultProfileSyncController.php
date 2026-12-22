@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\MellowVaultStackMapping;
 use App\Models\User;
 use App\Models\VaultInterviewInvite;
+use App\Services\Activity\AuthEventRecorder;
 use App\Services\Vault\CuratedCatalog;
 use App\Services\Vault\MellowVaultProfileSyncService;
 use Illuminate\Http\JsonResponse;
@@ -69,6 +70,7 @@ class VaultProfileSyncController extends Controller
         );
 
         $token = $user->createToken('mellowvault_invite_link')->plainTextToken;
+        app(AuthEventRecorder::class)->recordSignInAndTouchUser($user, $request, 'mellow_vault_invite');
         $destination = $stackKey
             ? '/dashboard/vault-interviews?stack='.urlencode($stackKey)
             : '/dashboard/vault-interviews';

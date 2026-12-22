@@ -15,6 +15,7 @@ use App\Services\MellowVaultUserSyncService;
 use App\Services\StudentImportService;
 use App\Support\AcademicYear;
 use App\Support\BranchCatalog;
+use App\Support\CredentialPasswordPreparer;
 use App\Support\SingleMail;
 use App\Support\StudentImportSheets;
 use Illuminate\Http\JsonResponse;
@@ -571,8 +572,8 @@ class StudentImportController extends Controller
             $query->whereIn('id', $userIds);
         }
 
-        $targets = $query->orderBy('id')->get();
-        if ($targets->isEmpty()) {
+        $targetIds = $query->orderBy('id')->pluck('id')->all();
+        if ($targetIds === []) {
             return response()->json([
                 'queued' => 0,
                 'sent_immediately' => 0,
@@ -581,17 +582,13 @@ class StudentImportController extends Controller
             ]);
         }
 
-        $jobs = [];
-        foreach ($targets as $student) {
-            $plain = $this->prepareCredentialPassword($student, $request->user());
-            $jobs[] = new SendAccountCredentialsEmail($student->id, $plain);
-        }
-
-        if (count($jobs) === 1) {
-            $sent = SingleMail::now($jobs[0]);
+        if (count($targetIds) === 1) {
+            $student = User::findOrFail($targetIds[0]);
+            $plain = CredentialPasswordPreparer::prepare($student, $request->user());
+            $sent = SingleMail::now(new SendAccountCredentialsEmail($student->id, $plain));
             ActivityLog::record($request->user(), 'Re-sent student login credentials (single)', 'College', $college->name, [
                 'college_id' => $college->id,
-                'user_id' => $targets->first()->id,
+                'user_id' => $student->id,
                 'target_mode' => $targetMode,
                 'emailed' => $sent,
             ]);
@@ -601,15 +598,43 @@ class StudentImportController extends Controller
                 'sent_immediately' => $sent ? 1 : 0,
                 'summary' => $this->collegeCredentialSummary($college, $importId, $department, $studyYear, $branchCode),
                 'message' => $sent
-                    ? "Push login email sent to {$targets->first()->email}."
-                    : "Queued push login retry for {$targets->first()->email}.",
+                    ? "Push login email sent to {$student->email}."
+                    : "Queued push login retry for {$student->email}.",
             ]);
         }
 
-        $batch = Bus::batch($jobs)
-            ->name("college-{$college->id}-resend-credentials")
-            ->allowFailures()
-            ->dispatch();
+        // Bulk reset delivery timestamps in one query per chunk so summary updates immediately
+        // and heavy bcrypt/vault/mail work runs asynchronously in the queue worker without timing out.
+        $resetCols = ['credentials_email_sent_at' => null];
+        if (User::hasImportTrackingColumns()) {
+            $resetCols['credentials_email_error'] = null;
+        }
+        foreach (array_chunk($targetIds, 500) as $idChunk) {
+            User::query()->whereIn('id', $idChunk)->update($resetCols);
+        }
+
+        $actorId = $request->user()?->id;
+        $jobs = array_map(
+            fn (int $id) => new SendAccountCredentialsEmail($id, null, $actorId),
+            $targetIds
+        );
+
+        $batchIds = [];
+        foreach (array_chunk($jobs, 500) as $chunkIdx => $jobChunk) {
+            try {
+                $batch = Bus::batch($jobChunk)
+                    ->name("college-{$college->id}-resend-credentials-" . ($chunkIdx + 1))
+                    ->allowFailures()
+                    ->dispatch();
+                $batchIds[] = $batch->id;
+            } catch (\Throwable $e) {
+                report($e);
+                foreach ($jobChunk as $job) {
+                    dispatch($job);
+                }
+            }
+        }
+        $batchId = $batchIds[0] ?? null;
 
         ActivityLog::record($request->user(), 'Bulk pushed student password setup emails', 'College', $college->name, [
             'college_id' => $college->id,
@@ -617,12 +642,13 @@ class StudentImportController extends Controller
             'department' => $department,
             'target_mode' => $targetMode,
             'count' => count($jobs),
-            'batch_id' => $batch->id,
+            'batch_id' => $batchId,
+            'batch_ids' => $batchIds,
         ]);
 
         return response()->json([
             'queued' => count($jobs),
-            'batch_id' => $batch->id,
+            'batch_id' => $batchId,
             'summary' => $this->collegeCredentialSummary($college, $importId, $department, $studyYear, $branchCode),
             'message' => 'Queued password setup push emails for '.count($jobs).' pending student(s) (activated logins skipped).',
         ]);
@@ -635,48 +661,7 @@ class StudentImportController extends Controller
      */
     private function prepareCredentialPassword(User $student, ?User $actor = null): string
     {
-        $vault = app(IssuedCredentialVault::class);
-        if ($student->must_change_password) {
-            $peek = $vault->peek($student, recordReveal: false);
-            if ($peek['state'] === IssuedCredentialVault::STATE_VIEWABLE && is_string($peek['password']) && $peek['password'] !== '') {
-                $updates = [];
-                if ($student->credentials_email_sent_at !== null) {
-                    $updates['credentials_email_sent_at'] = null;
-                }
-                if (User::hasImportTrackingColumns() && $student->credentials_email_error !== null) {
-                    $updates['credentials_email_error'] = null;
-                }
-                if ($updates !== []) {
-                    $student->forceFill($updates)->save();
-                }
-
-                return $peek['password'];
-            }
-        }
-
-        $plain = Str::password(12);
-
-        DB::transaction(function () use ($student, $plain, $actor, $vault) {
-            $updates = [
-                'password' => Hash::make($plain),
-                'must_change_password' => true,
-                'credentials_email_sent_at' => null,
-            ];
-            if (User::hasImportTrackingColumns()) {
-                $updates['credentials_email_error'] = null;
-            }
-            $student->forceFill($updates)->save();
-            $student->tokens()->delete();
-            $vault->keep($student, $plain, 'reset', $actor);
-
-            try {
-                app(MellowVaultUserSyncService::class)->updateCredentials($student, $plain);
-            } catch (\Throwable) {
-                // Fail soft: Mellow Vault sync never aborts a credential resend.
-            }
-        });
-
-        return $plain;
+        return CredentialPasswordPreparer::prepare($student, $actor);
     }
 
     private function applyOptionalStudentFilters($query, ?string $department, ?int $studyYear, ?string $branchCode): void

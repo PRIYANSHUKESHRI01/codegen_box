@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Certificate;
 use App\Models\IntegritySession;
+use App\Models\Interview;
 use App\Models\InterviewProctoringViolation;
 use App\Models\InterviewSession;
 use App\Models\User;
@@ -66,22 +67,12 @@ class SuperAdminVaultProctoringController extends Controller
 
         $query = InterviewSession::query()
             ->whereHas('interview', function ($q) use ($validated) {
+                // Strictly Vault AI Interview sessions only — never include Launchpad / College Assessment sessions.
+                $q->where('interview_type', '!=', Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT)
+                    ->whereNotNull('practice_config->qualification_id');
                 if (! empty($validated['stack'])) {
                     $q->where('practice_config->stack_key', $validated['stack']);
                 }
-            })
-            ->where(function ($q) {
-                $q->whereHas('interview', fn ($iq) => $iq->whereNotNull('practice_config->qualification_id'))
-                    ->orWhereExists(function ($sub) {
-                        $sub->selectRaw('1')
-                            ->from('vault_proctoring_photos')
-                            ->whereColumn('vault_proctoring_photos.interview_session_id', 'interview_sessions.id');
-                    })
-                    ->orWhereExists(function ($sub) {
-                        $sub->selectRaw('1')
-                            ->from('vault_phone_pair_sessions')
-                            ->whereColumn('vault_phone_pair_sessions.interview_session_id', 'interview_sessions.id');
-                    });
             })
             ->where(function ($q) {
                 $q->whereHas('proctoringSession')
@@ -229,25 +220,29 @@ class SuperAdminVaultProctoringController extends Controller
             ];
         })->values();
 
-        // Global summary KPIs
+        $vaultPhotoScope = VaultProctoringPhoto::query()
+            ->whereNull('soft_skill_session_id')
+            ->whereNull('contest_participant_id')
+            ->whereHas('interview', fn ($iq) => $iq
+                ->where('interview_type', '!=', Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT)
+                ->whereNotNull('practice_config->qualification_id'));
+
+        // Global summary KPIs (Vault AI sessions & photos only; excludes Campus Assessments / Launchpad)
         $summary = [
             'active_sessions' => InterviewSession::where('status', InterviewSession::STATUS_IN_PROGRESS)
-                ->where(function ($q) {
-                    $q->whereHas('interview', fn ($iq) => $iq->whereNotNull('practice_config->qualification_id')
-                        ->orWhereIn('practice_config->source', ['mock_round', 'curated_set']))
-                        ->orWhereExists(function ($sub) {
-                            $sub->selectRaw('1')
-                                ->from('vault_phone_pair_sessions')
-                                ->whereColumn('vault_phone_pair_sessions.interview_session_id', 'interview_sessions.id');
-                        });
-                })
+                ->whereHas('interview', fn ($iq) => $iq
+                    ->where('interview_type', '!=', Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT)
+                    ->whereNotNull('practice_config->qualification_id'))
                 ->count(),
             'connected_phones' => VaultPhonePairSession::where('status', VaultPhonePairSession::STATUS_CONNECTED)
                 ->where('last_heartbeat_at', '>=', now()->subSeconds($staleSeconds))
+                ->whereHas('interview', fn ($iq) => $iq
+                    ->where('interview_type', '!=', Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT)
+                    ->whereNotNull('practice_config->qualification_id'))
                 ->count(),
-            'total_photos' => VaultProctoringPhoto::count(),
-            'suspicious_photos' => VaultProctoringPhoto::where('capture_trigger', VaultProctoringPhoto::TRIGGER_SUSPICIOUS)->count(),
-            'total_storage_kb' => round((float) VaultProctoringPhoto::sum('size_bytes') / 1024, 1),
+            'total_photos' => (clone $vaultPhotoScope)->count(),
+            'suspicious_photos' => (clone $vaultPhotoScope)->where('capture_trigger', VaultProctoringPhoto::TRIGGER_SUSPICIOUS)->count(),
+            'total_storage_kb' => round((float) (clone $vaultPhotoScope)->sum('size_bytes') / 1024, 1),
             'retention_days' => (int) config('proctoring.vault_dual_camera.retention_days', 30),
         ];
 
@@ -275,11 +270,10 @@ class SuperAdminVaultProctoringController extends Controller
             'proctoringSession',
         ]);
 
-        $hasDualCam = ! empty($interviewSession->interview?->practice_config['qualification_id'])
-            || ($interviewSession->interview?->requiresDualCameraProctoring() ?? false)
-            || VaultProctoringPhoto::where('interview_session_id', $interviewSession->id)->exists()
-            || VaultPhonePairSession::where('interview_session_id', $interviewSession->id)->exists();
-        abort_unless($interviewSession->interview !== null && $hasDualCam, 404);
+        $isVaultInterview = $interviewSession->interview !== null
+            && $interviewSession->interview->interview_type !== Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT
+            && ! empty($interviewSession->interview->practice_config['qualification_id']);
+        abort_unless($isVaultInterview, 404);
 
         $photos = VaultProctoringPhoto::query()
             ->select(self::PHOTO_COLUMNS)
@@ -370,21 +364,20 @@ class SuperAdminVaultProctoringController extends Controller
     {
         $photos = VaultProctoringPhoto::query()
             ->select(self::PHOTO_COLUMNS)
-            ->with([
-                'interview:id,title,practice_config',
-                'softSkillSession.assessment:id,title',
-                'contestParticipant.contest:id,title',
-            ])
+            ->with(['interview:id,title,interview_type,practice_config'])
             ->where('user_id', $user->id)
+            ->whereNull('soft_skill_session_id')
+            ->whereNull('contest_participant_id')
+            ->whereHas('interview', fn ($iq) => $iq
+                ->where('interview_type', '!=', Interview::INTERVIEW_TYPE_COLLEGE_ASSESSMENT)
+                ->whereNotNull('practice_config->qualification_id'))
             ->where('expires_at', '>', now())
             ->orderByDesc('captured_at')
             ->limit(150)
             ->get()
             ->map(function (VaultProctoringPhoto $p) {
                 $pc = $p->interview?->practice_config ?? [];
-                $title = $p->interview?->title
-                    ?? $p->softSkillSession?->assessment?->title
-                    ?? $p->contestParticipant?->contest?->title;
+                $title = $p->interview?->title;
 
                 return $this->presentPhoto($p) + [
                     'surface' => $p->surface ?? 'interview',

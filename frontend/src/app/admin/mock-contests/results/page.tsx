@@ -308,13 +308,8 @@ function TpoMockContestResultsContent() {
     >
       <HpStagger className="space-y-6">
         <HpItem>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link href="/admin/mock-contests" className={hpBtn("ghost", "sm")}>
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Mock Contests
-            </Link>
-
-            {overview && overview.contests.length > 0 && (
+          {overview && overview.contests.length > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Select mock contest"
@@ -338,8 +333,8 @@ function TpoMockContestResultsContent() {
                   {showOverviewTable ? "Hide All-Contests Table" : `Compare All (${overview.contests.length})`}
                 </HpButton>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </HpItem>
 
         {error && (

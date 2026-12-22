@@ -35,6 +35,7 @@ import { SubmissionHistory } from "@/components/dashboard/projectLab/SubmissionH
 import { SubmitDialog } from "@/components/dashboard/projectLab/SubmitDialog";
 import { useAuthorshipGuard } from "@/components/dashboard/projectLab/useAuthorshipGuard";
 import { api, ApiError } from "@/lib/api";
+import { popNavTrailTo, resolvePreviousFromTrail } from "@/lib/backNav";
 import { cn } from "@/lib/utils";
 import { errorMessage, formatHours, isProjectLabRequired, stopReasonText } from "@/lib/projectLab";
 import { extractCommandBlocks } from "@/lib/projectLabGuard";
@@ -389,13 +390,27 @@ export function WorkspaceView({ enrollmentId }: WorkspaceViewProps) {
     <DashboardShell role="user" title={title} fullBleed fitViewport hideChrome={focus} defaultSidebarCollapsed>
       {/* ── Top bar ── */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3 sm:px-4">
-        <Link
-          href={enrollment ? `/dashboard/projects/view?slug=${encodeURIComponent(enrollment.topic.slug)}` : "/dashboard/projects"}
-          className="flex items-center gap-1.5 rounded-control px-2 py-1.5 text-xs font-bold text-text-secondary transition-colors hover:bg-elevated hover:text-primary"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Project</span>
-        </Link>
+        {(() => {
+          const fallbackHref = enrollment
+            ? `/dashboard/projects/view?slug=${encodeURIComponent(enrollment.topic.slug)}`
+            : "/dashboard/projects";
+          const trailTarget = resolvePreviousFromTrail("/dashboard/projects/workspace", {
+            label: "Student Arena",
+            href: "/dashboard",
+          });
+          const backHref = trailTarget?.href ?? fallbackHref;
+          const backText = trailTarget ? `Back to ${trailTarget.label}` : "Project";
+          return (
+            <Link
+              href={backHref}
+              onClick={() => popNavTrailTo(backHref)}
+              className="flex items-center gap-1.5 rounded-control px-2 py-1.5 text-xs font-bold text-text-secondary transition-colors hover:bg-elevated hover:text-primary"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">{backText}</span>
+            </Link>
+          );
+        })()}
 
         <button
           type="button"

@@ -64,9 +64,21 @@ const TIER_STYLE: Record<string, string> = {
   "Needs Training": "bg-status-warning/10 border-status-warning/25",
 };
 
-type EditableKey = "name" | "email" | "handle" | "phone" | "roll_number" | "department" | "branch_code" | "branch" | "section" | "cgpa" | "backlogs" | "college_id";
+type EditableKey = "name" | "email" | "handle" | "phone" | "roll_number" | "department" | "branch_code" | "branch" | "section" | "study_year" | "cgpa" | "backlogs" | "college_id";
 
 const CUSTOM_BRANCH = "__custom__";
+
+const YEAR_OPTIONS: { value: string; label: string }[] = [
+  { value: "1", label: "1st Year" },
+  { value: "2", label: "2nd Year" },
+  { value: "3", label: "3rd Year" },
+  { value: "4", label: "4th Year" },
+];
+
+function formatStudyYear(year?: number | null): string {
+  if (!year) return "—";
+  return YEAR_OPTIONS.find((y) => Number(y.value) === year)?.label ?? `${year}th Year`;
+}
 
 const FIELD_LABEL: Record<EditableKey, string> = {
   name: "Full name",
@@ -78,6 +90,7 @@ const FIELD_LABEL: Record<EditableKey, string> = {
   branch_code: "Branch",
   branch: "Branch",
   section: "Section",
+  study_year: "Year of study",
   cgpa: "CGPA",
   backlogs: "Active backlogs",
   college_id: "College",
@@ -95,6 +108,7 @@ function toDraft(user: ManagedUser): Record<EditableKey, string> {
     branch_code: user.branch_code ?? (hasCustomBranch ? CUSTOM_BRANCH : ""),
     branch: user.branch ?? "",
     section: user.section ?? "",
+    study_year: user.study_year ? String(user.study_year) : "",
     cgpa: user.cgpa ?? "",
     backlogs: user.backlogs === null ? "" : String(user.backlogs),
     college_id: user.college ? String(user.college.id) : "",
@@ -163,6 +177,7 @@ export function OverviewSection({
           "roll_number",
           ...(hasDepartmentCatalog ? (["department", "branch_code"] as EditableKey[]) : (["branch"] as EditableKey[])),
           "section",
+          "study_year",
           "cgpa",
           "backlogs",
         ] as EditableKey[])
@@ -217,6 +232,7 @@ export function OverviewSection({
       if (hasDepartmentCatalog && (key === "branch_code" || key === "branch")) continue;
       const value = draft[key].trim();
       if (key === "college_id") body[key] = Number(value);
+      else if (key === "study_year") body[key] = value === "" ? null : Number(value);
       else if (key === "backlogs") body[key] = value === "" ? null : Number(value);
       else if (key === "cgpa") body[key] = value === "" ? null : Number(value);
       else if (key === "name" || key === "email") body[key] = value;
@@ -465,6 +481,21 @@ export function OverviewSection({
                         </option>
                       ))}
                     </select>
+                  ) : key === "study_year" ? (
+                    <select
+                      id={id}
+                      value={draft.study_year}
+                      onChange={(e) => setDraft((d) => ({ ...d, study_year: e.target.value }))}
+                      aria-invalid={!!fieldErrors.study_year}
+                      className={cn(inputClass, fieldErrors.study_year && "border-status-danger")}
+                    >
+                      <option value="">— Unassigned —</option>
+                      {YEAR_OPTIONS.map((y) => (
+                        <option key={y.value} value={y.value}>
+                          {y.label}
+                        </option>
+                      ))}
+                    </select>
                   ) : key === "department" ? (
                     <>
                       <select
@@ -591,6 +622,7 @@ export function OverviewSection({
                   )}
                   <Row label="Branch">{user.branch ?? "—"}</Row>
                   <Row label="Section">{user.section ?? "—"}</Row>
+                  <Row label="Year">{formatStudyYear(user.study_year)}</Row>
                   <Row label="CGPA" mono>
                     {user.cgpa ?? "—"}
                   </Row>

@@ -14,7 +14,20 @@
     $startsStr = $fmt($program->starts_at);
     $endsStr = $fmt($program->ends_at);
     $minReadiness = (int) round((float) $program->min_readiness_percent);
-    $preheader = "{$trackLabel} · Live for {$college} — complete Assessments 1, 2 & 3 before deadline.";
+    $mode = $pushMode ?? null;
+    $headline = match ($mode) {
+        'not_attempted' => "You Haven't Started Assessment 1 Yet",
+        'incomplete', 'single', 'all' => 'Reminder: Complete Your Launchpad Assessments',
+        default => "{$program->title} is Live",
+    };
+    $intro = match ($mode) {
+        'not_attempted' => "you are enrolled in <strong>{$program->title}</strong> for your cohort on AptRun, and your first proctored assessment has not been started yet. Begin Assessment 1 before the deadline to stay eligible.",
+        'incomplete', 'single', 'all' => "this is a reminder regarding <strong>{$program->title}</strong> for your cohort on AptRun. Please finish all pending proctored assessments and maintain your {$minReadiness}%+ Readiness Score before the deadline.",
+        default => "{$college} has published <strong>{$program->title}</strong> for your cohort on AptRun. Your " . (int) $program->duration_days . '-day countdown has started &mdash; open your dashboard to begin Assessment 1.',
+    };
+    $preheader = $mode !== null
+        ? "{$trackLabel} · Action needed for {$college} — complete Assessments 1, 2 & 3 before deadline."
+        : "{$trackLabel} · Live for {$college} — complete Assessments 1, 2 & 3 before deadline.";
 @endphp
 @include('emails.partials.header', ['category' => 'Launchpad 2026', 'preheader' => $preheader])
                     <tr>
@@ -23,10 +36,10 @@
                                 {{ $trackLabel }}
                             </span>
                             <h1 class="em-h" style="font-size:24px; line-height:1.28; font-weight:800; letter-spacing:-0.02em; margin:14px 0 10px 0; color:#0F172A;">
-                                {{ $program->title }} is Live
+                                {{ $headline }}
                             </h1>
                             <p class="em-p" style="font-size:15px; line-height:1.7; color:#475569; margin:0 0 18px 0;">
-                                Hi {{ $user->name }}, {{ $college }} has published <strong>{{ $program->title }}</strong> for your cohort on AptRun. Your {{ (int) $program->duration_days }}-day countdown has started &mdash; open your dashboard to begin Assessment 1.
+                                Hi {{ $user->name }}, {!! $intro !!}
                             </p>
                         </td>
                     </tr>

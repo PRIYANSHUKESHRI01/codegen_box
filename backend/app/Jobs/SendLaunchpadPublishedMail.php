@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Mail\LaunchpadProgramPublishedMail;
 use App\Models\LaunchpadProgram;
 use App\Models\User;
+use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,13 +15,14 @@ use Illuminate\Support\Facades\Mail;
 
 class SendLaunchpadPublishedMail implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
+    use Batchable, Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 3;
 
     public function __construct(
         public int $userId,
         public int $launchpadProgramId,
+        public ?string $pushMode = null,
     ) {}
 
     public function backoff(): array
@@ -35,6 +37,10 @@ class SendLaunchpadPublishedMail implements ShouldQueue
 
     public function handle(): void
     {
+        if ($this->batch()?->cancelled()) {
+            return;
+        }
+
         $user = User::with('college:id,name,short_code')->find($this->userId);
         $program = LaunchpadProgram::find($this->launchpadProgramId);
 
@@ -42,6 +48,6 @@ class SendLaunchpadPublishedMail implements ShouldQueue
             return;
         }
 
-        Mail::to($user->email)->send(new LaunchpadProgramPublishedMail($user, $program));
+        Mail::to($user->email)->send(new LaunchpadProgramPublishedMail($user, $program, $this->pushMode));
     }
 }

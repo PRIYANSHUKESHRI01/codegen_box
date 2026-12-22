@@ -256,6 +256,22 @@ class SuperAdminLaunchpadProgramController extends Controller
         ]);
     }
 
+    public function pushMail(Request $request, LaunchpadProgram $launchpadProgram): JsonResponse
+    {
+        $validated = $request->validate([
+            'target_mode' => ['required', Rule::in(['not_attempted', 'incomplete', 'all', 'selected'])],
+            'user_ids' => ['sometimes', 'array'],
+            'user_ids.*' => ['integer'],
+            'college_id' => ['sometimes', 'nullable', 'integer'],
+            'branch_code' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'q' => ['sometimes', 'nullable', 'string', 'max:120'],
+        ]);
+
+        $result = $this->service->pushEmails($launchpadProgram, $validated, $request->user());
+
+        return response()->json($result);
+    }
+
     public function syncAssignments(Request $request, LaunchpadProgram $launchpadProgram): JsonResponse
     {
         $validated = $request->validate([

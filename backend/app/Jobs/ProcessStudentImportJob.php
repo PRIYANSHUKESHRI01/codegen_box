@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Services\BranchAssignmentService;
 use App\Services\CollegeDepartmentService;
+use App\Services\PublicCampusPartnersService;
 use App\Services\IssuedCredentialVault;
 use App\Services\Vault\MellowVaultUserSyncService;
 use App\Support\AcademicYear;
@@ -443,6 +444,10 @@ class ProcessStudentImportJob implements ShouldQueue
             'failed_rows' => count($errors),
             'errors' => $errors,
         ]);
+
+        if ($successCount > 0) {
+            PublicCampusPartnersService::invalidateCache();
+        }
 
         if (empty($emailJobs)) {
             $import->update([

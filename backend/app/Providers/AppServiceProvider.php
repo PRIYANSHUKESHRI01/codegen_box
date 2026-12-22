@@ -448,6 +448,8 @@ class AppServiceProvider extends ServiceProvider
         // Coder plan, so "does this user have a subscription" is always
         // true and every UI surface can rely on it without a null check.
         User::created(function (User $user) {
+            Cache::forget('superadmin:overview:v1');
+
             if ($user->role === User::ROLE_USER) {
                 app(SubscriptionService::class)->ensureDefaultIndividualPlan($user);
 

@@ -50,6 +50,7 @@ export type PhaseTone = "live" | "open" | "soon" | "judging" | "done" | "muted";
 
 export const PHASE_META: Record<HackathonPhase, { label: string; tone: PhaseTone; hint: string }> = {
   draft: { label: "Draft", tone: "muted", hint: "Only you can see this." },
+  paused: { label: "Paused", tone: "soon", hint: "Temporarily paused by admin. Teams & submissions are preserved." },
   cancelled: { label: "Cancelled", tone: "muted", hint: "This hackathon was called off." },
   upcoming: { label: "Opening soon", tone: "soon", hint: "Registration has not opened yet." },
   registration_open: { label: "Registration open", tone: "open", hint: "Sign up now." },

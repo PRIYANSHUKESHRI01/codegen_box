@@ -4,11 +4,12 @@
  * may see, so these types only describe what it already filtered.
  */
 
-export type HackathonStatus = "draft" | "published" | "cancelled";
+export type HackathonStatus = "draft" | "published" | "paused" | "cancelled";
 
 /** Where a hackathon is in its life — derived from the clock on the server, never stored. */
 export type HackathonPhase =
   | "draft"
+  | "paused"
   | "cancelled"
   | "upcoming"
   | "registration_open"
@@ -315,6 +316,8 @@ export interface HostHackathonDetail extends HostHackathonRow {
   eligibility: string | null;
   faqs: HackathonFaq[];
   resources: HackathonResource[];
+  paused_at?: string | null;
+  pause_reason?: string | null;
   cancelled_reason: string | null;
   college_ids: number[];
   colleges: { id: number; name: string; short_code: string; city: string | null }[];

@@ -4,6 +4,7 @@ import { NavLink } from "@/types/common";
 // page is parked for now (the product is sold to colleges and students): it stays reachable from the footer.
 export const NAV_LINKS: NavLink[] = [
   { label: "Colleges", href: "/colleges" },
+  { label: "Partners", href: "/partners" },
   { label: "Students", href: "/students" },
   { label: "Rewards", href: "/rewards" },
   { label: "Mellow Vault", href: "/vault" },

@@ -20,7 +20,7 @@ import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { MarkdownRenderer } from "@/components/dashboard/articles/MarkdownRenderer";
 import { UpgradePanel } from "@/components/billing/UpgradePanel";
 import { SessionLoader } from "@/components/ui/SessionLoader";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, API_URL } from "@/lib/api";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { DIFFICULTY_META, errorMessage, isProjectLabRequired, saveBlob } from "@/lib/projectLab";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ function ProjectViewContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [workspaceLive, setWorkspaceLive] = useState(false);
 
   const load = useCallback(async () => {
     if (!slug) {
@@ -62,10 +63,27 @@ function ProjectViewContent() {
   }, [slug]);
 
   useEffect(() => {
-    if (status === "ready") load();
+    if (status === "ready") {
+      load();
+      fetch(`${API_URL.replace(/\/$/, "")}/public/client-version?t=${Date.now()}`, {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { workspace_live?: boolean } | null) => {
+          if (typeof d?.workspace_live === "boolean") setWorkspaceLive(d.workspace_live);
+        })
+        .catch(() => undefined);
+    }
   }, [status, load]);
 
+  const workspaceSoonHref = `/dashboard/projects/workspace?slug=${encodeURIComponent(slug)}${topic ? `&title=${encodeURIComponent(topic.title)}` : ""}${topic?.enrollment?.id ? `&id=${topic.enrollment.id}` : ""}`;
+
   const start = async () => {
+    if (!workspaceLive) {
+      router.push(workspaceSoonHref);
+      return;
+    }
     setStarting(true);
     setActionError(null);
     try {
@@ -172,10 +190,16 @@ function ProjectViewContent() {
               {unlocked ? (
                 enrollment && enrollment.status !== "abandoned" ? (
                   <Link
-                    href={`/dashboard/projects/workspace?id=${enrollment.id}`}
+                    href={workspaceLive ? `/dashboard/projects/workspace?id=${enrollment.id}` : workspaceSoonHref}
                     className="inline-flex items-center gap-2 rounded-btn bg-accent-primary px-5 py-2.5 text-sm font-bold text-white shadow-subtle transition-all hover:bg-accent-primary-hover hover:shadow-glow"
                   >
-                    {enrollment.status === "reviewed" ? "See your result" : enrollment.status === "submitted" ? "View your submission" : "Open workspace"}
+                    {workspaceLive
+                      ? enrollment.status === "reviewed"
+                        ? "See your result"
+                        : enrollment.status === "submitted"
+                        ? "View your submission"
+                        : "Open workspace"
+                      : "Open workspace"}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (

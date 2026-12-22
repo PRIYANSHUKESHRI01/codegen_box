@@ -34,6 +34,22 @@ class ActivityRecorder
     }
 
     /**
+     * Records a non-heartbeat entry (e.g. Mellow Vault SSO / email invite / direct
+     * registration) into today's roll-up and `last_seen_at` without requiring an
+     * async browser ping first.
+     */
+    public function recordExternalEntry(User $user): void
+    {
+        if (! $this->tracks($user)) {
+            return;
+        }
+
+        $now = Carbon::now();
+        $this->rollUpDay($user, $now, 1, 0, 0);
+        $this->touchLastSeen($user, $now);
+    }
+
+    /**
      * @param  array{visit: string, events: list<array{seq: int, path: string, tab?: string|null, age?: int, seconds?: int, scroll?: int}>}  $report
      * @return array{recorded: int, next_in: int}
      */

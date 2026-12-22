@@ -56,6 +56,7 @@ export function HostShell({ scope, title, subtitle, actionButton, hasAccess, sta
 
 const PHASE_TONE: Record<HackathonPhase, HpTone> = {
   draft: "slate",
+  paused: "amber",
   cancelled: "rose",
   upcoming: "sky",
   registration_open: "emerald",

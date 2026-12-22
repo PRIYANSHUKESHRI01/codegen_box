@@ -240,6 +240,8 @@ class HackathonPresenter
             'eligibility' => $h->eligibility,
             'faqs' => array_values($h->faqs ?? []),
             'resources' => array_values($h->resources ?? []),
+            'paused_at' => $h->paused_at?->toIso8601String(),
+            'pause_reason' => $h->pause_reason,
             'cancelled_reason' => $h->cancelled_reason,
             'college_ids' => $h->isOpenToAll() ? [] : $h->colleges->pluck('id')->values()->all(),
             'colleges' => $h->isOpenToAll() ? [] : $h->colleges->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'short_code' => $c->short_code, 'city' => $c->city])->values()->all(),

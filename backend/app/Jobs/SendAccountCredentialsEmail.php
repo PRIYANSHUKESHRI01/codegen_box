@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Mail\AccountCredentialsMail;
 use App\Models\User;
+use App\Support\CredentialPasswordPreparer;
 use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -60,7 +61,8 @@ class SendAccountCredentialsEmail implements ShouldQueue, ShouldBeEncrypted
 
     public function __construct(
         public int $userId,
-        public string $plainPassword,
+        public ?string $plainPassword = null,
+        public ?int $actorId = null,
     ) {}
 
     /** Exponential-ish backoff: transient SMTP/API hiccups get a moment to clear before retrying. */
@@ -92,7 +94,13 @@ class SendAccountCredentialsEmail implements ShouldQueue, ShouldBeEncrypted
             return;
         }
 
-        Mail::to($user->email)->send(new AccountCredentialsMail($user, $this->plainPassword));
+        $plain = $this->plainPassword;
+        if ($plain === null || $plain === '') {
+            $actor = $this->actorId ? User::find($this->actorId) : null;
+            $plain = CredentialPasswordPreparer::prepare($user, $actor);
+        }
+
+        Mail::to($user->email)->send(new AccountCredentialsMail($user, $plain));
 
         $updates = ['credentials_email_sent_at' => now()];
         if (User::hasWelcomeEmailSentColumn() && $user->welcome_email_sent_at === null) {

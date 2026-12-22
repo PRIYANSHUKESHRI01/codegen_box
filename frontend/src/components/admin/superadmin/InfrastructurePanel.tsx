@@ -105,6 +105,8 @@ interface ClientReleaseSummary {
   cache_epoch: number;
   force_logout_epoch: number;
   notice: string | null;
+  workspace_live?: boolean;
+  workspace_launch_date?: string;
   active_sessions: number;
   updated_at: string | null;
   server_timestamp: string;
@@ -157,6 +159,9 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
   const [clientRelease, setClientRelease] = useState<ClientReleaseSummary | null>(null);
   const [releaseActionLoading, setReleaseActionLoading] = useState<"cache" | "logout" | null>(null);
   const [releaseNoticeInput, setReleaseNoticeInput] = useState("");
+  const [workspaceLiveInput, setWorkspaceLiveInput] = useState(false);
+  const [workspaceDateInput, setWorkspaceDateInput] = useState("2026-12-31");
+  const [savingWorkspaceLaunch, setSavingWorkspaceLaunch] = useState(false);
 
   const loadHealth = useCallback(
     (silent = false) => {
@@ -184,7 +189,11 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
   const loadClientRelease = useCallback(() => {
     api
       .get<ClientReleaseSummary>("/superadmin/infrastructure/client-release")
-      .then(setClientRelease)
+      .then((res) => {
+        setClientRelease(res);
+        setWorkspaceLiveInput(Boolean(res.workspace_live ?? false));
+        setWorkspaceDateInput(res.workspace_launch_date || "2026-12-31");
+      })
       .catch(() => {
         /* keep UI smooth if endpoint unavailable in legacy/mocked environment */
       });
@@ -273,6 +282,32 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
       triggerToast(err instanceof ApiError ? err.message : "Failed to force-logout active sessions.", "error");
     } finally {
       setReleaseActionLoading(null);
+    }
+  };
+
+  const handleSaveWorkspaceLaunch = async () => {
+    if (readOnly || savingWorkspaceLaunch) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(workspaceDateInput)) {
+      triggerToast("Please pick a valid launch date (YYYY-MM-DD).", "error");
+      return;
+    }
+    setSavingWorkspaceLaunch(true);
+    try {
+      const res = await api.post<{ message: string; release: ClientReleaseSummary }>(
+        "/superadmin/infrastructure/workspace-launch",
+        {
+          workspace_live: workspaceLiveInput,
+          workspace_launch_date: workspaceDateInput,
+        }
+      );
+      setClientRelease(res.release);
+      setWorkspaceLiveInput(Boolean(res.release.workspace_live ?? false));
+      setWorkspaceDateInput(res.release.workspace_launch_date || workspaceDateInput);
+      triggerToast(res.message);
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to save workspace launch settings.", "error");
+    } finally {
+      setSavingWorkspaceLaunch(false);
     }
   };
 
@@ -689,6 +724,77 @@ export function InfrastructurePanel({ triggerToast, readOnly = false }: { trigge
                 <span>Force Cache Clear &amp; Logout Everyone</span>
               </button>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Project Lab Cloud Workspace Launch Schedule */}
+      <section className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-primary flex items-center gap-2">
+              <Box className="w-4 h-4 text-accent-primary" />
+              <span>Project Lab Cloud Workspace Launch</span>
+              <span
+                className={cn(
+                  "text-3xs px-2 py-0.5 rounded-full border font-bold uppercase tracking-wider",
+                  workspaceLiveInput
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                )}
+              >
+                {workspaceLiveInput ? "Live IDE" : "Launching Soon Page"}
+              </span>
+            </h2>
+            <p className="text-2xs text-text-muted mt-1 leading-relaxed">
+              When switched to Launching Soon, clicking <strong>Open workspace</strong> shows students the roadmap &amp; countdown screen with your chosen target launch date. Flip to Live IDE whenever the production workspace cluster is ready.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-bold text-primary block">Workspace Live Access</span>
+              <span className="text-2xs text-text-muted">OFF shows Launching Soon screen · ON boots IDE workspace</span>
+            </div>
+            <Toggle
+              checked={workspaceLiveInput}
+              onChange={setWorkspaceLiveInput}
+              label="Workspace Live Access"
+              disabled={readOnly || savingWorkspaceLaunch}
+            />
+          </div>
+
+          <div className="p-3 rounded-control bg-elevated/60 border border-border-subtle flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <label htmlFor="workspace-launch-date" className="text-xs font-bold text-primary block">
+                Target Launch Date
+              </label>
+              <span className="text-2xs text-text-muted">Shown publicly on the temporary Workspace page</span>
+            </div>
+            <input
+              id="workspace-launch-date"
+              type="date"
+              value={workspaceDateInput}
+              onChange={(e) => setWorkspaceDateInput(e.target.value)}
+              disabled={readOnly || savingWorkspaceLaunch}
+              className="px-2.5 py-1.5 rounded-control border border-border-subtle bg-surface text-xs font-semibold text-primary focus:outline-none focus:border-accent-primary"
+            />
+          </div>
+        </div>
+
+        {!readOnly && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={savingWorkspaceLaunch}
+              onClick={() => void handleSaveWorkspaceLaunch()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:brightness-110 text-white text-xs font-bold transition-all disabled:opacity-60 cursor-pointer"
+            >
+              {savingWorkspaceLaunch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Save Workspace Launch Settings</span>
+            </button>
           </div>
         )}
       </section>

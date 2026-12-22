@@ -18,6 +18,7 @@ use App\Services\CertificateMilestoneService;
 use App\Services\NotificationService;
 use App\Services\Vault\CuratedCatalog;
 use App\Services\Vault\VaultAiAccessService;
+use App\Services\Vault\VaultInterviewInviteSender;
 use App\Services\Vault\VaultQualificationAdminService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -402,6 +403,40 @@ class SuperAdminVaultAiController extends Controller
         return response()->json($this->payload($student->fresh()) + ['extra_chance_meta' => $meta]);
     }
 
+    /**
+     * Resend the personalized Vault AI Interview link email to a student ONLY if they are
+     * eligible (>= 90% Mellow Vault profile, active, not disqualified).
+     *
+     * POST /api/superadmin/vault-ai/students/{user}/resend-interview-link
+     */
+    public function resendInterviewLink(Request $request, User $user, VaultInterviewInviteSender $sender): JsonResponse
+    {
+        $student = $this->student($user);
+        $eligibility = $sender->eligibilityFor($student);
+
+        if (! $eligibility['eligible']) {
+            return response()->json([
+                'message' => $eligibility['ineligible_reason'] ?? 'This user is not eligible for a Mellow Vault AI Interview link.',
+                'mellow_vault_invite' => $eligibility,
+            ], 422);
+        }
+
+        if (! filter_var($student->email, FILTER_VALIDATE_EMAIL)) {
+            return response()->json([
+                'message' => 'This user does not have a valid email address.',
+                'mellow_vault_invite' => $eligibility,
+            ], 422);
+        }
+
+        $sent = $sender->send($student, $request->user());
+        $fresh = $student->fresh();
+
+        return response()->json([
+            ...$this->payload($fresh),
+            'message' => "Vault AI Interview link re-sent to {$fresh->email} ({$sent['profile_percent']}% Mellow Vault).",
+        ]);
+    }
+
     // ─────────────────────────────────── shaping ───────────────────────────────────
 
     /** @return array<string, mixed> */
@@ -450,6 +485,7 @@ class SuperAdminVaultAiController extends Controller
                 'source' => $profile->qualification_source,
                 'ai_interview_stack' => $profile->ai_interview_stack,
             ],
+            'mellow_vault_invite' => app(VaultInterviewInviteSender::class)->eligibilityFor($student),
             'qualifications' => $qualifications->map(fn (VaultInterviewQualification $q) => $this->row($q, detail: true))->values(),
             'stacks' => $this->stacks(),
             'block_details' => $blockDetails,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Award, BadgeCheck, Ban, Clock, History, Layers, Loader2, LockOpen, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Award, BadgeCheck, Ban, Clock, History, Layers, Loader2, LockOpen, Mail, PencilLine, Plus, RotateCcw, Send, ShieldAlert, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { type ToastTrigger } from "@/lib/toast";
@@ -178,6 +178,7 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
   const [extraStack, setExtraStack] = useState<string>("");
   const [grantingExtraChance, setGrantingExtraChance] = useState(false);
   const [sendingVaultCert, setSendingVaultCert] = useState(false);
+  const [resendingLink, setResendingLink] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -226,6 +227,22 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
       triggerToast(err instanceof ApiError ? err.message : "Could not send Vault AI certificate.", "error");
     } finally {
       setSendingVaultCert(false);
+    }
+  };
+
+  const handleResendInterviewLink = async () => {
+    if (resendingLink || !data?.mellow_vault_invite?.eligible) return;
+    setResendingLink(true);
+    try {
+      const res = await api.post<VaultAiStudentResponse & { message?: string }>(
+        `/superadmin/vault-ai/students/${userId}/resend-interview-link`,
+        {}
+      );
+      done(res, res.message ?? "Vault AI Interview link re-sent.");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Could not re-send Vault AI Interview link.", "error");
+    } finally {
+      setResendingLink(false);
     }
   };
 
@@ -282,6 +299,60 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
                   Grant Re-Access &amp; +1 Extra Chance (+ Email)
                 </button>
               </div>
+            </div>
+          )}
+
+          {data.mellow_vault_invite && (
+            <div
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-3 rounded-panel border px-4 py-3 text-xs",
+                data.mellow_vault_invite.eligible
+                  ? "border-indigo-500/30 bg-indigo-500/[0.06]"
+                  : "border-border-subtle bg-elevated/40"
+              )}
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Mail className="h-3.5 w-3.5 text-accent-primary shrink-0" />
+                  <span className="font-bold text-primary">
+                    Mellow Vault AI Interview Link ({data.mellow_vault_invite.profile_percent}%)
+                  </span>
+                  {data.mellow_vault_invite.eligible ? (
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-3xs font-bold text-emerald-700 dark:text-emerald-300">
+                      Eligible (&ge;{data.mellow_vault_invite.threshold}%)
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-elevated px-2 py-0.5 text-3xs font-semibold text-text-muted ring-1 ring-inset ring-border-subtle">
+                      Not Eligible
+                    </span>
+                  )}
+                </div>
+                <p className="text-2xs text-text-muted">
+                  {data.mellow_vault_invite.eligible
+                    ? [
+                        data.mellow_vault_invite.stack_name ? `Track: ${data.mellow_vault_invite.stack_name}` : null,
+                        data.mellow_vault_invite.reminded_at
+                          ? `Last sent: ${fmt(data.mellow_vault_invite.reminded_at)} (${data.mellow_vault_invite.reminder_count}x)`
+                          : data.mellow_vault_invite.invite_sent_at
+                            ? `Invited: ${fmt(data.mellow_vault_invite.invite_sent_at)}`
+                            : "Ready to send invite link",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : data.mellow_vault_invite.ineligible_reason ?? "Requires 90%+ Mellow Vault profile."}
+                </p>
+              </div>
+              {data.mellow_vault_invite.eligible && (
+                <button
+                  type="button"
+                  disabled={resendingLink}
+                  onClick={() => void handleResendInterviewLink()}
+                  className="inline-flex items-center gap-1.5 rounded-control bg-indigo-600 px-3 py-1.5 text-2xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {resendingLink ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  <span>Resend Interview Link</span>
+                </button>
+              )}
             </div>
           )}
 

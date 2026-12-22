@@ -120,6 +120,11 @@ export async function purgeBrowserCaches(options: { clearAuth?: boolean; notice?
       /* ignore */
     }
     try {
+      document.cookie = "aptrun_token=; path=/; max-age=0; SameSite=Lax";
+    } catch {
+      /* ignore */
+    }
+    try {
       const guardRaw = window.sessionStorage.getItem(RELOAD_GUARD_KEY);
       window.sessionStorage.clear();
       if (guardRaw) window.sessionStorage.setItem(RELOAD_GUARD_KEY, guardRaw);

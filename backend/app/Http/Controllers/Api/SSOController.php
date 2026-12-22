@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Activity\AuthEventRecorder;
 use App\Services\Vault\MellowVaultProfileSyncService;
 use App\Services\Vault\MellowVaultUserSyncService;
 use Illuminate\Http\JsonResponse;
@@ -104,8 +105,9 @@ class SSOController extends Controller
         }
 
 
-        // 4. Generate Sanctum token for Next.js frontend
+        // 4. Generate Sanctum token for Next.js frontend & record direct login + activity telemetry
         $token = $user->createToken('mellowvault_sso')->plainTextToken;
+        app(AuthEventRecorder::class)->recordSignInAndTouchUser($user, $request, 'mellow_vault');
 
 
         // 5. Determine destination

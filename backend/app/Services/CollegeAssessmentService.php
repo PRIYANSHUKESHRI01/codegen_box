@@ -948,10 +948,63 @@ class CollegeAssessmentService
     {
         $synced = $this->syncAssignment($assignment);
 
-        if ($synced->status === CollegeAssessmentAssignment::STATUS_COMPLETED || $this->isBlockedByProctoring($synced)) {
+        if ($synced->status === CollegeAssessmentAssignment::STATUS_COMPLETED) {
             throw ValidationException::withMessages([
-                'assignment' => ['Completed or proctoring-blocked assessments cannot be reopened.'],
+                'assignment' => ['Completed assessments cannot be reopened.'],
             ]);
+        }
+
+        // Reinstate any locked proctoring sessions across all rounds if SuperAdmin grants re-access.
+        $assessment = $synced->assessment;
+        $uid = $synced->user_id;
+        if ($assessment && $uid) {
+            if ($assessment->include_soft_skills && $assessment->soft_skill_assessment_id) {
+                SoftSkillSession::where('soft_skill_assessment_id', $assessment->soft_skill_assessment_id)
+                    ->where('user_id', $uid)
+                    ->with('proctoringSession')
+                    ->get()
+                    ->each(function (SoftSkillSession $s) {
+                        if ($s->proctoringSession && $s->proctoringSession->status === 'locked') {
+                            $s->proctoringSession->update([
+                                'status' => 'active',
+                                'locked_at' => null,
+                                'violation_count' => 0,
+                            ]);
+                        }
+                    });
+            }
+
+            if ($assessment->include_coding && $assessment->contest_id) {
+                ContestParticipant::where('contest_id', $assessment->contest_id)
+                    ->where('user_id', $uid)
+                    ->with('proctoringSession')
+                    ->get()
+                    ->each(function (ContestParticipant $p) {
+                        if ($p->proctoringSession && $p->proctoringSession->status === 'locked') {
+                            $p->proctoringSession->update([
+                                'status' => 'active',
+                                'locked_at' => null,
+                                'violation_count' => 0,
+                            ]);
+                        }
+                    });
+            }
+
+            if ($assessment->include_interview && $assessment->interview_id) {
+                InterviewSession::where('interview_id', $assessment->interview_id)
+                    ->where('user_id', $uid)
+                    ->with('proctoringSession')
+                    ->get()
+                    ->each(function (InterviewSession $iv) {
+                        if ($iv->proctoringSession && $iv->proctoringSession->status === 'locked') {
+                            $iv->proctoringSession->update([
+                                'status' => 'active',
+                                'locked_at' => null,
+                                'violation_count' => 0,
+                            ]);
+                        }
+                    });
+            }
         }
 
         $synced->update([
@@ -962,7 +1015,6 @@ class CollegeAssessmentService
             'reaccess_count' => (int) $synced->reaccess_count + 1,
         ]);
 
-        $assessment = $synced->assessment;
         if ($assessment && $synced->user_id) {
             $this->notifications->notify(
                 $synced->user_id,

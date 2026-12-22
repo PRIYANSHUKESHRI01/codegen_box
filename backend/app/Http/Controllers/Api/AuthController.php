@@ -76,6 +76,7 @@ class AuthController extends Controller
         SingleMail::afterResponse(new SendWelcomeEmail($user->id));
 
         $token = $user->createToken('auth')->plainTextToken;
+        app(AuthEventRecorder::class)->recordSignInAndTouchUser($user, $request, 'register');
 
         return response()->json([
             'user' => $user->load(['college.collegeDepartments', 'company']),

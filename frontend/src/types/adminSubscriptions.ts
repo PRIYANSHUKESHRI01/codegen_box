@@ -99,6 +99,8 @@ export interface ManagedUser {
   college: { id: number; name: string } | null;
   company: { id: number; name: string } | null;
   section: string | null;
+  study_year?: number | null;
+  graduation_year?: number | null;
   roll_number: string | null;
   department?: string | null;
   branch: string | null;

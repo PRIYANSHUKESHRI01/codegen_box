@@ -62,6 +62,7 @@ trait ManagesHackathons
             'counts' => [
                 'total' => $rows->count(),
                 'draft' => $rows->where('phase', Hackathon::PHASE_DRAFT)->count(),
+                'paused' => $rows->where('phase', Hackathon::PHASE_PAUSED)->count(),
                 'live' => $rows->where('phase', Hackathon::PHASE_LIVE)->count(),
                 'judging' => $rows->where('phase', Hackathon::PHASE_JUDGING)->count(),
                 // Scoring opens at the deadline; a live hackathon's drafts-in-progress are not "waiting for a judge".
@@ -151,26 +152,40 @@ trait ManagesHackathons
     public function destroy(Request $request, Hackathon $hackathon)
     {
         $hackathon = $this->resolve($request, $hackathon);
+        $force = $request->boolean('force') && $request->user()?->isSuperAdmin();
 
-        if ($hackathon->participants()->exists()) {
-            throw new HackathonRuleException('Students have registered, so this hackathon cannot be deleted.', 'has_registrations', 409);
-        }
+        if (! $force) {
+            if ($hackathon->participants()->exists()) {
+                throw new HackathonRuleException('Students have registered, so this hackathon cannot be deleted. Pause it, cancel it, or use SuperAdmin permanent removal.', 'has_registrations', 409);
+            }
 
-        if ($hackathon->isPublished()) {
-            throw new HackathonRuleException('Unpublish or cancel a live listing before deleting it.', 'is_published', 409);
+            if ($hackathon->isPublished() || $hackathon->isPaused()) {
+                throw new HackathonRuleException('Unpublish or cancel a live listing before deleting it.', 'is_published', 409);
+            }
         }
 
         $title = $hackathon->title;
+        $hadParticipants = $hackathon->participants()->exists();
+        $priorStatus = $hackathon->status;
 
         if ($hackathon->hasStoredCover()) {
             Storage::disk('public')->delete($hackathon->cover_image);
         }
 
-        $hackathon->delete();
+        DB::transaction(function () use ($hackathon): void {
+            $hackathon->colleges()->detach();
+            $hackathon->delete();
+        });
 
-        ActivityLog::record($request->user(), 'Deleted a hackathon', 'Hackathon', $title);
+        ActivityLog::record(
+            $request->user(),
+            $force ? 'Removed a hackathon permanently' : 'Deleted a hackathon',
+            'Hackathon',
+            $title,
+            ['force' => $force, 'prior_status' => $priorStatus, 'had_registrations' => $hadParticipants]
+        );
 
-        return response()->json(['message' => 'Hackathon deleted.']);
+        return response()->json(['message' => 'Hackathon removed permanently.']);
     }
 
     public function uploadCover(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)
@@ -250,11 +265,134 @@ trait ManagesHackathons
             throw new HackathonRuleException('Students have registered, so it cannot go back to a draft. Cancel it instead.', 'has_registrations', 409);
         }
 
-        $hackathon->update(['status' => Hackathon::STATUS_DRAFT]);
+        $hackathon->update(['status' => Hackathon::STATUS_DRAFT, 'paused_at' => null, 'pause_reason' => null]);
 
         ActivityLog::record($request->user(), 'Unpublished a hackathon', 'Hackathon', $hackathon->title);
 
         return response()->json(['hackathon' => $presenter->hostDetail($this->withCounts($hackathon->fresh('company')))]);
+    }
+
+    public function pause(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)
+    {
+        $hackathon = $this->resolve($request, $hackathon);
+
+        if (! $hackathon->isPublished()) {
+            throw new HackathonRuleException('Only a published hackathon can be paused.', 'not_published', 409);
+        }
+
+        if ($hackathon->resultsArePublished()) {
+            throw new HackathonRuleException('Results are already published for this hackathon.', 'results_published', 409);
+        }
+
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        $reason = isset($data['reason']) && trim($data['reason']) !== ''
+            ? trim($data['reason'])
+            : 'Paused by platform administrator.';
+
+        $hackathon->update([
+            'status' => Hackathon::STATUS_PAUSED,
+            'paused_at' => now(),
+            'pause_reason' => $reason,
+        ]);
+
+        ActivityLog::record($request->user(), 'Paused a hackathon', 'Hackathon', $hackathon->title, ['reason' => $reason]);
+
+        return response()->json([
+            'message' => 'Hackathon paused. New registrations and submissions are frozen while existing teams and projects stay safe.',
+            'hackathon' => $presenter->hostDetail($this->withCounts($hackathon->fresh('company'))),
+        ]);
+    }
+
+    public function resume(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)
+    {
+        $hackathon = $this->resolve($request, $hackathon);
+
+        if (! $hackathon->isPaused()) {
+            throw new HackathonRuleException('Only a paused hackathon can be resumed.', 'not_paused', 409);
+        }
+
+        $data = $request->validate([
+            'extend_paused_time' => ['sometimes', 'boolean'],
+        ]);
+
+        $extendPausedTime = (bool) ($data['extend_paused_time'] ?? true);
+        $updates = [
+            'status' => Hackathon::STATUS_PUBLISHED,
+            'paused_at' => null,
+            'pause_reason' => null,
+        ];
+
+        $pausedMinutes = $hackathon->paused_at ? max(0, (int) $hackathon->paused_at->diffInMinutes(now())) : 0;
+        if ($extendPausedTime && $pausedMinutes > 0 && $hackathon->starts_at && $hackathon->starts_at->lte(now())) {
+            $shiftedEndsAt = $hackathon->ends_at->copy()->addMinutes($pausedMinutes);
+            if ($shiftedEndsAt->lte(now())) {
+                $shiftedEndsAt = now()->addMinutes(15);
+            }
+            $updates['ends_at'] = $shiftedEndsAt;
+        }
+
+        $hackathon->update($updates);
+
+        ActivityLog::record($request->user(), 'Resumed a hackathon', 'Hackathon', $hackathon->title, [
+            'paused_minutes' => $pausedMinutes,
+            'extended_deadline' => isset($updates['ends_at']),
+        ]);
+
+        return response()->json([
+            'message' => isset($updates['ends_at'])
+                ? "Hackathon resumed and submission deadline shifted by +{$pausedMinutes}m."
+                : 'Hackathon resumed live in Hack Arena.',
+            'hackathon' => $presenter->hostDetail($this->withCounts($hackathon->fresh('company'))),
+        ]);
+    }
+
+    public function endNow(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)
+    {
+        $hackathon = $this->resolve($request, $hackathon);
+
+        if ($hackathon->isCancelled()) {
+            throw new HackathonRuleException('A cancelled hackathon cannot be concluded.', 'hackathon_cancelled', 409);
+        }
+
+        if ($hackathon->resultsArePublished()) {
+            throw new HackathonRuleException('Results are already published.', 'results_published', 409);
+        }
+
+        $hackathon->update([
+            'status' => Hackathon::STATUS_PUBLISHED,
+            'paused_at' => null,
+            'pause_reason' => null,
+            'ends_at' => now(),
+        ]);
+
+        ActivityLog::record($request->user(), 'Concluded hackathon submission window', 'Hackathon', $hackathon->title);
+
+        return response()->json([
+            'message' => 'Submission window closed immediately. Hackathon moved into Judging phase.',
+            'hackathon' => $presenter->hostDetail($this->withCounts($hackathon->fresh('company'))),
+        ]);
+    }
+
+    public function toggleFeatured(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)
+    {
+        $hackathon = $this->resolve($request, $hackathon);
+
+        if (! $this->mayFeature($request)) {
+            abort(403, 'Only platform operators can feature hackathons.');
+        }
+
+        $next = ! $hackathon->is_featured;
+        $hackathon->update(['is_featured' => $next]);
+
+        ActivityLog::record($request->user(), $next ? 'Featured a hackathon' : 'Unfeatured a hackathon', 'Hackathon', $hackathon->title);
+
+        return response()->json([
+            'message' => $next ? 'Hackathon featured on Hack Arena.' : 'Hackathon removed from featured spotlight.',
+            'hackathon' => $presenter->hostDetail($this->withCounts($hackathon->fresh('company'))),
+        ]);
     }
 
     public function cancel(Request $request, Hackathon $hackathon, HackathonPresenter $presenter)

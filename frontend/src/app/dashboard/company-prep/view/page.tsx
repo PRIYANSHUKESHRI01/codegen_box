@@ -237,17 +237,8 @@ function CompanyPrepViewContent() {
     >
       <MotionConfig reducedMotion="user">
         <div style={brandStyle} className="space-y-6 pb-8">
-          {/* Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              href="/dashboard/company-prep"
-              className="group inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-secondary shadow-subtle transition-all duration-200 hover:-translate-x-0.5 hover:border-indigo-500/40 hover:text-primary"
-            >
-              <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" aria-hidden />
-              All Companies
-            </Link>
-
-            {live_drive && (
+          {live_drive && (
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <Link
                 href={`/dashboard/drives?driveId=${live_drive.id}`}
                 className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3.5 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 transition-colors hover:bg-emerald-500/15 dark:text-emerald-300"
@@ -256,8 +247,8 @@ function CompanyPrepViewContent() {
                 Campus Drive Active for your College
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden />
               </Link>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Company header */}
           <motion.section

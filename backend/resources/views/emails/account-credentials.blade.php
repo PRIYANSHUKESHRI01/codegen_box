@@ -50,7 +50,15 @@
                     </tr>
                     <tr>
                         <td style="padding:24px 32px;">
-                            <a href="{{ rtrim(config('brand.site_url'), '/') }}/login" style="display:inline-block; background-color:#4F46E5; background-image:linear-gradient(135deg,#4F46E5,#6366F1); color:#FFFFFF; text-decoration:none; font-size:15px; font-weight:700; letter-spacing:0.01em; padding:14px 30px; border-radius:12px; border:1px solid #4338CA; box-shadow:0 8px 18px -8px rgba(79,70,229,0.65);">
+                            @php
+                                $loginPath = match ($user->role) {
+                                    'admin_tpo', 'section_coordinator' => '/login?portal=tpo',
+                                    'admin_company' => '/login?portal=company',
+                                    'superadmin', 'admin_internal', 'admin_marketing' => '/mellow-internal',
+                                    default => '/login?portal=student',
+                                };
+                            @endphp
+                            <a href="{{ rtrim(config('brand.site_url'), '/') . $loginPath }}" style="display:inline-block; background-color:#4F46E5; background-image:linear-gradient(135deg,#4F46E5,#6366F1); color:#FFFFFF; text-decoration:none; font-size:15px; font-weight:700; letter-spacing:0.01em; padding:14px 30px; border-radius:12px; border:1px solid #4338CA; box-shadow:0 8px 18px -8px rgba(79,70,229,0.65);">
                                 Sign in to AptRun
                             </a>
                         </td>

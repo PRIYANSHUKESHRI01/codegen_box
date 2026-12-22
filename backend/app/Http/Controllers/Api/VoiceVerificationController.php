@@ -245,7 +245,7 @@ class VoiceVerificationController extends Controller
     public function unblock(Request $request, User $user): JsonResponse
     {
         $actor = $request->user();
-        if ($actor->isTpo() && $user->college_id !== $actor->college_id) {
+        if (($actor->isCollegeTpo() || $actor->isSectionCoordinator()) && $user->college_id !== $actor->college_id) {
             abort(403, 'You can only reinstate students from your own college.');
         }
 

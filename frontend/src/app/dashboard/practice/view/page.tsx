@@ -18,7 +18,7 @@ import { invalidateProblem, loadProblem } from "@/lib/problemPrefetch";
 import { useJudgedRun } from "@/lib/useJudgedRun";
 import { useResilientNavigation } from "@/lib/useResilientNavigation";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { RETURN_TO_PARAM, safeReturnTo } from "@/lib/backNav";
+import { RETURN_TO_PARAM, popNavTrailTo, resolvePreviousFromTrail, safeReturnTo } from "@/lib/backNav";
 import { pickInitialLanguage, recallLastLanguage, rememberLastLanguage } from "@/lib/studentPreferences";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +50,10 @@ function ProblemSolvePageContent() {
   // A problem opened from a company's PYQ page (…&from=/dashboard/company-prep/view?company=…) goes back THERE — the same company,
   // the same filters — not up to the Practice Arena. Only allow-listed in-app pages are honoured (see safeReturnTo).
   const returnTo = safeReturnTo(searchParams.get(RETURN_TO_PARAM));
-  const backHref = returnTo?.href ?? "/dashboard/practice";
-  const backLabel = `Back to ${returnTo?.label ?? "Practice Arena"}`;
+  const trailBack = resolvePreviousFromTrail("/dashboard/practice/view", { label: "Student Arena", href: "/dashboard" });
+  const resolvedBack = returnTo ?? trailBack;
+  const backHref = resolvedBack?.href ?? "/dashboard/practice";
+  const backLabel = `Back to ${resolvedBack?.label ?? "Practice Arena"}`;
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -231,7 +233,10 @@ function ProblemSolvePageContent() {
           <CenteredNotice
             heading="Problem not found"
             body={`"${slug}" doesn't match any problem in the catalog.`}
-            onBack={() => nav.go(backHref)}
+            onBack={() => {
+              popNavTrailTo(backHref);
+              nav.go(backHref);
+            }}
             backLabel={backLabel}
           />
         )}
@@ -248,7 +253,10 @@ function ProblemSolvePageContent() {
           <div className="workspace-in flex flex-col flex-1 min-h-0">
             <ProblemHeaderBar
               problem={problem}
-              onBack={() => nav.go(backHref)}
+              onBack={() => {
+                popNavTrailTo(backHref);
+                nav.go(backHref);
+              }}
               backLabel={backLabel}
               backPending={nav.pending}
               onRun={handleRun}

@@ -18,13 +18,18 @@ import {
   Globe,
   Globe2,
   Megaphone,
+  PauseCircle,
   Pencil,
+  PlayCircle,
   Plus,
   RefreshCw,
   Rocket,
   RotateCcw,
   Search,
   Send,
+  Star,
+  StopCircle,
+  Trash2,
   Trophy,
   Users,
   X,
@@ -46,15 +51,17 @@ interface SuperAdminHackathonsPanelProps {
   triggerToast: ToastTrigger;
 }
 
-type PhaseFilter = "all" | "live" | "upcoming" | "judging" | "draft" | "completed";
+type PhaseFilter = "all" | "live" | "upcoming" | "paused" | "judging" | "draft" | "completed" | "cancelled";
 
 const PHASES: { id: PhaseFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "live", label: "Live Now" },
   { id: "upcoming", label: "Upcoming" },
+  { id: "paused", label: "Paused" },
   { id: "judging", label: "Judging" },
   { id: "draft", label: "Drafts" },
   { id: "completed", label: "Completed" },
+  { id: "cancelled", label: "Cancelled" },
 ];
 
 function Kpi({
@@ -88,7 +95,7 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
   const api = useMemo(() => hostApi("admin"), []);
 
   const [hackathons, setHackathons] = useState<HostHackathonRow[]>([]);
-  const [counts, setCounts] = useState({ total: 0, draft: 0, live: 0, judging: 0, needs_scoring: 0 });
+  const [counts, setCounts] = useState({ total: 0, draft: 0, paused: 0, live: 0, judging: 0, needs_scoring: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +140,16 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
   const [resultsModalOpen, setResultsModalOpen] = useState(false);
   const [publishingResults, setPublishingResults] = useState(false);
 
+  // Lifecycle Moderation Modals & Action Busy State
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [pauseTarget, setPauseTarget] = useState<HostHackathonRow | null>(null);
+  const [pauseReasonInput, setPauseReasonInput] = useState("");
+  const [resumeTarget, setResumeTarget] = useState<HostHackathonRow | null>(null);
+  const [extendPausedTimeOnResume, setExtendPausedTimeOnResume] = useState(true);
+  const [cancelTarget, setCancelTarget] = useState<HostHackathonRow | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<HostHackathonRow | null>(null);
+
   // Live ticking clock for live sprint countdown
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -146,7 +163,10 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
     try {
       const res = await api.list();
       setHackathons(res.hackathons);
-      setCounts(res.counts);
+      setCounts({
+        ...res.counts,
+        paused: res.counts.paused ?? res.hackathons.filter((h) => h.phase === "paused").length,
+      });
       setError(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load hackathons";
@@ -291,13 +311,147 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
 
   // Publish Hackathon
   const handlePublish = async (id: number) => {
+    setLifecycleBusy(true);
     try {
-      await api.publish(id);
+      const res = await api.publish(id);
+      if (selectedHackathon?.id === id) setSelectedHackathon(res.hackathon);
       triggerToast("Hackathon published live. Eligible students notified.", "success");
       fetchList(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to publish hackathon";
       triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Unpublish Hackathon back to Draft (only when 0 participants)
+  const handleUnpublish = async (h: HostHackathonRow) => {
+    setLifecycleBusy(true);
+    try {
+      const res = await api.unpublish(h.id);
+      if (selectedHackathon?.id === h.id) setSelectedHackathon(res.hackathon);
+      triggerToast(`"${h.title}" moved back to Draft.`, "success");
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to unpublish hackathon";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Confirm Pause Hackathon
+  const handleConfirmPause = async () => {
+    if (!pauseTarget) return;
+    setLifecycleBusy(true);
+    try {
+      const res = await api.pause(pauseTarget.id, pauseReasonInput.trim() || undefined);
+      if (selectedHackathon?.id === pauseTarget.id) setSelectedHackathon(res.hackathon);
+      triggerToast(res.message || `"${pauseTarget.title}" paused.`, "success");
+      setPauseTarget(null);
+      setPauseReasonInput("");
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to pause hackathon";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Confirm Resume Hackathon
+  const handleConfirmResume = async () => {
+    if (!resumeTarget) return;
+    setLifecycleBusy(true);
+    try {
+      const res = await api.resume(resumeTarget.id, extendPausedTimeOnResume);
+      if (selectedHackathon?.id === resumeTarget.id) setSelectedHackathon(res.hackathon);
+      triggerToast(res.message || `"${resumeTarget.title}" resumed live.`, "success");
+      setResumeTarget(null);
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to resume hackathon";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // End live sprint immediately -> move to Judging
+  const handleEndNow = async (h: HostHackathonRow) => {
+    setLifecycleBusy(true);
+    try {
+      const res = await api.endNow(h.id);
+      if (selectedHackathon?.id === h.id) setSelectedHackathon(res.hackathon);
+      triggerToast(res.message || `"${h.title}" moved into Judging phase.`, "success");
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to end hackathon sprint";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Toggle Featured spotlight
+  const handleToggleFeatured = async (h: HostHackathonRow) => {
+    setLifecycleBusy(true);
+    try {
+      const res = await api.toggleFeatured(h.id);
+      if (selectedHackathon?.id === h.id) setSelectedHackathon(res.hackathon);
+      triggerToast(res.message || "Featured status updated.", "success");
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to toggle featured state";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Cancel Hackathon
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    if (cancelReasonInput.trim().length < 5) {
+      triggerToast("Please enter a cancellation reason (min 5 characters).", "error");
+      return;
+    }
+    setLifecycleBusy(true);
+    try {
+      const res = await api.cancel(cancelTarget.id, cancelReasonInput.trim());
+      if (selectedHackathon?.id === cancelTarget.id) setSelectedHackathon(res.hackathon);
+      triggerToast(`"${cancelTarget.title}" cancelled.`, "success");
+      setCancelTarget(null);
+      setCancelReasonInput("");
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to cancel hackathon";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  // Delete / Permanently Remove Hackathon (supports live / registered hackathons for SuperAdmin)
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const needsForce = deleteTarget.status !== "draft" || (deleteTarget.participants_count ?? 0) > 0;
+    setLifecycleBusy(true);
+    try {
+      const res = await api.remove(deleteTarget.id, needsForce);
+      if (selectedHackathon?.id === deleteTarget.id) {
+        setDrawerOpen(false);
+        setSelectedHackathon(null);
+      }
+      triggerToast(res.message || `"${deleteTarget.title}" removed permanently.`, "success");
+      setDeleteTarget(null);
+      fetchList(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to delete hackathon";
+      triggerToast(msg, "error");
+    } finally {
+      setLifecycleBusy(false);
     }
   };
 
@@ -387,9 +541,13 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
     }
   };
 
-  // Live Hackathons
+  // Live & Paused Hackathons
   const liveHackathons = useMemo(() => {
     return hackathons.filter((h) => h.phase === "live");
+  }, [hackathons]);
+
+  const pausedHackathons = useMemo(() => {
+    return hackathons.filter((h) => h.phase === "paused");
   }, [hackathons]);
 
   // Filtered list
@@ -397,9 +555,11 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
     return hackathons.filter((h) => {
       if (phaseFilter === "live" && h.phase !== "live") return false;
       if (phaseFilter === "upcoming" && !["upcoming", "starting_soon", "registration_open"].includes(h.phase)) return false;
+      if (phaseFilter === "paused" && h.phase !== "paused") return false;
       if (phaseFilter === "judging" && h.phase !== "judging") return false;
       if (phaseFilter === "completed" && h.phase !== "completed") return false;
       if (phaseFilter === "draft" && h.status !== "draft") return false;
+      if (phaseFilter === "cancelled" && h.status !== "cancelled") return false;
 
       if (audienceFilter === "open" && h.audience !== "all") return false;
       if (audienceFilter === "colleges" && h.audience !== "colleges") return false;
@@ -480,7 +640,7 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
           label="Total Events"
           value={counts.total}
           tone="bg-accent-primary/10 text-accent-primary"
-          sub={`${counts.draft} draft / unpublished`}
+          sub={`${counts.draft} draft · ${counts.paused} paused`}
         />
         <Kpi
           icon={Clock}
@@ -562,7 +722,7 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                 <span className="font-mono text-xl font-black text-primary">{timeStr}</span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => handleOpenExtendModal(lh)}
@@ -570,6 +730,17 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                 >
                   <Clock className="h-3.5 w-3.5 text-amber-500" />
                   <span>Extend</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPauseReasonInput("");
+                    setPauseTarget(lh);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-300 shadow-subtle hover:bg-amber-500/20 transition-colors"
+                >
+                  <PauseCircle className="h-3.5 w-3.5" />
+                  <span>Pause</span>
                 </button>
                 <button
                   type="button"
@@ -587,11 +758,69 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                   <FileCode2 className="h-3.5 w-3.5" />
                   <span>Submissions ({lh.submitted_count})</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(lh)}
+                  title="Remove hackathon permanently"
+                  className="inline-flex items-center gap-1 rounded-control border border-status-danger/35 bg-status-danger/10 px-2.5 py-1.5 text-xs font-bold text-status-danger hover:bg-status-danger/20 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           </div>
         );
       })}
+
+      {/* ── PAUSED HACKATHONS STRIP ────────────────────────────────────────── */}
+      {pausedHackathons.map((ph) => (
+        <div
+          key={`paused-${ph.id}`}
+          className="flex w-full flex-wrap items-center justify-between gap-4 rounded-panel border border-amber-500/35 bg-gradient-to-r from-amber-500/[0.08] to-transparent p-4 shadow-subtle"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+              <PauseCircle className="h-4 w-4" />
+              Paused
+            </span>
+            <div>
+              <div className="text-sm font-bold text-primary">{ph.title}</div>
+              <div className="text-2xs text-text-muted mt-0.5">
+                {ph.participants_count} registered · {ph.submitted_count} submitted · Hidden from public Arena until resumed
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setExtendPausedTimeOnResume(true);
+                setResumeTarget(ph);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-control bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-emerald-700 transition-colors"
+            >
+              <PlayCircle className="h-3.5 w-3.5" />
+              <span>Resume Live</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openDrawer(ph, "submissions")}
+              className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-surface px-3 py-1.5 text-xs font-bold text-primary shadow-subtle hover:bg-surface-hover transition-colors"
+            >
+              <span>Manage</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(ph)}
+              className="inline-flex items-center gap-1 rounded-control border border-status-danger/35 bg-status-danger/10 px-2.5 py-1.5 text-xs font-bold text-status-danger hover:bg-status-danger/20 transition-colors"
+              title="Remove hackathon permanently"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Remove</span>
+            </button>
+          </div>
+        </div>
+      ))}
 
       {/* ── FILTER CONTROLS BAR (IDENTICAL TO USERS / STUDENTS TABS) ─────── */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface p-2.5 shadow-subtle">
@@ -689,6 +918,7 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
               <tbody className="divide-y divide-border-subtle">
                 {filteredHackathons.map((h) => {
                   const isLive = h.phase === "live";
+                  const isPaused = h.status === "paused";
                   const isJudging = h.phase === "judging";
                   const isDraft = h.status === "draft";
                   const isCancelled = h.status === "cancelled";
@@ -732,13 +962,15 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                           className={cn(
                             "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-bold border",
                             isLive && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+                            isPaused && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
                             isJudging && "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/25",
                             isDraft && "bg-surface-hover text-text-muted border-border-subtle",
                             isCancelled && "bg-status-danger/10 text-status-danger border-status-danger/25",
-                            !isLive && !isJudging && !isDraft && !isCancelled && "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25"
+                            !isLive && !isPaused && !isJudging && !isDraft && !isCancelled && "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25"
                           )}
                         >
                           {isLive && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                          {isPaused && <PauseCircle className="h-3 w-3" />}
                           {h.phase.replace("_", " ").toUpperCase()}
                         </span>
                       </td>
@@ -805,11 +1037,41 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                       {/* Row Actions */}
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {h.status === "published" && !h.results_published_at && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPauseReasonInput("");
+                                setPauseTarget(h);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-control border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-2xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                              title="Pause hackathon"
+                            >
+                              <PauseCircle className="h-3 w-3" />
+                              <span>Pause</span>
+                            </button>
+                          )}
+
+                          {isPaused && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExtendPausedTimeOnResume(true);
+                                setResumeTarget(h);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-control bg-emerald-600 px-2 py-1 text-2xs font-bold text-white shadow-subtle hover:bg-emerald-700 transition-colors"
+                              title="Resume hackathon live"
+                            >
+                              <PlayCircle className="h-3 w-3" />
+                              <span>Resume</span>
+                            </button>
+                          )}
+
                           {!isCancelled && !h.results_published_at && (
                             <button
                               type="button"
                               onClick={() => handleOpenExtendModal(h)}
-                              className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1 text-2xs font-semibold text-primary hover:bg-surface-hover hover:border-border-strong transition-colors"
+                              className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2 py-1 text-2xs font-semibold text-primary hover:bg-surface-hover hover:border-border-strong transition-colors"
                               title="Extend deadline"
                             >
                               <Clock className="h-3 w-3 text-amber-500" />
@@ -820,11 +1082,11 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                           <button
                             type="button"
                             onClick={() => openDrawer(h, "submissions")}
-                            className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1 text-2xs font-semibold text-primary hover:bg-surface-hover hover:border-border-strong transition-colors"
-                            title="Inspect submissions"
+                            className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2 py-1 text-2xs font-semibold text-primary hover:bg-surface-hover hover:border-border-strong transition-colors"
+                            title="Manage, review submissions & moderate"
                           >
                             <FileCode2 className="h-3 w-3 text-accent-primary" />
-                            <span>Submissions</span>
+                            <span>Manage</span>
                           </button>
 
                           {isDraft && (
@@ -853,6 +1115,15 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(h)}
+                            className="rounded-control p-1 text-text-muted hover:bg-status-danger/10 hover:text-status-danger transition-colors"
+                            title="Delete / Remove hackathon"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -912,6 +1183,172 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                     <X className="h-5 w-5" />
                   </button>
                 </div>
+
+                {/* Lifecycle & Moderation Controls Strip */}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-3">
+                  {selectedHackathon.status === "draft" && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => handlePublish(selectedHackathon.id)}
+                      className="inline-flex items-center gap-1 rounded-control bg-accent-primary px-2.5 py-1 text-2xs font-bold text-white shadow-subtle hover:bg-accent-primary-hover disabled:opacity-50"
+                    >
+                      <Rocket className="h-3 w-3" />
+                      Publish Live
+                    </button>
+                  )}
+
+                  {selectedHackathon.status === "published" && !selectedHackathon.results_published_at && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => {
+                        setPauseReasonInput("");
+                        setPauseTarget(selectedHackathon);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-2xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                    >
+                      <PauseCircle className="h-3 w-3" />
+                      Pause
+                    </button>
+                  )}
+
+                  {selectedHackathon.status === "paused" && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => {
+                        setExtendPausedTimeOnResume(true);
+                        setResumeTarget(selectedHackathon);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-control bg-emerald-600 px-2.5 py-1 text-2xs font-bold text-white shadow-subtle hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <PlayCircle className="h-3 w-3" />
+                      Resume Live
+                    </button>
+                  )}
+
+                  {selectedHackathon.status !== "cancelled" && !selectedHackathon.results_published_at && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => handleOpenExtendModal(selectedHackathon)}
+                      className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1 text-2xs font-bold text-primary hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      <Clock className="h-3 w-3 text-amber-500" />
+                      Extend Deadline
+                    </button>
+                  )}
+
+                  {selectedHackathon.phase === "live" && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => handleEndNow(selectedHackathon)}
+                      className="inline-flex items-center gap-1 rounded-control border border-purple-500/35 bg-purple-500/10 px-2.5 py-1 text-2xs font-bold text-purple-700 dark:text-purple-300 hover:bg-purple-500/20 disabled:opacity-50"
+                    >
+                      <StopCircle className="h-3 w-3" />
+                      End Sprint Now
+                    </button>
+                  )}
+
+                  {selectedHackathon.phase === "judging" && !selectedHackathon.results_published_at && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => setResultsModalOpen(true)}
+                      className="inline-flex items-center gap-1 rounded-control bg-amber-600 px-2.5 py-1 text-2xs font-bold text-white shadow-subtle hover:bg-amber-700 disabled:opacity-50"
+                    >
+                      <Trophy className="h-3 w-3" />
+                      Publish Final Results
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={lifecycleBusy}
+                    onClick={() => handleToggleFeatured(selectedHackathon)}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-control border px-2.5 py-1 text-2xs font-bold transition-colors disabled:opacity-50",
+                      selectedHackathon.is_featured
+                        ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-hover hover:text-primary"
+                    )}
+                  >
+                    <Star className={cn("h-3 w-3", selectedHackathon.is_featured && "fill-current")} />
+                    {selectedHackathon.is_featured ? "Featured" : "Feature"}
+                  </button>
+
+                  {selectedHackathon.status === "published" && selectedHackathon.participants_count === 0 && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => handleUnpublish(selectedHackathon)}
+                      className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1 text-2xs font-bold text-text-secondary hover:bg-surface-hover hover:text-primary disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Unpublish
+                    </button>
+                  )}
+
+                  <Link
+                    href={`/admin/hackathons/edit?id=${selectedHackathon.id}`}
+                    className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-surface px-2.5 py-1 text-2xs font-bold text-primary hover:bg-surface-hover"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </Link>
+
+                  {selectedHackathon.status !== "cancelled" && !selectedHackathon.results_published_at && (
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => {
+                        setCancelReasonInput("");
+                        setCancelTarget(selectedHackathon);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-control border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-2xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                    >
+                      <Ban className="h-3 w-3" />
+                      Cancel
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={lifecycleBusy}
+                    onClick={() => setDeleteTarget(selectedHackathon)}
+                    className="inline-flex items-center gap-1 rounded-control border border-status-danger/40 bg-status-danger/10 px-2.5 py-1 text-2xs font-bold text-status-danger hover:bg-status-danger/20 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete / Remove
+                  </button>
+                </div>
+
+                {selectedHackathon.status === "paused" && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-control border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-2xs text-amber-800 dark:text-amber-200">
+                    <div>
+                      <strong>Paused:</strong> {selectedHackathon.pause_reason || "Paused by administrator."}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={lifecycleBusy}
+                      onClick={() => {
+                        setExtendPausedTimeOnResume(true);
+                        setResumeTarget(selectedHackathon);
+                      }}
+                      className="shrink-0 rounded bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-700"
+                    >
+                      Resume
+                    </button>
+                  </div>
+                )}
+
+                {selectedHackathon.status === "cancelled" && selectedHackathon.cancelled_reason && (
+                  <div className="mt-2.5 rounded-control border border-status-danger/35 bg-status-danger/10 px-3 py-2 text-2xs text-status-danger">
+                    <strong>Cancelled Reason:</strong> {selectedHackathon.cancelled_reason}
+                  </div>
+                )}
 
                 {/* Drawer Tab Strip */}
                 <div className="mt-4 flex gap-1 border-t border-border-subtle pt-3">
@@ -1461,6 +1898,227 @@ export function SuperAdminHackathonsPanel({ triggerToast }: SuperAdminHackathons
                 className="rounded-btn bg-accent-primary px-4 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-accent-primary-hover disabled:opacity-50"
               >
                 {publishingResults ? "Publishing..." : "Publish Final Results"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PAUSE HACKATHON MODAL ────────────────────────────────────────── */}
+      {pauseTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-panel border border-border-subtle bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 className="text-sm font-bold text-primary flex items-center gap-2">
+                <PauseCircle className="h-4 w-4 text-amber-500" />
+                Pause Hackathon
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPauseTarget(null)}
+                className="rounded-control p-1 text-text-muted hover:text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-text-secondary">
+                Pausing <strong>{pauseTarget.title}</strong> temporarily hides it from the Hack Arena and freezes new registrations or project submissions. All existing teams, participants, and draft submissions remain safely preserved until you resume.
+              </p>
+              <div className="space-y-1">
+                <label className="font-bold text-primary">Pause Reason (optional internal note)</label>
+                <input
+                  type="text"
+                  value={pauseReasonInput}
+                  onChange={(e) => setPauseReasonInput(e.target.value)}
+                  placeholder="e.g. Updating problem statement or rescheduling sprint..."
+                  className="h-8 w-full rounded-control border border-border-subtle bg-surface px-3 text-xs text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
+              <button
+                type="button"
+                onClick={() => setPauseTarget(null)}
+                className="rounded-control px-3.5 py-1.5 text-xs font-semibold text-text-muted hover:text-primary hover:bg-elevated"
+              >
+                Keep Live
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPause}
+                disabled={lifecycleBusy}
+                className="rounded-btn bg-amber-600 px-4 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-amber-700 disabled:opacity-50"
+              >
+                {lifecycleBusy ? "Pausing..." : "Confirm Pause"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── RESUME HACKATHON MODAL ───────────────────────────────────────── */}
+      {resumeTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-panel border border-border-subtle bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 className="text-sm font-bold text-primary flex items-center gap-2">
+                <PlayCircle className="h-4 w-4 text-emerald-500" />
+                Resume Hackathon
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResumeTarget(null)}
+                className="rounded-control p-1 text-text-muted hover:text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-text-secondary">
+                Resuming <strong>{resumeTarget.title}</strong> restores it live in the student Hack Arena so teams can continue building and submitting.
+              </p>
+              <label className="flex items-start gap-2 rounded-control border border-border-subtle bg-elevated/50 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={extendPausedTimeOnResume}
+                  onChange={(e) => setExtendPausedTimeOnResume(e.target.checked)}
+                  className="mt-0.5 accent-emerald-600"
+                />
+                <span className="text-text-primary font-medium">
+                  Automatically shift the submission deadline forward by the paused duration so teams keep their full build time.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
+              <button
+                type="button"
+                onClick={() => setResumeTarget(null)}
+                className="rounded-control px-3.5 py-1.5 text-xs font-semibold text-text-muted hover:text-primary hover:bg-elevated"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResume}
+                disabled={lifecycleBusy}
+                className="rounded-btn bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {lifecycleBusy ? "Resuming..." : "Resume Live"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── CANCEL HACKATHON MODAL ───────────────────────────────────────── */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-panel border border-border-subtle bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 className="text-sm font-bold text-primary flex items-center gap-2">
+                <Ban className="h-4 w-4 text-rose-500" />
+                Cancel Hackathon
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="rounded-control p-1 text-text-muted hover:text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-text-secondary">
+                Cancelling <strong>{cancelTarget.title}</strong> permanently closes the event while retaining historical records in SuperAdmin. (If you plan to reopen later, use <strong>Pause</strong> instead.)
+              </p>
+              <div className="space-y-1">
+                <label className="font-bold text-primary">Cancellation Reason (required)</label>
+                <textarea
+                  rows={2}
+                  value={cancelReasonInput}
+                  onChange={(e) => setCancelReasonInput(e.target.value)}
+                  placeholder="Enter reason (min 5 characters)..."
+                  className="w-full rounded-control border border-border-subtle bg-surface p-2.5 text-xs text-primary placeholder:text-text-muted focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="rounded-control px-3.5 py-1.5 text-xs font-semibold text-text-muted hover:text-primary hover:bg-elevated"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancel}
+                disabled={lifecycleBusy || cancelReasonInput.trim().length < 5}
+                className="rounded-btn bg-rose-600 px-4 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-rose-700 disabled:opacity-50"
+              >
+                {lifecycleBusy ? "Cancelling..." : "Cancel Hackathon"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PERMANENTLY DELETE / REMOVE HACKATHON MODAL ──────────────────── */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-panel border border-status-danger/40 bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 className="text-sm font-bold text-status-danger flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" />
+                Remove Hackathon Permanently
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-control p-1 text-text-muted hover:text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <p className="text-text-secondary">
+                Are you sure you want to permanently remove <strong>{deleteTarget.title}</strong>?
+              </p>
+              {(deleteTarget.status !== "draft" || deleteTarget.participants_count > 0 || deleteTarget.submitted_count > 0) && (
+                <div className="rounded-control border border-status-danger/30 bg-status-danger/10 p-3 text-status-danger font-medium space-y-1">
+                  <div>
+                    This hackathon currently has <strong>{deleteTarget.participants_count}</strong> participant(s) and <strong>{deleteTarget.submitted_count}</strong> submission(s).
+                  </div>
+                  <div>
+                    Removing it permanently erases all teams, registrations, scores, announcements, and submissions. Use <strong>Pause</strong> if you only want to take it offline temporarily.
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-control px-3.5 py-1.5 text-xs font-semibold text-text-muted hover:text-primary hover:bg-elevated"
+              >
+                Keep Hackathon
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={lifecycleBusy}
+                className="rounded-btn bg-rose-600 px-4 py-1.5 text-xs font-bold text-white shadow-subtle hover:bg-rose-700 disabled:opacity-50"
+              >
+                {lifecycleBusy ? "Removing..." : "Remove Permanently"}
               </button>
             </div>
           </div>

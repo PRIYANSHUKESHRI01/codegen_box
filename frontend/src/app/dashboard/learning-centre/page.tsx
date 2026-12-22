@@ -31,16 +31,6 @@ export default function LearningCentrePage() {
       back={{ href: "/dashboard", label: "Overview" }}
     >
       <div className="space-y-6">
-        <div>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-primary transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Overview
-          </Link>
-        </div>
-
         {/* ── Hero ─────────────────────────────────────────────────────── */}
         <section
           className={cn(

@@ -245,14 +245,27 @@ export function OverviewPanel({ onViewAuditLog, onOpenTab }: { onViewAuditLog: (
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setLoading(true);
+  const loadOverview = useCallback((initial = false) => {
+    if (initial) setLoading(true);
     api
       .get<OverviewResponse>("/superadmin/overview")
-      .then(setData)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load platform overview."))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        setData(res);
+        setError(null);
+      })
+      .catch((err) => {
+        if (initial) setError(err instanceof ApiError ? err.message : "Failed to load platform overview.");
+      })
+      .finally(() => {
+        if (initial) setLoading(false);
+      });
   }, []);
+
+  useEffect(() => {
+    loadOverview(true);
+  }, [loadOverview]);
+
+  usePoll(useCallback(() => loadOverview(false), [loadOverview]), 15_000);
 
   if (loading) {
     return (

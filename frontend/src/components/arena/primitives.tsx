@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CheckCircle2, Clock, Flag, Gavel, Hourglass, Medal as MedalIcon, Radio, Rocket, Ban, FileEdit, type LucideIcon } from "lucide-react";
+import { CheckCircle2, Clock, Flag, Gavel, Hourglass, Medal as MedalIcon, PauseCircle, Radio, Rocket, Ban, FileEdit, type LucideIcon } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
 import { MEDALS, PHASE_META, accentVars, initialsOf, timeLeft, useNow, type PhaseTone } from "@/lib/hackathon";
 import { cn } from "@/lib/utils";
@@ -73,6 +73,7 @@ export function AvatarStack({ people, max = 4, size = 28 }: { people: { name: st
 
 const PHASE_ICON: Record<HackathonPhase, LucideIcon> = {
   draft: FileEdit,
+  paused: PauseCircle,
   cancelled: Ban,
   upcoming: Clock,
   registration_open: Rocket,

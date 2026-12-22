@@ -214,10 +214,6 @@ function VaultInterviewSetContent() {
   return (
     <DashboardShell role="user" title="Vault AI Interview" subtitle="Pass 3 voice sets with a 60%+ average to get listed on Mellow Vault.">
       <div className="space-y-5">
-        <Link href={HOME} className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-primary transition-all hover:gap-2 hover:underline">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to the qualification circuit
-        </Link>
-
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface p-12 text-xs text-text-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading your set...

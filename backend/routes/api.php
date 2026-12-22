@@ -124,6 +124,7 @@ use App\Http\Controllers\Api\StudentVaultController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\SuperAdminAccountController;
+use App\Http\Controllers\Api\SuperAdminCampusPartnerController;
 use App\Http\Controllers\Api\SuperAdminCampusDriveController;
 use App\Http\Controllers\Api\SuperAdminCollegeAssessmentController;
 use App\Http\Controllers\Api\SuperAdminCollegeController;
@@ -242,6 +243,8 @@ Route::prefix('proctor-cam')->group(function () {
 // only, never a hidden test case).
 Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('/stats', [PublicController::class, 'stats']);
+    Route::get('/partners', [PublicController::class, 'partners']);
+    Route::get('/partners/logo/{filename}', [PublicController::class, 'partnerLogo']);
     Route::get('/problems/sample', [PublicController::class, 'sampleProblems']);
     // The branch catalogue (names/codes only) every branch picker reads.
     Route::get('/branches', [BranchController::class, 'index']);
@@ -656,6 +659,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                     Route::delete('/hackathons/{hackathon}/cover', [AdminHackathonController::class, 'deleteCover']);
                     Route::post('/hackathons/{hackathon}/publish', [AdminHackathonController::class, 'publish']);
                     Route::post('/hackathons/{hackathon}/unpublish', [AdminHackathonController::class, 'unpublish']);
+                    Route::post('/hackathons/{hackathon}/pause', [AdminHackathonController::class, 'pause']);
+                    Route::post('/hackathons/{hackathon}/resume', [AdminHackathonController::class, 'resume']);
+                    Route::post('/hackathons/{hackathon}/end-now', [AdminHackathonController::class, 'endNow']);
+                    Route::post('/hackathons/{hackathon}/toggle-featured', [AdminHackathonController::class, 'toggleFeatured']);
                     Route::post('/hackathons/{hackathon}/cancel', [AdminHackathonController::class, 'cancel']);
                     Route::post('/hackathons/{hackathon}/extend-deadline', [AdminHackathonController::class, 'extendDeadline']);
                     Route::get('/hackathons/{hackathon}/registrations', [AdminHackathonController::class, 'registrations']);
@@ -920,6 +927,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/college-assessments/{collegeAssessment}', [SuperAdminCollegeAssessmentController::class, 'show']);
             Route::get('/college-assessments/{collegeAssessment}/export', [SuperAdminCollegeAssessmentController::class, 'exportCsv']);
             Route::get('/launchpad-programs', [SuperAdminLaunchpadProgramController::class, 'index']);
+            Route::get('/launchpad-programs/proctoring/photos/{photo}', [SuperAdminVaultProctoringController::class, 'showPhoto']);
             Route::get('/launchpad-programs/{launchpadProgram}', [SuperAdminLaunchpadProgramController::class, 'show']);
             Route::get('/launchpad-programs/{launchpadProgram}/students/{user}/proctoring', [SuperAdminLaunchpadProgramController::class, 'studentProctoring']);
             Route::get('/launchpad-programs/{launchpadProgram}/export', [SuperAdminLaunchpadProgramController::class, 'exportCsv']);
@@ -966,6 +974,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::put('/colleges/{college}', [SuperAdminCollegeController::class, 'update'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/colleges/{college}/push-mail/toggle', [SuperAdminCollegeController::class, 'togglePushMail']);
+            Route::get('/campus-partners', [SuperAdminCampusPartnerController::class, 'index']);
+            Route::post('/campus-partners', [SuperAdminCampusPartnerController::class, 'store']);
+            Route::match(['put', 'post'], '/campus-partners/{campusPartner}', [SuperAdminCampusPartnerController::class, 'update']);
+            Route::delete('/campus-partners/{campusPartner}', [SuperAdminCampusPartnerController::class, 'destroy']);
+            Route::post('/campus-partners/colleges/{college}/toggle-visibility', [SuperAdminCampusPartnerController::class, 'toggleCollegeVisibility']);
+            Route::post('/campus-partners/colleges/{college}/logo', [SuperAdminCampusPartnerController::class, 'upsertCollegePartner']);
             Route::post('/colleges/{college}/students/resend-credentials', [StudentImportController::class, 'bulkResendForCollege']);
             Route::post('/colleges/{college}/students/{student}/resend-credentials', [StudentImportController::class, 'resendOneForCollege'])->whereNumber('student');
             Route::post('/tpo-push-mail/toggle', [SuperAdminController::class, 'toggleTpoPushMail']);
@@ -1005,6 +1019,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/infrastructure/clear-client-cache', [SuperAdminController::class, 'clearAllClientCaches'])
                 ->middleware('throttle:superadmin-sensitive');
             Route::post('/infrastructure/force-logout-all', [SuperAdminController::class, 'forceLogoutAllClients'])
+                ->middleware('throttle:superadmin-sensitive');
+            Route::post('/infrastructure/workspace-launch', [SuperAdminController::class, 'updateWorkspaceLaunch'])
                 ->middleware('throttle:superadmin-sensitive');
 
             // One account, any role: the 360° "Manage" drawer and its hand tools. Everything that
@@ -1142,6 +1158,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:superadmin-subscriptions');
             Route::post('/vault-ai/students/{user}/grant-extra-chance', [SuperAdminVaultAiController::class, 'grantExtraChance'])
                 ->middleware('throttle:superadmin-subscriptions');
+            Route::post('/vault-ai/students/{user}/resend-interview-link', [SuperAdminVaultAiController::class, 'resendInterviewLink'])
+                ->middleware('throttle:superadmin-subscriptions');
             Route::post('/mellow-vault/sync-profiles', [VaultProfileSyncController::class, 'adminSync']);
 
             // Readiness score overrides
@@ -1196,6 +1214,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/launchpad-programs/{launchpadProgram}/unpublish-scores', [SuperAdminLaunchpadProgramController::class, 'unpublishScores']);
             Route::post('/launchpad-programs/{launchpadProgram}/close', [SuperAdminLaunchpadProgramController::class, 'close']);
             Route::post('/launchpad-programs/{launchpadProgram}/remind', [SuperAdminLaunchpadProgramController::class, 'remind']);
+            Route::post('/launchpad-programs/{launchpadProgram}/push-mail', [SuperAdminLaunchpadProgramController::class, 'pushMail']);
             Route::post('/launchpad-programs/{launchpadProgram}/assignments', [SuperAdminLaunchpadProgramController::class, 'syncAssignments']);
             Route::post('/launchpad-programs/{launchpadProgram}/students/{user}/reaccess/{collegeAssessment}', [SuperAdminLaunchpadProgramController::class, 'grantReaccess']);
             Route::post('/launchpad-programs/{launchpadProgram}/students/{user}/adjust-score/{collegeAssessment}', [SuperAdminLaunchpadProgramController::class, 'adjustScore']);
@@ -1686,6 +1705,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::delete('/hackathons/{hackathon}/cover', [CompanyHackathonController::class, 'deleteCover']);
                 Route::post('/hackathons/{hackathon}/publish', [CompanyHackathonController::class, 'publish']);
                 Route::post('/hackathons/{hackathon}/unpublish', [CompanyHackathonController::class, 'unpublish']);
+                Route::post('/hackathons/{hackathon}/pause', [CompanyHackathonController::class, 'pause']);
+                Route::post('/hackathons/{hackathon}/resume', [CompanyHackathonController::class, 'resume']);
+                Route::post('/hackathons/{hackathon}/end-now', [CompanyHackathonController::class, 'endNow']);
                 Route::post('/hackathons/{hackathon}/cancel', [CompanyHackathonController::class, 'cancel']);
                 Route::post('/hackathons/{hackathon}/extend-deadline', [CompanyHackathonController::class, 'extendDeadline']);
                 Route::get('/hackathons/{hackathon}/registrations', [CompanyHackathonController::class, 'registrations']);

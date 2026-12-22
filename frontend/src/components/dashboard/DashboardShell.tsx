@@ -1,13 +1,16 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { DashboardSidebar, DashboardRole } from "./DashboardSidebar";
 import { DashboardHeader } from "./DashboardHeader";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { DepartmentScopeBar } from "@/components/branches/DepartmentScopeBar";
-import { isDepartmentScopedRoute } from "@/lib/departments";
+import { codesAtAll, isDepartmentScopedRoute } from "@/lib/departments";
 import { StudentOnboardingGate } from "@/components/onboarding/StudentOnboardingGate";
 import { PlanSyncWatcher } from "@/components/billing/PlanSyncWatcher";
+import { BackButton } from "@/components/navigation/BackButton";
+import { recordNavVisit, resolveContextualBack, type PortalInfo } from "@/lib/backNav";
+import { useAuth } from "@/lib/AuthContext";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { getStoredUser } from "@/lib/auth";
@@ -71,6 +74,15 @@ interface DashboardShellProps {
   back?: { href: string; label: string } | false;
 }
 
+function SearchParamSync({ onChange }: { onChange: (q: string) => void }) {
+  const sp = useSearchParams();
+  const str = sp?.toString() ?? "";
+  useEffect(() => {
+    onChange(str ? `?${str}` : "");
+  }, [str, onChange]);
+  return null;
+}
+
 export function DashboardShell({
   children,
   role,
@@ -85,13 +97,54 @@ export function DashboardShell({
   fitViewport = false,
   back,
 }: DashboardShellProps) {
+  const { user } = useAuth();
   const storedUser = getStoredUser();
   const effectiveRole: DashboardRole =
-    storedUser?.role === "superadmin" && role === "admin_internal" ? "superadmin" : role;
+    (user?.role ?? storedUser?.role) === "superadmin" && role === "admin_internal" ? "superadmin" : role;
   const currentTpoView = rawTpoView ?? (effectiveRole === "admin_tpo" ? "tpo" : "mellow");
   const pathname = usePathname();
+  const [search, setSearch] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(defaultSidebarCollapsed);
+
+  const portalInfo: PortalInfo = (() => {
+    if (effectiveRole === "superadmin") return { label: "Executive", href: "/superadmin" };
+    if (effectiveRole === "admin_internal") return { label: "Platform Ops", href: "/admin?view=mellow" };
+    if (effectiveRole === "admin_tpo") return { label: "Placement Cell", href: "/admin" };
+    if (effectiveRole === "admin_marketing") return { label: "Lead Growth", href: "/marketing" };
+    if (effectiveRole === "admin_company") return { label: "Hiring Cell", href: "/admin" };
+    if (effectiveRole === "section_coordinator") return { label: "Section Cell", href: "/coordinator" };
+    const authUser = user ?? storedUser;
+    return {
+      label: authUser?.role === "user" && !codesAtAll(authUser) ? "Student Arena" : "Developer Arena",
+      href: "/dashboard",
+    };
+  })();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sync = () => {
+      const q = window.location.search;
+      setSearch(q);
+      if (!hideChrome) {
+        recordNavVisit(pathname, q, portalInfo);
+      }
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, hideChrome, portalInfo.href, portalInfo.label]);
+
+  useEffect(() => {
+    if (!hideChrome) {
+      recordNavVisit(pathname, search, portalInfo);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, search, hideChrome, portalInfo.href, portalInfo.label]);
+
+  const inPageBackTarget =
+    !fullBleed && !hideChrome ? resolveContextualBack(pathname, portalInfo, search, back) : null;
   // Hiring partners, college TPOs and students get the premium surface system (aurora
   // canvas, wider column, richer page heading — see .hp-canvas in
   // globals.css), each with its own identity colour via data-portal. Every
@@ -132,6 +185,9 @@ export function DashboardShell({
         hideChrome ? "h-screen overflow-hidden" : fitViewport ? "h-dvh overflow-hidden" : "min-h-screen"
       )}
     >
+      <Suspense fallback={null}>
+        <SearchParamSync onChange={setSearch} />
+      </Suspense>
       {/* Production Sidebar — Suspense-wrapped because it reads
           useSearchParams() (for ?tab=/?status=-based active-link
           highlighting), which static export requires to be wrapped or the
@@ -189,23 +245,26 @@ export function DashboardShell({
           )}
         >
           {/* Page heading — the compact topbar keeps the portal name, this
-              carries the per-page title and context. Skipped in fullBleed
-              mode, where the page builds its own compact header instead. */}
+              carries the per-page title, context, and contextual in-page Back button.
+              Skipped in fullBleed mode, where the page builds its own compact header instead. */}
           {!fullBleed && isHiring && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               data-hp-heading
-              className="space-y-2"
+              className="space-y-2.5"
             >
-              <span className="inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/[0.07] px-2.5 py-1 text-3xs font-bold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="hp-ping absolute inline-flex h-full w-full rounded-full bg-[rgb(var(--hp-id))]" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[rgb(var(--hp-id))]" />
+              <div className="flex flex-wrap items-center gap-2.5">
+                {inPageBackTarget && <BackButton target={inPageBackTarget} variant="pill" />}
+                <span className="inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/[0.07] px-2.5 py-1 text-3xs font-bold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="hp-ping absolute inline-flex h-full w-full rounded-full bg-[rgb(var(--hp-id))]" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[rgb(var(--hp-id))]" />
+                  </span>
+                  {portal === "tpo" ? "Placement Hub" : portal === "student" ? "Your Arena" : "Hiring Hub"}
                 </span>
-                {portal === "tpo" ? "Placement Hub" : portal === "student" ? "Your Arena" : "Hiring Hub"}
-              </span>
+              </div>
               <h1 className="text-2xl sm:text-[32px] sm:leading-[38px] font-extrabold text-primary tracking-[-0.025em]">{title}</h1>
               {subtitle && (
                 <p className="text-sm sm:text-[15px] text-text-secondary leading-relaxed max-w-3xl">{subtitle}</p>
@@ -213,7 +272,12 @@ export function DashboardShell({
             </motion.div>
           )}
           {!fullBleed && !isHiring && (
-            <div className="space-y-1">
+            <div className="space-y-2">
+              {inPageBackTarget && (
+                <div>
+                  <BackButton target={inPageBackTarget} variant="pill" />
+                </div>
+              )}
               <h1 className="text-xl sm:text-2xl font-extrabold text-primary tracking-tight">{title}</h1>
               {subtitle && (
                 <p className="text-sm text-text-secondary leading-relaxed max-w-3xl">{subtitle}</p>

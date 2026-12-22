@@ -13,6 +13,7 @@ import { TopicIcon } from "@/components/dashboard/articles/topicIcons";
 import { TOPIC_COLORS } from "@/types/article";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
+import { popNavTrailTo, resolveContextualBack } from "@/lib/backNav";
 import { cn } from "@/lib/utils";
 import type { ArticleAdjacent, ArticleDetail, ArticleListItem } from "@/types/article";
 
@@ -137,13 +138,31 @@ function ArticleReaderPageContent() {
         <>
           <ReadingProgressBar />
           <div className="max-w-[720px] mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
-            <button
-              onClick={() => router.push(`/dashboard/articles/topic?topicSlug=${article.article_topic.slug}`)}
-              className="flex items-center gap-1 text-2xs font-semibold text-text-muted hover:text-primary transition-colors"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              {article.article_topic.name}
-            </button>
+            {(() => {
+              const target = resolveContextualBack(
+                "/dashboard/articles/view",
+                { label: "Developer Arena", href: "/dashboard" },
+                "",
+                {
+                  href: `/dashboard/articles/topic?topicSlug=${article.article_topic.slug}`,
+                  label: article.article_topic.name,
+                }
+              );
+              const backHref = target?.href ?? `/dashboard/articles/topic?topicSlug=${article.article_topic.slug}`;
+              const backLabel = target?.label ?? article.article_topic.name;
+              return (
+                <button
+                  onClick={() => {
+                    popNavTrailTo(backHref);
+                    router.push(backHref);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-xs font-bold text-text-secondary shadow-subtle transition-all duration-150 hover:-translate-x-0.5 hover:border-accent-primary/40 hover:text-primary"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  Back to {backLabel}
+                </button>
+              );
+            })()}
 
             <div className="space-y-3">
               <div

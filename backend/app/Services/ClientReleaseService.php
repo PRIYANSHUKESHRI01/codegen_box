@@ -21,20 +21,22 @@ class ClientReleaseService
 {
     public const CACHE_KEY = 'aptrun:client_release_state:v1';
 
+    public const DEFAULT_WORKSPACE_LAUNCH_DATE = '2026-12-31';
+
     public const HEADER_CACHE_EPOCH = 'X-AptRun-Cache-Epoch';
 
     public const HEADER_LOGOUT_EPOCH = 'X-AptRun-Logout-Epoch';
 
     /**
-     * Read the active client release state with a fast 60-second cache.
-     * Falls back safely to epoch 1 if migrations have not run yet.
+     * Read the active client release state with a fast 5-second cache.
+     * Falls back safely to defaults if migrations have not run yet.
      *
-     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, updated_at: string|null}
+     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, workspace_live: bool, workspace_launch_date: string, updated_at: string|null}
      */
     public function current(): array
     {
         try {
-            return Cache::remember(self::CACHE_KEY, now()->addSeconds(60), function () {
+            return Cache::remember(self::CACHE_KEY, now()->addSeconds(5), function () {
                 return $this->readFromDatabase();
             });
         } catch (Throwable) {
@@ -42,6 +44,8 @@ class ClientReleaseService
                 'cache_epoch' => 1,
                 'force_logout_epoch' => 1,
                 'notice' => null,
+                'workspace_live' => false,
+                'workspace_launch_date' => self::DEFAULT_WORKSPACE_LAUNCH_DATE,
                 'updated_at' => null,
             ];
         }
@@ -181,7 +185,42 @@ class ClientReleaseService
     }
 
     /**
-     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, updated_at: string|null}
+     * Update Project Lab workspace launch status & target launch date (shown on the
+     * temporary Launching Soon screen whenever `workspace_live` is false).
+     *
+     * @return array<string, mixed>
+     */
+    public function updateWorkspaceLaunch(bool $workspaceLive, string $launchDate, ?User $actor = null): array
+    {
+        $state = DB::transaction(function () use ($workspaceLive, $launchDate, $actor) {
+            $row = $this->lockSingletonRow();
+            $row->workspace_live = $workspaceLive;
+            $row->workspace_launch_date = $launchDate;
+            $row->updated_by = $actor?->id;
+            $row->save();
+
+            return $row;
+        });
+
+        $payload = $this->formatRow($state);
+        $this->writeCache($payload);
+
+        if ($actor) {
+            ActivityLog::record(
+                $actor,
+                $workspaceLive
+                    ? 'Switched Project Lab Workspace LIVE'
+                    : "Set Project Lab Workspace Launching Soon date to {$launchDate}",
+                'Infrastructure',
+                'Project Lab Workspace'
+            );
+        }
+
+        return $this->adminSummary();
+    }
+
+    /**
+     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, workspace_live: bool, workspace_launch_date: string, updated_at: string|null}
      */
     private function readFromDatabase(): array
     {
@@ -190,6 +229,8 @@ class ClientReleaseService
                 'cache_epoch' => 1,
                 'force_logout_epoch' => 1,
                 'notice' => null,
+                'workspace_live' => false,
+                'workspace_launch_date' => self::DEFAULT_WORKSPACE_LAUNCH_DATE,
                 'updated_at' => null,
             ];
         }
@@ -200,6 +241,8 @@ class ClientReleaseService
                 'id' => 1,
                 'cache_epoch' => 1,
                 'force_logout_epoch' => 1,
+                'workspace_live' => false,
+                'workspace_launch_date' => self::DEFAULT_WORKSPACE_LAUNCH_DATE,
             ]);
         }
 
@@ -214,6 +257,8 @@ class ClientReleaseService
                 'id' => 1,
                 'cache_epoch' => 1,
                 'force_logout_epoch' => 1,
+                'workspace_live' => false,
+                'workspace_launch_date' => self::DEFAULT_WORKSPACE_LAUNCH_DATE,
             ]);
             $row = ClientReleaseState::query()->whereKey(1)->lockForUpdate()->firstOrFail();
         }
@@ -222,14 +267,20 @@ class ClientReleaseService
     }
 
     /**
-     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, updated_at: string|null}
+     * @return array{cache_epoch: int, force_logout_epoch: int, notice: string|null, workspace_live: bool, workspace_launch_date: string, updated_at: string|null}
      */
     private function formatRow(ClientReleaseState $row): array
     {
+        $launchDate = $row->workspace_launch_date
+            ? $row->workspace_launch_date->format('Y-m-d')
+            : self::DEFAULT_WORKSPACE_LAUNCH_DATE;
+
         return [
             'cache_epoch' => max(1, (int) $row->cache_epoch),
             'force_logout_epoch' => max(1, (int) $row->force_logout_epoch),
             'notice' => $row->notice,
+            'workspace_live' => (bool) ($row->workspace_live ?? false),
+            'workspace_launch_date' => $launchDate,
             'updated_at' => $row->updated_at?->toIso8601String(),
         ];
     }
@@ -237,7 +288,7 @@ class ClientReleaseService
     private function writeCache(array $payload): void
     {
         try {
-            Cache::put(self::CACHE_KEY, $payload, now()->addSeconds(60));
+            Cache::put(self::CACHE_KEY, $payload, now()->addSeconds(5));
         } catch (Throwable) {
             // Best-effort cache write; DB remains source of truth.
         }
@@ -250,6 +301,7 @@ class ClientReleaseService
             Problem::flushCatalogCache();
             Cache::forget('public:landing-stats');
             Cache::forget('public:sample-problems:v1');
+            Cache::forget('superadmin:overview:v1');
         } catch (Throwable) {
             // Never let optional cache flushes abort release bump.
         }

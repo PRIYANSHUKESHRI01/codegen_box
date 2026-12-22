@@ -195,14 +195,7 @@ function AssessmentDetailContent() {
 
   const mainStageContent = (
     <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/dashboard/assessments"
-            className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface px-3.5 py-1.5 text-xs font-bold text-text-secondary shadow-subtle transition-all duration-150 hover:-translate-x-0.5 hover:border-indigo-500/40 hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Campus Assessments
-          </Link>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-pill border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700">
             <ShieldCheck className="h-3.5 w-3.5" />
             Dual-Camera Proctored · Single Sitting

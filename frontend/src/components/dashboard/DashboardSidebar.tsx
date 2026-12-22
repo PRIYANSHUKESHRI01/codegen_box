@@ -550,6 +550,7 @@ export function DashboardSidebar({
             { label: "College Assessments", href: "/superadmin?tab=assessments", icon: CheckCircle2, badge: "New", badgeTone: "new" },
             { label: "Hackathons", href: "/superadmin?tab=hackathons", icon: Rocket, badge: "Live", badgeTone: "live" },
             { label: "Partner Universities", href: "/superadmin?tab=colleges", icon: Building2 },
+            { label: "Public Campus Partners", href: "/superadmin?tab=campus_partners", icon: Sparkles },
             { label: "Contest Rewards", href: "/superadmin?tab=weekly_rewards", icon: Gift },
             { label: "Departments", href: "/superadmin?tab=departments", icon: Layers },
             { label: "Merchant Navy", href: "/superadmin?tab=merchant_navy", icon: Anchor },

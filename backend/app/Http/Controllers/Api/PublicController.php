@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Problem;
 use App\Models\ProblemTestCase;
 use App\Services\ClientReleaseService;
+use App\Services\PublicCampusPartnersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * The only unauthenticated data surface in this API — everything else sits
@@ -75,6 +78,31 @@ class PublicController extends Controller
         });
 
         return $this->cacheablePublicJson($request, $payload, 300);
+    }
+
+    /**
+     * Public directory of MoU universities/colleges and active onboarded AptRun campuses.
+     * Exposes aggregate student counts and college metadata only — never any student PII.
+     */
+    public function partners(Request $request, PublicCampusPartnersService $service): JsonResponse
+    {
+        return $this->cacheablePublicJson($request, $service->publicPayload(), 300);
+    }
+
+    public function partnerLogo(string $filename): BinaryFileResponse
+    {
+        if (preg_match('/^[A-Za-z0-9._-]+$/', $filename) !== 1) {
+            abort(404);
+        }
+
+        $relativePath = "campus-partners/{$filename}";
+        if (! Storage::disk('public')->exists($relativePath)) {
+            abort(404);
+        }
+
+        return response()->file(Storage::disk('public')->path($relativePath), [
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
     }
 
     /**

@@ -24,13 +24,13 @@ export function hostApi(scope: HostScope) {
 
   return {
     list: () =>
-      api.get<{ hackathons: HostHackathonRow[]; counts: { total: number; draft: number; live: number; judging: number; needs_scoring: number } }>(base),
+      api.get<{ hackathons: HostHackathonRow[]; counts: { total: number; draft: number; paused?: number; live: number; judging: number; needs_scoring: number } }>(base),
     get: (id: number) => api.get<Wrapped>(one(id)),
     /** Every active college a hackathon can be mapped to, plus platform-wide student totals. */
     colleges: () => api.get<{ colleges: HostCollegeOption[]; totals: { students: number; independent_students: number } }>(`${base}/colleges`),
     create: (body: HackathonFormPayload) => api.post<Wrapped>(base, body),
     update: (id: number, body: HackathonFormPayload) => api.put<Wrapped>(one(id), body),
-    remove: (id: number) => api.delete<{ message: string }>(one(id)),
+    remove: (id: number, force = false) => api.delete<{ message: string }>(`${one(id)}${force ? "?force=1" : ""}`),
 
     uploadCover: (id: number, file: File) => {
       const form = new FormData();
@@ -41,6 +41,14 @@ export function hostApi(scope: HostScope) {
 
     publish: (id: number) => api.post<Wrapped>(`${one(id)}/publish`),
     unpublish: (id: number) => api.post<Wrapped>(`${one(id)}/unpublish`),
+    pause: (id: number, reason?: string) =>
+      api.post<{ message: string; hackathon: HostHackathonDetail }>(`${one(id)}/pause`, reason ? { reason } : {}),
+    resume: (id: number, extendPausedTime = true) =>
+      api.post<{ message: string; hackathon: HostHackathonDetail }>(`${one(id)}/resume`, { extend_paused_time: extendPausedTime }),
+    endNow: (id: number) =>
+      api.post<{ message: string; hackathon: HostHackathonDetail }>(`${one(id)}/end-now`),
+    toggleFeatured: (id: number) =>
+      api.post<{ message: string; hackathon: HostHackathonDetail }>(`${one(id)}/toggle-featured`),
     cancel: (id: number, reason: string) => api.post<Wrapped>(`${one(id)}/cancel`, { reason }),
     extendDeadline: (id: number, minutes: number, notify = true) =>
       api.post<{ message: string; hackathon: HostHackathonDetail }>(`${one(id)}/extend-deadline`, { minutes, notify }),

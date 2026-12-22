@@ -1,6 +1,6 @@
 @php
     $collegeName = $tpo->college?->name ?? 'your institution';
-    $loginUrl = rtrim((string) config('brand.site_url'), '/') . '/login';
+    $loginUrl = rtrim((string) config('brand.site_url'), '/') . '/login?portal=tpo';
     $issuedAt = ($tpo->credentials_email_sent_at ?? $tpo->created_at)?->diffForHumans() ?? 'recently';
 @endphp
 @include('emails.partials.header', [

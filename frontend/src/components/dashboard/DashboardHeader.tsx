@@ -21,9 +21,7 @@ import {
   Megaphone,
   Award,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/navigation/ThemeToggle";
-import { BackButton } from "@/components/navigation/BackButton";
-import { resolveBack } from "@/lib/backNav";
+import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { PlanChip } from "@/components/billing/PlanChip";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { cn } from "@/lib/utils";
@@ -53,7 +51,6 @@ export function DashboardHeader({
   role,
   onOpenMobile,
   actionButton,
-  back,
 }: DashboardHeaderProps) {
   const router = useRouter();
   const { user } = useAuth();
@@ -94,8 +91,9 @@ export function DashboardHeader({
     setIsMac(/Mac|iPhone|iPad|iPod/i.test(navigator.userAgent));
   }, []);
 
-  // Global keyboard shortcut for Command Palette (⌘K or Ctrl+K)
+  // Global keyboard shortcut for Command Palette (⌘K or Ctrl+K) — disabled on Student Dashboard
   useEffect(() => {
+    if (identityRole === "user") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -108,7 +106,7 @@ export function DashboardHeader({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [identityRole]);
 
   // Opening the palette, or narrowing the query, always re-aims at the first
   // result — otherwise Enter fires whatever row the previous search left
@@ -145,17 +143,6 @@ export function DashboardHeader({
   // ?view=mellow query that pathname never includes.
   const pathname = usePathname();
   const atPortalRoot = pathname === portal.href.split("?")[0];
-  // One level up the page tree, or null at a portal root. Every signed-in page below its home gets this arrow.
-  // The page's own query string, read after mount (this header is also rendered on the server): a back arrow to a page that is
-  // identified by a parameter (a contest's ?slug=) has to carry that parameter along or it lands on an empty screen.
-  const [search, setSearch] = useState("");
-  useEffect(() => {
-    const read = () => setSearch(window.location.search);
-    read();
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
-  }, [pathname]);
-  const backTarget = back === false ? null : back ?? resolveBack(pathname, portal, search);
 
   // The organisation being operated on, and the only chip left in the header.
   //
@@ -374,8 +361,6 @@ export function DashboardHeader({
             <Menu className="h-4 w-4" />
           </button>
 
-          {backTarget && <BackButton target={backTarget} />}
-
           {/*
             A breadcrumb that actually tracks where you are.
 
@@ -441,45 +426,36 @@ export function DashboardHeader({
           )}
         </div>
 
-        {/* Right: search + alerts + theme | primary action */}
+        {/* Right: search (non-student) + alerts + theme | primary action */}
         <div className="relative z-10 flex flex-shrink-0 items-center gap-2">
-          {/* Command palette trigger — the widest, most prominent utility on
-              the bar (it's the fastest way to get anywhere in the app), so
-              it gets a growing min-width and the header's one colour-glow
-              interaction rather than sitting flush like every other icon
-              button. */}
-          <button
-            onClick={() => setCommandOpen(true)}
-            className="group flex h-9 items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-hover/50 px-2.5 text-text-muted ring-0 ring-accent-primary/0 transition-all duration-200 hover:border-accent-primary/40 hover:bg-surface-hover hover:ring-[6px] hover:ring-accent-primary/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary md:min-w-[180px] xl:min-w-[240px]"
-            aria-label="Open command palette"
-          >
-            <Search className="h-4 w-4 flex-shrink-0 transition-colors duration-200 group-hover:text-accent-primary" />
-            <span className="hidden text-13 font-medium xl:inline">Search or jump to…</span>
-            <span className="hidden text-13 font-medium md:inline xl:hidden">Search…</span>
-            {/* Width-reserved so resolving ⌘ vs Ctrl after mount can't nudge
-                the rest of the header sideways. Sized for the wider of the
-                two labels ("Ctrl K"), with nowrap — at 42px the Windows hint
-                broke across two lines inside its own keycap. */}
-            <span className="ml-auto hidden w-[54px] justify-end sm:flex">
-              {mounted && (
-                <kbd className="inline-flex items-center whitespace-nowrap rounded-[6px] border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-3xs leading-none text-text-muted shadow-subtle transition-colors duration-200 group-hover:border-accent-primary/30 group-hover:text-accent-primary">
-                  {isMac ? "⌘K" : "Ctrl K"}
-                </kbd>
-              )}
-            </span>
-          </button>
+          {/* Command palette trigger — hidden on Student Dashboard for a cleaner candidate header */}
+          {identityRole !== "user" && (
+            <button
+              onClick={() => setCommandOpen(true)}
+              className="group flex h-9 items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-hover/50 px-2.5 text-text-muted ring-0 ring-accent-primary/0 transition-all duration-200 hover:border-accent-primary/40 hover:bg-surface-hover hover:ring-[6px] hover:ring-accent-primary/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary md:min-w-[180px] xl:min-w-[240px]"
+              aria-label="Open command palette"
+            >
+              <Search className="h-4 w-4 flex-shrink-0 transition-colors duration-200 group-hover:text-accent-primary" />
+              <span className="hidden text-13 font-medium xl:inline">Search or jump to…</span>
+              <span className="hidden text-13 font-medium md:inline xl:hidden">Search…</span>
+              <span className="ml-auto hidden w-[54px] justify-end sm:flex">
+                {mounted && (
+                  <kbd className="inline-flex items-center whitespace-nowrap rounded-[6px] border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-3xs leading-none text-text-muted shadow-subtle transition-colors duration-200 group-hover:border-accent-primary/30 group-hover:text-accent-primary">
+                    {isMac ? "⌘K" : "Ctrl K"}
+                  </kbd>
+                )}
+              </span>
+            </button>
+          )}
 
-          {/* The student's plan, one click from pricing — the page to upgrade from used to be
-              reachable only through a small link at the foot of the sidebar. */}
+          {/* The student's plan, one click from pricing */}
           {role === "user" && <PlanChip />}
 
-          {/* Notifications — the live bell (components/notifications): unread badge, popover, full list. */}
+          {/* Notifications — the live bell */}
           <NotificationBell />
 
-          {/* Theme. h-9 to match the controls either side of it — the compact
-              toggle is a 32px pill by default, which left it sitting a
-              visible 4px short of the search field and bell next to it. */}
-          <ThemeToggle compact className="h-9 flex-shrink-0 rounded-[10px]" />
+          {/* Single-tap light/dark theme toggle matching the landing navbar */}
+          <ThemeSwitch className="rounded-[10px]" />
 
           {/* Hairline separating reversible utilities from the one control on
               this bar that actually does something to the data. */}
@@ -518,7 +494,7 @@ export function DashboardHeader({
 
       {/* Modern Command Palette Modal (⌘K) */}
       <AnimatePresence>
-        {commandOpen && (
+        {identityRole !== "user" && commandOpen && (
           <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
             {/* Backdrop */}
             <motion.div

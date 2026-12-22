@@ -174,6 +174,7 @@ export const OWN_CHROME_ROUTES: readonly string[] = [
   "/aptrun-staff",
   "/login",
   "/mellow-internal",
+  "/partners",
   "/pricing",
   "/privacy",
   "/proctor-cam",
@@ -203,7 +204,231 @@ export interface PortalInfo {
   href: string;
 }
 
+const NAV_TRAIL_KEY = "aptrun:nav-trail:v1";
+const MAX_TRAIL = 25;
+
+/** Human labels for SuperAdmin `?tab=` views so tab switches & Back pills read cleanly. */
+export const SUPERADMIN_TAB_LABELS: Record<string, string> = {
+  overview: "Overview",
+  platform_usage: "Platform Usage",
+  activity: "Live Activity",
+  gemini_keys: "Gemini Keys",
+  voice_verification: "Voice Verification",
+  assessments: "College Assessments",
+  campus_drives: "Campus Drive Studio",
+  drives: "Placement Drives",
+  hackathons: "Hackathons",
+  vault_ai: "Vault AI Results",
+  vault_proctoring: "Vault Proctoring",
+  users: "AptRun Users",
+  students: "Students",
+  leads: "Leads",
+  marketing: "Marketing Performance",
+  marketing_team: "AptRun Marketing",
+  blog_studio: "Blog Studio",
+  colleges: "Colleges & TPOs",
+  campus_partners: "Public Campus Partners",
+  departments: "Departments",
+  merchant_navy: "Merchant Navy",
+  certificates: "Certificates",
+  festivals: "Festivals",
+  weekly_rewards: "Contest Rewards",
+  plans: "Plans & Pricing",
+  subscriptions: "Subscriptions",
+  payments: "Payments",
+  employees: "Employee Management",
+  superadmins: "Superadmins & Security",
+  staff: "AptRun Staff",
+  accounts: "Accounts & Logins",
+  infrastructure: "Infrastructure & Flags",
+  audit: "Audit Log",
+};
+
+function trailKeyFor(path: string, search: string, portal: PortalInfo): string {
+  const cleanSearch = search && !search.startsWith("?") ? `?${search}` : search;
+  if (path === "/superadmin") {
+    const tab = new URLSearchParams(cleanSearch).get("tab") || "overview";
+    return `/superadmin?tab=${tab}`;
+  }
+  const portalPath = normalise(portal.href.split("?")[0]);
+  if (path === portalPath && path === "/admin") {
+    const view = new URLSearchParams(cleanSearch).get("view");
+    return view ? `/admin?view=${view}` : "/admin";
+  }
+  return path;
+}
+
+function isPortalHome(path: string, search: string, portal: PortalInfo): boolean {
+  const portalPath = normalise(portal.href.split("?")[0]);
+  if (path === "/superadmin") {
+    const tab = new URLSearchParams(search).get("tab") || "overview";
+    return portalPath === "/superadmin" && tab === "overview";
+  }
+  return path === portalPath;
+}
+
+/** Active timed/proctored sittings or workspaces should not be returned *to* via Back from later pages. */
+const SKIP_TRAIL_RECORD_PATHS = new Set([
+  "/dashboard/core/session",
+  "/dashboard/soft-skills/session",
+  "/dashboard/interviews/session",
+  "/dashboard/vault-interviews/session",
+  "/dashboard/assessments/coding",
+  "/dashboard/learning-centre/listening/session",
+  "/dashboard/learning-centre/speaking/session",
+  "/dashboard/learning-centre/vocabulary/session",
+  "/dashboard/drills/session",
+  "/dashboard/contests/problem",
+  "/dashboard/projects/workspace",
+]);
+
+interface TrailEntry {
+  key?: string;
+  path: string;
+  href: string;
+  label: string;
+  portalPath: string;
+}
+
 const normalise = (path: string) => (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path);
+
+function readTrail(): TrailEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(NAV_TRAIL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTrail(entries: TrailEntry[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(NAV_TRAIL_KEY, JSON.stringify(entries.slice(-MAX_TRAIL)));
+  } catch {
+    /* ignore */
+  }
+}
+
+function labelForTrailPath(path: string, search: string, portal: PortalInfo): string {
+  if (path === "/superadmin") {
+    const tab = new URLSearchParams(search).get("tab") || "overview";
+    return SUPERADMIN_TAB_LABELS[tab] ?? portal.label;
+  }
+  const portalPath = normalise(portal.href.split("?")[0]);
+  if (path === portalPath) return portal.label;
+  return ROUTE_TREE[path]?.title ?? portal.label;
+}
+
+/**
+ * Records in-portal navigation so in-page Back returns the user to the exact
+ * page (and filters/slugs/tabs) they clicked from, without A <-> B ping-pong loops.
+ */
+export function recordNavVisit(pathname: string | null | undefined, search: string, portal: PortalInfo): void {
+  if (typeof window === "undefined" || !pathname) return;
+  const path = normalise(pathname);
+  if (OWN_CHROME_ROUTES.includes(path) || OWN_CHROME_PREFIXES.some((p) => path.startsWith(p))) return;
+  if (SKIP_TRAIL_RECORD_PATHS.has(path)) return;
+
+  const portalPath = normalise(portal.href.split("?")[0]);
+  const cleanSearch = search && !search.startsWith("?") ? `?${search}` : search;
+  const href = cleanSearch && cleanSearch !== "?" ? `${path}${cleanSearch}` : path;
+  const key = trailKeyFor(path, cleanSearch, portal);
+  const label = labelForTrailPath(path, cleanSearch, portal);
+
+  const trail = readTrail().filter((e) => e.portalPath === portalPath);
+  const existingIdx = trail.findLastIndex((e) => (e.key ?? e.path) === key);
+
+  if (existingIdx !== -1) {
+    // User moved back to an earlier view in this trail — unwind cleanly instead of looping.
+    const trimmed = trail.slice(0, existingIdx + 1);
+    trimmed[existingIdx] = { key, path, href, label, portalPath };
+    writeTrail(trimmed);
+    return;
+  }
+
+  trail.push({ key, path, href, label, portalPath });
+  writeTrail(trail);
+}
+
+/**
+ * Trims the navigation trail back to the destination clicked via BackButton
+ * so consecutive Back clicks continue stepping cleanly up the stack.
+ */
+export function popNavTrailTo(href: string): void {
+  if (typeof window === "undefined") return;
+  const rawPath = href.split(/[?#]/)[0] || "/";
+  const targetPath = normalise(rawPath);
+  const qIdx = href.indexOf("?");
+  const targetSearch = qIdx !== -1 ? href.slice(qIdx).split("#")[0] : "";
+  const targetTab = targetPath === "/superadmin" ? new URLSearchParams(targetSearch).get("tab") || "overview" : null;
+  const targetKey = targetTab ? `/superadmin?tab=${targetTab}` : targetPath;
+
+  const trail = readTrail();
+  const idx = trail.findLastIndex((e) => (e.key ?? e.path) === targetKey || e.path === href);
+  if (idx !== -1) {
+    writeTrail(trail.slice(0, idx + 1));
+  }
+}
+
+export function resolvePreviousFromTrail(
+  pathname: string | null | undefined,
+  portal: PortalInfo,
+  search: string = ""
+): BackTarget | null {
+  if (typeof window === "undefined" || !pathname) return null;
+  const currentPath = normalise(pathname);
+  const portalPath = normalise(portal.href.split("?")[0]);
+  if (isPortalHome(currentPath, search, portal)) return null;
+
+  const currentKey = trailKeyFor(currentPath, search, portal);
+  const trail = readTrail().filter((e) => e.portalPath === portalPath);
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const entry = trail[i];
+    if ((entry.key ?? entry.path) === currentKey) continue;
+    if (SKIP_TRAIL_RECORD_PATHS.has(entry.path)) continue;
+    return { href: entry.href, label: entry.label };
+  }
+  return null;
+}
+
+/**
+ * Resolves the best in-page Back target:
+ * 1. Explicit `false` hides the button.
+ * 2. Valid `?from=` deep return param (explicit return contract).
+ * 3. Exact previous page/tab from this session's navigation trail (where the user clicked from).
+ * 4. Explicit page `back` prop override or hierarchical `ROUTE_TREE` parent fallback.
+ */
+export function resolveContextualBack(
+  pathname: string | null | undefined,
+  portal: PortalInfo,
+  search: string | URLSearchParams = "",
+  explicitBack?: BackTarget | false
+): BackTarget | null {
+  if (explicitBack === false || !pathname) return null;
+  const path = normalise(pathname);
+  const searchStr = typeof search === "string" ? search : search.toString();
+  if (isPortalHome(path, searchStr, portal)) return null;
+  if (OWN_CHROME_ROUTES.includes(path) || OWN_CHROME_PREFIXES.some((p) => path.startsWith(p))) return null;
+
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
+  const fromTarget = safeReturnTo(params.get(RETURN_TO_PARAM));
+  if (fromTarget) return fromTarget;
+
+  const trailTarget = resolvePreviousFromTrail(path, portal, searchStr);
+  if (trailTarget) return trailTarget;
+
+  if (explicitBack) return explicitBack;
+
+  if (path === "/superadmin") {
+    return { href: "/superadmin?tab=overview", label: "Overview" };
+  }
+
+  return resolveBack(pathname, portal, search);
+}
 
 /**
  * The page one level above `pathname`, or null when there is none (a portal root, or a page with its own chrome).

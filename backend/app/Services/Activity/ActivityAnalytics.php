@@ -87,15 +87,32 @@ class ActivityAnalytics
         $online = $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $this->onlineSince()), $role);
         $onlineByRole = (clone $online)->selectRaw('role, COUNT(DISTINCT user_id) as n')->groupBy('role')->pluck('n', 'role')->map(fn ($n) => (int) $n)->all();
 
-        $distinctDays = fn (string $from, ?string $to = null) => $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role)
-            ->when($to !== null, fn ($q) => $q->where('day', '<=', $to))
-            ->distinct()->count('user_id');
+        $distinctDays = function (string $from, ?string $to, Carbon $fromInstant, ?Carbon $toInstant = null) use ($role): int {
+            $activityIds = $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role)
+                ->when($to !== null, fn ($q) => $q->where('day', '<=', $to))
+                ->distinct()
+                ->pluck('user_id')
+                ->all();
 
-        $monday = Carbon::now($tz)->startOfWeek(Carbon::MONDAY)->toDateString();
-        $yesterday = Carbon::now($tz)->subDay()->toDateString();
+            $directUserIds = $this->directUserIdsForRange($fromInstant, $toInstant, $role);
+
+            return count(array_unique(array_merge($activityIds, $directUserIds)));
+        };
+
+        $mondayDate = Carbon::now($tz)->startOfWeek(Carbon::MONDAY);
+        $monday = $mondayDate->toDateString();
+        $yesterdayDate = Carbon::now($tz)->subDay();
+        $yesterday = $yesterdayDate->toDateString();
+        $sevenDaysDate = Carbon::now($tz)->subDays(6);
+        $thirtyDaysDate = Carbon::now($tz)->subDays(29);
 
         $events = fn (string $event) => AuthEvent::query()->where('event', $event)->where('created_at', '>=', $todayStart);
         $sessionsToday = $this->roleScope(ActivityVisit::query()->where('started_at', '>=', $todayStart), $role);
+
+        $loginEventsToday = $this->roleScope($events(AuthEvent::LOGIN), $role);
+        $authLoginCount = (clone $loginEventsToday)->count();
+        $loggedInUserIdsToday = (clone $loginEventsToday)->whereNotNull('user_id')->distinct()->pluck('user_id')->all();
+        $extraDirectSignIns = $this->directSignInUserCountToday($todayStart, $role, $loggedInUserIdsToday);
 
         $sections = (clone $online)->whereNotNull('current_section')
             ->selectRaw('current_section as section, COUNT(DISTINCT user_id) as n')->groupBy('current_section')->orderByDesc('n')->limit(8)->get()
@@ -115,16 +132,16 @@ class ActivityAnalytics
             ],
             'active' => [
                 'last_15_minutes' => $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $now->copy()->subMinutes(15)), $role)->distinct()->count('user_id'),
-                'today' => $distinctDays($today, $today),
-                'yesterday' => $distinctDays($yesterday, $yesterday),
-                'this_week' => $distinctDays($monday),
-                'last_7_days' => $distinctDays(Carbon::now($tz)->subDays(6)->toDateString()),
-                'last_30_days' => $distinctDays(Carbon::now($tz)->subDays(29)->toDateString()),
+                'today' => $distinctDays($today, $today, $todayStart),
+                'yesterday' => $distinctDays($yesterday, $yesterday, $this->dayStart($yesterdayDate), $todayStart),
+                'this_week' => $distinctDays($monday, null, $this->dayStart($mondayDate)),
+                'last_7_days' => $distinctDays($sevenDaysDate->toDateString(), null, $this->dayStart($sevenDaysDate)),
+                'last_30_days' => $distinctDays($thirtyDaysDate->toDateString(), null, $this->dayStart($thirtyDaysDate)),
             ],
             'today' => [
                 'sessions' => (clone $sessionsToday)->count(),
                 'avg_minutes' => round((float) ((clone $sessionsToday)->avg('active_seconds') ?? 0) / 60, 1),
-                'sign_ins' => $this->roleScope($events(AuthEvent::LOGIN), $role)->count(),
+                'sign_ins' => $authLoginCount + $extraDirectSignIns,
                 'failed_sign_ins' => $this->roleScope($events(AuthEvent::LOGIN_FAILED), $role)->count(),
                 'accounts_activated' => $this->roleScope($events(AuthEvent::PASSWORD_SET), $role)->count(),
                 'demo_logins_opened' => $this->roleScope($events(AuthEvent::TEMP_PASSWORD), $role)->count(),
@@ -132,6 +149,78 @@ class ActivityAnalytics
             'sections_now' => $sections,
             'colleges_now' => $colleges->map(fn ($r) => ['id' => (int) $r->college_id, 'name' => $names[$r->college_id] ?? 'College', 'users' => (int) $r->n])->all(),
         ];
+    }
+
+    /**
+     * Direct `users` table real-time tracking: picks up new users (including Mellow Vault
+     * synced/inserted users and direct signups) or active users directly from `users` so
+     * Today / Last 7 Days update instantaneously even when `user_activity_days` has no row yet.
+     * Excludes unactivated college CSV bulk-roster rows (`must_change_password = true` with
+     * zero login/Vault metadata).
+     *
+     * @return list<int>
+     */
+    private function directUserIdsForRange(Carbon $from, ?Carbon $to, ?string $role): array
+    {
+        $query = User::query()->where('role', '!=', User::ROLE_SUPERADMIN);
+        $this->roleScope($query, $role, 'role');
+
+        $query->where(function ($q) use ($from, $to) {
+            $q->where(function ($created) use ($from, $to) {
+                $created->where('created_at', '>=', $from)
+                    ->when($to !== null, fn ($q2) => $q2->where('created_at', '<', $to))
+                    ->where(function ($real) {
+                        $real->where('must_change_password', false)
+                            ->orWhereNotNull('mellow_vault_dev_id')
+                            ->orWhereNotNull('last_login_at')
+                            ->orWhereNotNull('first_login_at')
+                            ->orWhereNull('college_id');
+                    });
+            });
+
+            foreach (['last_login_at', 'first_login_at', 'last_seen_at'] as $col) {
+                $q->orWhere(function ($w) use ($col, $from, $to) {
+                    $w->whereNotNull($col)
+                        ->where($col, '>=', $from)
+                        ->when($to !== null, fn ($q2) => $q2->where($col, '<', $to));
+                });
+            }
+        });
+
+        return $query->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
+     * Counts direct `users` sign-ins / Mellow Vault additions today that do not already have
+     * a corresponding `AuthEvent::LOGIN` row today (prevents double counting while keeping
+     * Sign-ins Today accurate in real time).
+     *
+     * @param  list<int>  $excludeIds
+     */
+    private function directSignInUserCountToday(Carbon $todayStart, ?string $role, array $excludeIds): int
+    {
+        $query = User::query()
+            ->where('role', '!=', User::ROLE_SUPERADMIN)
+            ->when($excludeIds !== [], fn ($q) => $q->whereNotIn('id', $excludeIds));
+
+        $this->roleScope($query, $role, 'role');
+
+        $query->where(function ($q) use ($todayStart) {
+            $q->where(function ($created) use ($todayStart) {
+                $created->where('created_at', '>=', $todayStart)
+                    ->where(function ($real) {
+                        $real->where('must_change_password', false)
+                            ->orWhereNotNull('mellow_vault_dev_id')
+                            ->orWhereNotNull('last_login_at')
+                            ->orWhereNotNull('first_login_at')
+                            ->orWhereNull('college_id');
+                    });
+            })
+            ->orWhere(fn ($w) => $w->whereNotNull('last_login_at')->where('last_login_at', '>=', $todayStart))
+            ->orWhere(fn ($w) => $w->whereNotNull('first_login_at')->where('first_login_at', '>=', $todayStart));
+        });
+
+        return $query->count();
     }
 
     // ------------------------------------------------------------------ series

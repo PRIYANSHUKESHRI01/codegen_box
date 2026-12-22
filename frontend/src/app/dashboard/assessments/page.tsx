@@ -97,18 +97,9 @@ export default function StudentAssessmentsPage() {
       back={{ href: "/dashboard", label: "Overview" }}
     >
       <div className="space-y-6">
-        {/* Top Navigation & Quick Stats Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface px-3.5 py-1.5 text-xs font-bold text-text-secondary shadow-subtle transition-all duration-150 hover:-translate-x-0.5 hover:border-indigo-500/40 hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Dashboard
-          </Link>
-
-          {assessments.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+        {/* Quick Stats Strip */}
+        {assessments.length > 0 && (
+          <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] font-bold">
               <span className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-surface px-3 py-1 text-primary shadow-subtle tabular-nums">
                 <ClipboardCheck className="h-3.5 w-3.5 text-indigo-600" />
                 {counts.all} Total
@@ -128,8 +119,7 @@ export default function StudentAssessmentsPage() {
                 </span>
               )}
             </div>
-          )}
-        </div>
+        )}
 
         {error && (
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-semibold text-rose-700">

@@ -8,6 +8,7 @@ use App\Support\ClientInfo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Writes the sign-in log: every login (and every failed or blocked one), the moment a one-time password was used, a code asked for,
@@ -19,6 +20,43 @@ use Illuminate\Support\Facades\Log;
  */
 class AuthEventRecorder
 {
+    /**
+     * Updates direct `users` sign-in timestamps, writes the `auth_events` login row,
+     * and stamps today's `user_activity_days` entry so Mellow Vault SSO / invite / direct
+     * signups are counted immediately in Sign-ins Today, Today, and Last 7 Days.
+     */
+    public function recordSignInAndTouchUser(User $user, ?Request $request = null, string $portal = 'mellow_vault'): void
+    {
+        $now = now();
+        $request ??= request();
+
+        try {
+            $updates = ['last_seen_at' => $now];
+            if (Schema::hasColumn('users', 'last_login_at')) {
+                $updates['last_login_at'] = $now;
+            }
+            if (Schema::hasColumn('users', 'last_login_ip')) {
+                $updates['last_login_ip'] = $request?->ip();
+            }
+            if ($user->first_login_at === null && Schema::hasColumn('users', 'first_login_at')) {
+                $updates['first_login_at'] = $now;
+            }
+            $user->forceFill($updates)->save();
+        } catch (\Throwable $e) {
+            Log::warning('Could not stamp user login timestamps: '.$e->getMessage());
+        }
+
+        $this->record(AuthEvent::LOGIN, $user, $request, null, null, $portal);
+
+        try {
+            app(ActivityRecorder::class)->recordExternalEntry($user);
+        } catch (\Throwable $e) {
+            Log::warning('Could not record external activity entry: '.$e->getMessage());
+        }
+
+        Cache::forget('superadmin:overview:v1');
+    }
+
     public function record(string $event, ?User $user, ?Request $request = null, ?string $email = null, ?string $reason = null, ?string $portal = null): void
     {
         if (! config('activity.enabled', true) || $user?->role === User::ROLE_SUPERADMIN) {

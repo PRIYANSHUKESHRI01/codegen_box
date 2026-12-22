@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Clock3, Eye, Code2 } from "lucide-react";
+import { BackButton } from "@/components/navigation/BackButton";
+import { resolveContextualBack } from "@/lib/backNav";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -89,6 +91,19 @@ export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
     <div className="flex-1 min-h-0 flex flex-col">
       {/* Sticky meta + save bar */}
       <div className="border-b border-border-subtle bg-surface px-4 sm:px-6 py-4 space-y-3">
+        <div>
+          <BackButton
+            target={
+              resolveContextualBack(
+                mode === "edit" ? "/admin/articles/edit" : "/admin/articles/new",
+                { label: "Platform Ops", href: "/admin?view=mellow" },
+                "",
+                { href: "/admin/articles", label: "Articles" }
+              ) ?? { href: "/admin/articles", label: "Articles" }
+            }
+            variant="pill"
+          />
+        </div>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}

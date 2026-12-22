@@ -146,6 +146,17 @@ export interface VaultAiStudentResponse {
   gate: VaultAiGate;
   readiness: { score: number; tier: string; overridden: boolean };
   vault: { status: string; is_eligible: boolean; source: string | null; ai_interview_stack: string | null } | null;
+  mellow_vault_invite?: {
+    eligible: boolean;
+    profile_percent: number;
+    threshold: number;
+    stack_key: string | null;
+    stack_name: string | null;
+    invite_sent_at: string | null;
+    reminded_at: string | null;
+    reminder_count: number;
+    ineligible_reason: string | null;
+  };
   qualifications: VaultAiQualificationRow[];
   stacks: VaultAiStackOption[];
   block_details?: VaultAiBlockDetails;

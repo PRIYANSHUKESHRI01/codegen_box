@@ -10,7 +10,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { BackButton } from "@/components/navigation/BackButton";
-import { OWN_CHROME_PREFIXES, OWN_CHROME_ROUTES, ROUTE_TREE, resolveBack } from "@/lib/backNav";
+import {
+  OWN_CHROME_PREFIXES,
+  OWN_CHROME_ROUTES,
+  ROUTE_TREE,
+  popNavTrailTo,
+  recordNavVisit,
+  resolveBack,
+  resolveContextualBack,
+} from "@/lib/backNav";
 
 const STUDENT = { label: "Developer Arena", href: "/dashboard" };
 const TPO = { label: "Placement Cell", href: "/admin" };
@@ -171,5 +179,77 @@ describe("a back arrow whose parent is identified by a parameter", () => {
 
   it("sends a project workspace to the project list, whose address needs nothing", () => {
     expect(resolveBack("/dashboard/projects/workspace", STUDENT, "?id=9")?.href).toBe("/dashboard/projects");
+  });
+});
+
+describe("contextual history-aware back trail", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("remembers the exact page and query string clicked from and unwinds without looping", () => {
+    recordNavVisit("/dashboard", "", STUDENT);
+    recordNavVisit("/dashboard/company-prep/view", "?company=google", STUDENT);
+    recordNavVisit("/dashboard/practice", "?topic=sql", STUDENT);
+
+    expect(resolveContextualBack("/dashboard/practice", STUDENT, "?topic=sql")).toEqual({
+      href: "/dashboard/company-prep/view?company=google",
+      label: "Company Prep",
+    });
+
+    popNavTrailTo("/dashboard/company-prep/view?company=google");
+
+    expect(resolveContextualBack("/dashboard/company-prep/view", STUDENT, "?company=google")).toEqual({
+      href: "/dashboard",
+      label: "Developer Arena",
+    });
+  });
+
+  it("skips active exam sessions so Back never lands back inside a proctored sitting", () => {
+    recordNavVisit("/dashboard/assessments", "", STUDENT);
+    recordNavVisit("/dashboard/assessments/coding", "?slug=test-1", STUDENT);
+    recordNavVisit("/dashboard/assessments/view", "?slug=test-1", STUDENT);
+
+    expect(resolveContextualBack("/dashboard/assessments/view", STUDENT, "?slug=test-1")).toEqual({
+      href: "/dashboard/assessments",
+      label: "Campus Assessments",
+    });
+  });
+
+  it("tracks SuperAdmin tabs and returns sub-pages to the exact SuperAdmin tab clicked from", () => {
+    const SUPERADMIN = { label: "Executive", href: "/superadmin" };
+    recordNavVisit("/superadmin", "?tab=overview", SUPERADMIN);
+    recordNavVisit("/superadmin", "?tab=hackathons", SUPERADMIN);
+    recordNavVisit("/admin/hackathons/edit", "?id=7", SUPERADMIN);
+
+    expect(resolveContextualBack("/admin/hackathons/edit", SUPERADMIN, "?id=7")).toEqual({
+      href: "/superadmin?tab=hackathons",
+      label: "Hackathons",
+    });
+
+    popNavTrailTo("/superadmin?tab=hackathons");
+
+    expect(resolveContextualBack("/superadmin", SUPERADMIN, "?tab=hackathons")).toEqual({
+      href: "/superadmin?tab=overview",
+      label: "Overview",
+    });
+  });
+
+  it("tracks TPO sub-pages and returns cleanly to the caller list with query preserved", () => {
+    recordNavVisit("/admin", "", TPO);
+    recordNavVisit("/admin/students", "?branch=CSE", TPO);
+    recordNavVisit("/admin/students/report", "?id=42", TPO);
+
+    expect(resolveContextualBack("/admin/students/report", TPO, "?id=42")).toEqual({
+      href: "/admin/students?branch=CSE",
+      label: "Students",
+    });
+
+    popNavTrailTo("/admin/students?branch=CSE");
+
+    expect(resolveContextualBack("/admin/students", TPO, "?branch=CSE")).toEqual({
+      href: "/admin",
+      label: "Placement Cell",
+    });
   });
 });

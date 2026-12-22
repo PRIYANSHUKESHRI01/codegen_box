@@ -10,6 +10,7 @@ use App\Models\Interview;
 use App\Models\InterviewQuestion;
 use App\Models\InterviewResponse;
 use App\Models\InterviewSession;
+use App\Models\User;
 use App\Services\Integrity\IntegrityService;
 use App\Services\PlanGate;
 use App\Services\Speech\AudioTranscriptionService;

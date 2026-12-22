@@ -141,12 +141,6 @@ function SoftSkillResultContent() {
       back={{ href: backHref, label: backLabel }}
     >
       <div className="max-w-3xl mx-auto space-y-4">
-        <div className="flex items-center justify-between">
-          <Link href={backHref} className="inline-flex items-center gap-1.5 text-xs font-bold text-text-secondary hover:text-primary">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {backLabel}
-          </Link>
-        </div>
         <div className="rounded-panel bg-surface border border-border-subtle shadow-card p-6 space-y-5">
           <div className="flex flex-col items-center gap-3 text-center">
             <ReadinessRing value={Math.round(result.score_percent)} label={endedByProctoring ? "Ended" : result.passed ? "Passed" : "Below Target"} />

@@ -34,9 +34,11 @@ class Hackathon extends Model
 
     public const STATUS_PUBLISHED = 'published';
 
+    public const STATUS_PAUSED = 'paused';
+
     public const STATUS_CANCELLED = 'cancelled';
 
-    public const STATUSES = [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_CANCELLED];
+    public const STATUSES = [self::STATUS_DRAFT, self::STATUS_PUBLISHED, self::STATUS_PAUSED, self::STATUS_CANCELLED];
 
     /** Every student on the platform, including those who belong to no college. */
     public const AUDIENCE_ALL = 'all';
@@ -62,6 +64,8 @@ class Hackathon extends Model
     public const ACCENTS = ['indigo', 'violet', 'fuchsia', 'rose', 'amber', 'emerald', 'teal', 'sky'];
 
     public const PHASE_DRAFT = 'draft';
+
+    public const PHASE_PAUSED = 'paused';
 
     public const PHASE_CANCELLED = 'cancelled';
 
@@ -115,6 +119,8 @@ class Hackathon extends Model
         'results_expected_at',
         'results_published_at',
         'published_at',
+        'paused_at',
+        'pause_reason',
         'cancelled_at',
         'cancelled_reason',
         'min_team_size',
@@ -143,6 +149,7 @@ class Hackathon extends Model
             'results_expected_at' => 'datetime',
             'results_published_at' => 'datetime',
             'published_at' => 'datetime',
+            'paused_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'reading_time_minutes' => 'integer',
             'min_team_size' => 'integer',
@@ -246,6 +253,11 @@ class Hackathon extends Model
         return $this->status === self::STATUS_PUBLISHED;
     }
 
+    public function isPaused(): bool
+    {
+        return $this->status === self::STATUS_PAUSED;
+    }
+
     public function isCancelled(): bool
     {
         return $this->status === self::STATUS_CANCELLED;
@@ -301,6 +313,10 @@ class Hackathon extends Model
 
         if ($this->status === self::STATUS_DRAFT) {
             return self::PHASE_DRAFT;
+        }
+
+        if ($this->status === self::STATUS_PAUSED) {
+            return self::PHASE_PAUSED;
         }
 
         if ($this->status === self::STATUS_CANCELLED) {

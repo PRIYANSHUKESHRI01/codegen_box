@@ -5,6 +5,7 @@ import { Hero } from "@/components/hero/Hero";
 import { ProofBand } from "@/components/landing/ProofBand";
 import { AudienceShowcase } from "@/components/landing/AudienceShowcase";
 import { StudentPayoff } from "@/components/landing/StudentPayoff";
+import { CampusPartnersSection } from "@/components/landing/CampusPartnersSection";
 import { TrustStrip } from "@/components/landing/TrustStrip";
 import { LandingVerifySection } from "@/components/landing/LandingVerifySection";
 import { LandingPricing } from "@/components/landing/LandingPricing";
@@ -37,6 +38,7 @@ export default function Home() {
         <ProofBand />
         <AudienceShowcase />
         <StudentPayoff />
+        <CampusPartnersSection />
         <TrustStrip />
         <LandingVerifySection />
         <LandingPricing />

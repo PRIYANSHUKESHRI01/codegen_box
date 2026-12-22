@@ -96,7 +96,7 @@ export function LaunchpadStudentProctoringGallery({ programSlug, track, studentI
         if (cancelled) return;
         if (photoUrls[item.id]) continue;
         try {
-          const blob = await api.getFile(`/superadmin/vault-proctoring/photos/${item.id}`);
+          const blob = await api.getFile(`/superadmin/launchpad-programs/proctoring/photos/${item.id}`);
           const url = URL.createObjectURL(blob);
           createdUrlsRef.current.push(url);
           if (!cancelled) {

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\NotificationType;
 use App\Jobs\SendLaunchpadPublishedMail;
 use App\Jobs\SendLaunchpadTpoPublishedMail;
+use App\Models\ActivityLog;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
 use App\Models\Contest;
@@ -19,9 +20,11 @@ use App\Models\SoftSkillQuestion;
 use App\Models\User;
 use App\Models\VaultProctoringPhoto;
 use App\Services\Vault\CuratedCatalog;
+use App\Support\SingleMail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -561,6 +564,176 @@ class LaunchpadProgramService
         }
 
         return $totalNotified;
+    }
+
+    /**
+     * Push-emails (plus in-app notifications) to enrolled Launchpad students in bulk
+     * or for an individual searched email. Supports filtering by attempt status
+     * (`not_attempted`, `incomplete`, `all`, `selected`), college, branch, or query.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function pushEmails(LaunchpadProgram $program, array $options, ?User $actor = null): array
+    {
+        if (! $program->isPublished()) {
+            throw ValidationException::withMessages([
+                'program' => ['Publish this Launchpad program first before sending push emails.'],
+            ]);
+        }
+
+        $this->syncProgramProgress($program);
+
+        $mode = (string) ($options['target_mode'] ?? 'not_attempted');
+        $explicitUserIds = collect($options['user_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $query = $program->enrollments()
+            ->whereHas('user', fn (Builder $u) => $u
+                ->whereNotNull('email')
+                ->where('email', '!=', '')
+                ->where('is_blocked', false)
+            );
+
+        if (! empty($options['college_id'])) {
+            $query->where('college_id', (int) $options['college_id']);
+        }
+        if (! empty($options['branch_code'])) {
+            $branch = (string) $options['branch_code'];
+            $query->whereHas('user', fn (Builder $u) => $u->where('branch_code', $branch));
+        }
+        if (! empty($options['q'])) {
+            $term = '%'.trim((string) $options['q']).'%';
+            $query->whereHas('user', fn (Builder $u) => $u->where(function (Builder $sub) use ($term) {
+                $sub->where('name', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhere('roll_number', 'like', $term);
+            }));
+        }
+
+        if ($explicitUserIds !== []) {
+            $query->whereIn('user_id', $explicitUserIds);
+        } elseif ($mode === 'not_attempted') {
+            $query->where('status', LaunchpadProgramEnrollment::STATUS_ENROLLED);
+        } elseif ($mode === 'incomplete') {
+            $query->where('status', '!=', LaunchpadProgramEnrollment::STATUS_COMPLETED);
+        } elseif ($mode === 'selected') {
+            return [
+                'queued' => 0,
+                'sent_immediately' => 0,
+                'mode' => $mode,
+                'message' => 'Select at least one student before sending.',
+            ];
+        }
+
+        $targetUserIds = $query->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($targetUserIds === []) {
+            return [
+                'queued' => 0,
+                'sent_immediately' => 0,
+                'mode' => $mode,
+                'message' => 'No matching enrolled students found for the selected filter.',
+            ];
+        }
+
+        $endsAt = $program->ends_at ?? now()->addDays((int) $program->duration_days);
+        $hoursLeft = max(1, (int) now()->diffInHours($endsAt, false));
+        $daysLeft = intdiv($hoursLeft, 24);
+        $remHours = $hoursLeft % 24;
+        $leftPhrase = $daysLeft > 0 ? "{$daysLeft}d {$remHours}h remaining" : "{$hoursLeft}h remaining";
+        $minReadiness = (int) round((float) $program->min_readiness_percent);
+
+        $notifTitle = $mode === 'not_attempted'
+            ? "Action Required ({$leftPhrase}): Start {$program->title}"
+            : "Reminder ({$leftPhrase}): {$program->title}";
+
+        $this->notifications->notifyMany(
+            $targetUserIds,
+            NotificationType::AssessmentScheduled,
+            $notifTitle,
+            "Complete Assessment 1, 2 & 3 (proctored) and keep your Readiness Score at {$minReadiness}%+ before {$endsAt->format('d M Y, H:i')} UTC to qualify.",
+            [
+                'url' => '/dashboard/assessments',
+                'data' => ['program_id' => $program->id, 'push_mail' => true],
+            ]
+        );
+
+        foreach (array_chunk($targetUserIds, 500) as $idChunk) {
+            LaunchpadProgramEnrollment::where('launchpad_program_id', $program->id)
+                ->whereIn('user_id', $idChunk)
+                ->update(['last_reminded_at' => now()]);
+        }
+
+        $mailMode = count($targetUserIds) === 1 && $mode === 'selected' ? 'single' : $mode;
+
+        if (count($targetUserIds) === 1) {
+            $uid = $targetUserIds[0];
+            $studentEmail = User::whereKey($uid)->value('email') ?? 'student';
+            $sent = SingleMail::now(new SendLaunchpadPublishedMail($uid, $program->id, $mailMode));
+
+            ActivityLog::record($actor, 'Sent Launchpad push email (single)', 'LaunchpadProgram', $program->title, [
+                'launchpad_program_id' => $program->id,
+                'user_id' => $uid,
+                'mode' => $mailMode,
+                'emailed' => $sent,
+            ]);
+
+            return [
+                'queued' => 1,
+                'sent_immediately' => $sent ? 1 : 0,
+                'mode' => $mailMode,
+                'message' => $sent
+                    ? "Push email & dashboard alert sent to {$studentEmail}."
+                    : "Queued push email retry & dashboard alert for {$studentEmail}.",
+            ];
+        }
+
+        $jobs = array_map(
+            fn (int $uid) => new SendLaunchpadPublishedMail($uid, $program->id, $mailMode),
+            $targetUserIds
+        );
+
+        $batchIds = [];
+        foreach (array_chunk($jobs, 500) as $chunkIdx => $jobChunk) {
+            try {
+                $batch = Bus::batch($jobChunk)
+                    ->name("launchpad-{$program->id}-push-mail-".($chunkIdx + 1))
+                    ->allowFailures()
+                    ->dispatch();
+                $batchIds[] = $batch->id;
+            } catch (\Throwable $e) {
+                report($e);
+                foreach ($jobChunk as $job) {
+                    dispatch($job);
+                }
+            }
+        }
+
+        $count = count($targetUserIds);
+        ActivityLog::record($actor, 'Bulk sent Launchpad push emails', 'LaunchpadProgram', $program->title, [
+            'launchpad_program_id' => $program->id,
+            'mode' => $mailMode,
+            'count' => $count,
+            'batch_ids' => $batchIds,
+        ]);
+
+        return [
+            'queued' => $count,
+            'sent_immediately' => 0,
+            'mode' => $mailMode,
+            'batch_id' => $batchIds[0] ?? null,
+            'message' => "Queued push emails & dashboard alerts for {$count} student(s).",
+        ];
     }
 
     /**

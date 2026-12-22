@@ -10,6 +10,7 @@ import {
   Code2,
   Download,
   Loader2,
+  Mail,
   Plus,
   Rocket,
   Search,
@@ -83,6 +84,10 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
   const [filterMinAvgScore, setFilterMinAvgScore] = useState("");
   const [filterSort, setFilterSort] = useState("");
   const [filterSearch, setFilterSearch] = useState("");
+  const [onlyFlaggedOrProctored, setOnlyFlaggedOrProctored] = useState(false);
+  const [pushMailOpen, setPushMailOpen] = useState(false);
+  const [pushingMailKey, setPushingMailKey] = useState<string | null>(null);
+  const [singleMailQuery, setSingleMailQuery] = useState("");
   const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedStudentRow, setSelectedStudentRow] = useState<LaunchpadResultRow | null>(null);
   const [grantingReaccessKey, setGrantingReaccessKey] = useState<string | null>(null);
@@ -198,6 +203,7 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
             ...prev[slotKey],
             abandoned_locked: false,
             abandoned_lock_reason: null,
+            blocked_by_proctoring: false,
             reaccess_granted: true,
             reaccess_count: (prev[slotKey].reaccess_count ?? 0) + 1,
           },
@@ -342,6 +348,36 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
       triggerToast(err instanceof ApiError ? err.message : "Failed to send deadline reminder.", "error");
     } finally {
       setBusyActionKey(null);
+    }
+  };
+
+  const handlePushMail = async (
+    targetMode: "not_attempted" | "incomplete" | "all" | "selected",
+    opts?: { userId?: number; studentEmail?: string | null; query?: string }
+  ) => {
+    if (!resultsSlug) return;
+    const actionKey = opts?.userId ? `user:${opts.userId}` : `mode:${targetMode}`;
+    try {
+      setPushingMailKey(actionKey);
+      const res = await api.post<{ queued: number; sent_immediately?: number; message: string }>(
+        `/superadmin/launchpad-programs/${encodeURIComponent(resultsSlug)}/push-mail`,
+        {
+          target_mode: targetMode,
+          ...(opts?.userId ? { user_ids: [opts.userId] } : {}),
+          ...(filterCollegeId ? { college_id: Number(filterCollegeId) } : {}),
+          ...(filterBranchCode ? { branch_code: filterBranchCode } : {}),
+          ...(opts?.query?.trim()
+            ? { q: opts.query.trim() }
+            : !opts?.userId && filterSearch.trim()
+            ? { q: filterSearch.trim() }
+            : {}),
+        }
+      );
+      triggerToast(res.message || "Push email dispatched.", res.queued > 0 ? "success" : "error");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to send push mail.", "error");
+    } finally {
+      setPushingMailKey(null);
     }
   };
 
@@ -492,6 +528,9 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
     setFilterMinAvgScore("");
     setFilterSort("");
     setFilterSearch("");
+    setOnlyFlaggedOrProctored(false);
+    setPushMailOpen(false);
+    setSingleMailQuery("");
     setResultsSlug(slug);
     await loadResults(slug, { cid: "", branch: "", st: "", qual: "", minReady: "", minAvg: "", sort: "", q: "" });
   };
@@ -723,25 +762,41 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
+                  {p.status !== "draft" ? (
+                    <button
+                      type="button"
+                      onClick={() => openResults(p.slug)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-primary px-3 py-1.5 text-[11px] font-bold text-white shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-sm active:scale-[0.98]"
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                      Manage Program
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openResults(p.slug)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 hover:shadow-subtle active:scale-[0.98]"
+                    >
+                      <Users className="h-3 w-3" />
+                      Scorecard &amp; CSV
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openPublishWizard(p)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-primary px-3 py-1.5 text-[11px] font-bold text-white shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-sm active:scale-[0.98]"
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1 rounded-pill px-3 py-1.5 text-[11px] font-bold transition-all duration-150 active:scale-[0.98]",
+                      p.status === "draft"
+                        ? "bg-primary text-white shadow-subtle hover:-translate-y-0.5 hover:bg-indigo-600 hover:shadow-sm"
+                        : "border border-border-subtle bg-surface-muted text-primary hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 hover:shadow-subtle"
+                    )}
                   >
                     <CheckCircle2 className="h-3 w-3" />
                     {p.status === "draft"
                       ? "Choose Track & Publish"
                       : p.status === "closed"
                       ? "Re-Publish & Reset Timer"
-                      : "Manage Targets / Sync"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openResults(p.slug)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-border-subtle bg-surface-muted px-3 py-1.5 text-[11px] font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 hover:shadow-subtle active:scale-[0.98]"
-                  >
-                    <Users className="h-3 w-3" />
-                    Scorecard &amp; CSV
+                      : "Targets & Sync"}
                   </button>
                   {p.status !== "draft" && (
                     <button
@@ -1183,7 +1238,52 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                   Readiness Score ({resultsProgram?.min_readiness_percent ?? 60}%+ required) + Assessment 1-3 rotated set scores.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {resultsProgram && resultsProgram.status !== "draft" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetProgram = resultsProgram;
+                      setSelectedStudentRow(null);
+                      setResultsSlug(null);
+                      openPublishWizard(targetProgram);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs font-bold text-primary shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 active:scale-[0.98]"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Targets &amp; Sync
+                  </button>
+                )}
+                {resultsProgram && resultsProgram.status === "published" && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyActionKey !== null}
+                      onClick={() => void handleRemind(resultsProgram.slug)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-subtle transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-500/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {busyActionKey === `remind:${resultsProgram.slug}` ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Bell className="h-3.5 w-3.5" />
+                      )}
+                      Remind Pending
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPushMailOpen((prev) => !prev)}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-pill px-3.5 py-2 text-xs font-bold shadow-subtle transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.98]",
+                        pushMailOpen
+                          ? "bg-violet-600 text-white hover:bg-violet-700"
+                          : "border border-violet-500/35 bg-violet-500/10 text-violet-700 hover:bg-violet-500/20"
+                      )}
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Push Mail
+                    </button>
+                  </>
+                )}
                 {resultsProgram && (
                   <button
                     type="button"
@@ -1254,6 +1354,172 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 </div>
               )}
 
+              {pushMailOpen && resultsProgram?.status === "published" && (
+                <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.04] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-4 w-4 text-violet-600" />
+                        <h4 className="text-xs font-extrabold text-primary uppercase tracking-wide">
+                          Push Email &amp; Assessment Nudge Console
+                        </h4>
+                        <span className="rounded-pill border border-border-subtle bg-surface px-2 py-0.5 text-[10px] font-bold text-text-muted">
+                          Scope: {filterCollegeId || filterBranchCode || filterSearch.trim() ? "Active College / Branch / Search Filters" : "All Enrolled Students"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-text-muted">
+                        Sends queued assessment push emails + dashboard alerts in chunks (handles 500+ students smoothly) or sends instantly to a searched single email.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={pushingMailKey !== null}
+                        onClick={() => void handlePushMail("not_attempted")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-violet-600 px-3.5 py-1.5 text-[11px] font-bold text-white shadow-subtle transition-all hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {pushingMailKey === "mode:not_attempted" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="h-3.5 w-3.5" />
+                        )}
+                        Push to Not Attempted ({resultsRows.filter((r) => r.status === "enrolled").length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pushingMailKey !== null}
+                        onClick={() => void handlePushMail("incomplete")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-violet-500/40 bg-surface px-3.5 py-1.5 text-[11px] font-bold text-violet-700 transition-all hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {pushingMailKey === "mode:incomplete" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="h-3.5 w-3.5" />
+                        )}
+                        Push to All Incomplete ({resultsRows.filter((r) => r.status !== "completed").length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pushingMailKey !== null}
+                        onClick={() => void handlePushMail("all")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface px-3.5 py-1.5 text-[11px] font-bold text-primary transition-all hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {pushingMailKey === "mode:all" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Push to All Filtered ({resultsRows.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-violet-500/20 pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[240px]">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                        <input
+                          type="text"
+                          value={singleMailQuery}
+                          onChange={(e) => setSingleMailQuery(e.target.value)}
+                          placeholder="Search single student by email, name, or roll number to push mail..."
+                          className="w-full rounded-lg border border-border-subtle bg-surface pl-8 pr-3 py-1.5 text-xs text-primary placeholder:text-text-muted focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      {singleMailQuery.trim() !== "" && (
+                        <button
+                          type="button"
+                          onClick={() => setSingleMailQuery("")}
+                          className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-text-muted hover:text-primary"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    {singleMailQuery.trim() !== "" && (
+                      <div className="mt-2.5 space-y-1.5 max-h-44 overflow-y-auto">
+                        {(() => {
+                          const qLower = singleMailQuery.trim().toLowerCase();
+                          const matched = resultsRows
+                            .filter((r) => {
+                              const email = (r.student.email ?? "").toLowerCase();
+                              const name = (r.student.name ?? "").toLowerCase();
+                              const roll = (r.student.roll_number ?? "").toLowerCase();
+                              return email.includes(qLower) || name.includes(qLower) || roll.includes(qLower);
+                            })
+                            .slice(0, 8);
+
+                          if (matched.length === 0) {
+                            return (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border-subtle bg-surface px-3 py-2 text-[11px] text-text-muted">
+                                <span>
+                                  No candidate in current loaded rows matches &ldquo;{singleMailQuery.trim()}&rdquo;
+                                  {(filterCollegeId || filterBranchCode || filterStatus || filterSearch) ? " (table filters may be hiding them)." : "."}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={pushingMailKey !== null}
+                                  onClick={() => void handlePushMail("all", { query: singleMailQuery.trim() })}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-violet-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-violet-700 disabled:opacity-50"
+                                >
+                                  {pushingMailKey === "mode:all" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mail className="h-3 w-3" />}
+                                  Find &amp; Push Matching Email
+                                </button>
+                              </div>
+                            );
+                          }
+
+                          return matched.map((r) => {
+                            const uid = r.student.id;
+                            const isSending = uid !== null && pushingMailKey === `user:${uid}`;
+                            return (
+                              <div
+                                key={r.enrollment_id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-bold text-primary">{r.student.name || "Student"}</span>
+                                  <span className="ml-2 font-mono text-[11px] text-text-muted">{r.student.email}</span>
+                                  {r.student.college?.name && (
+                                    <span className="ml-2 text-[10px] text-text-muted">· {r.student.college.short_code || r.student.college.name}</span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={cn(
+                                      "rounded-pill px-2 py-0.5 text-[10px] font-bold",
+                                      r.status === "completed"
+                                        ? "bg-emerald-500/15 text-emerald-700"
+                                        : r.status === "in_progress"
+                                        ? "bg-amber-500/15 text-amber-700"
+                                        : "bg-slate-500/15 text-slate-700"
+                                    )}
+                                  >
+                                    {r.status === "completed"
+                                      ? "Completed (3/3)"
+                                      : r.status === "in_progress"
+                                      ? `In Progress (${r.assessments_completed}/3)`
+                                      : "Not Attempted"}
+                                  </span>
+                                  {uid && (
+                                    <button
+                                      type="button"
+                                      disabled={pushingMailKey !== null}
+                                      onClick={() => void handlePushMail("selected", { userId: uid, studentEmail: r.student.email })}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-violet-600 px-3 py-1 text-[10px] font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {isSending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mail className="h-3 w-3" />}
+                                      Send Mail
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={filterCollegeId}
@@ -1297,7 +1563,7 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                   className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs"
                 >
                   <option value="">All Statuses</option>
-                  <option value="enrolled">Enrolled</option>
+                  <option value="enrolled">Not Attempted (Enrolled)</option>
                   <option value="in_progress">In Progress</option>
                   <option value="completed">Completed</option>
                 </select>
@@ -1368,6 +1634,15 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                   placeholder="Search student, email, or roll..."
                   className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs min-w-[200px]"
                 />
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-hover">
+                  <input
+                    type="checkbox"
+                    checked={onlyFlaggedOrProctored}
+                    onChange={(e) => setOnlyFlaggedOrProctored(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-indigo-600"
+                  />
+                  Proctoring / Locked Only
+                </label>
                 <button
                   type="button"
                   onClick={() => loadResults(resultsSlug)}
@@ -1377,13 +1652,32 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 </button>
               </div>
 
-              {resultsLoading ? (
-                <div className="p-8 text-center text-xs text-text-muted">Syncing campaign scorecard...</div>
-              ) : resultsRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border-subtle p-8 text-center text-xs text-text-muted">
-                  No enrolled students match these filters.
-                </div>
-              ) : (
+              {(() => {
+                const displayedRows = onlyFlaggedOrProctored
+                  ? resultsRows.filter((r) => {
+                      const hasPhotosOrFlags =
+                        (r.total_front_photos ?? 0) > 0 ||
+                        (r.total_back_photos ?? 0) > 0 ||
+                        (r.total_suspicious_photos ?? 0) > 0 ||
+                        (r.total_violations ?? 0) > 0;
+                      const hasLockedSlot = [r.assessment_1, r.assessment_2, r.assessment_3].some(
+                        (s) => Boolean(s.abandoned_locked || s.blocked_by_proctoring)
+                      );
+                      return hasPhotosOrFlags || hasLockedSlot;
+                    })
+                  : resultsRows;
+
+                if (resultsLoading) {
+                  return <div className="p-8 text-center text-xs text-text-muted">Syncing campaign scorecard...</div>;
+                }
+                if (displayedRows.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-border-subtle p-8 text-center text-xs text-text-muted">
+                      No enrolled students match these filters.
+                    </div>
+                  );
+                }
+                return (
                 <div className="overflow-x-auto rounded-xl border border-border-subtle">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-surface-muted/70 text-[11px] uppercase text-text-muted">
@@ -1401,7 +1695,7 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-subtle">
-                      {resultsRows.map((row) => (
+                      {displayedRows.map((row) => (
                         <tr
                           key={row.enrollment_id}
                           onClick={() => setSelectedStudentRow(row)}
@@ -1459,7 +1753,7 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                                 {slot.coding_score_percent !== null && <span>Code:{slot.coding_score_percent}%</span>}
                                 {slot.interview_score_percent !== null && <span>AI:{slot.interview_score_percent}%</span>}
                               </div>
-                              {slot.abandoned_locked && row.student.id && slot.college_assessment_id && (
+                              {(slot.abandoned_locked || slot.blocked_by_proctoring) && row.student.id && slot.college_assessment_id && (
                                 <button
                                   type="button"
                                   disabled={grantingReaccessKey === `${row.student.id}:${slot.college_assessment_id}`}
@@ -1507,12 +1801,33 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                           </td>
                           <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="inline-flex items-center gap-1.5">
+                              {resultsProgram?.status === "published" && row.student.id && (
+                                <button
+                                  type="button"
+                                  disabled={pushingMailKey !== null}
+                                  title={`Send Push Mail to ${row.student.email || "student"}`}
+                                  onClick={() =>
+                                    void handlePushMail("selected", {
+                                      userId: row.student.id as number,
+                                      studentEmail: row.student.email,
+                                    })
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-1 text-[11px] font-bold text-violet-700 transition-all duration-150 hover:border-violet-500/60 hover:bg-violet-500/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {pushingMailKey === `user:${row.student.id}` ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Mail className="h-3 w-3" />
+                                  )}
+                                  Mail
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setSelectedStudentRow(row)}
                                 className="cursor-pointer rounded-md border border-border-subtle bg-surface-muted px-2 py-1 text-[11px] font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover hover:text-indigo-700 active:scale-[0.98]"
                               >
-                                Details
+                                Proctoring &amp; Marks
                               </button>
                               <button
                                 type="button"
@@ -1531,7 +1846,8 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                     </tbody>
                   </table>
                 </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1638,10 +1954,12 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                         </span>
                       )}
                     </div>
-                    {slot.abandoned_locked && selectedStudentRow.student.id && slot.college_assessment_id && (
+                    {(slot.abandoned_locked || slot.blocked_by_proctoring) && selectedStudentRow.student.id && slot.college_assessment_id && (
                       <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 flex items-center justify-between gap-2">
                         <span className="text-[10px] font-semibold text-rose-700 leading-tight">
-                          {slot.abandoned_lock_reason || "Student exited mid-sitting."}
+                          {slot.blocked_by_proctoring && !slot.abandoned_locked
+                            ? "Blocked due to proctoring violation."
+                            : slot.abandoned_lock_reason || "Student exited mid-sitting."}
                         </span>
                         <button
                           type="button"

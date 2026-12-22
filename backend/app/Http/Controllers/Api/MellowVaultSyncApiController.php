@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\College;
 use App\Models\User;
+use App\Services\Activity\AuthEventRecorder;
 use App\Services\IssuedCredentialVault;
 use App\Services\SubscriptionService;
 use App\Services\Vault\MellowVaultUserSyncService;
@@ -130,6 +131,7 @@ class MellowVaultSyncApiController extends Controller
         ]);
 
         $token = $user->createToken('auth')->plainTextToken;
+        app(AuthEventRecorder::class)->recordSignInAndTouchUser($user, $request, 'mellow_vault_register');
 
         return response()->json([
             'message' => 'User created on AptRun and synced to Mellow Vault.',

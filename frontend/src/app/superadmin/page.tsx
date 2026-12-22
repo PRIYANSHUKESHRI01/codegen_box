@@ -37,6 +37,7 @@ const MarketingPerformancePanel = lazyPanel(() => import("@/components/admin/sup
 // guaranteeing superadmin can never again fall behind on a feature added
 // here.
 const PartnerCollegesPanel = lazyPanel(() => import("@/components/admin/mellow/PartnerCollegesPanel").then((m) => m.PartnerCollegesPanel));
+const CampusPartnersAdminPanel = lazyPanel(() => import("@/components/admin/superadmin/CampusPartnersAdminPanel").then((m) => m.CampusPartnersAdminPanel));
 const MellowStaffPanel = lazyPanel(() => import("@/components/admin/superadmin/MellowStaffPanel").then((m) => m.MellowStaffPanel));
 const AccountsPanel = lazyPanel(() => import("@/components/admin/superadmin/AccountsPanel").then((m) => m.AccountsPanel));
 const InfrastructurePanel = lazyPanel(() => import("@/components/admin/superadmin/InfrastructurePanel").then((m) => m.InfrastructurePanel));
@@ -66,7 +67,7 @@ const BlogStudioPanel = lazyPanel(() => import("@/components/blog/BlogStudioPane
 const CertificatesPanel = lazyPanel(() => import("@/components/admin/superadmin/CertificatesPanel").then((m) => m.CertificatesPanel));
 const FestivalsPanel = lazyPanel(() => import("@/components/admin/superadmin/FestivalsPanel").then((m) => m.FestivalsPanel));
 
-type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "departments" | "merchant_navy" | "certificates" | "festivals" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
+type Tab = "overview" | "platform_usage" | "activity" | "gemini_keys" | "voice_verification" | "assessments" | "campus_drives" | "drives" | "hackathons" | "vault_ai" | "vault_proctoring" | "users" | "students" | "leads" | "marketing" | "marketing_team" | "blog_studio" | "colleges" | "campus_partners" | "departments" | "merchant_navy" | "certificates" | "festivals" | "weekly_rewards" | "plans" | "subscriptions" | "payments" | "employees" | "superadmins" | "staff" | "accounts" | "infrastructure" | "audit";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -87,6 +88,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "marketing_team", label: "AptRun Marketing", icon: UserCog },
   { id: "blog_studio", label: "Blog Studio", icon: LayoutDashboard },
   { id: "colleges", label: "Colleges & TPOs", icon: Building2 },
+  { id: "campus_partners", label: "Public Campus Partners", icon: Sparkles },
   { id: "departments", label: "Departments", icon: Layers },
   { id: "merchant_navy", label: "Merchant Navy", icon: Anchor },
   { id: "certificates", label: "Certificates", icon: Award },
@@ -219,6 +221,7 @@ function SuperAdminPageContent() {
       {activeTab === "marketing_team" && <MarketingTeamPanel triggerToast={triggerToast} />}
       {activeTab === "blog_studio" && <BlogStudioPanel />}
       {activeTab === "colleges" && <PartnerCollegesPanel triggerToast={triggerToast} canDeleteColleges canManageDetails />}
+      {activeTab === "campus_partners" && <CampusPartnersAdminPanel triggerToast={triggerToast} />}
       {activeTab === "departments" && <DepartmentsPanel triggerToast={triggerToast} />}
       {activeTab === "merchant_navy" && <MerchantNavyPanel triggerToast={triggerToast} />}
       {activeTab === "certificates" && <CertificatesPanel triggerToast={triggerToast} />}

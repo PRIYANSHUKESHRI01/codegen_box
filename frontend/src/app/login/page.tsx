@@ -186,11 +186,35 @@ export default function LoginPage() {
 
   // Sent here because the server ended the session (the account was blocked, or signed out of every device):
   // say why, in the same banner a failed sign-in uses. Also capture any deep-link `?redirect=...` target
-  // (e.g. clicking a Vault AI Interview link from email while signed out).
+  // (e.g. clicking a Vault AI Interview link from email while signed out) and honour `?portal=tpo|student`
+  // from account activation emails so College TPOs land directly on the College TPO tab.
   useEffect(() => {
     const notice = takeSignedOutNotice();
     if (notice) setError(notice);
     setRedirectAfterLogin(readRedirectParam());
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const portalParam = (params.get("portal") ?? params.get("role") ?? "").trim().toLowerCase();
+      let resolvedRole: LoginRole | null = null;
+      if (portalParam === "tpo" || portalParam === "admin_tpo" || portalParam === "college_tpo") {
+        resolvedRole = "admin_tpo";
+      } else if (portalParam === "student" || portalParam === "user") {
+        resolvedRole = "user";
+      } else if (portalParam === "company" || portalParam === "admin_company") {
+        resolvedRole = "admin_company";
+      }
+
+      if (resolvedRole && VISIBLE_TABS.some((tab) => tab.id === resolvedRole)) {
+        setSelectedRole(resolvedRole);
+        if (DEMO_LOGINS) {
+          setEmail(DEMO_LOGINS[resolvedRole].email);
+          setPassword(DEMO_LOGINS[resolvedRole].password);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   // Selecting a tab always updates which persona's copy/labels show; in dev

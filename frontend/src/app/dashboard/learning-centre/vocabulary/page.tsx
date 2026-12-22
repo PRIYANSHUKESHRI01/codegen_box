@@ -54,16 +54,6 @@ export default function VocabularySprintPage() {
       back={{ href: "/dashboard/learning-centre", label: "Learning Centre" }}
     >
       <div className="space-y-8">
-        <div>
-          <Link
-            href="/dashboard/learning-centre"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-primary transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Learning Centre
-          </Link>
-        </div>
-
         <FreeTrialBanner feature="vocabulary" />
 
         {loading ? (

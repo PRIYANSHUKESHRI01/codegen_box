@@ -12,12 +12,16 @@ class ClientReleaseState extends Model
         'cache_epoch',
         'force_logout_epoch',
         'notice',
+        'workspace_live',
+        'workspace_launch_date',
         'updated_by',
     ];
 
     protected $casts = [
         'cache_epoch' => 'integer',
         'force_logout_epoch' => 'integer',
+        'workspace_live' => 'boolean',
+        'workspace_launch_date' => 'date:Y-m-d',
     ];
 
     public function updatedByUser(): BelongsTo

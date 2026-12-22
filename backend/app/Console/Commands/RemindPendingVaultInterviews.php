@@ -12,6 +12,7 @@ use App\Models\VaultInterviewQualification;
 use App\Models\VaultProfile;
 use App\Services\Vault\CuratedCatalog;
 use App\Services\Vault\MellowVaultProfileSyncService;
+use App\Services\Vault\VaultInterviewInviteSender;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -34,7 +35,7 @@ class RemindPendingVaultInterviews extends Command
 
     protected $description = 'Send 12-hour push reminder emails (for up to 7 days) to 90%+ Mellow Vault developers who have not yet given their Vault AI Interview';
 
-    public function handle(MellowVaultProfileSyncService $sync, CuratedCatalog $catalog): int
+    public function handle(MellowVaultProfileSyncService $sync, CuratedCatalog $catalog, VaultInterviewInviteSender $sender): int
     {
         $testEmail = trim((string) $this->option('test-email'));
         if ($testEmail !== '') {
@@ -103,43 +104,7 @@ class RemindPendingVaultInterviews extends Command
             }
 
             try {
-                $meta = $this->resolveTrackMetadata($catalog, $stackKey, $stackName);
-                $latestInvite = VaultInterviewInvite::where('user_id', $user->id)->latest('id')->first();
-                $interviewUrl = $latestInvite && filled($latestInvite->invite_url)
-                    ? (string) $latestInvite->invite_url
-                    : $sync->buildMagicInterviewUrl($user, $stackKey);
-
-                $unsubscribeUrl = URL::signedRoute('email.preferences', ['user' => $user->id]);
-
-                Mail::to($user->email)->send(new VaultStackInterviewInviteMail(
-                    user: $user,
-                    profilePercent: $percent,
-                    stackName: $meta['stack_name'] ?: $stackName,
-                    rawHeading: $user->mellow_vault_stack_name ?: $stackName,
-                    interviewUrl: $interviewUrl,
-                    unsubscribeUrl: $unsubscribeUrl,
-                    roleTitle: $meta['role_title'],
-                    stackBlurb: $meta['stack_blurb'],
-                    roundTitles: $meta['round_titles'],
-                    reminderNumber: $nextNumber,
-                ));
-
-                $user->forceFill([
-                    'vault_ai_reminder_count' => $nextNumber,
-                    'vault_ai_reminded_at' => now(),
-                ])->saveQuietly();
-
-                ActivityLog::record(
-                    $user,
-                    'Sent 12-hour Vault AI Interview reminder',
-                    User::class,
-                    $user->email,
-                    [
-                        'reminder_number' => $nextNumber,
-                        'profile_percent' => $percent,
-                        'stack_key' => $stackKey,
-                    ]
-                );
+                $sender->send($user);
 
                 $this->line("Sent Vault interview push #{$nextNumber} to {$user->email}.");
                 $sent++;

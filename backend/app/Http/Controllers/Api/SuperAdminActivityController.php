@@ -37,7 +37,23 @@ class SuperAdminActivityController extends Controller
         return $user !== null
             && $user->role === User::ROLE_ADMIN_INTERNAL
             && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
+            && ! $user->hasPermission(User::PERM_COLLEGES)
             && $user->hasPermission(User::PERM_SA_TPO_ACTIVITY);
+    }
+
+    /**
+     * AptRun Staff with `colleges` permission (and without platform-wide `sa_activity`)
+     * see everything college-related: TPOs, coordinators, college students, imports,
+     * password setup timestamps, page views & scroll depth, and college sign-ins.
+     */
+    private function isCollegeOnlyScope(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null
+            && $user->role === User::ROLE_ADMIN_INTERNAL
+            && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
+            && $user->hasPermission(User::PERM_COLLEGES);
     }
 
     private function role(Request $request): ?string
@@ -50,6 +66,12 @@ class SuperAdminActivityController extends Controller
                 : 'college_staff';
         }
 
+        if ($this->isCollegeOnlyScope($request)) {
+            return in_array($role, ['all', 'college_staff', User::ROLE_USER, User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR], true)
+                ? $role
+                : 'all';
+        }
+
         return in_array($role, ['all', 'staff', 'college_staff', ...User::ROLES], true) ? $role : null;
     }
 
@@ -57,13 +79,14 @@ class SuperAdminActivityController extends Controller
     public function live(Request $request): JsonResponse
     {
         $role = $this->role($request);
+        $collegeOnly = $this->isCollegeOnlyScope($request);
 
         return response()->json([
-            'pulse' => $this->analytics->pulse($role),
-            'hourly' => $this->analytics->hourly($role),
-            'daily' => $this->analytics->daily(30, $role),
-            'weekly' => $this->analytics->weekly(8, $role),
-            'online' => $this->analytics->online($role, $request->integer('college_id') ?: null, $request->query('q')),
+            'pulse' => $this->analytics->pulse($role, $collegeOnly),
+            'hourly' => $this->analytics->hourly($role, $collegeOnly),
+            'daily' => $this->analytics->daily(30, $role, null, $collegeOnly),
+            'weekly' => $this->analytics->weekly(8, $role, $collegeOnly),
+            'online' => $this->analytics->online($role, $request->integer('college_id') ?: null, $request->query('q'), 100, $collegeOnly),
         ]);
     }
 
@@ -71,10 +94,11 @@ class SuperAdminActivityController extends Controller
     public function pulse(Request $request): JsonResponse
     {
         $role = $this->role($request);
+        $collegeOnly = $this->isCollegeOnlyScope($request);
 
         return response()->json([
-            'pulse' => $this->analytics->pulse($role),
-            'online' => $this->analytics->online($role, $request->integer('college_id') ?: null, $request->query('q')),
+            'pulse' => $this->analytics->pulse($role, $collegeOnly),
+            'online' => $this->analytics->online($role, $request->integer('college_id') ?: null, $request->query('q'), 100, $collegeOnly),
         ]);
     }
 
@@ -277,7 +301,11 @@ class SuperAdminActivityController extends Controller
             ->where('activity_visits.last_seen_at', '>=', $since)
             ->when($until !== null, fn ($q) => $q->where('activity_visits.started_at', '<=', $until));
 
-        if ($collegeId === 'none') {
+        if ($this->isCollegeOnlyScope($request)) {
+            $query->whereNotNull('activity_visits.college_id');
+        }
+
+        if ($collegeId === 'none' && ! $this->isCollegeOnlyScope($request)) {
             $query->whereNull('activity_visits.college_id');
         } elseif ($collegeId !== null && $collegeId !== '' && ctype_digit((string) $collegeId)) {
             $query->where('activity_visits.college_id', (int) $collegeId);
@@ -411,6 +439,12 @@ class SuperAdminActivityController extends Controller
 
         if ($this->isTpoOnlyScope($request)) {
             abort_unless(in_array($user->role, ActivityAnalytics::COLLEGE_STAFF_ROLES, true), 403, 'Scoped to College TPO & Coordinator activity only.');
+        } elseif ($this->isCollegeOnlyScope($request)) {
+            abort_unless(
+                $user->college_id !== null || in_array($user->role, ActivityAnalytics::COLLEGE_STAFF_ROLES, true),
+                403,
+                'Scoped to college accounts only.'
+            );
         }
 
         return response()->json($this->adoption->person($user));
@@ -418,7 +452,8 @@ class SuperAdminActivityController extends Controller
 
     public function signIns(Request $request): JsonResponse
     {
-        $roleScope = $this->isTpoOnlyScope($request) ? $this->role($request) : null;
+        $collegeOnly = $this->isCollegeOnlyScope($request);
+        $roleScope = ($this->isTpoOnlyScope($request) || $collegeOnly) ? $this->role($request) : null;
 
         return response()->json($this->analytics->signIns(
             $request->query('event'),
@@ -427,6 +462,7 @@ class SuperAdminActivityController extends Controller
             $request->integer('page', 1),
             $request->integer('per_page', 40),
             $roleScope,
+            $collegeOnly,
         ));
     }
 }

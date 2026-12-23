@@ -15,11 +15,11 @@ test.describe("Auth + role gating", () => {
   test("wrong password is rejected with a visible error, no crash", async ({ page }) => {
     const issues = watchForErrors(page);
     // Superadmin has no UI affordance on /login at all anymore — exercise
-    // the real (unlisted) /mellow-internal sign-in instead.
-    await page.goto("/mellow-internal");
-    await page.getByPlaceholder("you@mellowvault.com").fill("aryan@mellow.ai");
+    // the real (unlisted) /aptrun-staff sign-in instead.
+    await page.goto("/aptrun-staff");
+    await page.getByPlaceholder("you@aptrun.com").fill("aryan@mellow.ai");
     await page.getByPlaceholder("Enter your password").fill("wrong_password_123");
-    await page.getByRole("button", { name: "Enter Internal Console" }).click();
+    await page.getByRole("button", { name: "Enter AptRun Console" }).click();
     await page.waitForTimeout(1500);
     const bodyText = await page.locator("body").innerText();
     expect(bodyText.toLowerCase()).toMatch(/invalid|incorrect|unauthorized|unable to sign in|credentials/);

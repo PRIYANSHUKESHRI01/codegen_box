@@ -32,7 +32,7 @@ const POLL_MS = 10_000;
  * The live view: who is on AptRun this minute, how many came today / this week / this month, the day hour by hour and the last month
  * day by day. The numbers refresh every ten seconds while the tab is open (and straight away when you come back to it).
  */
-export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void; tpoOnly?: boolean }) {
+export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false, collegeScoped = false }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void; tpoOnly?: boolean; collegeScoped?: boolean }) {
   const [role, setRole] = useState<RoleFilter>(tpoOnly ? "college_staff" : "all");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -125,10 +125,16 @@ export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false }: { on
     .map(([r, n]) => `${n} ${ROLE_NAME[r as keyof typeof ROLE_NAME]?.toLowerCase() ?? r}${n === 1 ? "" : "s"}`)
     .join(" · ");
 
+  const roleOptions = tpoOnly
+    ? TPO_ROLE_OPTIONS
+    : collegeScoped
+      ? ROLE_OPTIONS.filter((o) => o.id !== "staff")
+      : ROLE_OPTIONS;
+
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented value={role} onChange={setRole} options={tpoOnly ? TPO_ROLE_OPTIONS : ROLE_OPTIONS} label="Who to count" />
+        <Segmented value={role} onChange={setRole} options={roleOptions} label="Who to count" />
         <span className="flex items-center gap-2 text-2xs text-text-muted" aria-live="off">
           <LiveDot /> Updates every {POLL_MS / 1000} s{updatedAt ? ` · last ${ago(new Date(updatedAt).toISOString())}` : ""}
         </span>
@@ -445,6 +451,7 @@ export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false }: { on
       {visitorsPeriod && (
         <VisitorsModal
           initialPeriod={visitorsPeriod}
+          collegeScoped={collegeScoped}
           onClose={() => setVisitorsPeriod(null)}
           onOpenPerson={(userId) => {
             setVisitorsPeriod(null);

@@ -16,7 +16,6 @@ import {
   Gift,
   GraduationCap,
   LayoutDashboard,
-  Lock,
   Megaphone,
   ShieldCheck,
   Users2,
@@ -86,7 +85,7 @@ const ALL_STAFF_TABS: TabDef[] = [
   { id: "problems", label: "Problem Bank", icon: FileCode2, group: "ops", requiredAny: ["problem_bank"], editPerm: "problem_bank" },
   { id: "platform_usage", label: "Data & Usage Graphs", icon: BarChart3, group: "insights", requiredAny: ["sa_analytics"] },
   { id: "activity", label: "Live Activity", icon: Activity, group: "insights", requiredAny: ["sa_activity"] },
-  { id: "tpo_activity", label: "TPO Live Activity", icon: Building2, group: "insights", requiredAny: ["sa_tpo_activity"] },
+  { id: "tpo_activity", label: "TPO Live Activity", icon: Building2, group: "insights", requiredAny: ["sa_tpo_activity", "colleges"] },
   { id: "vault_ai", label: "Vault AI Results", icon: ShieldCheck, group: "insights", requiredAny: ["sa_analytics", "sa_users_directory", "platform_users"] },
   { id: "students_dir", label: "Student Readiness Dir", icon: GraduationCap, group: "insights", requiredAny: ["sa_users_directory"] },
   { id: "marketing_view", label: "Marketing Analytics", icon: Megaphone, group: "insights", requiredAny: ["sa_marketing_view"] },
@@ -188,51 +187,54 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
       animate={{ opacity: 1, y: 0 }}
       className="space-y-5"
     >
-      {/* Identity & RBAC Access Bar */}
+      {/* Identity & Access Summary Strip */}
       {!isSuperadmin && (
-        <div className="rounded-panel bg-surface border border-border-subtle shadow-subtle p-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-btn text-xs font-bold bg-indigo-600 text-white shadow-glow">
-              <FileCode2 className="w-3.5 h-3.5" />
-              <span>AptRun Staff</span>
-            </span>
-            {presetName && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-2xs font-bold text-indigo-400">
-                {presetName}
+        <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 bg-gradient-to-r from-indigo-500/[0.06] via-surface to-sky-500/[0.05] px-4 py-3 shadow-[0_10px_30px_-16px_rgba(79,70,229,0.2)] backdrop-blur-sm transition-all duration-300 hover:border-indigo-500/35 hover:shadow-[0_16px_38px_-16px_rgba(79,70,229,0.28)]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-500" />
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-[0_6px_16px_-4px_rgba(79,70,229,0.5)]">
+                <FileCode2 className="h-3.5 w-3.5" />
+                <span>AptRun Staff</span>
               </span>
-            )}
-            {isGlobalReadOnly && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-2xs font-bold text-amber-500">
-                <Eye className="w-3 h-3" /> Read-Only Observer Mode
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
-            <span className="rounded-control bg-elevated px-2.5 py-1 text-2xs font-semibold text-text-secondary border border-border-subtle">
-              {readOnlyOpsCount > 0 && !isGlobalReadOnly
-                ? `${editOpsCount} edit · ${readOnlyOpsCount} read-only · ${insightsCount} superadmin insights`
-                : `${opsCount} ops · ${insightsCount} superadmin insights`}
-            </span>
-            <Link
-              href="/settings?tab=security"
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-colors",
-                user.two_factor_enabled
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20"
-                  : "border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
+              {(isGlobalReadOnly || isReadOnlyActive) && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-2xs font-bold text-amber-600 dark:text-amber-400">
+                  <Eye className="h-3 w-3" /> Read-Only Portal
+                </span>
               )}
-              title="Manage Two-Factor Authentication in Profile Security"
-            >
-              <ShieldCheck className="w-3 h-3" />
-              <span>{user.two_factor_enabled ? "2FA Active" : "Enable 2FA"}</span>
-            </Link>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-status-success animate-pulse" />
-              <span className="text-text-secondary font-medium">
-                {user.name} ({user.email})
+              {presetName && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-2xs font-bold text-indigo-600 dark:text-indigo-400">
+                  {presetName}
+                </span>
+              )}
+              <span className="hidden h-4 w-px bg-border-strong sm:inline-block" aria-hidden />
+              <span className="inline-flex items-center gap-1.5 text-xs text-text-secondary font-medium">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <strong className="font-bold text-primary">{user.name}</strong>
+                <span className="text-text-muted">({user.email})</span>
               </span>
-            </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+              <span className="rounded-xl border border-border-subtle bg-surface/90 px-3 py-1 text-2xs font-semibold text-text-secondary shadow-xs">
+                {readOnlyOpsCount > 0 && !isGlobalReadOnly
+                  ? `${editOpsCount} edit · ${readOnlyOpsCount} read-only · ${insightsCount} superadmin insights`
+                  : `${opsCount} ops · ${insightsCount} superadmin insights`}
+              </span>
+              <Link
+                href="/settings?tab=security"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-3xs font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm",
+                  user.two_factor_enabled
+                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+                    : "border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
+                )}
+                title="Manage Two-Factor Authentication in Profile Security"
+              >
+                <ShieldCheck className="h-3 w-3" />
+                <span>{user.two_factor_enabled ? "2FA Active" : "Enable 2FA"}</span>
+              </Link>
+            </div>
           </div>
         </div>
       )}
@@ -240,23 +242,23 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
       {/* Navigation Strips (hidden for superadmin when only editing Problem Bank) */}
       {!isSuperadmin && (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-border-subtle shadow-[0_6px_20px_-10px_rgba(15,23,42,0.12)] w-fit">
             {opsTabs.map((tab) => {
               const Icon = tab.icon;
-              const tabReadOnly = Boolean(tab.editPerm && !userCanEdit(user, tab.editPerm));
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => goToTab(tab.id)}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-control text-2xs font-bold transition-all whitespace-nowrap",
-                    activeTab === tab.id ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary"
+                    "flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-2xs font-bold transition-all duration-200 whitespace-nowrap active:scale-[0.98]",
+                    activeTab === tab.id
+                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_6px_18px_-6px_rgba(79,70,229,0.6)]"
+                      : "text-text-secondary hover:bg-indigo-500/10 hover:text-primary hover:-translate-y-0.5"
                   )}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
-                  {tabReadOnly && <Lock className="w-2.5 h-2.5 opacity-75" aria-label="Read-only section" />}
                 </button>
               );
             })}
@@ -267,21 +269,24 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
 
             {insightTabs.map((tab) => {
               const Icon = tab.icon;
+              const tabLabel =
+                tab.id === "tpo_activity" && !isSuperadmin && !userHasPermission(user, "sa_tpo_activity") && userHasPermission(user, "colleges")
+                  ? "College Live Activity"
+                  : tab.label;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => goToTab(tab.id)}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-control text-2xs font-bold transition-all whitespace-nowrap",
+                    "flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-2xs font-bold transition-all duration-200 whitespace-nowrap active:scale-[0.98]",
                     activeTab === tab.id
-                      ? "bg-indigo-600 text-white shadow-subtle"
-                      : "text-indigo-400 hover:bg-indigo-500/10 hover:text-primary"
+                      ? "bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-[0_6px_18px_-6px_rgba(79,70,229,0.55)]"
+                      : "text-indigo-500 dark:text-indigo-400 hover:bg-indigo-500/10 hover:text-primary hover:-translate-y-0.5"
                   )}
                 >
                   <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  <Lock className="w-2.5 h-2.5 opacity-75" aria-label="Read-only" />
+                  <span>{tabLabel}</span>
                 </button>
               );
             })}
@@ -293,20 +298,6 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
       {!isSuperadmin && opsCount === 0 && insightsCount === 0 && (
         <div className="p-4 rounded-panel bg-status-warning/10 border border-status-warning/25 text-xs text-status-warning">
           You haven&apos;t been granted access to any AptRun Staff section or Analytics view yet — ask your superadmin to assign a preset or capability from <strong>Superadmin → AptRun Staff</strong>.
-        </div>
-      )}
-
-      {/* Read-Only Shield Banner */}
-      {isReadOnlyActive && (opsCount > 0 || insightsCount > 0) && (
-        <div className="flex items-center justify-between gap-3 rounded-control border border-amber-500/30 bg-amber-500/[0.08] px-3.5 py-2 text-2xs text-amber-600 dark:text-amber-300">
-          <span className="flex items-center gap-2 font-semibold">
-            <Lock className="w-3.5 h-3.5 shrink-0" />
-            {isGlobalReadOnly
-              ? "Strict Read-Only Account — viewing, analytics, and exports are enabled; all edit/delete actions are blocked."
-              : isSectionReadOnly
-              ? `Read-Only Section (${activeDef?.label}) — viewing and exports are enabled; creating, editing, and deleting are disabled here.`
-              : "Superadmin Read-Only Insight View — live monitoring & analytics are read-only here; governance changes stay locked to Superadmin."}
-          </span>
         </div>
       )}
 
@@ -374,7 +365,8 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
           key={collegeParam ?? "all"}
           initialCollegeId={collegeParam}
           readOnly
-          tpoOnly
+          tpoOnly={!isSuperadmin && !userHasPermission(user, "sa_activity") && !userHasPermission(user, "colleges") && userHasPermission(user, "sa_tpo_activity")}
+          collegeScoped={!isSuperadmin && !userHasPermission(user, "sa_activity") && userHasPermission(user, "colleges")}
           onCollegeChange={(id) =>
             router.replace(id ? `/admin?view=mellow&tab=tpo_activity&college=${id}` : `/admin?view=mellow&tab=tpo_activity`, { scroll: false })
           }

@@ -194,7 +194,6 @@ describe("landing page seasonal festival animations", () => {
       "/login",
       "/signup",
       "/aptrun-staff",
-      "/mellow-internal",
       "/about",
       "/blog",
       "/blog/post",

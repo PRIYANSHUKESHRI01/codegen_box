@@ -42,7 +42,7 @@ export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor, r
   const sort = { sortKey, sortDir, onSort };
 
   return (
-    <div className="relative overflow-x-auto rounded-panel border border-border-subtle bg-surface shadow-subtle">
+    <div className="relative overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_12px_32px_-16px_rgba(15,23,42,0.12)]">
       <table className="w-full min-w-[40rem] border-collapse text-xs" data-testid="college-table">
         <thead className="border-b border-border-subtle bg-elevated/60">
           <tr>
@@ -68,7 +68,7 @@ export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor, r
             const location = [c.city, c.state].filter(Boolean).join(", ");
 
             return (
-              <tr key={c.id} className="transition-colors hover:bg-surface-hover/60" data-testid="college-row">
+              <tr key={c.id} className="transition-all duration-150 hover:bg-indigo-500/[0.04]" data-testid="college-row">
                 <td className="max-w-[20rem] py-2.5 pl-4 pr-3">
                   <div className="flex items-center gap-3">
                     <HpCompanyLogo name={c.name} size="sm" />
@@ -126,9 +126,9 @@ export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor, r
                         type="button"
                         onClick={() => onViewActivity(Number(c.id))}
                         title={`View ${c.name} live activity`}
-                        className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-2xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-2xs font-bold text-indigo-600 dark:text-indigo-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-sm active:scale-[0.98]"
                       >
-                        <Activity className="h-3 w-3 text-accent-primary" aria-hidden />
+                        <Activity className="h-3 w-3" aria-hidden />
                         <span>Activity</span>
                       </button>
                     )}

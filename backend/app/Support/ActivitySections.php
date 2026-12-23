@@ -82,7 +82,6 @@ class ActivitySections
         '/marketing/inquiries' => 'AptRun Marketing · Inquiries',
         '/marketing' => 'AptRun Marketing',
         '/aptrun-staff' => 'AptRun Staff Login',
-        '/mellow-internal' => 'AptRun Staff Login',
         // Everyone
         '/settings' => 'Settings',
         '/notifications' => 'Notifications',
@@ -133,7 +132,7 @@ class ActivitySections
             str_starts_with($path, '/admin') => 'tpo',
             str_starts_with($path, '/coordinator') => 'coordinator',
             str_starts_with($path, '/marketing') => 'marketing',
-            str_starts_with($path, '/aptrun-staff'), str_starts_with($path, '/mellow-internal') => 'staff',
+            str_starts_with($path, '/aptrun-staff') => 'staff',
             default => 'shared',
         };
     }

@@ -1035,8 +1035,22 @@ class SuperAdminController extends Controller
         ]);
     }
 
-    public function exportUserReport(User $user): Response
+    public function exportUserReport(Request $request, User $user): Response
     {
+        $actor = $request->user();
+        if (
+            $actor
+            && $actor->role === User::ROLE_ADMIN_INTERNAL
+            && ! $actor->hasPermission(User::PERM_SA_USERS_DIR)
+        ) {
+            abort_unless(
+                $actor->hasPermission(User::PERM_COLLEGES)
+                    && ($user->college_id !== null || in_array($user->role, [User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR], true)),
+                403,
+                'Scoped to college accounts only.'
+            );
+        }
+
         $coverage = $user->subscriptionCoverage();
 
         $interviewSessions = InterviewSession::where('user_id', $user->id)

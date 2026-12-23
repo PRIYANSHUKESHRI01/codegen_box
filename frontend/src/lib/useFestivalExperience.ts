@@ -170,7 +170,6 @@ const PUBLIC_FESTIVAL_EXACT_ROUTES = new Set([
   "/login",
   "/signup",
   "/aptrun-staff",
-  "/mellow-internal",
   "/about",
   "/colleges",
   "/contact",

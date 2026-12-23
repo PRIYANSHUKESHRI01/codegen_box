@@ -27,6 +27,7 @@ interface VisitorsModalProps {
   initialPeriod?: string;
   onClose: () => void;
   onOpenPerson: (id: number) => void;
+  collegeScoped?: boolean;
 }
 
 const PERIODS: { id: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
@@ -46,7 +47,7 @@ const ROLES: { id: string; label: string }[] = [
   { id: "staff", label: "Staff" },
 ];
 
-export function VisitorsModal({ initialPeriod = "today", onClose, onOpenPerson }: VisitorsModalProps) {
+export function VisitorsModal({ initialPeriod = "today", onClose, onOpenPerson, collegeScoped = false }: VisitorsModalProps) {
   const [period, setPeriod] = useState(initialPeriod);
   const [role, setRole] = useState("all");
   const [search, setSearch] = useState("");
@@ -177,7 +178,7 @@ export function VisitorsModal({ initialPeriod = "today", onClose, onOpenPerson }
           {/* Filters Bar */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap gap-1">
-              {ROLES.map((r) => {
+              {(collegeScoped ? ROLES.filter((r) => r.id !== "staff") : ROLES).map((r) => {
                 const active = role === r.id;
                 return (
                   <button

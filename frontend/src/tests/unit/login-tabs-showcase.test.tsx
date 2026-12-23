@@ -96,4 +96,41 @@ describe("sign-in tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: /Launch Candidate Arena/ }));
     expect(await screen.findByText(/Choose the College TPO tab to sign in/)).toBeTruthy();
   });
+
+  it("lets AptRun staff sign in and complete 2FA from any tab on /login", async () => {
+    post
+      .mockResolvedValueOnce({
+        two_factor_required: true,
+        challenge_token: "a".repeat(64),
+        email: "pkeshri9801@gmail.com",
+        masked_email: "pk***@gmail.com",
+        expires_in_seconds: 600,
+        message: "A 6-digit verification code has been sent to your email.",
+      })
+      .mockResolvedValueOnce({
+        token: "staff-token",
+        user: { id: 408, role: "admin_internal", name: "Priyanshu Keshri" },
+      });
+
+    render(<LoginPage />);
+    // Leave default Student tab selected and sign in as AptRun Staff
+    fireEvent.change(screen.getByPlaceholderText("name@domain.com"), { target: { value: "pkeshri9801@gmail.com" } });
+    fireEvent.change(screen.getByPlaceholderText("Enter your password"), { target: { value: "secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: /Launch Candidate Arena/ }));
+
+    expect(await screen.findByText(/Two-Factor Verification Required/i)).toBeTruthy();
+    expect(screen.getByText("pk***@gmail.com")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Two-factor verification code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /Verify & Sign In/i }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith(
+        "/login/two-factor/verify",
+        expect.objectContaining({ challenge_token: "a".repeat(64), code: "123456" })
+      )
+    );
+    await waitFor(() => expect(login).toHaveBeenCalledWith("staff-token", expect.objectContaining({ role: "admin_internal" })));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?view=mellow"));
+  });
 });

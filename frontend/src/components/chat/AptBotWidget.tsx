@@ -534,7 +534,6 @@ export function AptBotWidget() {
   const isStaffOrAdminUser = Boolean(user && user.role !== "user");
   const isHiddenRoute =
     p.startsWith("/aptrun-staff") ||
-    p.startsWith("/mellow-internal") ||
     p.startsWith("/admin") ||
     p.startsWith("/superadmin") ||
     p.startsWith("/coordinator") ||

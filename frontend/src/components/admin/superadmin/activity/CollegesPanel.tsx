@@ -105,20 +105,22 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => { setStatus("all"); setPage(1); }}
           className={cn(
-            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
-            status === "all" ? "border-accent-primary/50" : "border-border-subtle hover:border-border-strong"
+            "group relative overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(79,70,229,0.24)]",
+            status === "all" ? "border-indigo-500/60 bg-indigo-500/[0.04]" : "border-border-subtle hover:border-indigo-500/40"
           )}
         >
           <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-text-muted">
             <span>Onboarded Campuses</span>
-            <Building2 className="h-3.5 w-3.5 text-accent-primary" aria-hidden />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 transition-transform duration-300 group-hover:scale-110">
+              <Building2 className="h-3.5 w-3.5" aria-hidden />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{all}</div>
+          <div className="mt-2 text-2xl font-black tabular-nums text-primary">{all}</div>
           <div className="mt-0.5 text-3xs text-text-secondary">
             {counts.no_tpo ? `${counts.no_tpo} awaiting TPO account` : "All have TPO assigned"}
           </div>
@@ -133,17 +135,19 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
             setPage(1);
           }}
           className={cn(
-            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
+            "group relative overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(245,158,11,0.24)]",
             status === "not_opened" || status === "tried" || status === "dormant"
-              ? "border-amber-500/50 bg-amber-500/[0.04]"
-              : "border-border-subtle hover:border-amber-500/40"
+              ? "border-amber-500/60 bg-amber-500/[0.05]"
+              : "border-border-subtle hover:border-amber-500/45"
           )}
         >
           <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
             <span>Needs Follow-Up Call</span>
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-300 transition-transform duration-300 group-hover:scale-110">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{needsFollowUpCount}</div>
+          <div className="mt-2 text-2xl font-black tabular-nums text-primary">{needsFollowUpCount}</div>
           <div className="mt-0.5 text-3xs text-text-secondary">
             {counts.not_opened ?? 0} unopened · {counts.tried ?? 0} no pwd · {counts.dormant ?? 0} quiet
           </div>
@@ -153,26 +157,30 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
           type="button"
           onClick={() => { setStatus("active"); setSort("recent"); setPage(1); }}
           className={cn(
-            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
-            status === "active" ? "border-emerald-500/50 bg-emerald-500/[0.04]" : "border-border-subtle hover:border-emerald-500/40"
+            "group relative overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(16,185,129,0.24)]",
+            status === "active" ? "border-emerald-500/60 bg-emerald-500/[0.05]" : "border-border-subtle hover:border-emerald-500/45"
           )}
         >
           <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
             <span>Actively Using</span>
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 transition-transform duration-300 group-hover:scale-110">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{activeCollegesCount}</div>
+          <div className="mt-2 text-2xl font-black tabular-nums text-primary">{activeCollegesCount}</div>
           <div className="mt-0.5 text-3xs text-text-secondary">
             {counts.password_set ? `${counts.password_set} set pwd (not signed in)` : "TPO actively logging in"}
           </div>
         </button>
 
-        <div className="rounded-panel border border-border-subtle bg-surface p-3.5 shadow-subtle">
+        <div className="group rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/35 hover:shadow-[0_18px_36px_-14px_rgba(16,185,129,0.2)]">
           <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-text-muted">
             <span>Online Right Now</span>
-            <Radio className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500 transition-transform duration-300 group-hover:scale-110">
+              <Radio className="h-3.5 w-3.5" aria-hidden />
+            </span>
           </div>
-          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{onlinePeopleOnPage}</div>
+          <div className="mt-2 text-2xl font-black tabular-nums text-primary">{onlinePeopleOnPage}</div>
           <div className="mt-0.5 text-3xs text-text-secondary">
             Across {onlineCollegesOnPage} campus{onlineCollegesOnPage === 1 ? "" : "es"} on this page
           </div>
@@ -287,7 +295,7 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
       {data.rows.length === 0 ? (
         <Empty>No college matches.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-panel border border-border-subtle bg-surface shadow-subtle">
+        <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_12px_32px_-16px_rgba(15,23,42,0.12)]">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-border-subtle bg-elevated/50">

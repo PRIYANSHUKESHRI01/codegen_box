@@ -71,7 +71,7 @@ class User extends Authenticatable
      * The tabs on the public /login page ("portals") and which accounts each one admits — what the visitor picked
      * is a promise about who they are, so the server holds them to it (see AuthController::login). A section
      * coordinator is college staff the TPO provisions, so they sign in through the College TPO tab. The 'staff'
-     * portal is the unlisted /mellow-internal page: it admits nobody of its own beyond the platform staff below.
+     * portal is the unlisted /aptrun-staff page: it admits nobody of its own beyond the platform staff below.
      */
     public const LOGIN_PORTALS = [
         'user' => [self::ROLE_USER],

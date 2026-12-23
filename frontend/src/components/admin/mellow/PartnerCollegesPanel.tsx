@@ -98,17 +98,54 @@ function writePrefs(prefs: { view: ViewMode; pageSize: number }) {
 }
 
 const SELECT =
-  "rounded-control border border-border-subtle bg-surface px-2.5 py-2 text-xs font-semibold text-primary outline-none transition-colors focus:border-accent-primary";
+  "rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs font-semibold text-primary outline-none transition-all focus:border-indigo-500";
 
-function Kpi({ icon: Icon, label, value, tone }: { icon: typeof Users; label: string; value: React.ReactNode; tone?: string }) {
+type KpiTone = "indigo" | "emerald" | "sky" | "amber";
+
+const KPI_TONE_STYLES: Record<KpiTone, { iconBg: string; hairline: string; hoverBorder: string; glow: string }> = {
+  indigo: {
+    iconBg: "border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+    hairline: "from-indigo-500 via-violet-500 to-indigo-400",
+    hoverBorder: "hover:border-indigo-500/45",
+    glow: "hover:shadow-[0_18px_36px_-14px_rgba(79,70,229,0.28)]",
+  },
+  emerald: {
+    iconBg: "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    hairline: "from-emerald-500 via-teal-500 to-cyan-400",
+    hoverBorder: "hover:border-emerald-500/45",
+    glow: "hover:shadow-[0_18px_36px_-14px_rgba(16,185,129,0.28)]",
+  },
+  sky: {
+    iconBg: "border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    hairline: "from-sky-500 via-blue-500 to-indigo-400",
+    hoverBorder: "hover:border-sky-500/45",
+    glow: "hover:shadow-[0_18px_36px_-14px_rgba(14,165,233,0.28)]",
+  },
+  amber: {
+    iconBg: "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    hairline: "from-amber-500 via-orange-500 to-amber-400",
+    hoverBorder: "hover:border-amber-500/45",
+    glow: "hover:shadow-[0_18px_36px_-14px_rgba(245,158,11,0.26)]",
+  },
+};
+
+function Kpi({ icon: Icon, label, value, tone, accent = "indigo" }: { icon: typeof Users; label: string; value: React.ReactNode; tone?: string; accent?: KpiTone }) {
+  const s = KPI_TONE_STYLES[accent];
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-panel border border-border-subtle bg-surface p-4 shadow-subtle">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
-        <Icon className="h-[18px] w-[18px]" aria-hidden />
+    <div
+      className={cn(
+        "group relative overflow-hidden flex min-w-0 items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 ease-out hover:-translate-y-1",
+        s.hoverBorder,
+        s.glow
+      )}
+    >
+      <div className={cn("pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r opacity-75 transition-opacity duration-300 group-hover:opacity-100", s.hairline)} />
+      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-110", s.iconBg)}>
+        <Icon className="h-[19px] w-[19px]" aria-hidden />
       </span>
       <div className="min-w-0">
-        <div className="truncate text-3xs font-semibold uppercase tracking-wider text-text-muted">{label}</div>
-        <div className={cn("tabular mt-0.5 text-xl font-black leading-none text-primary", tone)}>{value}</div>
+        <div className="truncate text-3xs font-bold uppercase tracking-wider text-text-muted">{label}</div>
+        <div className={cn("tabular mt-1 text-xl font-black leading-none text-primary", tone)}>{value}</div>
       </div>
     </div>
   );
@@ -311,9 +348,9 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
             <button
               type="button"
               onClick={onOpenActivityTracker}
-              className="flex shrink-0 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 py-2 text-xs font-bold text-primary shadow-subtle transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+              className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-500/30 bg-surface px-3.5 py-2 text-xs font-bold text-primary shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-500/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:shadow-md active:scale-[0.98]"
             >
-              <Activity className="h-3.5 w-3.5 text-accent-primary" />
+              <Activity className="h-3.5 w-3.5 text-indigo-500" />
               <span>College Activity Tracker</span>
             </button>
           )}
@@ -322,7 +359,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
             onClick={handleDownloadVerifiedReport}
             disabled={downloadingReport}
             title="Download official Verified AptRun College Activity & Tracking Report (PDF)"
-            className="flex shrink-0 items-center justify-center gap-1.5 rounded-control border border-accent-primary/35 bg-accent-primary/10 px-3 py-2 text-xs font-bold text-accent-primary shadow-subtle transition-colors hover:bg-accent-primary/20 disabled:opacity-50"
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-500/35 bg-gradient-to-r from-indigo-500/10 to-violet-500/10 px-3.5 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-300 shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-600 hover:to-violet-600 hover:text-white hover:shadow-[0_8px_20px_-6px_rgba(79,70,229,0.5)] active:scale-[0.98] disabled:opacity-50"
           >
             {downloadingReport ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck2 className="h-3.5 w-3.5" />}
             <span>Verified Activity Report</span>
@@ -357,15 +394,15 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Kpi icon={Building2} label="Affiliated Campuses" value={colleges.length} />
-        <Kpi icon={Users} label="Managed Candidates" value={totalStudents.toLocaleString()} />
-        <Kpi icon={TrendingUp} label="Avg Campus Placement" value={`${avgPlacement.toFixed(1)}%`} tone="text-status-success" />
-        <Kpi icon={ShieldCheck} label="Active TPO Accounts" value={`${activeTpos} / ${colleges.length}`} />
+      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+        <Kpi icon={Building2} label="Affiliated Campuses" value={colleges.length} accent="indigo" />
+        <Kpi icon={Users} label="Managed Candidates" value={totalStudents.toLocaleString()} accent="sky" />
+        <Kpi icon={TrendingUp} label="Avg Campus Placement" value={`${avgPlacement.toFixed(1)}%`} tone="text-emerald-600 dark:text-emerald-400" accent="emerald" />
+        <Kpi icon={ShieldCheck} label="Active TPO Accounts" value={`${activeTpos} / ${colleges.length}`} accent="amber" />
       </div>
 
       {colleges.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-3 rounded-2xl border border-border-subtle bg-surface/80 p-3.5 shadow-[0_8px_24px_-14px_rgba(15,23,42,0.1)] backdrop-blur-sm">
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <div className="relative min-w-0 lg:max-w-sm lg:flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
@@ -378,7 +415,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-control border border-border-subtle bg-surface py-2 pl-8 pr-3 text-xs text-primary outline-none transition-colors placeholder:text-text-muted focus:border-accent-primary"
+                className="w-full rounded-xl border border-border-subtle bg-surface py-2 pl-8 pr-3 text-xs text-primary outline-none transition-all placeholder:text-text-muted focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
               />
             </div>
 
@@ -435,7 +472,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
                 ))}
               </select>
 
-              <div role="group" aria-label="View" className="ml-auto flex overflow-hidden rounded-control border border-border-subtle bg-surface lg:ml-0">
+              <div role="group" aria-label="View" className="ml-auto flex overflow-hidden rounded-xl border border-border-subtle bg-elevated p-0.5 lg:ml-0">
                 {(
                   [
                     ["list", "List", Rows3],
@@ -447,7 +484,10 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
                     type="button"
                     aria-pressed={view === id}
                     onClick={() => changeView(id)}
-                    className={cn("inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition-colors", view === id ? "bg-accent-primary text-white" : "text-text-secondary hover:text-primary")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all",
+                      view === id ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs" : "text-text-secondary hover:text-primary"
+                    )}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden />
                     {label}
@@ -468,8 +508,10 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
                   setPage(1);
                 }}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-2xs font-bold transition-colors",
-                  filter === f.id ? "border-accent-primary bg-accent-primary text-white" : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-2xs font-bold transition-all duration-150",
+                  filter === f.id
+                    ? "border-indigo-600 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs"
+                    : "border-border-subtle bg-surface text-text-secondary hover:border-indigo-500/40 hover:text-primary"
                 )}
               >
                 {f.label}
@@ -477,7 +519,7 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
               </button>
             ))}
             {filtersActive && (
-              <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-2xs font-bold text-text-muted transition-colors hover:text-primary">
+              <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-2xs font-bold text-indigo-600 dark:text-indigo-400 transition-colors hover:underline">
                 <X className="h-3 w-3" aria-hidden />
                 Clear filters
               </button>

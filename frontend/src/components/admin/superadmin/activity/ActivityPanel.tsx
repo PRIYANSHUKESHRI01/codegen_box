@@ -37,14 +37,17 @@ export function ActivityPanel({
   initialCollegeId = null,
   readOnly = false,
   tpoOnly = false,
+  collegeScoped = false,
   onCollegeChange,
 }: {
   initialCollegeId?: number | null;
   readOnly?: boolean;
   tpoOnly?: boolean;
+  collegeScoped?: boolean;
   onCollegeChange?: (id: number | null) => void;
 }) {
-  const [view, setView] = useState<View>(initialCollegeId || tpoOnly ? "colleges" : "live");
+  const limitedScope = tpoOnly || collegeScoped;
+  const [view, setView] = useState<View>(initialCollegeId || limitedScope ? "colleges" : "live");
   const [collegeId, setCollegeId] = useState<number | null>(initialCollegeId);
   const [personId, setPersonId] = useState<number | null>(null);
 
@@ -53,7 +56,7 @@ export function ActivityPanel({
     if (initialCollegeId) setView("colleges");
   }, [initialCollegeId]);
 
-  const visibleViews = tpoOnly ? TPO_VIEWS : VIEWS;
+  const visibleViews = limitedScope ? TPO_VIEWS : VIEWS;
 
   const openCollege = (id: number) => {
     setCollegeId(id);
@@ -69,12 +72,16 @@ export function ActivityPanel({
 
   return (
     <div className="min-w-0 space-y-5">
-      {tpoOnly && (
+      {limitedScope && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2 font-semibold text-primary">
             <Eye className="h-4 w-4 text-indigo-500 shrink-0" />
-            <span>College &amp; TPO Activity Tracker</span>
-            <span className="hidden sm:inline font-normal text-text-muted">· Adoption, TPO logins, student activation &amp; follow-ups</span>
+            <span>{collegeScoped && !tpoOnly ? "College Live Activity & Adoption Tracker" : "College & TPO Activity Tracker"}</span>
+            <span className="hidden sm:inline font-normal text-text-muted">
+              {collegeScoped && !tpoOnly
+                ? "· Password setup, pages & scroll depth, CSV student imports, and live logins"
+                : "· Adoption, TPO logins, student activation & follow-ups"}
+            </span>
           </div>
           <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-3xs font-bold uppercase tracking-wider text-amber-500">
             Read-Only Scope
@@ -102,11 +109,11 @@ export function ActivityPanel({
         ))}
       </div>
 
-      {view === "live" && <LivePanel onOpenPerson={setPersonId} onOpenCollege={openCollege} tpoOnly={tpoOnly} />}
-      {!tpoOnly && view === "dropoff" && <BounceDropoffPanel />}
-      {view === "colleges" && (collegeId ? <CollegeDetail collegeId={collegeId} onBack={closeCollege} onOpenPerson={setPersonId} readOnly={readOnly || tpoOnly} /> : <CollegesPanel onOpenCollege={openCollege} readOnly={readOnly || tpoOnly} />)}
+      {view === "live" && <LivePanel onOpenPerson={setPersonId} onOpenCollege={openCollege} tpoOnly={tpoOnly} collegeScoped={collegeScoped} />}
+      {!limitedScope && view === "dropoff" && <BounceDropoffPanel />}
+      {view === "colleges" && (collegeId ? <CollegeDetail collegeId={collegeId} onBack={closeCollege} onOpenPerson={setPersonId} readOnly={readOnly || limitedScope} /> : <CollegesPanel onOpenCollege={openCollege} readOnly={readOnly || limitedScope} />)}
       {view === "signins" && <SignInsPanel onOpenPerson={setPersonId} onOpenCollege={openCollege} />}
-      {!tpoOnly && view === "patterns" && <PatternsPanel />}
+      {!limitedScope && view === "patterns" && <PatternsPanel />}
 
       {personId !== null && <PersonDrawer userId={personId} onClose={() => setPersonId(null)} />}
     </div>

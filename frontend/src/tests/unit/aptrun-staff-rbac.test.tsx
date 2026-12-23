@@ -43,8 +43,13 @@ vi.mock("@/components/admin/superadmin/TrafficPulseBar", () => ({ TrafficPulseBa
 vi.mock("@/components/admin/superadmin/PlatformUsageTimelineGraph", () => ({ PlatformUsageTimelineGraph: () => <div data-testid="sa-usage-graph" /> }));
 vi.mock("@/components/admin/superadmin/PlatformUsageAnalytics", () => ({ PlatformUsageAnalytics: () => <div data-testid="sa-usage-analytics" /> }));
 vi.mock("@/components/admin/superadmin/activity/ActivityPanel", () => ({
-  ActivityPanel: ({ readOnly, tpoOnly }: { readOnly?: boolean; tpoOnly?: boolean }) => (
-    <div data-testid="sa-activity" data-readonly={String(Boolean(readOnly))} data-tpo-only={String(Boolean(tpoOnly))} />
+  ActivityPanel: ({ readOnly, tpoOnly, collegeScoped }: { readOnly?: boolean; tpoOnly?: boolean; collegeScoped?: boolean }) => (
+    <div
+      data-testid="sa-activity"
+      data-readonly={String(Boolean(readOnly))}
+      data-tpo-only={String(Boolean(tpoOnly))}
+      data-college-scoped={String(Boolean(collegeScoped))}
+    />
   ),
 }));
 vi.mock("@/components/admin/vault/VaultAiResultsList", () => ({ VaultAiResultsList: () => <div data-testid="sa-vault-ai" /> }));
@@ -197,7 +202,8 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
 
     render(<AptRunStaffWorkspace user={analyst} isSuperadmin={false} triggerToast={vi.fn()} />);
 
-    expect(screen.getByText(/Read-Only Observer Mode/i)).toBeTruthy();
+    expect(screen.getByText(/Read-Only Portal/i)).toBeTruthy();
+    expect(screen.queryByText(/Strict Read-Only Account/i)).toBeNull();
     expect(screen.getByText(/0 ops · 3 superadmin insights/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Data & Usage Graphs/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Live Activity/i })).toBeTruthy();
@@ -365,11 +371,30 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
     fireEvent.click(screen.getByRole("button", { name: /Partner Colleges & TPOs/i }));
     const collegesPanel = await screen.findByTestId("ops-colleges");
     expect(collegesPanel.getAttribute("data-readonly")).toBe("true");
-    expect(screen.getByText(/Read-Only Section/i)).toBeTruthy();
+    expect(screen.getByText(/Read-Only Portal/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Platform Users/i }));
     const usersPanel = await screen.findByTestId("ops-users");
     expect(usersPanel.getAttribute("data-readonly")).toBe("false");
-    expect(screen.queryByText(/Read-Only Section/i)).toBeNull();
+    expect(screen.queryByText(/Read-Only Portal/i)).toBeNull();
+  });
+
+  it("automatically grants read-only College Live Activity tab when staff has colleges permission", async () => {
+    const collegeViewer: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["colleges", "placements"],
+      is_read_only_staff: true,
+    };
+
+    render(<AptRunStaffWorkspace user={collegeViewer} isSuperadmin={false} triggerToast={vi.fn()} />);
+
+    const activityTab = screen.getByRole("button", { name: /College Live Activity/i });
+    expect(activityTab).toBeTruthy();
+
+    fireEvent.click(activityTab);
+    const panel = await screen.findByTestId("sa-activity");
+    expect(panel.getAttribute("data-readonly")).toBe("true");
+    expect(panel.getAttribute("data-tpo-only")).toBe("false");
+    expect(panel.getAttribute("data-college-scoped")).toBe("true");
   });
 });

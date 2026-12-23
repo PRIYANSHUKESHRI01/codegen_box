@@ -44,11 +44,12 @@ function KpiCard({
   sub?: string;
 }) {
   return (
-    <div className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex flex-col justify-between hover:border-accent-primary/30 transition-colors">
+    <div className="group relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] border border-border-subtle shadow-[0_10px_28px_-16px_rgba(15,23,42,0.14)] flex flex-col justify-between transition-all duration-300 ease-out hover:-translate-y-1 hover:border-indigo-500/40 hover:shadow-[0_18px_36px_-14px_rgba(79,70,229,0.26)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/60 via-violet-500/60 to-cyan-500/60 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       <div className="flex items-center justify-between">
-        <span className="text-2xs font-semibold text-text-muted uppercase tracking-wider">{label}</span>
-        <div className={`w-7 h-7 rounded-control flex items-center justify-center ${accent}`}>
-          <Icon className="w-3.5 h-3.5" />
+        <span className="text-2xs font-bold text-text-muted uppercase tracking-wider">{label}</span>
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shadow-xs transition-transform duration-300 group-hover:scale-110 ${accent}`}>
+          <Icon className="w-4 h-4" />
         </div>
       </div>
       <div className="mt-3">
@@ -82,7 +83,7 @@ const QUICK_LINKS: QuickLinkDef[] = [
   { label: "Vault", href: "/admin/vault", icon: Award, anyPerms: ["vault"] },
   { label: "My Customers", href: "/admin/customers", icon: UserSearch, anyPerms: ["customers"] },
   { label: "Data & Usage Graphs", href: "/admin?view=mellow&tab=platform_usage", icon: BarChart3, anyPerms: ["sa_analytics"] },
-  { label: "TPO Live Activity", href: "/admin?view=mellow&tab=tpo_activity", icon: Building2, anyPerms: ["sa_tpo_activity"] },
+  { label: "College & TPO Live Activity", href: "/admin?view=mellow&tab=tpo_activity", icon: Building2, anyPerms: ["sa_tpo_activity", "colleges"] },
 ];
 
 /**
@@ -143,10 +144,10 @@ export function OpsOverviewPanel({ user, isSuperadmin = false }: { user?: AuthUs
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-3">
+        <section className="p-5 rounded-2xl bg-gradient-to-br from-surface via-surface to-amber-500/[0.03] border border-border-subtle shadow-[0_12px_30px_-16px_rgba(15,23,42,0.12)] space-y-3 transition-all duration-300 hover:border-amber-500/30 hover:shadow-[0_16px_38px_-16px_rgba(245,158,11,0.18)]">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-status-warning" />
-            <h2 className="text-sm font-bold text-primary">Colleges Renewing Soon</h2>
+            <h2 className="text-sm font-extrabold text-primary">Colleges Renewing Soon</h2>
           </div>
           {overview.colleges_renewing_soon.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-status-success py-2">
@@ -156,7 +157,7 @@ export function OpsOverviewPanel({ user, isSuperadmin = false }: { user?: AuthUs
           ) : (
             <div className="space-y-2">
               {overview.colleges_renewing_soon.map((c) => (
-                <div key={c.id} className="flex items-center justify-between p-2.5 rounded-control bg-elevated/60 border border-border-subtle text-xs">
+                <div key={c.id} className="flex items-center justify-between p-2.5 rounded-xl bg-elevated/60 border border-border-subtle text-xs transition-all duration-200 hover:border-amber-500/30 hover:bg-surface-hover">
                   <span className="font-semibold text-primary">{c.name}</span>
                   <span className={c.days_remaining <= 3 ? "text-status-danger font-bold font-mono" : "text-status-warning font-bold font-mono"}>
                     {c.days_remaining}d left
@@ -167,14 +168,14 @@ export function OpsOverviewPanel({ user, isSuperadmin = false }: { user?: AuthUs
           )}
         </section>
 
-        <section className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-3">
-          <h2 className="text-sm font-bold text-primary">Your Accessible Sections</h2>
+        <section className="p-5 rounded-2xl bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] border border-border-subtle shadow-[0_12px_30px_-16px_rgba(15,23,42,0.12)] space-y-3 transition-all duration-300 hover:border-indigo-500/30 hover:shadow-[0_16px_38px_-16px_rgba(79,70,229,0.2)]">
+          <h2 className="text-sm font-extrabold text-primary">Your Accessible Sections</h2>
           {visibleLinks.length === 0 ? (
             <p className="text-xs text-text-muted py-2">
               No operational or insight sections have been assigned to your account yet.
             </p>
           ) : (
-            <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               {visibleLinks.map((link) => {
                 const Icon = link.icon;
                 const canEdit = isSuperadmin || !user || link.anyPerms.some((p) => userCanEdit(user, p));
@@ -182,10 +183,12 @@ export function OpsOverviewPanel({ user, isSuperadmin = false }: { user?: AuthUs
                   <Link
                     key={link.label}
                     href={link.href}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-control bg-elevated/60 border border-border-subtle hover:border-accent-primary/40 hover:bg-surface-hover transition-all group"
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-elevated/60 border border-border-subtle hover:-translate-y-0.5 hover:border-indigo-500/45 hover:bg-surface-hover hover:shadow-sm transition-all duration-200 group"
                   >
                     <span className="flex items-center gap-2.5 text-xs font-semibold text-text-secondary group-hover:text-primary transition-colors min-w-0">
-                      <Icon className="w-4 h-4 text-accent-primary shrink-0" />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500 transition-transform duration-200 group-hover:scale-105">
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
                       <span className="truncate">{link.label}</span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
@@ -194,15 +197,15 @@ export function OpsOverviewPanel({ user, isSuperadmin = false }: { user?: AuthUs
                           className={cn(
                             "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-bold",
                             canEdit
-                              ? "bg-accent-primary/10 text-accent-primary"
-                              : "bg-amber-500/10 text-amber-500"
+                              ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                           )}
                         >
                           {canEdit ? <Pencil className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
                           {canEdit ? "Read & Edit" : "Read Only"}
                         </span>
                       )}
-                      <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent-primary group-hover:translate-x-0.5 transition-all" />
+                      <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-indigo-500 group-hover:translate-x-1 transition-all duration-200" />
                     </span>
                   </Link>
                 );

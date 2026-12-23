@@ -70,6 +70,12 @@ class ActivityAnalytics
         };
     }
 
+    /** Restricts a query to college-affiliated accounts (`college_id IS NOT NULL`) when college-scoped staff view activity. */
+    private function collegeOnlyScope($query, bool $collegeOnly, string $column = 'college_id')
+    {
+        return $collegeOnly ? $query->whereNotNull($column) : $query;
+    }
+
     // ------------------------------------------------------------------- pulse
 
     /**
@@ -77,24 +83,30 @@ class ActivityAnalytics
      *
      * @return array<string, mixed>
      */
-    public function pulse(?string $role = null): array
+    public function pulse(?string $role = null, bool $collegeOnly = false): array
     {
         $now = Carbon::now();
         $today = $this->today();
         $tz = $this->timezone();
         $todayStart = $this->dayStart();
 
-        $online = $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $this->onlineSince()), $role);
+        $online = $this->collegeOnlyScope(
+            $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $this->onlineSince()), $role),
+            $collegeOnly
+        );
         $onlineByRole = (clone $online)->selectRaw('role, COUNT(DISTINCT user_id) as n')->groupBy('role')->pluck('n', 'role')->map(fn ($n) => (int) $n)->all();
 
-        $distinctDays = function (string $from, ?string $to, Carbon $fromInstant, ?Carbon $toInstant = null) use ($role): int {
-            $activityIds = $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role)
+        $distinctDays = function (string $from, ?string $to, Carbon $fromInstant, ?Carbon $toInstant = null) use ($role, $collegeOnly): int {
+            $activityIds = $this->collegeOnlyScope(
+                $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role),
+                $collegeOnly
+            )
                 ->when($to !== null, fn ($q) => $q->where('day', '<=', $to))
                 ->distinct()
                 ->pluck('user_id')
                 ->all();
 
-            $directUserIds = $this->directUserIdsForRange($fromInstant, $toInstant, $role);
+            $directUserIds = $this->directUserIdsForRange($fromInstant, $toInstant, $role, $collegeOnly);
 
             return count(array_unique(array_merge($activityIds, $directUserIds)));
         };
@@ -106,13 +118,19 @@ class ActivityAnalytics
         $sevenDaysDate = Carbon::now($tz)->subDays(6);
         $thirtyDaysDate = Carbon::now($tz)->subDays(29);
 
-        $events = fn (string $event) => AuthEvent::query()->where('event', $event)->where('created_at', '>=', $todayStart);
-        $sessionsToday = $this->roleScope(ActivityVisit::query()->where('started_at', '>=', $todayStart), $role);
+        $events = fn (string $event) => $this->collegeOnlyScope(
+            AuthEvent::query()->where('event', $event)->where('created_at', '>=', $todayStart),
+            $collegeOnly
+        );
+        $sessionsToday = $this->collegeOnlyScope(
+            $this->roleScope(ActivityVisit::query()->where('started_at', '>=', $todayStart), $role),
+            $collegeOnly
+        );
 
         $loginEventsToday = $this->roleScope($events(AuthEvent::LOGIN), $role);
         $authLoginCount = (clone $loginEventsToday)->count();
         $loggedInUserIdsToday = (clone $loginEventsToday)->whereNotNull('user_id')->distinct()->pluck('user_id')->all();
-        $extraDirectSignIns = $this->directSignInUserCountToday($todayStart, $role, $loggedInUserIdsToday);
+        $extraDirectSignIns = $this->directSignInUserCountToday($todayStart, $role, $loggedInUserIdsToday, $collegeOnly);
 
         $sections = (clone $online)->whereNotNull('current_section')
             ->selectRaw('current_section as section, COUNT(DISTINCT user_id) as n')->groupBy('current_section')->orderByDesc('n')->limit(8)->get()
@@ -131,7 +149,10 @@ class ActivityAnalytics
                 'window_seconds' => (int) config('activity.online_window_seconds', 150),
             ],
             'active' => [
-                'last_15_minutes' => $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $now->copy()->subMinutes(15)), $role)->distinct()->count('user_id'),
+                'last_15_minutes' => $this->collegeOnlyScope(
+                    $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $now->copy()->subMinutes(15)), $role),
+                    $collegeOnly
+                )->distinct()->count('user_id'),
                 'today' => $distinctDays($today, $today, $todayStart),
                 'yesterday' => $distinctDays($yesterday, $yesterday, $this->dayStart($yesterdayDate), $todayStart),
                 'this_week' => $distinctDays($monday, null, $this->dayStart($mondayDate)),
@@ -160,10 +181,11 @@ class ActivityAnalytics
      *
      * @return list<int>
      */
-    private function directUserIdsForRange(Carbon $from, ?Carbon $to, ?string $role): array
+    private function directUserIdsForRange(Carbon $from, ?Carbon $to, ?string $role, bool $collegeOnly = false): array
     {
         $query = User::query()->where('role', '!=', User::ROLE_SUPERADMIN);
         $this->roleScope($query, $role, 'role');
+        $this->collegeOnlyScope($query, $collegeOnly, 'college_id');
 
         $query->where(function ($q) use ($from, $to) {
             $q->where(function ($created) use ($from, $to) {
@@ -197,13 +219,14 @@ class ActivityAnalytics
      *
      * @param  list<int>  $excludeIds
      */
-    private function directSignInUserCountToday(Carbon $todayStart, ?string $role, array $excludeIds): int
+    private function directSignInUserCountToday(Carbon $todayStart, ?string $role, array $excludeIds, bool $collegeOnly = false): int
     {
         $query = User::query()
             ->where('role', '!=', User::ROLE_SUPERADMIN)
             ->when($excludeIds !== [], fn ($q) => $q->whereNotIn('id', $excludeIds));
 
         $this->roleScope($query, $role, 'role');
+        $this->collegeOnlyScope($query, $collegeOnly, 'college_id');
 
         $query->where(function ($q) use ($todayStart) {
             $q->where(function ($created) use ($todayStart) {
@@ -230,13 +253,16 @@ class ActivityAnalytics
      *
      * @return list<array{hour: string, label: string, users: int}>
      */
-    public function hourly(?string $role = null): array
+    public function hourly(?string $role = null, bool $collegeOnly = false): array
     {
         $tz = $this->timezone();
         $end = Carbon::now($tz)->startOfHour()->addHour();
         $start = $end->copy()->subHours(24);
 
-        $visits = $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $start->copy()->setTimezone(config('app.timezone'))), $role)
+        $visits = $this->collegeOnlyScope(
+            $this->roleScope(ActivityVisit::query()->where('last_seen_at', '>=', $start->copy()->setTimezone(config('app.timezone'))), $role),
+            $collegeOnly
+        )
             ->limit(30000)->get(['user_id', 'started_at', 'last_seen_at']);
 
         $out = [];
@@ -255,12 +281,15 @@ class ActivityAnalytics
      *
      * @return list<array<string, mixed>>
      */
-    public function daily(int $days = 30, ?string $role = null, ?int $collegeId = null): array
+    public function daily(int $days = 30, ?string $role = null, ?int $collegeId = null, bool $collegeOnly = false): array
     {
         $days = max(1, min($days, 120));
         $from = Carbon::now($this->timezone())->subDays($days - 1)->toDateString();
 
-        $rows = $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role)
+        $rows = $this->collegeOnlyScope(
+            $this->roleScope(UserActivityDay::query()->where('day', '>=', $from), $role),
+            $collegeOnly
+        )
             ->when($collegeId !== null, fn ($q) => $q->where('college_id', $collegeId))
             ->selectRaw("day, COUNT(*) as users, SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) as students, SUM(visits) as visits, SUM(active_seconds) as seconds")
             ->groupBy('day')->get()->keyBy(fn ($r) => Carbon::parse($r->day)->toDateString());
@@ -286,7 +315,7 @@ class ActivityAnalytics
      *
      * @return list<array{week: string, users: int, current: bool}>
      */
-    public function weekly(int $weeks = 8, ?string $role = null): array
+    public function weekly(int $weeks = 8, ?string $role = null, bool $collegeOnly = false): array
     {
         $tz = $this->timezone();
         $out = [];
@@ -295,7 +324,10 @@ class ActivityAnalytics
             $monday = Carbon::now($tz)->startOfWeek(Carbon::MONDAY)->subWeeks($i);
             $out[] = [
                 'week' => $monday->toDateString(),
-                'users' => $this->roleScope(UserActivityDay::query()->where('day', '>=', $monday->toDateString())->where('day', '<=', $monday->copy()->addDays(6)->toDateString()), $role)->distinct()->count('user_id'),
+                'users' => $this->collegeOnlyScope(
+                    $this->roleScope(UserActivityDay::query()->where('day', '>=', $monday->toDateString())->where('day', '<=', $monday->copy()->addDays(6)->toDateString()), $role),
+                    $collegeOnly
+                )->distinct()->count('user_id'),
                 'current' => $i === 0,
             ];
         }
@@ -609,12 +641,13 @@ class ActivityAnalytics
      *
      * @return array{total: int, rows: list<array<string, mixed>>}
      */
-    public function online(?string $role = null, ?int $collegeId = null, ?string $search = null, int $limit = 100): array
+    public function online(?string $role = null, ?int $collegeId = null, ?string $search = null, int $limit = 100, bool $collegeOnly = false): array
     {
         $query = ActivityVisit::query()
             ->join('users as u', 'u.id', '=', 'activity_visits.user_id')
             ->leftJoin('colleges as c', 'c.id', '=', 'activity_visits.college_id')
             ->where('activity_visits.last_seen_at', '>=', $this->onlineSince())
+            ->when($collegeOnly, fn ($q) => $q->whereNotNull('activity_visits.college_id'))
             ->when($collegeId !== null, fn ($q) => $q->where('activity_visits.college_id', $collegeId))
             ->when($search !== null && $search !== '', function ($q) use ($search) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
@@ -657,11 +690,12 @@ class ActivityAnalytics
      *
      * @return array{total: int, page: int, per_page: int, rows: list<array<string, mixed>>}
      */
-    public function signIns(?string $event = null, ?int $collegeId = null, ?string $search = null, int $page = 1, int $perPage = 40, ?string $role = null): array
+    public function signIns(?string $event = null, ?int $collegeId = null, ?string $search = null, int $page = 1, int $perPage = 40, ?string $role = null, bool $collegeOnly = false): array
     {
         $query = AuthEvent::query()
             ->leftJoin('users as u', 'u.id', '=', 'auth_events.user_id')
             ->leftJoin('colleges as c', 'c.id', '=', 'auth_events.college_id')
+            ->when($collegeOnly, fn ($q) => $q->whereNotNull('auth_events.college_id'))
             ->when($event !== null && $event !== '' && $event !== 'all', fn ($q) => $q->where('auth_events.event', $event))
             ->when($collegeId !== null, fn ($q) => $q->where('auth_events.college_id', $collegeId))
             ->when($search !== null && $search !== '', function ($q) use ($search) {

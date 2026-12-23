@@ -642,22 +642,13 @@ export function DashboardSidebar({
       const filteredOpsSections = mellowOpsSections
         .map((section) => ({
           ...section,
-          items: section.items
-            .filter((item) => {
-              const reqPerm = PERM_BY_HREF[item.href];
-              if (reqPerm === undefined || reqPerm === null) return true;
-              return Array.isArray(reqPerm)
-                ? reqPerm.some((p) => userHasPermission(storedUser ?? null, p))
-                : userHasPermission(storedUser ?? null, reqPerm);
-            })
-            .map((item) => {
-              const reqPerm = PERM_BY_HREF[item.href];
-              if (!reqPerm) return item;
-              const canEditAny = Array.isArray(reqPerm)
-                ? reqPerm.some((p) => userCanEdit(storedUser ?? null, p))
-                : userCanEdit(storedUser ?? null, reqPerm);
-              return canEditAny ? item : { ...item, readOnlyChip: true };
-            }),
+          items: section.items.filter((item) => {
+            const reqPerm = PERM_BY_HREF[item.href];
+            if (reqPerm === undefined || reqPerm === null) return true;
+            return Array.isArray(reqPerm)
+              ? reqPerm.some((p) => userHasPermission(storedUser ?? null, p))
+              : userHasPermission(storedUser ?? null, reqPerm);
+          }),
         }))
         .filter((section) => section.items.length > 0);
 
@@ -668,8 +659,14 @@ export function DashboardSidebar({
       if (userHasPermission(storedUser ?? null, "sa_activity")) {
         insightItems.push({ label: "Live Activity", href: "/admin?view=mellow&tab=activity", icon: Activity, badge: "Live", badgeTone: "live" });
       }
-      if (userHasPermission(storedUser ?? null, "sa_tpo_activity")) {
-        insightItems.push({ label: "TPO Live Activity", href: "/admin?view=mellow&tab=tpo_activity", icon: Building2, badge: "Live", badgeTone: "live" });
+      if (userHasPermission(storedUser ?? null, "sa_tpo_activity") || userHasPermission(storedUser ?? null, "colleges")) {
+        insightItems.push({
+          label: userHasPermission(storedUser ?? null, "sa_tpo_activity") ? "TPO Live Activity" : "College Live Activity",
+          href: "/admin?view=mellow&tab=tpo_activity",
+          icon: Building2,
+          badge: "Live",
+          badgeTone: "live",
+        });
       }
       if (
         userHasPermission(storedUser ?? null, "sa_analytics") ||
@@ -956,7 +953,7 @@ export function DashboardSidebar({
         : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
       name: "Priya Sundaram",
       email: "priya@mellow.ai",
-      subtext: storedUser?.is_read_only_staff ? "Read-Only Observer" : "Operations Console",
+      subtext: storedUser?.is_read_only_staff ? "Read-Only Portal" : "Operations Console",
     },
     admin_tpo: {
       label: "College TPO",
@@ -1377,16 +1374,6 @@ export function DashboardSidebar({
                                 )}
                                 {item.badgeTone === "priority" && <Star aria-hidden className="h-2.5 w-2.5 fill-amber-300 text-amber-300" />}
                                 {item.badge}
-                              </span>
-                            )}
-
-                            {item.readOnlyChip && !item.locked && (
-                              <span
-                                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-[3px] text-3xs font-bold leading-none text-amber-300"
-                                title="Read-Only access"
-                              >
-                                <Lock aria-hidden className="h-2.5 w-2.5" />
-                                <span className="sr-only">Read-only</span>
                               </span>
                             )}
 

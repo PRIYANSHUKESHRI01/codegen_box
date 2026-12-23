@@ -240,8 +240,7 @@ export function resolvePostLoginRoute(role: Role, rawRedirect?: string | null): 
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/signup" ||
-    pathname === "/aptrun-staff" ||
-    pathname === "/mellow-internal"
+    pathname === "/aptrun-staff"
   ) {
     return fallback;
   }

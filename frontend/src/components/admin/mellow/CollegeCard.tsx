@@ -63,7 +63,7 @@ export function CollegeCard({ college, catalog, actions, readOnly = false, onVie
   };
 
   return (
-    <article className="flex min-w-0 flex-col rounded-panel border border-border-subtle bg-surface shadow-subtle transition-colors hover:border-accent-primary/40" data-testid="college-card">
+    <article className="group flex min-w-0 flex-col rounded-2xl border border-border-subtle bg-surface shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-indigo-500/45 hover:shadow-[0_18px_38px_-16px_rgba(79,70,229,0.24)]" data-testid="college-card">
       <header className="flex items-start gap-3 p-4 pb-3">
         <HpCompanyLogo name={college.name} size="md" />
         <div className="min-w-0 flex-1">
@@ -128,9 +128,9 @@ export function CollegeCard({ college, catalog, actions, readOnly = false, onVie
             onClick={() => onViewActivity(Number(college.id))}
             title={`View ${college.name} activity`}
             aria-label={`View activity for ${college.name}`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-control border border-border-subtle bg-surface px-2 py-1 text-3xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-3xs font-bold text-indigo-600 dark:text-indigo-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-sm active:scale-[0.98]"
           >
-            <Activity className="h-3 w-3 text-accent-primary" aria-hidden />
+            <Activity className="h-3 w-3" aria-hidden />
             <span>Activity</span>
           </button>
         )}

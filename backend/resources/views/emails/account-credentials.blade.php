@@ -54,7 +54,8 @@
                                 $loginPath = match ($user->role) {
                                     'admin_tpo', 'section_coordinator' => '/login?portal=tpo',
                                     'admin_company' => '/login?portal=company',
-                                    'superadmin', 'admin_internal', 'admin_marketing' => '/mellow-internal',
+                                    'superadmin' => '/aptrun-staff',
+                                    'admin_internal', 'admin_marketing' => '/login',
                                     default => '/login?portal=student',
                                 };
                             @endphp

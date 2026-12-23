@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Fingerprint,
   KeyRound,
+  ArrowLeft,
 } from "lucide-react";
 import { AuthChrome } from "@/components/auth/AuthChrome";
 import { LoginShowcase } from "@/components/auth/LoginShowcase";
@@ -34,7 +35,7 @@ import { collectLoginTelemetry } from "@/lib/device/loginTelemetry";
 // The three real customer-facing account types — every one of them is
 // something a real visitor could plausibly land on this page needing.
 // Superadmin/Mellow-staff are NEVER presented here, in dev or production —
-// see /mellow-internal, a separate unlisted route. Keeping that boundary on
+// see /aptrun-staff, a separate unlisted route. Keeping that boundary on
 // this page too (not just in prod) means there's exactly one login surface
 // to ever audit for "does this leak an internal credential."
 type LoginRole = "user" | "admin_tpo" | "admin_company";
@@ -169,6 +170,24 @@ const staggerContainer = {
   show: { transition: { staggerChildren: 0.06, delayChildren: 0.1 } },
 };
 
+interface TwoFactorPrompt {
+  challenge_token: string;
+  masked_email: string;
+  expires_in_seconds: number;
+}
+
+type LoginResponse =
+  | { user: AuthUser; token: string }
+  | { must_change_password: true; email: string; message: string }
+  | {
+      two_factor_required: true;
+      challenge_token: string;
+      email: string;
+      masked_email: string;
+      expires_in_seconds: number;
+      message: string;
+    };
+
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
@@ -183,6 +202,16 @@ export default function LoginPage() {
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forcePasswordResetEmail, setForcePasswordResetEmail] = useState<string | null>(null);
   const [redirectAfterLogin, setRedirectAfterLogin] = useState<string | null>(null);
+  const [twoFactor, setTwoFactor] = useState<TwoFactorPrompt | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendInfo, setResendInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   // Sent here because the server ended the session (the account was blocked, or signed out of every device):
   // say why, in the same banner a failed sign-in uses. Also capture any deep-link `?redirect=...` target
@@ -230,16 +259,32 @@ export default function LoginPage() {
     }
   };
 
+  const completeLogin = (token: string, user: AuthUser) => {
+    const role = user.role;
+    if (!PLATFORM_STAFF_ROLES.includes(role) && !activeTab.admits.includes(role)) {
+      const own = VISIBLE_TABS.find((tab) => tab.admits.includes(role));
+      setError(
+        own
+          ? `This is a ${own.label} account. Choose the ${own.label} tab to sign in.`
+          : "Sign-in for this account type isn't available on this page right now."
+      );
+      setLoading(false);
+      return;
+    }
+
+    login(token, user);
+    router.push(resolvePostLoginRoute(user.role, redirectAfterLogin ?? readRedirectParam()));
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResendInfo(null);
     setLoading(true);
 
     try {
       const deviceTelemetry = await collectLoginTelemetry();
-      const res = await api.post<
-        { user: AuthUser; token: string } | { must_change_password: true; email: string; message: string }
-      >("/login", {
+      const res = await api.post<LoginResponse>("/login", {
         email,
         password,
         portal: selectedRole,
@@ -257,24 +302,60 @@ export default function LoginPage() {
         return;
       }
 
-      // The server already refuses a wrong-tab sign-in; this is the same rule held on this side too, so the page
-      // never lets someone in through a tab that isn't theirs even if it is talking to an older server.
-      const role = res.user.role;
-      if (!PLATFORM_STAFF_ROLES.includes(role) && !activeTab.admits.includes(role)) {
-        const own = VISIBLE_TABS.find((tab) => tab.admits.includes(role));
-        setError(
-          own
-            ? `This is a ${own.label} account. Choose the ${own.label} tab to sign in.`
-            : "Sign-in for this account type isn't available on this page right now."
-        );
+      if ("two_factor_required" in res) {
+        setTwoFactor({
+          challenge_token: res.challenge_token,
+          masked_email: res.masked_email,
+          expires_in_seconds: res.expires_in_seconds,
+        });
+        setOtpCode("");
+        setResendCooldown(30);
         setLoading(false);
         return;
       }
 
-      login(res.token, res.user);
-      router.push(resolvePostLoginRoute(res.user.role, redirectAfterLogin ?? readRedirectParam()));
+      completeLogin(res.token, res.user);
     } catch (err) {
       setError(err instanceof ApiError ? offerableMessage(err.message) : "Unable to sign in. Please try again.");
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactor) return;
+    setError(null);
+    setResendInfo(null);
+    setLoading(true);
+
+    try {
+      const deviceTelemetry = await collectLoginTelemetry();
+      const res = await api.post<{ user: AuthUser; token: string }>("/login/two-factor/verify", {
+        challenge_token: twoFactor.challenge_token,
+        code: otpCode.trim(),
+        ...(deviceTelemetry ? { device_telemetry: deviceTelemetry } : {}),
+      });
+      completeLogin(res.token, res.user);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Verification failed. Please check the 6-digit code.");
+      setLoading(false);
+    }
+  };
+
+  const handleResendTwoFactor = async () => {
+    if (!twoFactor || resendCooldown > 0 || loading) return;
+    setError(null);
+    setResendInfo(null);
+    setLoading(true);
+    try {
+      const res = await api.post<{ masked_email: string; message: string }>("/login/two-factor/resend", {
+        challenge_token: twoFactor.challenge_token,
+      });
+      setResendInfo(res.message || `New verification code sent to ${res.masked_email}.`);
+      setResendCooldown(30);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not resend verification code.");
+    } finally {
       setLoading(false);
     }
   };
@@ -364,8 +445,8 @@ export default function LoginPage() {
                 </AnimatePresence>
               </div>
 
-              {/* 1. Account Role Selector Tabs — sliding pill indicator,
-                  tinted to whichever role is active */}
+              {/* 1. Account Role Selector Tabs — hidden during 2FA verification */}
+              {!twoFactor && (
               <div className={cn("relative p-1 rounded-control bg-elevated border border-border-subtle grid gap-1", TAB_GRID[VISIBLE_TABS.length] ?? "grid-cols-3")}>
                 {VISIBLE_TABS.map((tab) => {
                   const isActive = selectedRole === tab.id;
@@ -415,8 +496,86 @@ export default function LoginPage() {
                   );
                 })}
               </div>
+              )}
 
-              {/* Login Form */}
+              {/* Login Form or Two-Factor Verification */}
+              {twoFactor ? (
+                <form onSubmit={handleVerifyTwoFactor} className="space-y-4 text-sm">
+                  <div className="flex items-start gap-3 rounded-control border border-indigo-500/25 bg-indigo-500/[0.06] p-3">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo-500/15 text-indigo-500">
+                      <ShieldCheck className="h-4 w-4" aria-hidden />
+                    </span>
+                    <div className="space-y-0.5 text-xs">
+                      <p className="font-bold text-primary">Two-Factor Verification Required</p>
+                      <p className="text-text-secondary leading-relaxed">
+                        Enter the 6-digit verification code sent to <strong>{twoFactor.masked_email}</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  <FormField label="6-Digit Verification Code *" icon={KeyRound}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="000000"
+                      aria-label="Two-factor verification code"
+                      className={cn(authInputClass, "pl-9 pr-3 font-mono tracking-[0.25em] text-base")}
+                      autoFocus
+                    />
+                  </FormField>
+
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTwoFactor(null);
+                        setOtpCode("");
+                        setError(null);
+                        setResendInfo(null);
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-text-muted hover:text-primary transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" /> Use another account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResendTwoFactor}
+                      disabled={resendCooldown > 0 || loading}
+                      className="font-bold text-accent-primary hover:underline disabled:opacity-50"
+                    >
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                    </button>
+                  </div>
+
+                  {resendInfo && (
+                    <div className="p-2.5 rounded-control bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                      {resendInfo}
+                    </div>
+                  )}
+
+                  <AnimatePresence>
+                    {error && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="p-3 rounded-control bg-status-danger/10 border border-status-danger/30 text-xs text-status-danger font-semibold">
+                          {error}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <AuthSubmitButton loading={loading}>Verify &amp; Sign In</AuthSubmitButton>
+                </form>
+              ) : (
               <motion.form
                 variants={staggerContainer}
                 initial="hidden"
@@ -554,6 +713,7 @@ export default function LoginPage() {
                   <AuthSubmitButton loading={loading}>{activeTab.cta}</AuthSubmitButton>
                 </motion.div>
               </motion.form>
+              )}
 
               {/* Trust row — rendered as badge chips (matching the
                   "Enterprise & Campus Edition" pill up in the hero) instead
@@ -601,8 +761,17 @@ export default function LoginPage() {
         onCancel={() => setForcePasswordResetEmail(null)}
         onComplete={(token, user) => {
           setForcePasswordResetEmail(null);
-          login(token, user);
-          router.push(resolvePostLoginRoute(user.role, redirectAfterLogin ?? readRedirectParam()));
+          completeLogin(token, user);
+        }}
+        onTwoFactorRequired={(challenge) => {
+          setForcePasswordResetEmail(null);
+          setTwoFactor({
+            challenge_token: challenge.challenge_token,
+            masked_email: challenge.masked_email,
+            expires_in_seconds: challenge.expires_in_seconds,
+          });
+          setOtpCode("");
+          setResendCooldown(30);
         }}
       />
     </AuthChrome>

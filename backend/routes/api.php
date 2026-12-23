@@ -862,15 +862,22 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::get('/colleges/{college}/report', [SuperAdminActivityController::class, 'collegeReport'])->whereNumber('college');
             });
 
-        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY)->middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
-            Route::get('/live', [SuperAdminActivityController::class, 'live']);
-            Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);
-            Route::get('/colleges', [SuperAdminActivityController::class, 'colleges']);
-            Route::get('/colleges/{college}', [SuperAdminActivityController::class, 'college']);
-            Route::get('/colleges/{college}/people', [SuperAdminActivityController::class, 'people']);
-            Route::get('/visitors', [SuperAdminActivityController::class, 'visitors']);
-            Route::get('/users/{user}', [SuperAdminActivityController::class, 'person']);
-            Route::get('/sign-ins', [SuperAdminActivityController::class, 'signIns']);
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_COLLEGES)
+            ->middleware('throttle:superadmin-activity')
+            ->prefix('activity')
+            ->group(function () {
+                Route::get('/live', [SuperAdminActivityController::class, 'live']);
+                Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);
+                Route::get('/colleges', [SuperAdminActivityController::class, 'colleges']);
+                Route::get('/colleges/{college}', [SuperAdminActivityController::class, 'college']);
+                Route::get('/colleges/{college}/people', [SuperAdminActivityController::class, 'people']);
+                Route::get('/visitors', [SuperAdminActivityController::class, 'visitors']);
+                Route::get('/users/{user}', [SuperAdminActivityController::class, 'person']);
+                Route::get('/sign-ins', [SuperAdminActivityController::class, 'signIns']);
+            });
+
+        Route::middleware('staff.view:'.User::PERM_SA_USERS_DIR.','.User::PERM_COLLEGES)->group(function () {
+            Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
         });
 
         Route::middleware('staff.view:'.User::PERM_SA_USERS_DIR)->group(function () {
@@ -878,7 +885,6 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/users/export', [SuperAdminController::class, 'exportUsers']);
             Route::get('/users/facets', [SuperAdminController::class, 'directoryFacets']);
             Route::get('/users/{user}/detail', [SuperAdminController::class, 'showUser']);
-            Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
             Route::get('/vault-ai/students/{user}', [SuperAdminVaultAiController::class, 'show']);
             Route::get('/readiness/{user}', [SuperAdminReadinessController::class, 'show']);
             Route::get('/vault-proctoring/sessions', [SuperAdminVaultProctoringController::class, 'sessions']);

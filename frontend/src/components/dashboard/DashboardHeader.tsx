@@ -104,9 +104,9 @@ export function DashboardHeader({
     setIsMac(/Mac|iPhone|iPad|iPod/i.test(navigator.userAgent));
   }, []);
 
-  // Global keyboard shortcut for Command Palette (⌘K or Ctrl+K) — disabled on Student Dashboard
+  // Global keyboard shortcut for Command Palette (⌘K or Ctrl+K) — disabled on Student & AptRun Staff Dashboards
   useEffect(() => {
-    if (identityRole === "user") return;
+    if (identityRole === "user" || identityRole === "admin_internal") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -390,12 +390,12 @@ export function DashboardHeader({
     },
     {
       id: "staff_tpo_activity",
-      title: "TPO Live Activity",
-      subtext: "Read-only live tracking of College TPOs",
+      title: "College & TPO Live Activity",
+      subtext: "Read-only live tracking of colleges, password setup, scroll & CSV imports",
       icon: Building2,
       category: "Insights",
       roles: ["admin_internal", "superadmin"],
-      anyPerms: ["sa_tpo_activity"],
+      anyPerms: ["sa_tpo_activity", "colleges"],
       action: () => router.push("/admin?view=mellow&tab=tpo_activity"),
     },
     {
@@ -609,8 +609,8 @@ export function DashboardHeader({
 
         {/* Right: search (non-student) + alerts + theme | primary action */}
         <div className="relative z-10 flex flex-shrink-0 items-center gap-2">
-          {/* Command palette trigger — hidden on Student Dashboard for a cleaner candidate header */}
-          {identityRole !== "user" && (
+          {/* Command palette trigger — hidden on Student & AptRun Staff Dashboards for a cleaner header */}
+          {identityRole !== "user" && identityRole !== "admin_internal" && (
             <button
               onClick={() => setCommandOpen(true)}
               className="group flex h-9 items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-hover/50 px-2.5 text-text-muted ring-0 ring-accent-primary/0 transition-all duration-200 hover:border-accent-primary/40 hover:bg-surface-hover hover:ring-[6px] hover:ring-accent-primary/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary md:min-w-[180px] xl:min-w-[240px]"
@@ -675,7 +675,7 @@ export function DashboardHeader({
 
       {/* Modern Command Palette Modal (⌘K) */}
       <AnimatePresence>
-        {identityRole !== "user" && commandOpen && (
+        {identityRole !== "user" && identityRole !== "admin_internal" && commandOpen && (
           <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
             {/* Backdrop */}
             <motion.div

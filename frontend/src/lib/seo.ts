@@ -47,8 +47,6 @@ export const PRIVATE_DISALLOW_PATHS = [
   "/dashboard/",
   "/aptrun-staff",
   "/aptrun-staff/",
-  "/mellow-internal",
-  "/mellow-internal/",
   "/marketing",
   "/marketing/",
   "/settings",

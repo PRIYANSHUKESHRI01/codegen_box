@@ -173,7 +173,6 @@ export const OWN_CHROME_ROUTES: readonly string[] = [
   "/contact",
   "/aptrun-staff",
   "/login",
-  "/mellow-internal",
   "/partners",
   "/pricing",
   "/privacy",

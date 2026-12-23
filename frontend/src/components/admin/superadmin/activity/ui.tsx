@@ -38,11 +38,11 @@ export function DeviceIcon({ device, className }: { device: string | null; class
 
 export function Card({ title, subtitle, action, children, className }: { title?: ReactNode; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("min-w-0 rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle", className)}>
+    <section className={cn("min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 hover:border-indigo-500/25 hover:shadow-[0_16px_36px_-16px_rgba(79,70,229,0.16)]", className)}>
       {(title || action) && (
-        <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="mb-3.5 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h3 className="text-sm font-bold text-primary">{title}</h3>}
+            {title && <h3 className="text-sm font-extrabold text-primary">{title}</h3>}
             {subtitle && <p className="mt-0.5 text-2xs text-text-muted">{subtitle}</p>}
           </div>
           {action}
@@ -79,19 +79,21 @@ export function Stat({
       onClick={onClick}
       onKeyDown={isClickable ? (e) => (e.key === "Enter" || e.key === " ") && onClick?.() : undefined}
       className={cn(
-        "flex flex-col justify-between rounded-panel border border-border-subtle bg-surface p-4 shadow-subtle transition-all text-left",
-        isClickable && "cursor-pointer hover:border-accent-primary/60 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 group focus:outline-none focus:ring-2 focus:ring-accent-primary/40"
+        "group relative overflow-hidden flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_10px_26px_-16px_rgba(15,23,42,0.12)] transition-all duration-300 ease-out text-left",
+        isClickable
+          ? "cursor-pointer hover:border-indigo-500/50 hover:shadow-[0_18px_36px_-14px_rgba(79,70,229,0.24)] hover:-translate-y-1 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+          : "hover:border-border-strong"
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-text-muted">
+        <span className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-text-muted">
           {live && <LiveDot />}
           {label}
         </span>
         <div className="flex items-center gap-1.5">
           {Icon && (
-            <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-control transition-transform", tone, isClickable && "group-hover:scale-105")}>
-              <Icon className="h-3.5 w-3.5" />
+            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-transform duration-300", tone, isClickable && "group-hover:scale-110")}>
+              <Icon className="h-4 w-4" />
             </span>
           )}
         </div>
@@ -100,7 +102,7 @@ export function Stat({
         <div className="flex items-baseline justify-between gap-2">
           <div className="font-mono text-2xl font-black tracking-tight text-primary">{value}</div>
           {isClickable && (
-            <span className="text-3xs font-semibold text-text-muted group-hover:text-accent-primary transition-colors">
+            <span className="text-3xs font-bold text-text-muted group-hover:text-indigo-500 transition-colors">
               View list &rarr;
             </span>
           )}
@@ -135,7 +137,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 /** A segmented control: one choice of several, drawn like the page's own tab strip. */
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[]; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="flex w-fit flex-wrap items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
+    <div role="tablist" aria-label={label} className="flex w-fit flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-elevated/90 p-1 shadow-xs">
       {options.map((o) => (
         <button
           key={o.id}
@@ -143,7 +145,12 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
           role="tab"
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
-          className={cn("whitespace-nowrap rounded-control px-3 py-1 text-2xs font-bold transition-colors", value === o.id ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary")}
+          className={cn(
+            "whitespace-nowrap rounded-lg px-3 py-1.5 text-2xs font-bold transition-all duration-200",
+            value === o.id
+              ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm"
+              : "text-text-secondary hover:bg-surface-hover hover:text-primary"
+          )}
         >
           {o.label}
         </button>

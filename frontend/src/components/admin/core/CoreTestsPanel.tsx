@@ -25,7 +25,7 @@ const toIso = (v: string) => (v ? new Date(v).toISOString() : null);
  * of one of Mellow's papers — and never sees the question bank itself. The paths are the only difference: the
  * server's tenancy rule (scopeOwnTests) decides what each caller can reach.
  */
-export function CoreTestsPanel({ mode, onToast }: { mode: "admin" | "tpo"; onToast: ToastTrigger }) {
+export function CoreTestsPanel({ mode, onToast, readOnly = false }: { mode: "admin" | "tpo"; onToast: ToastTrigger; readOnly?: boolean }) {
   const base = mode === "admin" ? "/admin/core/tests" : "/tpo/core-tests";
   const [tests, setTests] = useState<CoreTestRow[] | null>(null);
   const [papers, setPapers] = useState<CoreTestRow[]>([]);
@@ -72,7 +72,9 @@ export function CoreTestsPanel({ mode, onToast }: { mode: "admin" | "tpo"; onToa
             ? "Platform tests are offered to every student of a branch family. Build one from a blueprint (“5 from Analog Circuits, hard”) or hand-pick the questions, then publish."
             : "Mock tests for your own students — proctored, timed and graded with negative marking. Build one from a blueprint, or start from one of Mellow's papers."}
         </p>
-        <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white"><Plus className="h-3.5 w-3.5" /> New test</button>
+        {!readOnly && (
+          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white"><Plus className="h-3.5 w-3.5" /> New test</button>
+        )}
       </div>
 
       {!tests ? (

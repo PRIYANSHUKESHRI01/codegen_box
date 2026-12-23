@@ -354,4 +354,63 @@ describe("Superadmin Employee Management Panel", () => {
       )
     );
   });
+
+  it("defaults Add Employee to office_only, exempts Superadmin from Office-Only lock, and supports one-click Save Current IP", async () => {
+    // Mock caller outside office so "Add Current IP ... as Office WiFi" & "Save Current IP Now" render
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/superadmin/employees")) {
+        return Promise.resolve({
+          employees: SAMPLE_EMPLOYEES,
+          summary: {
+            total_employees: 3,
+            superadmins_count: 1,
+            staff_count: 1,
+            marketing_count: 1,
+            office_only_count: 1,
+            wfh_count: 1,
+            temp_wfh_count: 0,
+            blocked_count: 0,
+            online_now_count: 3,
+            denied_24h_count: 0,
+            active_office_networks: 1,
+          },
+          office_networks: [
+            {
+              id: 10,
+              name: "Noida HQ WiFi",
+              ip_or_cidr: "49.36.120.0/24",
+              location: "Noida",
+              notes: "Main office",
+              is_active: true,
+              created_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+          caller_ip: "103.88.45.21",
+          caller_inside_office: false,
+        });
+      }
+      return Promise.resolve({ logs: { data: [] } });
+    });
+
+    post.mockResolvedValue({ office_network: { id: 11, name: "Head Office WiFi", ip_or_cidr: "103.88.45.21", is_active: true } });
+
+    render(<EmployeeManagementPanel triggerToast={toast} />);
+    await screen.findByText("Founder Superadmin");
+
+    expect(screen.getByText(/Superadmin \(Unrestricted\)/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Add Current IP \(103\.88\.45\.21\) as Office WiFi/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Office WiFi IPs/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Save Current IP Now/i }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/superadmin/office-networks",
+        expect.objectContaining({
+          ip_or_cidr: "103.88.45.21",
+          is_active: true,
+        })
+      )
+    );
+  });
 });

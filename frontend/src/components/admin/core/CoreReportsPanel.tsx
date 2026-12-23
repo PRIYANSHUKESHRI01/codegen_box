@@ -11,7 +11,7 @@ import { type ToastTrigger } from "@/lib/toast";
 const REASON: Record<string, string> = { wrong_answer: "Wrong answer", unclear: "Unclear question", typo: "Typo", out_of_syllabus: "Out of syllabus", other: "Other" };
 
 /** Core Prep → Reports: students saying "this question looks wrong". Open one to fix it, then resolve or dismiss the report. */
-export function CoreReportsPanel({ onToast, onOpen }: { onToast: ToastTrigger; onOpen: (q: CoreQuestion) => void }) {
+export function CoreReportsPanel({ onToast, onOpen, readOnly = false }: { onToast: ToastTrigger; onOpen: (q: CoreQuestion) => void; readOnly?: boolean }) {
   const [reports, setReports] = useState<CoreReport[] | null>(null);
   const [status, setStatus] = useState<"open" | "all">("open");
   const [error, setError] = useState<string | null>(null);
@@ -79,14 +79,14 @@ export function CoreReportsPanel({ onToast, onOpen }: { onToast: ToastTrigger; o
               {r.note && <p className="mt-2 rounded-control bg-elevated/60 px-3 py-2 text-2xs italic text-text-secondary">“{r.note}”</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {r.question && <button onClick={() => open(r)} className="rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white">Open question</button>}
-                {r.status === "open" ? (
+                {!readOnly && (r.status === "open" ? (
                   <>
                     <button onClick={() => resolve(r, "resolved")} className="inline-flex items-center gap-1 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary"><Check className="h-3 w-3" /> Resolved</button>
                     <button onClick={() => resolve(r, "dismissed")} className="inline-flex items-center gap-1 rounded-control px-2.5 py-1.5 text-2xs font-bold text-text-muted hover:text-primary"><X className="h-3 w-3" /> Dismiss</button>
                   </>
                 ) : (
                   <span className="text-2xs font-semibold capitalize text-text-muted">{r.status}</span>
-                )}
+                ))}
               </div>
             </li>
           ))}

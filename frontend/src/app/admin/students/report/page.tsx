@@ -74,6 +74,8 @@ import { ScCollapse, ScDateTile, ScInlineEmpty } from "@/components/portal/scree
 import { HpOverlayPortal } from "@/components/portal/cohortKit";
 import { buildActivityWeeks } from "@/lib/activityGrid";
 import { useAuthGuard } from "@/lib/useAuthGuard";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { api, ApiError } from "@/lib/api";
 import { StudentReportPanel } from "@/components/reports/StudentReportPanel";
 import { cn, withMinDelay } from "@/lib/utils";
@@ -139,6 +141,10 @@ function StudentReportPageContent() {
   // viewer sees, and a wrong guess here just 404s against the wrong
   // controller rather than leaking anything.
   const apiBase = user?.role === "admin_tpo" ? "/tpo" : user?.role === "section_coordinator" ? "/coordinator" : "/admin";
+  const staffHasReportAccess =
+    user?.role !== "admin_internal" || userHasPermission(user, "platform_users") || userHasPermission(user, "sa_users_directory");
+  const staffCanGenerateReport =
+    user?.role !== "admin_internal" || userCanEdit(user, "platform_users");
   const backHref = user?.role === "admin_tpo" ? "/admin/students" : user?.role === "section_coordinator" ? "/coordinator" : "/admin?view=mellow&tab=users";
   const backLabel =
     user?.role === "admin_tpo" ? "Back to Student Cohort" : user?.role === "section_coordinator" ? "Back to Section Roster" : "Back to Platform Users";
@@ -189,7 +195,7 @@ function StudentReportPageContent() {
   const [contestSubmissions, setContestSubmissions] = useState<Record<number, ContestParticipantSubmission[] | "loading" | "error">>({});
 
   useEffect(() => {
-    if (status !== "ready" || !studentId) return;
+    if (status !== "ready" || !studentId || !staffHasReportAccess) return;
     let cancelled = false;
     setLoadState("loading");
 
@@ -213,6 +219,14 @@ function StudentReportPageContent() {
   const activityWeeks = useMemo(() => buildActivityWeeks(report?.activity ?? []), [report]);
 
   if (status !== "ready") return <SessionLoader />;
+
+  if (!staffHasReportAccess) {
+    return (
+      <DashboardShell role={shellRole} back={{ href: backHref, label: backLabel.replace(/^Back to /, "") }} title="Student Report">
+        <AccessDeniedNotice section="Platform Users" />
+      </DashboardShell>
+    );
+  }
 
   // Contest route-model-binding resolves by SLUG, not id (Contest::getRouteKeyName())
   // — every other contest endpoint in this app is already addressed that
@@ -410,7 +424,7 @@ function StudentReportPageContent() {
                 {report.student.is_blocked ? <ShieldAlert className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
                 {report.student.is_blocked ? "Blocked" : "Active"}
               </span>
-              <StudentReportPanel studentId={report.student.id} studentName={report.student.name} className="w-full sm:w-72" />
+              <StudentReportPanel studentId={report.student.id} studentName={report.student.name} readOnly={!staffCanGenerateReport} className="w-full sm:w-72" />
             </div>
 
             {/* Stat strip */}

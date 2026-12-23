@@ -1,4 +1,5 @@
 import { withProperName } from "./personName";
+import { isSuperadminInsightPermission } from "@/types/permissions";
 import type { DisciplineCode } from "./branches";
 import type { CapabilityMap } from "./departments";
 import type { CareerGoal, FocusArea, SkillLevel, TrackFocus, WeeklyPace } from "./studentPreferences";
@@ -71,8 +72,13 @@ export interface AuthUser {
   permissions: string[] | null;
   /** True when superadmin locked this AptRun Staff / Marketing account to strictly read-only viewing & exports. */
   is_read_only_staff?: boolean;
+  /** Optional per-section Read-Only overrides for operational modules (visibility stays in `permissions`). */
+  read_only_sections?: string[] | null;
   /** Optional RBAC template slug assigned by Superadmin (e.g. `data_analyst`, `senior_staff`). */
   staff_access_preset?: string | null;
+  /** Email 2FA status (internal employees / AptRun Staff only). */
+  two_factor_enabled?: boolean;
+  two_factor_enabled_at?: string | null;
   /**
    * The "recruiter-ready profile" fields — self-edited by a student via
    * StudentProfileController, meaningless (and always null/0) for any other
@@ -132,6 +138,24 @@ export function userHasPermission(user: AuthUser | null, key: string): boolean {
   if (!user) return false;
   if (user.role === "superadmin") return true;
   return (user.permissions ?? []).includes(key);
+}
+
+/** True when the signed-in user can create/edit/delete inside `key` (not hidden, not global read-only, not section read-only, not insight-only). */
+export function userCanEdit(user: AuthUser | null, key: string): boolean {
+  if (!user) return false;
+  if (user.role === "superadmin") return true;
+  if (user.is_read_only_staff) return false;
+  if (!userHasPermission(user, key)) return false;
+  if (isSuperadminInsightPermission(key)) return false;
+  return !(user.read_only_sections ?? []).includes(key);
+}
+
+export type SectionAccessMode = "none" | "read" | "edit";
+
+/** Effective section-wise access level for an account. */
+export function userAccessMode(user: AuthUser | null, key: string): SectionAccessMode {
+  if (!userHasPermission(user, key)) return "none";
+  return userCanEdit(user, key) ? "edit" : "read";
 }
 
 const TOKEN_KEY = "aptrun_token";

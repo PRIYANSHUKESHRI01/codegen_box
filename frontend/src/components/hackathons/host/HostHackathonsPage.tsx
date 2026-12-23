@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Building2, CalendarDays, ClipboardCheck, Globe2, Eye, FileEdit, Gavel, Pencil, Plus, Radio, Rocket, Settings2, Trophy, Users } from "lucide-react";
 import { CoverArt } from "@/components/arena/primitives";
 import { PhasePill, useHostAccess, HostShell, whenLabel } from "@/components/hackathons/host/hostKit";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { HpButton, HpCard, HpEmptyState, HpPill, HpSkeleton, HpStatCard, HpTabs, hpBtn } from "@/components/portal/kit";
 import { compactMoney, errorMessage, formatRange, hackathonHref } from "@/lib/hackathon";
 import { hostApi, hostPaths } from "@/lib/hackathonHost";
@@ -24,7 +25,7 @@ const GROUPS: Record<Exclude<Filter, "all">, HackathonPhase[]> = {
 };
 
 export function HostHackathonsPage({ scope }: { scope: HostScope }) {
-  const { status, hasAccess } = useHostAccess(scope);
+  const { status, hasAccess, canEdit } = useHostAccess(scope);
   const router = useRouter();
   const paths = hostPaths(scope);
 
@@ -73,8 +74,9 @@ export function HostHackathonsPage({ scope }: { scope: HostScope }) {
       hasAccess={hasAccess}
       title="Hackathons"
       subtitle={scope === "admin" ? "Host hackathons for students — and keep an eye on partners' events." : "Host a hackathon to meet the students you'd want to hire."}
-      actionButton={{ label: "New hackathon", icon: Plus, onClick: () => router.push(paths.edit()) }}
+      actionButton={canEdit ? { label: "New hackathon", icon: Plus, onClick: () => router.push(paths.edit()) } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Hackathons" />}
       <HpCard spotlight={false} className="relative overflow-hidden p-6 sm:p-7">
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-violet-500/15 blur-3xl" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -147,22 +149,22 @@ export function HostHackathonsPage({ scope }: { scope: HostScope }) {
               : "No hackathons match this filter."
           }
           action={
-            filter === "all" ? (
+            filter === "all" && canEdit ? (
               <Link href={paths.edit()} className={hpBtn("primary", "md")}>
                 <Plus className="h-4 w-4" /> Create a hackathon
               </Link>
-            ) : (
+            ) : filter !== "all" ? (
               <HpButton variant="secondary" onClick={() => setFilter("all")}>
                 Show all
               </HpButton>
-            )
+            ) : undefined
           }
         />
       ) : (
         <ul className="space-y-4">
           {shown.map((h) => (
             <li key={h.id}>
-              <HackathonRow row={h} scope={scope} />
+              <HackathonRow row={h} scope={scope} canEdit={canEdit} />
             </li>
           ))}
         </ul>
@@ -171,7 +173,7 @@ export function HostHackathonsPage({ scope }: { scope: HostScope }) {
   );
 }
 
-function HackathonRow({ row, scope }: { row: HostHackathonRow; scope: HostScope }) {
+function HackathonRow({ row, scope, canEdit }: { row: HostHackathonRow; scope: HostScope; canEdit: boolean }) {
   const paths = hostPaths(scope);
   const showHost = scope === "admin" && row.host.type === "company";
   const needsScoring = row.unscored_count > 0 && (row.phase === "judging" || row.phase === "completed");
@@ -203,11 +205,13 @@ function HackathonRow({ row, scope }: { row: HostHackathonRow; scope: HostScope 
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Link href={paths.manage(row.id)} className={hpBtn("primary", "sm")}>
-                <Settings2 className="h-3.5 w-3.5" /> Manage
+                <Settings2 className="h-3.5 w-3.5" /> {canEdit ? "Manage" : "View"}
               </Link>
-              <Link href={paths.edit(row.id)} className={hpBtn("secondary", "sm")} aria-label={`Edit ${row.title}`}>
-                <Pencil className="h-3.5 w-3.5" />
-              </Link>
+              {canEdit && (
+                <Link href={paths.edit(row.id)} className={hpBtn("secondary", "sm")} aria-label={`Edit ${row.title}`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </Link>
+              )}
               <Link href={hackathonHref(row.slug)} className={hpBtn("ghost", "sm")} aria-label={`Preview ${row.title} in the Arena`} title="Preview in the Arena">
                 <Eye className="h-3.5 w-3.5" />
               </Link>

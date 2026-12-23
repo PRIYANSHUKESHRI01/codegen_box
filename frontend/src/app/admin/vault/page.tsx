@@ -19,13 +19,14 @@ import {
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { Modal } from "@/components/ui/Modal";
 import { VaultAiQuestionsTab } from "@/components/admin/vault/VaultAiQuestionsTab";
 import { VaultAiResultsList } from "@/components/admin/vault/VaultAiResultsList";
 import type { VaultAiCoverage } from "@/types/vaultAiAdmin";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { AdminVaultAiQualifier, AdminVaultProfile, AdminVaultSummary, AdminVaultSyncEvent, Paginated, VaultStatus } from "@/types/vault";
@@ -74,6 +75,7 @@ type Tab = "overview" | "students" | "ai_qualifiers" | "ai_results" | "ai_questi
 export default function AdminVaultPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "vault");
+  const canEdit = userCanEdit(user, "vault");
 
   const [tab, setTab] = useState<Tab>("overview");
   const showToast = useToast();
@@ -90,7 +92,8 @@ export default function AdminVaultPage() {
         <AccessDeniedNotice section="the Vault" />
       ) : (
         <>
-          <div className="flex w-fit items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
+          {!canEdit && <ReadOnlyBanner section="Vault Oversight" />}
+          <div className="mt-2 flex w-fit items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
             {(
               [
                 ["overview", "Overview"],
@@ -115,15 +118,15 @@ export default function AdminVaultPage() {
           {tab === "overview" ? (
             <OverviewTab onToast={showToast} onGo={setTab} />
           ) : tab === "students" ? (
-            <StudentsTab onToast={showToast} />
+            <StudentsTab onToast={showToast} readOnly={!canEdit} />
           ) : tab === "ai_qualifiers" ? (
             <AiInterviewQualifiersTab onToast={showToast} />
           ) : tab === "ai_results" ? (
             <VaultAiResultsList scope="platform" triggerToast={showToast} />
           ) : tab === "ai_questions" ? (
-            <VaultAiQuestionsTab onToast={showToast} />
+            <VaultAiQuestionsTab onToast={showToast} readOnly={!canEdit} />
           ) : (
-            <SyncTab onToast={showToast} />
+            <SyncTab onToast={showToast} readOnly={!canEdit} />
           )}
         </>
       )}
@@ -261,7 +264,7 @@ function Fact({ label, value, tone }: { label: string; value: number; tone?: "wa
 
 // ───────────────────────────── students ─────────────────────────────
 
-function StudentsTab({ onToast }: { onToast: ToastTrigger }) {
+function StudentsTab({ onToast, readOnly = false }: { onToast: ToastTrigger; readOnly?: boolean }) {
   const [result, setResult] = useState<Paginated<AdminVaultProfile> | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -393,24 +396,26 @@ function StudentsTab({ onToast }: { onToast: ToastTrigger }) {
                     <span className="flex items-center gap-1"><Users2 className="h-3 w-3" aria-hidden />{row.inquiries_count}</span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {row.visibility_status === "visible" && (
-                        <button onClick={() => resync(row)} title="Send this profile to Mellow Vault again" className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
-                          <RefreshCw className="h-3 w-3" aria-hidden /> Re-sync
-                        </button>
-                      )}
-                      {row.visibility_status === "hidden_by_mellow" && row.hidden_by_staff_at ? (
-                        <button onClick={() => unhide(row)} className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
-                          <Eye className="h-3 w-3" aria-hidden /> Unhide
-                        </button>
-                      ) : (
-                        row.visibility_status !== "hired" && (
-                          <button onClick={() => setHiding(row)} className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
-                            <EyeOff className="h-3 w-3" aria-hidden /> Hide
+                    {!readOnly && (
+                      <div className="inline-flex items-center gap-1.5">
+                        {row.visibility_status === "visible" && (
+                          <button onClick={() => resync(row)} title="Send this profile to Mellow Vault again" className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
+                            <RefreshCw className="h-3 w-3" aria-hidden /> Re-sync
                           </button>
-                        )
-                      )}
-                    </div>
+                        )}
+                        {row.visibility_status === "hidden_by_mellow" && row.hidden_by_staff_at ? (
+                          <button onClick={() => unhide(row)} className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
+                            <Eye className="h-3 w-3" aria-hidden /> Unhide
+                          </button>
+                        ) : (
+                          row.visibility_status !== "hired" && (
+                            <button onClick={() => setHiding(row)} className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary">
+                              <EyeOff className="h-3 w-3" aria-hidden /> Hide
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -501,7 +506,7 @@ function HideModal({ row, onClose, onDone }: { row: AdminVaultProfile; onClose: 
 
 // ───────────────────────────── sync log ─────────────────────────────
 
-function SyncTab({ onToast }: { onToast: ToastTrigger }) {
+function SyncTab({ onToast, readOnly = false }: { onToast: ToastTrigger; readOnly?: boolean }) {
   const [result, setResult] = useState<Paginated<AdminVaultSyncEvent> | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("");
@@ -562,7 +567,7 @@ function SyncTab({ onToast }: { onToast: ToastTrigger }) {
           <button onClick={() => void load()} className="flex items-center gap-1.5 rounded-control border border-border-subtle bg-elevated px-3 py-2 text-2xs font-bold text-text-secondary hover:text-primary">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Refresh
           </button>
-          {hasDead && (
+          {!readOnly && hasDead && (
             <button onClick={() => retry()} disabled={busy} className="flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-2 text-2xs font-bold text-white disabled:opacity-60">
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden />}
               Retry all that gave up
@@ -605,7 +610,7 @@ function SyncTab({ onToast }: { onToast: ToastTrigger }) {
                     {e.last_error ? <span className="line-clamp-2" title={e.last_error}>{e.last_error}</span> : "—"}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {e.status === "dead" && (
+                    {!readOnly && e.status === "dead" && (
                       <button onClick={() => retry(e.id)} disabled={busy} className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-bold text-text-secondary hover:text-primary disabled:opacity-60">
                         <RotateCcw className="h-3 w-3" aria-hidden /> Retry
                       </button>

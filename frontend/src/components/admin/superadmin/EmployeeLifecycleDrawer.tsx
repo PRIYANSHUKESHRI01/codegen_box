@@ -16,10 +16,14 @@ import {
   Save,
   UserX,
   Activity,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import type { ToastTrigger } from "@/lib/toast";
+import type { Permission } from "@/types/permissions";
+import { StaffAccessConfigurator } from "./StaffAccessConfigurator";
+import type { StaffRoleTemplate } from "./types";
 import type {
   AccessLogRow,
   EmployeeSessionRow,
@@ -27,15 +31,17 @@ import type {
   EmploymentType,
   ManagedEmployeeRow,
   ManagerOption,
+  StaffRolePresetOption,
 } from "./employeeManagementTypes";
 
 interface EmployeeLifecycleDrawerProps {
   userId: number;
-  initialTab?: "profile" | "security" | "password";
+  initialTab?: "profile" | "access" | "security" | "password";
   onClose: () => void;
   onUpdated: () => void;
   triggerToast: ToastTrigger;
   managers: ManagerOption[];
+  templates?: StaffRolePresetOption[];
 }
 
 const WEEKDAYS = [
@@ -55,12 +61,20 @@ export function EmployeeLifecycleDrawer({
   onUpdated,
   triggerToast,
   managers,
+  templates = [],
 }: EmployeeLifecycleDrawerProps) {
-  const [tab, setTab] = useState<"profile" | "security" | "password">(initialTab);
+  const [tab, setTab] = useState<"profile" | "access" | "security" | "password">(initialTab);
   const [employee, setEmployee] = useState<ManagedEmployeeRow | null>(null);
   const [sessions, setSessions] = useState<EmployeeSessionRow[]>([]);
   const [logs, setLogs] = useState<AccessLogRow[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Section-wise access control state
+  const [accessPerms, setAccessPerms] = useState<Permission[]>([]);
+  const [accessReadOnly, setAccessReadOnly] = useState(false);
+  const [accessReadOnlySections, setAccessReadOnlySections] = useState<string[]>([]);
+  const [accessPreset, setAccessPreset] = useState<string | null>(null);
+  const [savingAccess, setSavingAccess] = useState(false);
 
   // Profile & Shift Form
   const [name, setName] = useState("");
@@ -75,6 +89,7 @@ export function EmployeeLifecycleDrawer({
   const [shiftStart, setShiftStart] = useState("09:00");
   const [shiftEnd, setShiftEnd] = useState("20:00");
   const [workDays, setWorkDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Set Password Form
@@ -117,6 +132,11 @@ export function EmployeeLifecycleDrawer({
       setShiftStart(e.work_hours_start ?? "09:00");
       setShiftEnd(e.work_hours_end ?? "20:00");
       setWorkDays(e.work_days && e.work_days.length > 0 ? e.work_days : [1, 2, 3, 4, 5, 6]);
+      setTwoFactorEnabled(Boolean(e.two_factor_enabled));
+      setAccessPerms((e.permissions ?? []) as Permission[]);
+      setAccessReadOnly(Boolean(e.is_read_only_staff));
+      setAccessReadOnlySections(e.read_only_sections ?? []);
+      setAccessPreset(e.staff_access_preset ?? null);
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to load employee profile.", "error");
     } finally {
@@ -146,6 +166,7 @@ export function EmployeeLifecycleDrawer({
         work_hours_start: shiftStart,
         work_hours_end: shiftEnd,
         work_days: workDays,
+        ...(employee?.role === "admin_internal" ? { two_factor_enabled: twoFactorEnabled } : {}),
       });
       triggerToast("Saved employee profile & shift settings.");
       await loadDetail();
@@ -154,6 +175,26 @@ export function EmployeeLifecycleDrawer({
       triggerToast(err instanceof ApiError ? err.message : "Failed to save profile.", "error");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleSaveAccess = async () => {
+    if (!employee) return;
+    setSavingAccess(true);
+    try {
+      await api.post(`/superadmin/users/${userId}/permissions`, {
+        permissions: accessPerms,
+        is_read_only_staff: accessReadOnly,
+        read_only_sections: accessReadOnlySections,
+        staff_access_preset: accessPreset,
+      });
+      triggerToast(`Updated section access for ${employee.name}.`);
+      await loadDetail();
+      onUpdated();
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Failed to save section access.", "error");
+    } finally {
+      setSavingAccess(false);
     }
   };
 
@@ -244,13 +285,14 @@ export function EmployeeLifecycleDrawer({
         </div>
 
         {/* Drawer Tabs */}
-        <div className="px-6 pt-3 border-b border-border-subtle flex items-center gap-2 bg-elevated/20">
+        <div className="px-6 pt-3 border-b border-border-subtle flex items-center gap-2 bg-elevated/20 overflow-x-auto">
           {(
             [
               { id: "profile", label: "HRIS Profile & Shifts", icon: UserCheck },
+              ...(employee?.role !== "superadmin" ? [{ id: "access", label: "Section Access", icon: ShieldCheck }] : []),
               { id: "password", label: "Password & Offboard", icon: KeyRound },
               { id: "security", label: `Sessions (${sessions.length}) & Logs`, icon: Activity },
-            ] as const
+            ] as Array<{ id: "profile" | "access" | "password" | "security"; label: string; icon: typeof UserCheck }>
           ).map((t) => {
             const Icon = t.icon;
             return (
@@ -426,6 +468,28 @@ export function EmployeeLifecycleDrawer({
                 )}
               </div>
 
+              {employee.role === "admin_internal" && (
+                <div className="p-4 rounded-panel bg-elevated/40 border border-border-subtle">
+                  <label className="flex items-start gap-2.5 text-xs font-bold text-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={twoFactorEnabled}
+                      onChange={(e) => setTwoFactorEnabled(e.target.checked)}
+                      className="mt-0.5 rounded"
+                    />
+                    <span>
+                      <span className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                        Require Email Two-Factor Authentication (2FA) at Login
+                      </span>
+                      <span className="mt-0.5 block font-normal text-2xs text-text-muted">
+                        When enabled, this AptRun Staff employee must enter a 6-digit email verification code at every sign-in.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <div className="flex justify-end">
                 <button
                   type="submit"
@@ -437,6 +501,32 @@ export function EmployeeLifecycleDrawer({
                 </button>
               </div>
             </form>
+          ) : tab === "access" && employee.role !== "superadmin" ? (
+            <div className="space-y-4">
+              <StaffAccessConfigurator
+                role={employee.role === "admin_marketing" ? "admin_marketing" : "admin_internal"}
+                permissions={accessPerms}
+                onPermissionsChange={setAccessPerms}
+                isReadOnly={accessReadOnly}
+                onReadOnlyChange={setAccessReadOnly}
+                readOnlySections={accessReadOnlySections}
+                onReadOnlySectionsChange={setAccessReadOnlySections}
+                selectedPreset={accessPreset}
+                onPresetChange={setAccessPreset}
+                templates={templates.map((t): StaffRoleTemplate => ({ ...t, role: "admin_internal" }))}
+              />
+              <div className="flex justify-end pt-2 border-t border-border-subtle">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAccess()}
+                  disabled={savingAccess}
+                  className="px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {savingAccess ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Section Access
+                </button>
+              </div>
+            </div>
           ) : tab === "password" ? (
             <div className="space-y-6">
               <form onSubmit={handleSetPassword} className="p-5 rounded-panel bg-elevated/40 border border-border-subtle space-y-4">

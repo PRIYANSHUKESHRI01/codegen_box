@@ -71,6 +71,7 @@ function fromTopic(topic?: AdminTopicFull): {
 interface TopicEditorProps {
   /** Omit to create a new topic. */
   topic?: AdminTopicFull;
+  readOnly?: boolean;
 }
 
 /**
@@ -79,7 +80,7 @@ interface TopicEditorProps {
  * structured milestones whose acceptance criteria reviewers grade against.
  * Everything here is written by hand by staff — nothing is generated.
  */
-export function TopicEditor({ topic }: TopicEditorProps) {
+export function TopicEditor({ topic, readOnly = false }: TopicEditorProps) {
   const router = useRouter();
   const initial = useMemo(() => fromTopic(topic), [topic]);
 
@@ -193,10 +194,11 @@ export function TopicEditor({ topic }: TopicEditorProps) {
             <button
               key={s}
               type="button"
-              onClick={() => set("status", s)}
+              disabled={readOnly}
+              onClick={() => !readOnly && set("status", s)}
               aria-pressed={status === s}
               className={cn(
-                "rounded-control px-3 py-1.5 text-2xs font-bold capitalize transition-colors",
+                "rounded-control px-3 py-1.5 text-2xs font-bold capitalize transition-colors disabled:opacity-60",
                 status === s ? "bg-accent-primary text-white" : "text-text-secondary hover:text-primary"
               )}
             >
@@ -213,16 +215,18 @@ export function TopicEditor({ topic }: TopicEditorProps) {
 
         <div className="ml-auto flex items-center gap-3">
           {saved && <span className="text-2xs font-bold text-status-success">Saved</span>}
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || problems.length > 0}
-            title={problems.length > 0 ? `Needs ${problems.join(", ")}` : undefined}
-            className="inline-flex items-center gap-2 rounded-btn bg-accent-primary px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            {current ? "Save changes" : "Create project"}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving || problems.length > 0}
+              title={problems.length > 0 ? `Needs ${problems.join(", ")}` : undefined}
+              className="inline-flex items-center gap-2 rounded-btn bg-accent-primary px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              {current ? "Save changes" : "Create project"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -238,7 +242,7 @@ export function TopicEditor({ topic }: TopicEditorProps) {
 
       <div className="grid gap-6 xl:grid-cols-2">
         {/* ── Left: details + milestones ── */}
-        <div className="space-y-6">
+        <fieldset disabled={readOnly} className="space-y-6 min-w-0">
           <section className="space-y-4 rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle">
             <h2 className="text-sm font-extrabold text-primary">Project details</h2>
 
@@ -319,14 +323,16 @@ export function TopicEditor({ topic }: TopicEditorProps) {
                 <h2 className="text-sm font-extrabold text-primary">Milestones</h2>
                 <p className="mt-0.5 text-2xs text-text-secondary">What students tick off, and what a reviewer checks. Ticks survive renames and reordering.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMilestones((p) => [...p, { key: newKey(), title: "", description: "", criteria: "", estimated_hours: "4" }])}
-                className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add milestone
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => setMilestones((p) => [...p, { key: newKey(), title: "", description: "", criteria: "", estimated_hours: "4" }])}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add milestone
+                </button>
+              )}
             </div>
 
             {milestones.length === 0 && <p className="rounded-control border border-dashed border-border-strong p-4 text-center text-xs text-text-secondary">No milestones yet.</p>}
@@ -344,25 +350,27 @@ export function TopicEditor({ topic }: TopicEditorProps) {
                       maxLength={200}
                       className={inputClass}
                     />
-                    <div className="flex shrink-0 gap-0.5">
-                      <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="rounded-control p-1.5 text-text-secondary hover:bg-surface hover:text-primary disabled:opacity-30">
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button type="button" onClick={() => move(i, 1)} disabled={i === milestones.length - 1} aria-label="Move down" className="rounded-control p-1.5 text-text-secondary hover:bg-surface hover:text-primary disabled:opacity-30">
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMilestones((p) => p.filter((x) => x.key !== m.key));
-                          setSaved(false);
-                        }}
-                        aria-label="Remove milestone"
-                        className="rounded-control p-1.5 text-text-secondary hover:bg-status-danger/10 hover:text-status-danger"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    {!readOnly && (
+                      <div className="flex shrink-0 gap-0.5">
+                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="rounded-control p-1.5 text-text-secondary hover:bg-surface hover:text-primary disabled:opacity-30">
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button type="button" onClick={() => move(i, 1)} disabled={i === milestones.length - 1} aria-label="Move down" className="rounded-control p-1.5 text-text-secondary hover:bg-surface hover:text-primary disabled:opacity-30">
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMilestones((p) => p.filter((x) => x.key !== m.key));
+                            setSaved(false);
+                          }}
+                          aria-label="Remove milestone"
+                          className="rounded-control p-1.5 text-text-secondary hover:bg-status-danger/10 hover:text-status-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 grid gap-3 pl-8 sm:grid-cols-[1fr_90px]">
@@ -389,23 +397,25 @@ export function TopicEditor({ topic }: TopicEditorProps) {
               ))}
             </ol>
           </section>
-        </div>
+        </fieldset>
 
         {/* ── Right: the SOW ── */}
         <section className="flex min-h-[640px] flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-subtle xl:sticky xl:top-36 xl:h-[calc(100vh-11rem)] xl:self-start">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle px-4 py-3">
             <h2 className="mr-auto text-sm font-extrabold text-primary">Statement of Work</h2>
             <span className="text-2xs font-semibold text-text-secondary">{wordCount} words</span>
-            <button
-              type="button"
-              onClick={async () => {
-                if (sow.trim() === "" || (await confirmDialog({ title: "Replace the SOW with the blank template?", message: "Your current text will be lost.", tone: "warning", confirmLabel: "Replace" }))) set("sow_markdown", SOW_TEMPLATE);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-              Insert template
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (sow.trim() === "" || (await confirmDialog({ title: "Replace the SOW with the blank template?", message: "Your current text will be lost.", tone: "warning", confirmLabel: "Replace" }))) set("sow_markdown", SOW_TEMPLATE);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                Insert template
+              </button>
+            )}
             <div className="flex gap-0.5 rounded-control border border-border-subtle bg-elevated p-0.5" role="group" aria-label="SOW view">
               <button type="button" onClick={() => setSowView("source")} aria-pressed={sowView === "source"} className={cn("rounded-control px-2.5 py-1 text-2xs font-bold", sowView === "source" ? "bg-accent-primary text-white" : "text-text-secondary")}>
                 Write
@@ -421,7 +431,8 @@ export function TopicEditor({ topic }: TopicEditorProps) {
             {sowView === "source" ? (
               <textarea
                 value={sow}
-                onChange={(e) => set("sow_markdown", e.target.value)}
+                readOnly={readOnly}
+                onChange={(e) => !readOnly && set("sow_markdown", e.target.value)}
                 spellCheck={false}
                 placeholder="Write the SOW in Markdown — or press Insert template for the standard structure."
                 className="h-full min-h-[560px] w-full resize-none bg-transparent p-5 font-mono text-13 leading-relaxed text-primary outline-none"
@@ -433,7 +444,7 @@ export function TopicEditor({ topic }: TopicEditorProps) {
             )}
           </div>
 
-          {current && (
+          {current && !readOnly && (
             <label className="flex shrink-0 items-start gap-3 border-t border-border-subtle bg-elevated/60 px-4 py-3">
               <input type="checkbox" checked={Boolean(f.bump_sow_version)} onChange={(e) => set("bump_sow_version", e.target.checked)} className="mt-0.5 h-4 w-4" />
               <span className="text-2xs leading-snug text-text-secondary">

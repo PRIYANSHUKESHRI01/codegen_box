@@ -328,6 +328,9 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'permissions' => 'array',
             'is_read_only_staff' => 'boolean',
+            'read_only_sections' => 'array',
+            'two_factor_enabled' => 'boolean',
+            'two_factor_enabled_at' => 'datetime',
             'allow_work_from_home' => 'boolean',
             'wfh_expires_at' => 'datetime',
             'custom_allowed_ips' => 'array',
@@ -928,6 +931,19 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ADMIN_INTERNAL;
     }
 
+    /**
+     * Internal employees (AptRun Staff) support profile-toggled & admin-provisioned 2FA.
+     */
+    public function isTwoFactorEligible(): bool
+    {
+        return $this->role === self::ROLE_ADMIN_INTERNAL;
+    }
+
+    public function requiresTwoFactor(): bool
+    {
+        return $this->isTwoFactorEligible() && (bool) $this->two_factor_enabled;
+    }
+
     public function isReadOnlyStaff(): bool
     {
         return in_array($this->role, [self::ROLE_ADMIN_INTERNAL, self::ROLE_ADMIN_MARKETING], true)
@@ -1150,6 +1166,32 @@ class User extends Authenticatable
         }
 
         return in_array($key, $this->permissions ?? [], true);
+    }
+
+    /**
+     * True when this account can both view AND mutate/edit the given section.
+     * Superadmin always passes; global read-only staff, Superadmin insight views,
+     * and sections listed in `read_only_sections` are restricted to read-only.
+     */
+    public function canEditPermission(string $key): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        if ($this->isReadOnlyStaff()) {
+            return false;
+        }
+
+        if (! $this->hasPermission($key)) {
+            return false;
+        }
+
+        if (in_array($key, self::PERMISSIONS_SUPERADMIN_INSIGHTS, true)) {
+            return false;
+        }
+
+        return ! in_array($key, $this->read_only_sections ?? [], true);
     }
 
     /**
@@ -1555,9 +1597,19 @@ class User extends Authenticatable
         return in_array($this->role, self::PLATFORM_STAFF_ROLES, true);
     }
 
+    /** Internal employees (AptRun Staff & Marketing) subject to strict Office WiFi / WFH IP rules. */
+    public function isNetworkRestrictedEmployee(): bool
+    {
+        return in_array($this->role, [self::ROLE_ADMIN_INTERNAL, self::ROLE_ADMIN_MARKETING], true);
+    }
+
     public function hasActiveWorkFromHome(): bool
     {
-        if (! (bool) ($this->allow_work_from_home ?? true)) {
+        if (! $this->isNetworkRestrictedEmployee()) {
+            return true;
+        }
+
+        if (! (bool) ($this->allow_work_from_home ?? false)) {
             return false;
         }
 

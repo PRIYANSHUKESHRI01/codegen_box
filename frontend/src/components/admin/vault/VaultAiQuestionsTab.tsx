@@ -30,7 +30,7 @@ type Filter = "all" | "open" | "coming_soon";
  * has enough questions, so the work here is: pick the stack with the most students waiting, load its questions (one at a time,
  * or a spreadsheet for the whole stack), and watch it turn green.
  */
-export function VaultAiQuestionsTab({ onToast }: { onToast: ToastTrigger }) {
+export function VaultAiQuestionsTab({ onToast, readOnly = false }: { onToast: ToastTrigger; readOnly?: boolean }) {
   const [coverage, setCoverage] = useState<VaultAiCoverage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stackKey, setStackKey] = useState<string | null>(null);
@@ -74,6 +74,7 @@ export function VaultAiQuestionsTab({ onToast }: { onToast: ToastTrigger }) {
     return (
       <StackEditor
         stackKey={stackKey}
+        readOnly={readOnly}
         onBack={() => {
           setStackKey(null);
           void load();
@@ -106,7 +107,7 @@ export function VaultAiQuestionsTab({ onToast }: { onToast: ToastTrigger }) {
         <Stat label="Needed per set" value={coverage.min_questions} hint="9 sets per stack" />
       </div>
 
-      <ImportPanel onToast={onToast} onDone={() => void load()} />
+      {!readOnly && <ImportPanel onToast={onToast} onDone={() => void load()} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1" role="group" aria-label="Filter stacks">
@@ -333,7 +334,7 @@ function ImportPanel({ onToast, onDone }: { onToast: ToastTrigger; onDone: () =>
 
 // ───────────────────────────── one stack ─────────────────────────────
 
-function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: () => void; onToast: ToastTrigger }) {
+function StackEditor({ stackKey, onBack, onToast, readOnly = false }: { stackKey: string; onBack: () => void; onToast: ToastTrigger; readOnly?: boolean }) {
   const [stack, setStack] = useState<VaultAiStackDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ set: VaultAiSet; question: VaultAiQuestion | null } | null>(null);
@@ -427,7 +428,7 @@ function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: 
                           {q.category} · {Math.round(q.duration_seconds / 60 * 10) / 10} min
                           {q.source === "builtin" && " · built-in"}
                         </span>
-                        {q.id !== null && (
+                        {!readOnly && q.id !== null && (
                           <span className="flex items-center gap-1">
                             <button type="button" onClick={() => setEditing({ set, question: q })} aria-label="Edit question" className="rounded p-1 hover:bg-surface-hover hover:text-primary">
                               <Pencil className="h-3 w-3" />
@@ -443,13 +444,15 @@ function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: 
                   {set.questions.length === 0 && <li className="rounded-control border border-dashed border-border-strong p-3 text-center text-3xs text-text-muted">No questions yet.</li>}
                 </ol>
 
-                <button
-                  type="button"
-                  onClick={() => setEditing({ set, question: null })}
-                  className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden /> Add question
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ set, question: null })}
+                    className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden /> Add question
+                  </button>
+                )}
               </div>
             ))}
           </div>

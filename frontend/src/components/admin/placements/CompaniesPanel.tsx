@@ -12,6 +12,7 @@ import { AdminCompanyRow, inputClass } from "./types";
 interface CompaniesPanelProps {
   companies: AdminCompanyRow[];
   onChanged: () => void;
+  readOnly?: boolean;
 }
 
 interface HiringStep {
@@ -30,7 +31,7 @@ const emptyForm = {
   admin_email: "",
 };
 
-export function CompaniesPanel({ companies, onChanged }: CompaniesPanelProps) {
+export function CompaniesPanel({ companies, onChanged, readOnly = false }: CompaniesPanelProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingAdmins, setEditingAdmins] = useState<AdminCompanyRow["admins"]>([]);
@@ -131,13 +132,15 @@ export function CompaniesPanel({ companies, onChanged }: CompaniesPanelProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-xs text-text-muted">{companies.length} companies in the catalog</p>
-        <button
-          onClick={startCreate}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add Company
-        </button>
+        {!readOnly && (
+          <button
+            onClick={startCreate}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Company
+          </button>
+        )}
       </div>
 
       {companies.length === 0 ? (
@@ -171,9 +174,11 @@ export function CompaniesPanel({ companies, onChanged }: CompaniesPanelProps) {
                 <span>{c.recommended_problems_count ?? 0} problems</span>
               </div>
               <div className="flex items-center gap-3 pt-2 border-t border-border-subtle">
-                <button onClick={() => startEdit(c)} className="text-2xs font-bold text-accent-primary hover:underline">
-                  Edit
-                </button>
+                {!readOnly && (
+                  <button onClick={() => startEdit(c)} className="text-2xs font-bold text-accent-primary hover:underline">
+                    Edit
+                  </button>
+                )}
                 {c.website_url && (
                   <a
                     href={c.website_url}

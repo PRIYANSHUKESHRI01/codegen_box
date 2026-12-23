@@ -60,7 +60,7 @@ function formatDate(iso: string) {
  * didn't actually work would be the same kind of fabrication this panel
  * replaces.
  */
-export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function ProblemBankPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [problems, setProblems] = useState<ApiProblem[]>([]);
   const [counts, setCounts] = useState<ProblemsResponse["counts"] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,22 +141,26 @@ export function ProblemBankPanel({ triggerToast }: { triggerToast: ToastTrigger 
               className="pl-8 pr-3 py-1.5 text-xs rounded-control bg-surface border border-border-subtle text-primary placeholder-text-muted outline-none focus:border-accent-primary"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setCreatorType("sql")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
-          >
-            <Database className="w-3.5 h-3.5" />
-            Create SQL Question
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreatorType("coding")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Create Coding Question
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCreatorType("sql")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
+              >
+                <Database className="w-3.5 h-3.5" />
+                Create SQL Question
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatorType("coding")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create Coding Question
+              </button>
+            </>
+          )}
         </div>
       </div>
 

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { CoverArt } from "@/components/arena/primitives";
 import { HostShell, PhasePill, useHostAccess, whenLabel } from "@/components/hackathons/host/hostKit";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { HpButton, HpCard, HpEmptyState, HpPill, HpSearch, HpSkeleton, HpStatCard, HpTabs, hpBtn, hpInput, hpLabel, hpTh } from "@/components/portal/kit";
 import { Modal } from "@/components/ui/Modal";
 import { accentVars, compactMoney, errorMessage, formatDateTime, formatRange, hackathonHref } from "@/lib/hackathon";
@@ -41,7 +42,7 @@ import type { HackathonCriterion, HostHackathonDetail, HostRegistration, HostSco
 type Tab = "overview" | "registrations" | "judging" | "updates";
 
 export function HackathonManage({ scope, id }: { scope: HostScope; id: number }) {
-  const { status, hasAccess } = useHostAccess(scope);
+  const { status, hasAccess, canEdit } = useHostAccess(scope);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -102,7 +103,8 @@ export function HackathonManage({ scope, id }: { scope: HostScope; id: number })
 
       {h && (
         <>
-          <Header h={h} scope={scope} onCancel={() => setDialog("cancel")} onDelete={() => setDialog("delete")} onAct={act} api={api} setActionError={setActionError} />
+          {!canEdit && <ReadOnlyBanner section="Hackathons" />}
+          <Header h={h} scope={scope} canEdit={canEdit} onCancel={() => setDialog("cancel")} onDelete={() => setDialog("delete")} onAct={act} api={api} setActionError={setActionError} />
 
           {actionError && !dialog && (
             <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-200">
@@ -121,10 +123,10 @@ export function HackathonManage({ scope, id }: { scope: HostScope; id: number })
             ]}
           />
 
-          {tab === "overview" && <Overview h={h} editHref={paths.edit(h.id)} />}
+          {tab === "overview" && <Overview h={h} editHref={paths.edit(h.id)} canEdit={canEdit} />}
           {tab === "registrations" && <Registrations h={h} api={api} />}
-          {tab === "judging" && <Judging h={h} api={api} onChanged={refresh} onPublish={() => setDialog("publish-results")} />}
-          {tab === "updates" && <Updates h={h} api={api} onChanged={refresh} notify={toast.success} />}
+          {tab === "judging" && <Judging h={h} api={api} canEdit={canEdit} onChanged={refresh} onPublish={() => setDialog("publish-results")} />}
+          {tab === "updates" && <Updates h={h} api={api} canEdit={canEdit} onChanged={refresh} notify={toast.success} />}
         </>
       )}
 
@@ -239,6 +241,7 @@ export function HackathonManage({ scope, id }: { scope: HostScope; id: number })
 function Header({
   h,
   scope,
+  canEdit,
   onCancel,
   onDelete,
   onAct,
@@ -247,6 +250,7 @@ function Header({
 }: {
   h: HostHackathonDetail;
   scope: HostScope;
+  canEdit: boolean;
   onCancel: () => void;
   onDelete: () => void;
   onAct: (fn: () => Promise<{ hackathon: HostHackathonDetail }>, done: string) => Promise<void>;
@@ -288,23 +292,25 @@ function Header({
           )}
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {h.status === "draft" && (
+            {canEdit && h.status === "draft" && (
               <HpButton variant="primary" leftIcon={<Rocket className="h-4 w-4" />} onClick={() => onAct(() => api.publish(h.id), "Published — students can see it now.")}>
                 Publish
               </HpButton>
             )}
-            <Link href={paths.edit(h.id)} className={hpBtn("secondary", "md")}>
-              <Pencil className="h-4 w-4" /> Edit
-            </Link>
+            {canEdit && (
+              <Link href={paths.edit(h.id)} className={hpBtn("secondary", "md")}>
+                <Pencil className="h-4 w-4" /> Edit
+              </Link>
+            )}
             <Link href={hackathonHref(h.slug)} className={hpBtn("secondary", "md")}>
               <Eye className="h-4 w-4" /> {h.status === "draft" ? "Preview as a student" : "View in the Arena"}
             </Link>
-            {canUnpublish && (
+            {canEdit && canUnpublish && (
               <HpButton variant="ghost" onClick={() => onAct(() => api.unpublish(h.id), "Moved back to draft.")}>
                 Unpublish
               </HpButton>
             )}
-            {canCancel && (
+            {canEdit && canCancel && (
               <HpButton
                 variant="danger"
                 onClick={() => {
@@ -315,7 +321,7 @@ function Header({
                 Cancel hackathon
               </HpButton>
             )}
-            {canDelete && (
+            {canEdit && canDelete && (
               <HpButton
                 variant="danger"
                 leftIcon={<Trash2 className="h-4 w-4" />}
@@ -374,7 +380,7 @@ function CancelDialog({ open, title, registered, busy, error, onClose, onConfirm
 
 /* ── Overview ─────────────────────────────────────────────────────────────── */
 
-function Overview({ h, editHref }: { h: HostHackathonDetail; editHref: string }) {
+function Overview({ h, editHref, canEdit }: { h: HostHackathonDetail; editHref: string; canEdit: boolean }) {
   const [copied, setCopied] = useState(false);
   const checks = readiness(h);
   const link = typeof window !== "undefined" ? `${window.location.origin}${hackathonHref(h.slug)}` : hackathonHref(h.slug);
@@ -419,9 +425,11 @@ function Overview({ h, editHref }: { h: HostHackathonDetail; editHref: string })
         <HpCard spotlight={false} className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <h3 className="text-15 font-extrabold tracking-tight text-primary">Audience</h3>
-            <Link href={editHref} className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-300">
-              Change
-            </Link>
+            {canEdit && (
+              <Link href={editHref} className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-300">
+                Change
+              </Link>
+            )}
           </div>
           {h.audience === "all" ? (
             <p className="mt-3 flex items-start gap-3 text-13 text-text-secondary">
@@ -609,7 +617,7 @@ function Registrations({ h, api }: { h: HostHackathonDetail; api: ReturnType<typ
 
 type Verdict = "all" | "to_score" | "scored" | "dq" | "drafts";
 
-function Judging({ h, api, onChanged, onPublish }: { h: HostHackathonDetail; api: ReturnType<typeof hostApi>; onChanged: () => void; onPublish: () => void }) {
+function Judging({ h, api, canEdit, onChanged, onPublish }: { h: HostHackathonDetail; api: ReturnType<typeof hostApi>; canEdit: boolean; onChanged: () => void; onPublish: () => void }) {
   const [data, setData] = useState<{ submissions: HostSubmission[]; criteria: HackathonCriterion[]; judging_open: boolean; unscored_count: number; results_published: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Verdict>("all");
@@ -671,15 +679,17 @@ function Judging({ h, api, onChanged, onPublish }: { h: HostHackathonDetail; api
                 : `${scored.length} of ${inContention.length} submitted project${inContention.length === 1 ? "" : "s"} scored${data.unscored_count > 0 ? ` — ${data.unscored_count} to go` : ""}.`}
             </p>
           </div>
-          <HpButton
-            variant={h.results_published_at ? "secondary" : "primary"}
-            leftIcon={<Trophy className="h-4 w-4" />}
-            disabled={!canPublish}
-            title={!canPublish ? (data.judging_open ? "Score every submitted project first" : "Judging hasn't opened yet") : undefined}
-            onClick={onPublish}
-          >
-            {h.results_published_at ? "Re-publish results" : "Publish results"}
-          </HpButton>
+          {canEdit && (
+            <HpButton
+              variant={h.results_published_at ? "secondary" : "primary"}
+              leftIcon={<Trophy className="h-4 w-4" />}
+              disabled={!canPublish}
+              title={!canPublish ? (data.judging_open ? "Score every submitted project first" : "Judging hasn't opened yet") : undefined}
+              onClick={onPublish}
+            >
+              {h.results_published_at ? "Re-publish results" : "Publish results"}
+            </HpButton>
+          )}
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-elevated" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Scoring progress">
           <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all" style={{ width: `${pct}%` }} />
@@ -736,8 +746,8 @@ function Judging({ h, api, onChanged, onPublish }: { h: HostHackathonDetail; api
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <HpButton size="sm" variant={s.final_score === null && s.status === "submitted" && !s.is_disqualified ? "primary" : "secondary"} onClick={() => setOpen(s)}>
-                      {s.status === "draft" ? "View" : s.final_score === null ? "Score" : "Review"}
+                    <HpButton size="sm" variant={canEdit && s.final_score === null && s.status === "submitted" && !s.is_disqualified ? "primary" : "secondary"} onClick={() => setOpen(s)}>
+                      {!canEdit || s.status === "draft" ? "View" : s.final_score === null ? "Score" : "Review"}
                     </HpButton>
                   </div>
                 </div>
@@ -747,7 +757,7 @@ function Judging({ h, api, onChanged, onPublish }: { h: HostHackathonDetail; api
         </ul>
       )}
 
-      {open && <ScoreDialog h={h} api={api} criteria={data.criteria} submission={open} judgingOpen={data.judging_open} resultsPublished={Boolean(h.results_published_at)} onClose={() => setOpen(null)} onChanged={afterChange} />}
+      {open && <ScoreDialog h={h} api={api} criteria={data.criteria} submission={open} judgingOpen={data.judging_open} resultsPublished={Boolean(h.results_published_at)} canEdit={canEdit} onClose={() => setOpen(null)} onChanged={afterChange} />}
     </div>
   );
 }
@@ -759,6 +769,7 @@ function ScoreDialog({
   submission,
   judgingOpen,
   resultsPublished,
+  canEdit,
   onClose,
   onChanged,
 }: {
@@ -768,6 +779,7 @@ function ScoreDialog({
   submission: HostSubmission;
   judgingOpen: boolean;
   resultsPublished: boolean;
+  canEdit: boolean;
   onClose: () => void;
   onChanged: (s: HostSubmission, unscored: number) => void;
 }) {
@@ -788,7 +800,7 @@ function ScoreDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submission.id]);
 
-  const canScore = judgingOpen && submission.status === "submitted" && !submission.is_disqualified;
+  const canScore = canEdit && judgingOpen && submission.status === "submitted" && !submission.is_disqualified;
   const complete = criteria.every((c) => marks[c.name] !== "" && Number(marks[c.name]) >= 0 && Number(marks[c.name]) <= 10);
   const totalWeight = criteria.reduce((n, c) => n + c.weight, 0) || 100;
   const preview = complete ? Math.round(criteria.reduce((n, c) => n + (Number(marks[c.name]) / 10) * c.weight, 0) * (100 / totalWeight) * 100) / 100 : null;
@@ -941,7 +953,7 @@ function ScoreDialog({
 
           {error && <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">{error}</p>}
 
-          {submission.status === "submitted" && (
+          {canEdit && submission.status === "submitted" && (
             <div className="border-t border-border-subtle pt-4">
               {submission.is_disqualified ? (
                 <HpButton
@@ -991,7 +1003,7 @@ function ProjectLink({ href, icon: Icon, label }: { href: string; icon: typeof G
 
 /* ── Updates ──────────────────────────────────────────────────────────────── */
 
-function Updates({ h, api, onChanged, notify }: { h: HostHackathonDetail; api: ReturnType<typeof hostApi>; onChanged: () => void; notify: (m: string) => void }) {
+function Updates({ h, api, canEdit, onChanged, notify }: { h: HostHackathonDetail; api: ReturnType<typeof hostApi>; canEdit: boolean; onChanged: () => void; notify: (m: string) => void }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1030,7 +1042,9 @@ function Updates({ h, api, onChanged, notify }: { h: HostHackathonDetail; api: R
         <h3 className="text-15 font-extrabold tracking-tight text-primary">Post an update</h3>
         <p className="mt-1 text-xs text-text-muted">Schedule changes, mentor office hours, reminders. Shown under the Updates tab.</p>
 
-        {!canPost ? (
+        {!canEdit ? (
+          <p className="mt-4 rounded-xl bg-elevated px-4 py-3 text-13 text-text-secondary">You have Read-Only access to Hackathons. Updates cannot be posted.</p>
+        ) : !canPost ? (
           <p className="mt-4 rounded-xl bg-elevated px-4 py-3 text-13 text-text-secondary">Publish the hackathon before posting updates.</p>
         ) : (
           <form
@@ -1074,9 +1088,11 @@ function Updates({ h, api, onChanged, notify }: { h: HostHackathonDetail; api: R
                     {a.author ? ` · ${a.author}` : ""}
                   </p>
                 </div>
-                <button type="button" onClick={() => remove(a.id)} aria-label={`Remove “${a.title}”`} className="rounded-lg p-1.5 text-text-muted hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-300">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {canEdit && (
+                  <button type="button" onClick={() => remove(a.id)} aria-label={`Remove “${a.title}”`} className="rounded-lg p-1.5 text-text-muted hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-300">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               <p className="mt-3 whitespace-pre-line text-13 leading-relaxed text-text-secondary">{a.body}</p>
             </HpCard>

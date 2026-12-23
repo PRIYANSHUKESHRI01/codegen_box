@@ -19,6 +19,7 @@ interface ForcePasswordResetModalProps {
   onCancel: () => void;
   /** Fired once the new password is set AND the follow-up sign-in succeeds — the login page treats this exactly like a normal successful login. */
   onComplete: (token: string, user: AuthUser) => void;
+  onTwoFactorRequired?: (challenge: { challenge_token: string; masked_email: string; expires_in_seconds: number }) => void;
 }
 
 /**
@@ -32,7 +33,7 @@ interface ForcePasswordResetModalProps {
  * login form) and, on success, signs the user straight into the dashboard
  * instead of dead-ending on a "please sign in" screen.
  */
-export function ForcePasswordResetModal({ open, email, onCancel, onComplete }: ForcePasswordResetModalProps) {
+export function ForcePasswordResetModal({ open, email, onCancel, onComplete, onTwoFactorRequired }: ForcePasswordResetModalProps) {
   const [step, setStep] = useState<Step>("intro");
   const [code, setCode] = useState("");
   const [resetToken, setResetToken] = useState<string | null>(null);
@@ -121,11 +122,18 @@ export function ForcePasswordResetModal({ open, email, onCancel, onComplete }: F
       // reset succeeds (see PasswordResetService::resetPassword) — sign in
       // again with the password they just set so they land straight in the
       // dashboard instead of dead-ending on a "please sign in" screen.
-      const { user, token } = await api.post<{ user: AuthUser; token: string }>("/login", {
+      const res = await api.post<
+        | { user: AuthUser; token: string }
+        | { two_factor_required: true; challenge_token: string; masked_email: string; expires_in_seconds: number }
+      >("/login", {
         email,
         password: newPassword,
       });
-      onComplete(token, user);
+      if ("two_factor_required" in res) {
+        onTwoFactorRequired?.(res);
+        return;
+      }
+      onComplete(res.token, res.user);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Lock, Pencil, ShieldCheck, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   INTERNAL_PERMISSIONS,
@@ -12,22 +12,28 @@ import {
 } from "@/types/permissions";
 import type { StaffRoleTemplate } from "./types";
 
+export type SectionMode = "none" | "read" | "edit";
+
 interface StaffAccessConfiguratorProps {
   role: "admin_internal" | "admin_marketing";
   permissions: Permission[];
   onPermissionsChange: (next: Permission[]) => void;
   isReadOnly: boolean;
   onReadOnlyChange: (next: boolean) => void;
+  readOnlySections?: string[];
+  onReadOnlySectionsChange?: (next: string[]) => void;
   selectedPreset: string | null;
   onPresetChange: (slug: string | null) => void;
   templates: StaffRoleTemplate[];
 }
 
 /**
- * Shared RBAC editor embedded in both "Add Employee" and "Manage Access" inside
- * Superadmin → AptRun Staff. Lets the superadmin apply one-click preset templates
- * (e.g. Data Visualizer, Senior Staff), toggle Strict Read-Only Observer mode,
- * and select Ops sections + Read-Only Superadmin insights independently.
+ * Shared RBAC editor embedded in "Add Employee", "Manage Access", and Employee Lifecycle.
+ * Supports:
+ * - One-click preset templates
+ * - Global Strict Read-Only Observer lock
+ * - Section-wise 3-state access control: Hidden (`none`) | `Read Only` | `Read & Edit`
+ * - Read-Only Superadmin monitoring insights
  */
 export function StaffAccessConfigurator({
   role,
@@ -35,35 +41,173 @@ export function StaffAccessConfigurator({
   onPermissionsChange,
   isReadOnly,
   onReadOnlyChange,
+  readOnlySections = [],
+  onReadOnlySectionsChange,
   selectedPreset,
   onPresetChange,
   templates,
 }: StaffAccessConfiguratorProps) {
   const roleTemplates = templates.filter((t) => t.role === role);
 
-  const togglePermission = (perm: Permission) => {
+  const getSectionMode = (perm: Permission): SectionMode => {
+    if (!permissions.includes(perm)) return "none";
+    if (isReadOnly || readOnlySections.includes(perm)) return "read";
+    return "edit";
+  };
+
+  const setSectionMode = (perm: Permission, mode: SectionMode) => {
+    onPresetChange(null);
+    if (mode === "none") {
+      onPermissionsChange(permissions.filter((p) => p !== perm));
+      onReadOnlySectionsChange?.(readOnlySections.filter((p) => p !== perm));
+      return;
+    }
+
+    const nextPerms = permissions.includes(perm) ? permissions : [...permissions, perm];
+    onPermissionsChange(nextPerms);
+
+    if (mode === "read") {
+      onReadOnlySectionsChange?.(readOnlySections.includes(perm) ? readOnlySections : [...readOnlySections, perm]);
+    } else {
+      if (isReadOnly) onReadOnlyChange(false);
+      onReadOnlySectionsChange?.(readOnlySections.filter((p) => p !== perm));
+    }
+  };
+
+  const setGroupMode = (group: readonly Permission[], mode: SectionMode) => {
+    onPresetChange(null);
+    const groupSet = new Set<string>(group);
+    const remainingPerms = permissions.filter((p) => !groupSet.has(p));
+    const remainingRo = readOnlySections.filter((p) => !groupSet.has(p));
+
+    if (mode === "none") {
+      onPermissionsChange(remainingPerms);
+      onReadOnlySectionsChange?.(remainingRo);
+      return;
+    }
+
+    onPermissionsChange([...remainingPerms, ...group]);
+    if (mode === "read") {
+      onReadOnlySectionsChange?.([...remainingRo, ...group]);
+    } else {
+      if (isReadOnly) onReadOnlyChange(false);
+      onReadOnlySectionsChange?.(remainingRo);
+    }
+  };
+
+  const toggleInsightPermission = (perm: Permission) => {
     onPresetChange(null);
     onPermissionsChange(
       permissions.includes(perm) ? permissions.filter((p) => p !== perm) : [...permissions, perm]
     );
   };
 
-  const toggleGroup = (group: readonly Permission[], selectAll: boolean) => {
+  const toggleInsightGroup = (selectAll: boolean) => {
     onPresetChange(null);
-    const groupSet = new Set<string>(group);
+    const groupSet = new Set<string>(SUPERADMIN_INSIGHT_PERMISSIONS);
     const remaining = permissions.filter((p) => !groupSet.has(p));
-    onPermissionsChange(selectAll ? [...remaining, ...group] : remaining);
+    onPermissionsChange(selectAll ? [...remaining, ...SUPERADMIN_INSIGHT_PERMISSIONS] : remaining);
   };
 
   const applyTemplate = (tpl: StaffRoleTemplate) => {
     onPresetChange(tpl.slug);
     onPermissionsChange(tpl.permissions as Permission[]);
     onReadOnlyChange(tpl.is_read_only);
+    onReadOnlySectionsChange?.([]);
   };
 
-  const renderChecklist = (list: readonly Permission[]) => (
-    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+  const renderSectionMatrix = (list: readonly Permission[]) => (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {list.map((perm) => {
+        const mode = getSectionMode(perm);
+        return (
+          <div
+            key={perm}
+            className={cn(
+              "flex flex-col justify-between gap-2.5 p-3 rounded-control border transition-colors text-xs",
+              mode === "edit"
+                ? "bg-accent-primary/5 border-accent-primary/35"
+                : mode === "read"
+                ? "bg-amber-500/[0.06] border-amber-500/35"
+                : "bg-surface border-border-subtle opacity-80 hover:opacity-100"
+            )}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-primary leading-snug">{PERMISSION_LABELS[perm]}</span>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-3xs font-bold uppercase tracking-wide",
+                    mode === "edit"
+                      ? "bg-accent-primary/15 text-accent-primary"
+                      : mode === "read"
+                      ? "bg-amber-500/15 text-amber-500"
+                      : "bg-elevated text-text-muted"
+                  )}
+                >
+                  {mode === "edit" ? "Read & Edit" : mode === "read" ? "Read Only" : "Hidden"}
+                </span>
+              </div>
+              <span className="block text-3xs text-text-muted leading-snug mt-0.5">{PERMISSION_DESCRIPTIONS[perm]}</span>
+            </div>
+
+            <div
+              role="group"
+              aria-label={`${PERMISSION_LABELS[perm]} access`}
+              className="grid grid-cols-3 gap-1 rounded-control bg-elevated/80 p-1 border border-border-subtle"
+            >
+              <button
+                type="button"
+                aria-pressed={mode === "none"}
+                onClick={() => setSectionMode(perm, "none")}
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded py-1 px-1.5 text-3xs font-bold transition-colors",
+                  mode === "none"
+                    ? "bg-surface text-primary shadow-subtle border border-border-strong"
+                    : "text-text-muted hover:text-primary"
+                )}
+              >
+                <EyeOff className="w-3 h-3" aria-hidden />
+                <span>Hidden</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "read"}
+                onClick={() => setSectionMode(perm, "read")}
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded py-1 px-1.5 text-3xs font-bold transition-colors",
+                  mode === "read"
+                    ? "bg-amber-500 text-white shadow-subtle"
+                    : "text-text-muted hover:text-amber-500"
+                )}
+              >
+                <Eye className="w-3 h-3" aria-hidden />
+                <span>Read Only</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "edit"}
+                onClick={() => setSectionMode(perm, "edit")}
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded py-1 px-1.5 text-3xs font-bold transition-colors",
+                  mode === "edit"
+                    ? "bg-accent-primary text-white shadow-subtle"
+                    : "text-text-muted hover:text-accent-primary"
+                )}
+              >
+                <Pencil className="w-3 h-3" aria-hidden />
+                <span>Read &amp; Edit</span>
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const renderInsightChecklist = () => (
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+      {SUPERADMIN_INSIGHT_PERMISSIONS.map((perm) => {
         const checked = permissions.includes(perm);
         return (
           <label
@@ -78,7 +222,7 @@ export function StaffAccessConfigurator({
             <input
               type="checkbox"
               checked={checked}
-              onChange={() => togglePermission(perm)}
+              onChange={() => toggleInsightPermission(perm)}
               className="mt-0.5 rounded"
             />
             <span className="min-w-0">
@@ -90,6 +234,10 @@ export function StaffAccessConfigurator({
       })}
     </div>
   );
+
+  const activeList = role === "admin_marketing" ? MARKETING_PERMISSIONS : INTERNAL_PERMISSIONS;
+  const editCount = activeList.filter((p) => getSectionMode(p) === "edit").length;
+  const readOnlyCount = activeList.filter((p) => getSectionMode(p) === "read").length;
 
   return (
     <div className="space-y-4">
@@ -145,10 +293,10 @@ export function StaffAccessConfigurator({
           <Eye className={cn("w-4 h-4 shrink-0 mt-0.5", isReadOnly ? "text-amber-500" : "text-text-muted")} />
           <div className="min-w-0">
             <span className="block text-xs font-bold text-primary">
-              Strict Read-Only Mode {isReadOnly ? "(Active)" : "(Off)"}
+              Global Strict Read-Only Lock {isReadOnly ? "(Active — overrides all sections)" : "(Off — configure per section below)"}
             </span>
             <span className="block text-2xs text-text-muted leading-snug mt-0.5">
-              Locks all create, edit, block, delete, and AI generation actions server-side across every granted module — ideal for data visualizers, auditors, and observers.
+              Turn ON to lock every granted module to Read-Only, or leave OFF to pick <strong>Hidden</strong>, <strong>Read Only</strong>, or <strong>Read &amp; Edit</strong> section by section.
             </span>
           </div>
         </div>
@@ -166,42 +314,63 @@ export function StaffAccessConfigurator({
 
       {role === "admin_marketing" ? (
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="font-semibold text-text-secondary flex items-center gap-1.5 text-xs">
               <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" />
-              AptRun Marketing Access
+              AptRun Marketing Access ({editCount} edit · {readOnlyCount} read-only)
             </label>
+            <div className="flex items-center gap-2 text-3xs font-semibold">
+              <button type="button" onClick={() => setGroupMode(MARKETING_PERMISSIONS, "edit")} className="text-accent-primary hover:underline">
+                All Read &amp; Edit
+              </button>
+              <span className="text-text-muted">·</span>
+              <button type="button" onClick={() => setGroupMode(MARKETING_PERMISSIONS, "read")} className="text-amber-500 hover:underline">
+                All Read Only
+              </button>
+              <span className="text-text-muted">·</span>
+              <button type="button" onClick={() => setGroupMode(MARKETING_PERMISSIONS, "none")} className="text-text-muted hover:text-primary">
+                Hide all
+              </button>
+            </div>
           </div>
-          {renderChecklist(MARKETING_PERMISSIONS)}
+          {renderSectionMatrix(MARKETING_PERMISSIONS)}
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Group A: Operational Modules */}
+          {/* Group A: Operational Modules (Section-wise Hidden / Read Only / Read & Edit) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="font-semibold text-text-secondary flex items-center gap-1.5 text-xs">
                 <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" />
-                AptRun Staff Modules ({INTERNAL_PERMISSIONS.filter((p) => permissions.includes(p)).length}/{INTERNAL_PERMISSIONS.length})
+                AptRun Staff Sections ({editCount} edit · {readOnlyCount} read-only · {INTERNAL_PERMISSIONS.length - editCount - readOnlyCount} hidden)
               </label>
               <div className="flex items-center gap-2 text-3xs font-semibold">
                 <button
                   type="button"
-                  onClick={() => toggleGroup(INTERNAL_PERMISSIONS, true)}
+                  onClick={() => setGroupMode(INTERNAL_PERMISSIONS, "edit")}
                   className="text-accent-primary hover:underline"
                 >
-                  Select all
+                  All Read &amp; Edit
                 </button>
                 <span className="text-text-muted">·</span>
                 <button
                   type="button"
-                  onClick={() => toggleGroup(INTERNAL_PERMISSIONS, false)}
+                  onClick={() => setGroupMode(INTERNAL_PERMISSIONS, "read")}
+                  className="text-amber-500 hover:underline"
+                >
+                  All Read Only
+                </button>
+                <span className="text-text-muted">·</span>
+                <button
+                  type="button"
+                  onClick={() => setGroupMode(INTERNAL_PERMISSIONS, "none")}
                   className="text-text-muted hover:text-primary"
                 >
-                  Clear
+                  Hide all
                 </button>
               </div>
             </div>
-            {renderChecklist(INTERNAL_PERMISSIONS)}
+            {renderSectionMatrix(INTERNAL_PERMISSIONS)}
           </div>
 
           {/* Group B: Superadmin Read-Only Insights */}
@@ -214,7 +383,7 @@ export function StaffAccessConfigurator({
               <div className="flex items-center gap-2 text-3xs font-semibold">
                 <button
                   type="button"
-                  onClick={() => toggleGroup(SUPERADMIN_INSIGHT_PERMISSIONS, true)}
+                  onClick={() => toggleInsightGroup(true)}
                   className="text-indigo-400 hover:underline"
                 >
                   Select all read-only
@@ -222,7 +391,7 @@ export function StaffAccessConfigurator({
                 <span className="text-text-muted">·</span>
                 <button
                   type="button"
-                  onClick={() => toggleGroup(SUPERADMIN_INSIGHT_PERMISSIONS, false)}
+                  onClick={() => toggleInsightGroup(false)}
                   className="text-text-muted hover:text-primary"
                 >
                   Clear
@@ -232,7 +401,7 @@ export function StaffAccessConfigurator({
             <p className="text-2xs text-text-muted">
               Shown inside the employee&apos;s own AptRun Staff portal in read-only mode. Never grants access to <code>/superadmin</code>, Credentials Vault, Gemini Keys, user deletions, or plan price changes.
             </p>
-            {renderChecklist(SUPERADMIN_INSIGHT_PERMISSIONS)}
+            {renderInsightChecklist()}
           </div>
         </div>
       )}

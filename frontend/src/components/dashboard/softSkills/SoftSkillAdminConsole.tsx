@@ -20,9 +20,12 @@ import {
 import { ScIconButton, ScMetric, ScNotice, ScReveal } from "@/components/portal/screeningKit";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { CreateSoftSkillAssessmentModal, type SoftSkillCreatedResult } from "./CreateSoftSkillAssessmentModal";
 import { ManageSoftSkillQuestionsModal } from "./ManageSoftSkillQuestionsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ASSESSMENT_TYPE_LABELS, type AdminSoftSkillAssessment } from "@/types/softSkill";
@@ -107,7 +110,9 @@ export function SoftSkillAdminConsole({
   variant = "default",
   libraryAdmin = false,
 }: SoftSkillAdminConsoleProps) {
-  const { status } = useAuthGuard(allowedRoles);
+  const { status, user } = useAuthGuard(allowedRoles);
+  const hasAccess = shellRole !== "admin_internal" || userHasPermission(user, "soft_skills");
+  const canEdit = shellRole !== "admin_internal" || userCanEdit(user, "soft_skills");
   const catalog = useBranchCatalog();
   const { scope: deptScope } = useDepartmentScope();
   const [assessments, setAssessments] = useState<AdminSoftSkillAssessment[]>([]);
@@ -135,10 +140,18 @@ export function SoftSkillAdminConsole({
   }, [basePath, libraryAdmin, kind]);
 
   useEffect(() => {
-    if (status === "ready") load();
-  }, [status, load]);
+    if (status === "ready" && hasAccess) load();
+  }, [status, hasAccess, load]);
 
   if (status !== "ready") return <SessionLoader />;
+
+  if (!hasAccess) {
+    return (
+      <DashboardShell role={shellRole} currentTpoView={currentTpoView} title={title}>
+        <AccessDeniedNotice section="Soft Skills Assessments" />
+      </DashboardShell>
+    );
+  }
 
   const handlePublish = async (assessment: AdminSoftSkillAssessment) => {
     try {
@@ -403,8 +416,9 @@ export function SoftSkillAdminConsole({
       currentTpoView={currentTpoView}
       title={title}
       subtitle={subtitle}
-      actionButton={{ label: "New Soft Skills Test", icon: Plus, onClick: () => setShowCreate(true) }}
+      actionButton={canEdit ? { label: "New Soft Skills Test", icon: Plus, onClick: () => setShowCreate(true) } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Soft Skills" />}
       {libraryAdmin && (
         <div role="tablist" aria-label="What to list" className="mb-4 inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
           {(
@@ -482,53 +496,55 @@ export function SoftSkillAdminConsole({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setManaging(assessment)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-                >
-                  <ListChecks className="w-3.5 h-3.5" />
-                  <span>Manage Questions</span>
-                </button>
-                {libraryAdmin &&
-                  assessment.assessment_type === "general" &&
-                  (assessment.is_question_set ? (
-                    <button
-                      onClick={() => handleLibraryToggle(assessment, false)}
-                      disabled={(assessment.usages_count ?? 0) > 0}
-                      title={(assessment.usages_count ?? 0) > 0 ? "Tests were built from this set, so it can't leave the library — cancel it instead" : "Take this set out of the library"}
-                      className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
-                    >
-                      Remove from library
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleLibraryToggle(assessment, true)}
-                      disabled={assessment.assessment_questions_count === 0}
-                      title={assessment.assessment_questions_count === 0 ? "Attach questions first" : "List this test as a numbered question set that TPOs, hiring partners and students can use"}
-                      className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
-                    >
-                      List as question set
-                    </button>
-                  ))}
-                {assessment.status === "draft" && (
+              {canEdit && (
+                <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => handlePublish(assessment)}
-                    disabled={assessment.assessment_questions_count === 0}
-                    title={assessment.assessment_questions_count === 0 ? "Attach at least one question first" : undefined}
-                    className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
+                    onClick={() => setManaging(assessment)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
                   >
-                    Publish
+                    <ListChecks className="w-3.5 h-3.5" />
+                    <span>Manage Questions</span>
                   </button>
-                )}
-                <button
-                  onClick={() => handleDelete(assessment)}
-                  title="Delete"
-                  className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                  {libraryAdmin &&
+                    assessment.assessment_type === "general" &&
+                    (assessment.is_question_set ? (
+                      <button
+                        onClick={() => handleLibraryToggle(assessment, false)}
+                        disabled={(assessment.usages_count ?? 0) > 0}
+                        title={(assessment.usages_count ?? 0) > 0 ? "Tests were built from this set, so it can't leave the library — cancel it instead" : "Take this set out of the library"}
+                        className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
+                      >
+                        Remove from library
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleLibraryToggle(assessment, true)}
+                        disabled={assessment.assessment_questions_count === 0}
+                        title={assessment.assessment_questions_count === 0 ? "Attach questions first" : "List this test as a numbered question set that TPOs, hiring partners and students can use"}
+                        className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50"
+                      >
+                        List as question set
+                      </button>
+                    ))}
+                  {assessment.status === "draft" && (
+                    <button
+                      onClick={() => handlePublish(assessment)}
+                      disabled={assessment.assessment_questions_count === 0}
+                      title={assessment.assessment_questions_count === 0 ? "Attach at least one question first" : undefined}
+                      className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      Publish
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleDelete(assessment)}
+                    title="Delete"
+                    className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>

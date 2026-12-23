@@ -14,6 +14,7 @@ import { CompanyLogo } from "@/components/ui/CompanyLogo";
 
 interface DrivesPanelProps {
   companies: AdminCompanyRow[];
+  readOnly?: boolean;
 }
 
 const emptyForm = {
@@ -30,7 +31,7 @@ const emptyForm = {
   status: "draft" as (typeof DRIVE_STATUSES)[number],
 };
 
-export function DrivesPanel({ companies }: DrivesPanelProps) {
+export function DrivesPanel({ companies, readOnly = false }: DrivesPanelProps) {
   const [drives, setDrives] = useState<AdminDriveRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -130,14 +131,16 @@ export function DrivesPanel({ companies }: DrivesPanelProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-xs text-text-muted">{drives.length} drives scheduled</p>
-        <button
-          onClick={startCreate}
-          disabled={companies.length === 0}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Schedule Drive
-        </button>
+        {!readOnly && (
+          <button
+            onClick={startCreate}
+            disabled={companies.length === 0}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Schedule Drive
+          </button>
+        )}
       </div>
 
       {loadError && (
@@ -215,20 +218,22 @@ export function DrivesPanel({ companies }: DrivesPanelProps) {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  {d.status === "published" && (
-                    <button
-                      onClick={() => setMappingDrive(d)}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-control bg-accent-secondary/10 hover:bg-accent-secondary/20 border border-accent-secondary/25 text-2xs font-bold text-accent-secondary transition-colors"
-                    >
-                      <Building2 className="w-3.5 h-3.5" />
-                      <span>Map to Colleges</span>
+                {!readOnly && (
+                  <div className="flex items-center gap-3 shrink-0">
+                    {d.status === "published" && (
+                      <button
+                        onClick={() => setMappingDrive(d)}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-control bg-accent-secondary/10 hover:bg-accent-secondary/20 border border-accent-secondary/25 text-2xs font-bold text-accent-secondary transition-colors"
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>Map to Colleges</span>
+                      </button>
+                    )}
+                    <button onClick={() => startEdit(d)} className="text-2xs font-bold text-accent-primary hover:underline">
+                      Edit
                     </button>
-                  )}
-                  <button onClick={() => startEdit(d)} className="text-2xs font-bold text-accent-primary hover:underline">
-                    Edit
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             );
           })}

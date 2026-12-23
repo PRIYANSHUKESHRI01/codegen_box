@@ -127,18 +127,73 @@ class EmployeeNetworkPolicyService
      *   code: ?string,
      * }
      */
+    public function resolveClientIp(Request $request): ?string
+    {
+        $normalize = static function (?string $raw): ?string {
+            if ($raw === null) {
+                return null;
+            }
+            $ip = trim($raw);
+            if ($ip === '') {
+                return null;
+            }
+            if (str_starts_with(strtolower($ip), '::ffff:')) {
+                $v4 = substr($ip, 7);
+                if (filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                    $ip = $v4;
+                }
+            }
+
+            return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null;
+        };
+
+        $ip = $normalize($request->ip());
+        $remote = $normalize($request->server('REMOTE_ADDR'));
+        $remoteClass = NetworkIntel::classify($remote);
+        $behindLocalProxy = $remote === null || in_array($remoteClass, ['loopback', 'private', 'cgnat', 'link_local'], true);
+
+        if ($ip !== null && NetworkIntel::classify($ip) === 'public' && ! $request->headers->has('cf-connecting-ip')) {
+            return $ip;
+        }
+
+        if ($behindLocalProxy || $request->headers->has('cf-ray')) {
+            $cfIp = $normalize($request->headers->get('cf-connecting-ip'))
+                ?? $normalize($request->headers->get('true-client-ip'));
+            if ($cfIp !== null && NetworkIntel::classify($cfIp) === 'public') {
+                return $cfIp;
+            }
+
+            $realIp = $normalize($request->headers->get('x-real-ip'));
+            if ($realIp !== null && NetworkIntel::classify($realIp) === 'public') {
+                return $realIp;
+            }
+
+            $xff = (string) ($request->headers->get('x-forwarded-for') ?? '');
+            if ($xff !== '') {
+                foreach (explode(',', $xff) as $part) {
+                    $candidate = $normalize($part);
+                    if ($candidate !== null && NetworkIntel::classify($candidate) === 'public') {
+                        return $candidate;
+                    }
+                }
+            }
+        }
+
+        return $ip ?? $remote;
+    }
+
     public function evaluate(User $user, Request $request): array
     {
-        $ip = $request->ip();
+        $ip = $this->resolveClientIp($request);
 
-        if (! $user->isPlatformEmployee()) {
+        if (! $user->isNetworkRestrictedEmployee()) {
             return [
                 'allowed' => true,
-                'mode' => 'non_employee',
+                'mode' => 'non_restricted',
                 'ip' => $ip,
                 'matched_network' => null,
                 'reason' => null,
-                'event' => 'non_employee',
+                'event' => 'non_restricted',
                 'code' => null,
             ];
         }
@@ -237,11 +292,11 @@ class EmployeeNetworkPolicyService
             return 'This employee account is suspended or offboarded. Contact a Superadmin.';
         }
 
-        if ($reason === 'no_office_network_configured') {
-            return "Access denied: Office WiFi enforcement is active for this account, and no active Office WiFi IP matches{$ipText}. Ask a Superadmin to enable Work From Home or authorize your Office WiFi IP.";
+        if ($reason === 'no_office_network_configured' || $reason === 'outside_office_wifi') {
+            return "You can only access this inside office. Your current IP{$ipText} is not authorized on AptRun Office WiFi. Ask a Superadmin for Work From Home (WFH) permission.";
         }
 
-        return "Sign-in blocked: your account requires an authorized AptRun Office WiFi connection{$ipText}. Ask a Superadmin to enable Work From Home if you are working remotely.";
+        return "You can only access this inside office. Your current IP{$ipText} is not authorized on AptRun Office WiFi. Ask a Superadmin for Work From Home (WFH) permission.";
     }
 
     public function logEvent(
@@ -256,12 +311,14 @@ class EmployeeNetworkPolicyService
             return;
         }
 
+        $clientIp = $this->resolveClientIp($request);
+
         EmployeeAccessLog::create([
             'user_id' => $user?->id,
             'email' => $user?->email,
             'role' => $user?->role,
             'event' => Str::limit($event, 40, ''),
-            'ip_address' => $request->ip() ? Str::limit((string) $request->ip(), 45, '') : null,
+            'ip_address' => $clientIp ? Str::limit((string) $clientIp, 45, '') : null,
             'matched_network' => $matchedNetwork ? Str::limit($matchedNetwork, 120, '') : null,
             'reason' => $reason ? Str::limit($reason, 255, '') : null,
             'user_agent' => $request->userAgent() ? Str::limit((string) $request->userAgent(), 250, '') : null,

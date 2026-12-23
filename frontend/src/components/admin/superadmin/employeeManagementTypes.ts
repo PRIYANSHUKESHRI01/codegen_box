@@ -48,8 +48,11 @@ export interface ManagedEmployeeRow {
   joined_at?: string | null;
   offboarded_at?: string | null;
   must_change_password?: boolean;
+  two_factor_enabled?: boolean;
+  two_factor_enabled_at?: string | null;
   staff_access_preset: string | null;
   is_read_only_staff: boolean;
+  read_only_sections?: string[];
   permissions?: string[];
   allow_work_from_home: boolean;
   effective_work_mode: WorkModeKey;

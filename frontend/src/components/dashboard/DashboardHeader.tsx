@@ -20,12 +20,25 @@ import {
   LineChart,
   Megaphone,
   Award,
+  Users2,
+  FileCode2,
+  Swords,
+  Mic,
+  Brain,
+  CircuitBoard,
+  FlaskConical,
+  Rocket,
+  Newspaper,
+  UserSearch,
+  BarChart3,
+  Activity,
 } from "lucide-react";
 import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { PlanChip } from "@/components/billing/PlanChip";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
+import { userHasPermission } from "@/lib/auth";
 import { codesAtAll } from "@/lib/departments";
 import { DashboardRole } from "./DashboardSidebar";
 
@@ -169,6 +182,7 @@ export function DashboardHeader({
     icon: typeof Terminal;
     category: string;
     roles: DashboardRole[];
+    anyPerms?: string[];
     action: () => void;
   }[] = [
     {
@@ -218,12 +232,42 @@ export function DashboardHeader({
     },
     {
       id: "mellow_ops",
-      title: "AptRun Staff Operations",
-      subtext: "Problem review, testcase runs & plagiarism radar",
+      title: "AptRun Staff Overview",
+      subtext: "Operations overview and accessible sections",
       icon: Cpu,
       category: "Administration",
       roles: ["admin_internal", "superadmin"],
-      action: () => router.push("/admin?view=mellow"),
+      action: () => router.push("/admin?view=mellow&tab=overview"),
+    },
+    {
+      id: "staff_colleges",
+      title: "Partner Colleges & TPOs",
+      subtext: "View partner colleges, institutional plans, and TPOs",
+      icon: Building2,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["colleges"],
+      action: () => router.push("/admin?view=mellow&tab=colleges"),
+    },
+    {
+      id: "staff_users",
+      title: "Platform Users",
+      subtext: "Student & individual coder directory and reports",
+      icon: Users2,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["platform_users"],
+      action: () => router.push("/admin?view=mellow&tab=users"),
+    },
+    {
+      id: "staff_problems",
+      title: "Problem Bank",
+      subtext: "Curated coding & SQL problems catalog",
+      icon: FileCode2,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["problem_bank"],
+      action: () => router.push("/admin?view=mellow&tab=problems"),
     },
     {
       id: "tpo_hub",
@@ -239,9 +283,140 @@ export function DashboardHeader({
       title: "Placement Drives & Companies",
       subtext: "Manage the shared company catalog and drive prep content",
       icon: Briefcase,
-      category: "Administration",
+      category: "AptRun Staff",
       roles: ["admin_internal", "superadmin"],
+      anyPerms: ["placements"],
       action: () => router.push("/admin/placements"),
+    },
+    {
+      id: "staff_contests",
+      title: "Contests",
+      subtext: "Curated platform contests and rankings",
+      icon: Swords,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["contests"],
+      action: () => router.push("/admin/contests"),
+    },
+    {
+      id: "staff_interviews",
+      title: "AI Interviews",
+      subtext: "Voice interviews, question bank & 3-round tracks",
+      icon: Mic,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["interviews"],
+      action: () => router.push("/admin/interviews"),
+    },
+    {
+      id: "staff_soft_skills",
+      title: "Soft Skills",
+      subtext: "Soft skills assessments & shared question bank",
+      icon: Brain,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["soft_skills"],
+      action: () => router.push("/admin/soft-skills"),
+    },
+    {
+      id: "staff_core_prep",
+      title: "Domain Prep",
+      subtext: "Engineering & domain technical questions and tests",
+      icon: CircuitBoard,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["core_prep"],
+      action: () => router.push("/admin/core-prep"),
+    },
+    {
+      id: "staff_projects",
+      title: "Project Lab",
+      subtext: "Project SOWs and student submission review queue",
+      icon: FlaskConical,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["project_lab"],
+      action: () => router.push("/admin/projects"),
+    },
+    {
+      id: "staff_hackathons",
+      title: "Hackathons",
+      subtext: "Hack Arena hosting, judging & results",
+      icon: Rocket,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["hackathons"],
+      action: () => router.push("/admin/hackathons"),
+    },
+    {
+      id: "staff_articles",
+      title: "Articles",
+      subtext: "Knowledge base topics and articles",
+      icon: Newspaper,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["articles"],
+      action: () => router.push("/admin/articles"),
+    },
+    {
+      id: "staff_blog",
+      title: "Blog Studio",
+      subtext: "Public SEO blog drafts, review & publishing",
+      icon: BookOpen,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["blog", "blog_publish"],
+      action: () => router.push("/admin/blog"),
+    },
+    {
+      id: "staff_vault",
+      title: "Vault Oversight",
+      subtext: "Eligible profiles, Vault AI questions & Mellow Vault sync",
+      icon: Award,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["vault"],
+      action: () => router.push("/admin/vault"),
+    },
+    {
+      id: "staff_customers",
+      title: "My Customers",
+      subtext: "Converted AptRun Direct subscribers",
+      icon: UserSearch,
+      category: "AptRun Staff",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["customers"],
+      action: () => router.push("/admin/customers"),
+    },
+    {
+      id: "staff_tpo_activity",
+      title: "TPO Live Activity",
+      subtext: "Read-only live tracking of College TPOs",
+      icon: Building2,
+      category: "Insights",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["sa_tpo_activity"],
+      action: () => router.push("/admin?view=mellow&tab=tpo_activity"),
+    },
+    {
+      id: "staff_usage_graphs",
+      title: "Data & Usage Graphs",
+      subtext: "Read-only platform usage & adoption trends",
+      icon: BarChart3,
+      category: "Insights",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["sa_analytics"],
+      action: () => router.push("/admin?view=mellow&tab=platform_usage"),
+    },
+    {
+      id: "staff_live_activity",
+      title: "Live Activity",
+      subtext: "Read-only live users and session telemetry",
+      icon: Activity,
+      category: "Insights",
+      roles: ["admin_internal", "superadmin"],
+      anyPerms: ["sa_activity"],
+      action: () => router.push("/admin?view=mellow&tab=activity"),
     },
     {
       id: "marketing_leads",
@@ -299,7 +474,13 @@ export function DashboardHeader({
     },
   ];
 
-  const commandItems = allCommandItems.filter((item) => item.roles.includes(role));
+  const commandItems = allCommandItems.filter((item) => {
+    if (!item.roles.includes(role)) return false;
+    if (role === "admin_internal" && item.anyPerms && item.anyPerms.length > 0) {
+      return item.anyPerms.some((p) => userHasPermission(user, p));
+    }
+    return true;
+  });
 
   const trimmedLookup = searchQuery.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
   const looksLikeVerifyId = trimmedLookup.startsWith("APTCERT") || trimmedLookup.startsWith("APTUSR");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ComponentType } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -21,7 +22,7 @@ import {
   Users2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { userHasPermission, type AuthUser } from "@/lib/auth";
+import { userCanEdit, userHasPermission, type AuthUser } from "@/lib/auth";
 import type { ToastTrigger } from "@/lib/toast";
 import { OpsOverviewPanel } from "@/components/admin/mellow/OpsOverviewPanel";
 import { INTERNAL_PERMISSIONS, SUPERADMIN_INSIGHT_PERMISSIONS } from "@/types/permissions";
@@ -74,13 +75,15 @@ interface TabDef {
   group: "ops" | "insights";
   /** Empty list = visible to every admin_internal / superadmin user; array = passes if user holds ANY key in list. */
   requiredAny: string[];
+  /** Operational permission checked via `userCanEdit` to enforce section-wise Read-Only vs Read & Edit. */
+  editPerm?: string;
 }
 
 const ALL_STAFF_TABS: TabDef[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "ops", requiredAny: [] },
-  { id: "colleges", label: "Partner Colleges & TPOs", icon: Building2, group: "ops", requiredAny: ["colleges"] },
-  { id: "users", label: "Platform Users", icon: Users2, group: "ops", requiredAny: ["platform_users"] },
-  { id: "problems", label: "Problem Bank", icon: FileCode2, group: "ops", requiredAny: ["problem_bank"] },
+  { id: "colleges", label: "Partner Colleges & TPOs", icon: Building2, group: "ops", requiredAny: ["colleges"], editPerm: "colleges" },
+  { id: "users", label: "Platform Users", icon: Users2, group: "ops", requiredAny: ["platform_users"], editPerm: "platform_users" },
+  { id: "problems", label: "Problem Bank", icon: FileCode2, group: "ops", requiredAny: ["problem_bank"], editPerm: "problem_bank" },
   { id: "platform_usage", label: "Data & Usage Graphs", icon: BarChart3, group: "insights", requiredAny: ["sa_analytics"] },
   { id: "activity", label: "Live Activity", icon: Activity, group: "insights", requiredAny: ["sa_activity"] },
   { id: "tpo_activity", label: "TPO Live Activity", icon: Building2, group: "insights", requiredAny: ["sa_tpo_activity"] },
@@ -118,6 +121,7 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams?.get("tab") ?? null;
+  const collegeParam = Number(searchParams?.get("college")) || null;
 
   const isGlobalReadOnly = !isSuperadmin && Boolean(user.is_read_only_staff);
   const canAccess = (tab: TabDef) =>
@@ -147,23 +151,33 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
 
   const [activeTab, setActiveTab] = useState<StaffWorkspaceTab>(initialTab);
 
-  const goToTab = (tab: StaffWorkspaceTab) => {
+  const goToTab = (tab: StaffWorkspaceTab, collegeId?: number | null) => {
     setActiveTab(tab);
-    router.replace(`/admin?view=mellow&tab=${tab}`, { scroll: false });
+    const url = collegeId ? `/admin?view=mellow&tab=${tab}&college=${collegeId}` : `/admin?view=mellow&tab=${tab}`;
+    router.replace(url, { scroll: false });
   };
+
+  const activityTabTarget: StaffWorkspaceTab | null = allowedTabs.some((t) => t.id === "tpo_activity")
+    ? "tpo_activity"
+    : allowedTabs.some((t) => t.id === "activity")
+    ? "activity"
+    : null;
 
   useEffect(() => {
     if (tabParam && TAB_IDS.has(tabParam) && allowedTabs.some((t) => t.id === tabParam)) {
       if (tabParam !== activeTab) setActiveTab(tabParam as StaffWorkspaceTab);
-    } else if (!allowedTabs.some((t) => t.id === activeTab)) {
+    } else if (tabParam || !allowedTabs.some((t) => t.id === activeTab)) {
       goToTab(defaultTab);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabParam, user.permissions, isSuperadmin]);
+  }, [tabParam, user.permissions, user.read_only_sections, user.is_read_only_staff, isSuperadmin]);
 
   const activeDef = ALL_STAFF_TABS.find((t) => t.id === activeTab);
-  const isReadOnlyActive = isGlobalReadOnly || activeDef?.group === "insights";
+  const isSectionReadOnly = !isSuperadmin && Boolean(activeDef?.editPerm && !userCanEdit(user, activeDef.editPerm));
+  const isReadOnlyActive = isGlobalReadOnly || activeDef?.group === "insights" || isSectionReadOnly;
   const opsCount = INTERNAL_PERMISSIONS.filter((p) => userHasPermission(user, p)).length;
+  const editOpsCount = INTERNAL_PERMISSIONS.filter((p) => userCanEdit(user, p)).length;
+  const readOnlyOpsCount = opsCount - editOpsCount;
   const insightsCount = SUPERADMIN_INSIGHT_PERMISSIONS.filter((p) => userHasPermission(user, p)).length;
   const presetName = user.staff_access_preset ? PRESET_LABEL[user.staff_access_preset] ?? user.staff_access_preset : null;
 
@@ -196,8 +210,23 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
             <span className="rounded-control bg-elevated px-2.5 py-1 text-2xs font-semibold text-text-secondary border border-border-subtle">
-              {opsCount} ops · {insightsCount} superadmin insights
+              {readOnlyOpsCount > 0 && !isGlobalReadOnly
+                ? `${editOpsCount} edit · ${readOnlyOpsCount} read-only · ${insightsCount} superadmin insights`
+                : `${opsCount} ops · ${insightsCount} superadmin insights`}
             </span>
+            <Link
+              href="/settings?tab=security"
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-colors",
+                user.two_factor_enabled
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
+              )}
+              title="Manage Two-Factor Authentication in Profile Security"
+            >
+              <ShieldCheck className="w-3 h-3" />
+              <span>{user.two_factor_enabled ? "2FA Active" : "Enable 2FA"}</span>
+            </Link>
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-status-success animate-pulse" />
               <span className="text-text-secondary font-medium">
@@ -214,6 +243,7 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
           <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
             {opsTabs.map((tab) => {
               const Icon = tab.icon;
+              const tabReadOnly = Boolean(tab.editPerm && !userCanEdit(user, tab.editPerm));
               return (
                 <button
                   key={tab.id}
@@ -226,6 +256,7 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
+                  {tabReadOnly && <Lock className="w-2.5 h-2.5 opacity-75" aria-label="Read-only section" />}
                 </button>
               );
             })}
@@ -272,6 +303,8 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
             <Lock className="w-3.5 h-3.5 shrink-0" />
             {isGlobalReadOnly
               ? "Strict Read-Only Account — viewing, analytics, and exports are enabled; all edit/delete actions are blocked."
+              : isSectionReadOnly
+              ? `Read-Only Section (${activeDef?.label}) — viewing and exports are enabled; creating, editing, and deleting are disabled here.`
               : "Superadmin Read-Only Insight View — live monitoring & analytics are read-only here; governance changes stay locked to Superadmin."}
           </span>
         </div>
@@ -287,9 +320,11 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
                 onViewAuditLog={() => {
                   if (allowedTabs.some((t) => t.id === "audit_infra")) goToTab("audit_infra");
                 }}
-                onOpenTab={(tab) => {
-                  if (tab === "activity" && allowedTabs.some((t) => t.id === "activity")) goToTab("activity");
-                  else if (tab === "colleges" && allowedTabs.some((t) => t.id === "colleges")) goToTab("colleges");
+                onOpenTab={(tab, collegeId) => {
+                  if (tab === "activity") {
+                    if (allowedTabs.some((t) => t.id === "activity")) goToTab("activity", collegeId);
+                    else if (allowedTabs.some((t) => t.id === "tpo_activity")) goToTab("tpo_activity", collegeId);
+                  } else if (tab === "colleges" && allowedTabs.some((t) => t.id === "colleges")) goToTab("colleges");
                   else if (tab === "students" && allowedTabs.some((t) => t.id === "students_dir")) goToTab("students_dir");
                   else if (tab === "subscriptions" && allowedTabs.some((t) => t.id === "billing_view")) goToTab("billing_view");
                   else if (tab === "payments" && allowedTabs.some((t) => t.id === "billing_view")) goToTab("billing_view");
@@ -297,19 +332,24 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
               />
             </div>
           )}
-          <OpsOverviewPanel />
+          <OpsOverviewPanel user={user} isSuperadmin={isSuperadmin} />
         </div>
       )}
 
       {activeTab === "colleges" && allowedTabs.some((t) => t.id === "colleges") && (
-        <PartnerCollegesPanel triggerToast={triggerToast} />
+        <PartnerCollegesPanel
+          triggerToast={triggerToast}
+          readOnly={!isSuperadmin && !userCanEdit(user, "colleges")}
+          onViewActivity={activityTabTarget ? (id) => goToTab(activityTabTarget, id) : undefined}
+          onOpenActivityTracker={activityTabTarget ? () => goToTab(activityTabTarget) : undefined}
+        />
       )}
 
       {activeTab === "users" && allowedTabs.some((t) => t.id === "users") && (
-        <PlatformUsersPanel triggerToast={triggerToast} />
+        <PlatformUsersPanel triggerToast={triggerToast} readOnly={!isSuperadmin && !userCanEdit(user, "platform_users")} />
       )}
 
-      {activeTab === "problems" && <ProblemBankPanel triggerToast={triggerToast} />}
+      {activeTab === "problems" && <ProblemBankPanel triggerToast={triggerToast} readOnly={!isSuperadmin && !userCanEdit(user, "problem_bank")} />}
 
       {activeTab === "platform_usage" && allowedTabs.some((t) => t.id === "platform_usage") && (
         <div className="space-y-6">
@@ -319,11 +359,26 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
       )}
 
       {activeTab === "activity" && allowedTabs.some((t) => t.id === "activity") && (
-        <ActivityPanel readOnly={!isSuperadmin} />
+        <ActivityPanel
+          key={collegeParam ?? "all"}
+          initialCollegeId={collegeParam}
+          readOnly={!isSuperadmin}
+          onCollegeChange={(id) =>
+            router.replace(id ? `/admin?view=mellow&tab=activity&college=${id}` : `/admin?view=mellow&tab=activity`, { scroll: false })
+          }
+        />
       )}
 
       {activeTab === "tpo_activity" && allowedTabs.some((t) => t.id === "tpo_activity") && (
-        <ActivityPanel readOnly tpoOnly />
+        <ActivityPanel
+          key={collegeParam ?? "all"}
+          initialCollegeId={collegeParam}
+          readOnly
+          tpoOnly
+          onCollegeChange={(id) =>
+            router.replace(id ? `/admin?view=mellow&tab=tpo_activity&college=${id}` : `/admin?view=mellow&tab=tpo_activity`, { scroll: false })
+          }
+        />
       )}
 
       {activeTab === "vault_ai" && allowedTabs.some((t) => t.id === "vault_ai") && (

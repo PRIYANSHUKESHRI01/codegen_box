@@ -14,6 +14,7 @@ use App\Services\LifecycleMailService;
 use App\Services\PasswordResetService;
 use App\Services\Security\EmployeeNetworkPolicyService;
 use App\Services\Security\SuperadminLoginTelemetryService;
+use App\Services\Security\TwoFactorService;
 use App\Services\Vault\MellowVaultUserSyncService;
 use App\Support\SingleMail;
 use Illuminate\Database\QueryException;
@@ -155,9 +156,9 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => [$this->wrongPortalMessage($user, $portal)]]);
         }
 
-        // Enforce Office WiFi vs Work-From-Home IP policy for all AptRun employees (superadmin, admin_internal, admin_marketing).
+        // Enforce Office WiFi vs Work-From-Home IP policy strictly for internal employees (admin_internal, admin_marketing).
         $networkEval = null;
-        if ($user->isPlatformEmployee()) {
+        if ($user->isNetworkRestrictedEmployee()) {
             $networkPolicy = app(EmployeeNetworkPolicyService::class);
             $networkEval = $networkPolicy->evaluate($user, $request);
 
@@ -171,22 +172,10 @@ class AuthController extends Controller
                 );
                 $log->record(AuthEvent::LOGIN_BLOCKED, $user, $request, null, $networkEval['reason'], $portal);
 
-                if ($user->role === User::ROLE_SUPERADMIN) {
-                    $saTelemetry->record(
-                        SuperadminLoginLog::EVENT_LOGIN_REJECTED_DEVICE_IP,
-                        $user,
-                        $request,
-                        null,
-                        $networkEval['reason'],
-                        $portal,
-                        null,
-                        $clientTelemetry,
-                    );
-                }
-
-                throw ValidationException::withMessages([
-                    'email' => [$networkPolicy->denialMessage($networkEval['ip'], $networkEval['reason'], $user)],
-                ]);
+                return response()->json([
+                    'message' => $networkPolicy->denialMessage($networkEval['ip'], $networkEval['reason'], $user),
+                    'code' => $networkEval['code'] ?? EmployeeNetworkPolicyService::CODE_OFFICE_WIFI_REQUIRED,
+                ], 403);
             }
         }
 
@@ -232,16 +221,148 @@ class AuthController extends Controller
             ]);
         }
 
+        if ($user->requiresTwoFactor()) {
+            $challenge = app(TwoFactorService::class)->issueChallenge($user, $request, $portal, $clientTelemetry);
+
+            return response()->json([
+                'two_factor_required' => true,
+                'challenge_token' => $challenge['challenge_token'],
+                'email' => $user->email,
+                'masked_email' => $challenge['masked_email'],
+                'expires_in_seconds' => $challenge['expires_in_seconds'],
+                'message' => 'A 6-digit verification code has been sent to your email.',
+            ]);
+        }
+
+        return $this->issueSessionForUser($user, $request, $portal, $networkEval, $clientTelemetry);
+    }
+
+    public function verifyTwoFactor(Request $request)
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'size:64'],
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            'device_telemetry' => ['nullable', 'array'],
+        ]);
+
+        $challenge = app(TwoFactorService::class)->verifyChallenge($validated['challenge_token'], $validated['code']);
+        $user = $challenge->user;
+
+        if (! $user || $user->is_blocked) {
+            throw ValidationException::withMessages([
+                'code' => ['This account is no longer active. Contact an administrator.'],
+            ]);
+        }
+
+        $networkEval = null;
+        if ($user->isNetworkRestrictedEmployee()) {
+            $networkPolicy = app(EmployeeNetworkPolicyService::class);
+            $networkEval = $networkPolicy->evaluate($user, $request);
+
+            if (! $networkEval['allowed']) {
+                $networkPolicy->logEvent(
+                    $user,
+                    $networkEval['event'],
+                    $request,
+                    $networkEval['matched_network'],
+                    $networkEval['reason']
+                );
+                app(AuthEventRecorder::class)->record(AuthEvent::LOGIN_BLOCKED, $user, $request, null, $networkEval['reason'], $challenge->portal);
+
+                return response()->json([
+                    'message' => $networkPolicy->denialMessage($networkEval['ip'], $networkEval['reason'], $user),
+                    'code' => $networkEval['code'] ?? EmployeeNetworkPolicyService::CODE_OFFICE_WIFI_REQUIRED,
+                ], 403);
+            }
+        }
+
+        $clientTelemetry = is_array($validated['device_telemetry'] ?? null)
+            ? $validated['device_telemetry']
+            : (is_array($challenge->client_telemetry) ? $challenge->client_telemetry : []);
+
+        return $this->issueSessionForUser($user, $request, $challenge->portal, $networkEval, $clientTelemetry);
+    }
+
+    public function resendTwoFactor(Request $request)
+    {
+        $validated = $request->validate([
+            'challenge_token' => ['required', 'string', 'size:64'],
+        ]);
+
+        $result = app(TwoFactorService::class)->resendChallenge($validated['challenge_token'], $request);
+
+        return response()->json([
+            'masked_email' => $result['masked_email'],
+            'expires_in_seconds' => $result['expires_in_seconds'],
+            'message' => 'A fresh 6-digit verification code has been sent to your email.',
+        ]);
+    }
+
+    public function toggleTwoFactor(Request $request)
+    {
+        $user = $request->user();
+
+        if (! $user->isTwoFactorEligible()) {
+            return response()->json([
+                'message' => 'Two-factor authentication is currently available for internal employees (AptRun Staff) only.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'current_password' => ['nullable', 'string'],
+        ]);
+
+        $enabled = (bool) $validated['enabled'];
+
+        if (! $enabled) {
+            if (empty($validated['current_password']) || ! Hash::check($validated['current_password'], $user->password)) {
+                throw ValidationException::withMessages([
+                    'current_password' => ['Enter your current password to disable two-factor authentication.'],
+                ]);
+            }
+        }
+
+        $user->forceFill([
+            'two_factor_enabled' => $enabled,
+            'two_factor_enabled_at' => $enabled ? now() : null,
+        ])->save();
+
+        ActivityLog::record(
+            $user,
+            $enabled ? 'Enabled two-factor authentication' : 'Disabled two-factor authentication',
+            'User',
+            $user->name
+        );
+
+        return response()->json([
+            'user' => $this->hydrateAuthUser($user->fresh()),
+            'two_factor_enabled' => (bool) $user->two_factor_enabled,
+            'message' => $enabled
+                ? 'Two-factor authentication is now enabled. You will be asked for a verification code at sign-in.'
+                : 'Two-factor authentication has been disabled for your account.',
+        ]);
+    }
+
+    /**
+     * Finalize login after password (+ optional 2FA) succeeds: create token and log security events.
+     *
+     * @param  array<string, mixed>|null  $networkEval
+     * @param  array<string, mixed>  $clientTelemetry
+     */
+    private function issueSessionForUser(User $user, Request $request, ?string $portal, ?array $networkEval, array $clientTelemetry)
+    {
         $tokenModel = $user->createToken('auth');
         $token = $tokenModel->plainTextToken;
 
+        $resolvedIp = app(EmployeeNetworkPolicyService::class)->resolveClientIp($request) ?? $request->ip();
         $this->touchLastSeen($user, force: true);
         $user->forceFill([
-            'last_login_ip' => $request->ip(),
+            'last_login_ip' => $resolvedIp,
             'last_login_at' => now(),
         ])->save();
 
-        if ($user->isPlatformEmployee() && $networkEval !== null) {
+        if ($user->isNetworkRestrictedEmployee() && $networkEval !== null) {
             app(EmployeeNetworkPolicyService::class)->logEvent(
                 $user,
                 $networkEval['event'],
@@ -250,10 +371,10 @@ class AuthController extends Controller
                 'login_success'
             );
         }
-        $log->record(AuthEvent::LOGIN, $user, $request, null, null, $portal);
+        app(AuthEventRecorder::class)->record(AuthEvent::LOGIN, $user, $request, null, null, $portal);
 
         if ($user->role === User::ROLE_SUPERADMIN) {
-            $saTelemetry->record(
+            app(SuperadminLoginTelemetryService::class)->record(
                 SuperadminLoginLog::EVENT_LOGIN,
                 $user,
                 $request,

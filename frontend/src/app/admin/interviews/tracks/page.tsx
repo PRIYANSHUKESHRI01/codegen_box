@@ -10,7 +10,8 @@ import { RoleTemplateModal } from "@/components/dashboard/interviews/RoleTemplat
 import { CreateInterviewTrackModal } from "@/components/dashboard/interviews/CreateInterviewTrackModal";
 import { ReviewSessionsModal } from "@/components/dashboard/interviews/ReviewSessionsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { InterviewRoleTemplate, InterviewTrackSummary, TrackRound } from "@/types/interviewTrack";
@@ -38,6 +39,7 @@ const STATUS_COLOR: Record<string, string> = {
 export default function AdminInterviewTracksPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "interviews");
+  const canEdit = userCanEdit(user, "interviews");
 
   const [templates, setTemplates] = useState<InterviewRoleTemplate[]>([]);
   const [tracks, setTracks] = useState<InterviewTrackSummary[]>([]);
@@ -108,6 +110,7 @@ export default function AdminInterviewTracksPage() {
       title="Final Interviews"
       subtitle="Reusable role templates and the 3-round Interview Tracks built from them."
     >
+      {!canEdit && <ReadOnlyBanner section="Final Interviews" />}
       {loading ? (
         <div className="p-10 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -121,16 +124,18 @@ export default function AdminInterviewTracksPage() {
                 <ClipboardList className="w-4 h-4 text-accent-primary" />
                 Role Templates
               </h2>
-              <button
-                onClick={() => {
-                  setEditingTemplate(null);
-                  setShowTemplateModal(true);
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Template
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => {
+                    setEditingTemplate(null);
+                    setShowTemplateModal(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Template
+                </button>
+              )}
             </div>
 
             {templates.length === 0 ? (
@@ -142,11 +147,17 @@ export default function AdminInterviewTracksPage() {
                 {templates.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
+                    disabled={!canEdit}
                     onClick={() => {
+                      if (!canEdit) return;
                       setEditingTemplate(t);
                       setShowTemplateModal(true);
                     }}
-                    className="text-left p-3.5 rounded-panel bg-surface border border-border-subtle hover:border-accent-primary/40 shadow-subtle transition-colors"
+                    className={cn(
+                      "text-left p-3.5 rounded-panel bg-surface border border-border-subtle shadow-subtle transition-colors",
+                      canEdit ? "hover:border-accent-primary/40" : "cursor-default"
+                    )}
                   >
                     <div className="text-xs font-bold text-primary">{t.name}</div>
                     {t.discipline && <span className="mr-1.5 rounded border border-sky-500/25 bg-sky-500/10 px-1 py-px text-3xs font-bold uppercase text-sky-600 dark:text-sky-300">{t.discipline}</span>}
@@ -172,13 +183,15 @@ export default function AdminInterviewTracksPage() {
                 <Layers className="w-4 h-4 text-accent-primary" />
                 Interview Tracks
               </h2>
-              <button
-                onClick={() => setShowCreateTrack(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Final Interview
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => setShowCreateTrack(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Final Interview
+                </button>
+              )}
             </div>
 
             {tracks.length === 0 ? (
@@ -195,31 +208,33 @@ export default function AdminInterviewTracksPage() {
                         <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded", STATUS_COLOR[track.status])}>{track.status}</span>
                         {track.role_template && <span className="text-3xs text-text-muted">{track.role_template.name}</span>}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {track.track_type === "company" && (
+                      {canEdit && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          {track.track_type === "company" && (
+                            <button
+                              onClick={() => setVisibilityTrack(track)}
+                              className="px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-3xs font-bold text-text-secondary hover:text-primary transition-colors"
+                            >
+                              Manage Visibility
+                            </button>
+                          )}
+                          {track.status === "draft" && (
+                            <button
+                              onClick={() => handlePublishTrack(track)}
+                              className="px-2.5 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-3xs font-bold transition-colors"
+                            >
+                              Publish
+                            </button>
+                          )}
                           <button
-                            onClick={() => setVisibilityTrack(track)}
-                            className="px-2.5 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-3xs font-bold text-text-secondary hover:text-primary transition-colors"
+                            onClick={() => handleDeleteTrack(track)}
+                            title="Delete track"
+                            className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
                           >
-                            Manage Visibility
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        )}
-                        {track.status === "draft" && (
-                          <button
-                            onClick={() => handlePublishTrack(track)}
-                            className="px-2.5 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-3xs font-bold transition-colors"
-                          >
-                            Publish
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDeleteTrack(track)}
-                          title="Delete track"
-                          className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -234,13 +249,15 @@ export default function AdminInterviewTracksPage() {
                             <div className="text-3xs text-text-muted">
                               {round.sessions_count ?? 0} candidate{round.sessions_count === 1 ? "" : "s"} · qualifying {round.qualifying_score_percent}%
                             </div>
-                            <button
-                              onClick={() => setReviewingRound({ track, round })}
-                              className="flex items-center gap-1 text-3xs font-semibold text-accent-primary hover:underline"
-                            >
-                              <Users className="w-3 h-3" />
-                              Review Candidates
-                            </button>
+                            {canEdit && (
+                              <button
+                                onClick={() => setReviewingRound({ track, round })}
+                                className="flex items-center gap-1 text-3xs font-semibold text-accent-primary hover:underline"
+                              >
+                                <Users className="w-3 h-3" />
+                                Review Candidates
+                              </button>
+                            )}
                           </div>
                         ))}
                     </div>

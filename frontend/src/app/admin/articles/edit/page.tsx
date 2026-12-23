@@ -8,7 +8,7 @@ import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { ArticleEditor } from "@/components/dashboard/articles/ArticleEditor";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import type { AdminArticleDetail } from "@/types/article";
 
@@ -23,6 +23,7 @@ export default function EditArticlePage() {
 function EditArticlePageContent() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "articles");
+  const canEdit = userCanEdit(user, "articles");
   const searchParams = useSearchParams();
   const slug = searchParams.get("slug") ?? "";
 
@@ -70,7 +71,7 @@ function EditArticlePageContent() {
           </div>
         </div>
       ) : (
-        <ArticleEditor mode="edit" initialArticle={article} />
+        <ArticleEditor mode="edit" initialArticle={article} readOnly={!canEdit} />
       )}
     </DashboardShell>
   );

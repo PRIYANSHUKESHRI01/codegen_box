@@ -414,6 +414,10 @@ export default function SettingsPage() {
   const [sessions, setSessions] = useState<ApiSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [twoFactorSaving, setTwoFactorSaving] = useState(false);
+  const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
+  const [showDisableTwoFactor, setShowDisableTwoFactor] = useState(false);
+  const [disableTwoFactorPassword, setDisableTwoFactorPassword] = useState("");
 
   useEffect(() => {
     if (status !== "ready") return;
@@ -634,6 +638,47 @@ export default function SettingsPage() {
   };
 
   const isStudent = user.role === "user";
+  const isInternalEmployee = user.role === "admin_internal";
+
+  const handleEnableTwoFactor = async () => {
+    setTwoFactorSaving(true);
+    setTwoFactorError(null);
+    try {
+      const res = await api.post<{ user: AuthUser; message: string }>("/me/two-factor/toggle", {
+        enabled: true,
+      });
+      const token = getToken();
+      if (token) login(token, res.user);
+      setShowDisableTwoFactor(false);
+      setDisableTwoFactorPassword("");
+      triggerToast(res.message || "Two-factor authentication enabled.");
+    } catch (err) {
+      setTwoFactorError(err instanceof ApiError ? err.message : "Failed to enable two-factor authentication.");
+    } finally {
+      setTwoFactorSaving(false);
+    }
+  };
+
+  const handleDisableTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTwoFactorSaving(true);
+    setTwoFactorError(null);
+    try {
+      const res = await api.post<{ user: AuthUser; message: string }>("/me/two-factor/toggle", {
+        enabled: false,
+        current_password: disableTwoFactorPassword,
+      });
+      const token = getToken();
+      if (token) login(token, res.user);
+      setShowDisableTwoFactor(false);
+      setDisableTwoFactorPassword("");
+      triggerToast(res.message || "Two-factor authentication disabled.");
+    } catch (err) {
+      setTwoFactorError(err instanceof ApiError ? err.message : "Failed to disable two-factor authentication.");
+    } finally {
+      setTwoFactorSaving(false);
+    }
+  };
   // Rating, problems solved and the Div badge describe coding practice; a programme without it has none of them to show.
   const showsCoding = isStudent && codesAtAll(user);
   const initials = user.name
@@ -1025,21 +1070,95 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <section className="p-5 sm:p-6 rounded-panel bg-surface border border-border-subtle shadow-subtle">
+          <section className="p-5 sm:p-6 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-primary flex items-center gap-2">
                   <span>Two-Factor Authentication</span>
-                  <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-elevated text-text-muted border border-border-subtle">
-                    Coming Soon
-                  </span>
+                  {isInternalEmployee ? (
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 text-3xs font-bold uppercase rounded border",
+                        user.two_factor_enabled
+                          ? "bg-status-success/15 text-status-success border-status-success/30"
+                          : "bg-amber-500/10 text-amber-500 border-amber-500/25"
+                      )}
+                    >
+                      {user.two_factor_enabled ? "Enabled" : "Off"}
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-elevated text-text-muted border border-border-subtle">
+                      Coming Soon
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Require a one-time code at sign-in. Strongly recommended before proctored assessments.
+                  {isInternalEmployee
+                    ? `Require a 6-digit verification code sent to ${user.email} each time you sign in to AptRun Staff.`
+                    : "Require a one-time code at sign-in. Strongly recommended before proctored assessments."}
                 </p>
               </div>
-              <Toggle checked={false} label="Two-factor authentication (coming soon)" onChange={() => triggerToast("Two-factor authentication isn't available yet.")} />
+              {isInternalEmployee ? (
+                <Toggle
+                  checked={Boolean(user.two_factor_enabled)}
+                  disabled={twoFactorSaving}
+                  label="Enable Two-Factor Authentication"
+                  onChange={(next) => {
+                    if (next) {
+                      void handleEnableTwoFactor();
+                    } else {
+                      setTwoFactorError(null);
+                      setShowDisableTwoFactor(true);
+                    }
+                  }}
+                />
+              ) : (
+                <Toggle checked={false} label="Two-factor authentication (coming soon)" onChange={() => triggerToast("Two-factor authentication isn't available yet.")} />
+              )}
             </div>
+
+            {isInternalEmployee && twoFactorError && (
+              <p className="text-2xs text-status-danger">{twoFactorError}</p>
+            )}
+
+            {isInternalEmployee && showDisableTwoFactor && user.two_factor_enabled && (
+              <form onSubmit={handleDisableTwoFactor} className="p-3.5 rounded-control bg-elevated/70 border border-border-subtle space-y-3">
+                <p className="text-xs text-text-secondary font-medium">
+                  Confirm your current password to turn off Two-Factor Authentication for your AptRun Staff account.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="password"
+                    required
+                    value={disableTwoFactorPassword}
+                    onChange={(e) => setDisableTwoFactorPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    aria-label="Current password to disable 2FA"
+                    className={cn(inputClass, "px-3 font-mono flex-1")}
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDisableTwoFactor(false);
+                        setDisableTwoFactorPassword("");
+                        setTwoFactorError(null);
+                      }}
+                      className="px-3 py-2 rounded-control border border-border-subtle text-xs font-bold text-text-secondary hover:text-primary"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={twoFactorSaving || !disableTwoFactorPassword}
+                      className="px-3.5 py-2 rounded-control bg-status-danger text-white text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                    >
+                      {twoFactorSaving ? "Disabling..." : "Turn Off 2FA"}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
           </section>
 
           <CookiePrivacyCard />

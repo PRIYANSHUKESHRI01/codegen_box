@@ -7,6 +7,7 @@ import { ImagePlus, Info, Loader2, Lock, Plus, Rocket, Save, Trash2, X } from "l
 import { CoverArt } from "@/components/arena/primitives";
 import { AudiencePicker } from "@/components/hackathons/host/AudiencePicker";
 import { HostShell, useHostAccess } from "@/components/hackathons/host/hostKit";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { HpButton, HpCard, HpSkeleton, hpBtn, hpInput, hpLabel } from "@/components/portal/kit";
 import { ApiError } from "@/lib/api";
 import { ACCENTS, MODE_LABEL, accentSwatch, accentVars, errorMessage } from "@/lib/hackathon";
@@ -18,7 +19,7 @@ const MAX_COVER_BYTES = 4 * 1024 * 1024;
 
 /** The create / edit screen for a hackathon. `hackathonId` makes it an edit. */
 export function HackathonForm({ scope, hackathonId }: { scope: HostScope; hackathonId?: number }) {
-  const { status, hasAccess } = useHostAccess(scope);
+  const { status, hasAccess, canEdit } = useHostAccess(scope);
   const router = useRouter();
   const paths = hostPaths(scope);
   const api = useMemo(() => hostApi(scope), [scope]);
@@ -229,6 +230,8 @@ export function HackathonForm({ scope, hackathonId }: { scope: HostScope; hackat
         </div>
       )}
 
+      {!canEdit && <ReadOnlyBanner section="Hackathons" />}
+
       {locked.cancelled && (
         <div role="status" className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" /> This hackathon was cancelled, so it can no longer be edited.
@@ -254,7 +257,7 @@ export function HackathonForm({ scope, hackathonId }: { scope: HostScope; hackat
         className="space-y-6 pb-28"
         noValidate
       >
-        <fieldset disabled={locked.cancelled || busy !== null} className="space-y-6 disabled:opacity-80">
+        <fieldset disabled={!canEdit || locked.cancelled || busy !== null} className="space-y-6 disabled:opacity-80">
           {/* 1 ─ Basics */}
           <Section n={1} title="The basics" description="What students see first on the card and the top of the page.">
             <Field label="Title" htmlFor="h-title" error={errors.title}>
@@ -567,15 +570,19 @@ export function HackathonForm({ scope, hackathonId }: { scope: HostScope; hackat
             </p>
             <div className="flex items-center gap-2.5">
               <Link href={existing ? paths.manage(existing.id) : paths.list} className={hpBtn("ghost", "md")}>
-                Cancel
+                {canEdit ? "Cancel" : "Back"}
               </Link>
-              <HpButton type="submit" variant="secondary" isLoading={busy === "save"} disabled={locked.cancelled} leftIcon={<Save className="h-4 w-4" />}>
-                {isDraft ? "Save draft" : "Save changes"}
-              </HpButton>
-              {isDraft && (
-                <HpButton type="button" variant="primary" onClick={() => submit(true)} isLoading={busy === "publish"} disabled={locked.cancelled} leftIcon={<Rocket className="h-4 w-4" />}>
-                  Save & publish
-                </HpButton>
+              {canEdit && (
+                <>
+                  <HpButton type="submit" variant="secondary" isLoading={busy === "save"} disabled={locked.cancelled} leftIcon={<Save className="h-4 w-4" />}>
+                    {isDraft ? "Save draft" : "Save changes"}
+                  </HpButton>
+                  {isDraft && (
+                    <HpButton type="button" variant="primary" onClick={() => submit(true)} isLoading={busy === "publish"} disabled={locked.cancelled} leftIcon={<Rocket className="h-4 w-4" />}>
+                      Save & publish
+                    </HpButton>
+                  )}
+                </>
               )}
             </div>
           </div>

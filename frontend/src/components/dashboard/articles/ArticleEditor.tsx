@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Clock3, Eye, Code2 } from "lucide-react";
 import { BackButton } from "@/components/navigation/BackButton";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { resolveContextualBack } from "@/lib/backNav";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { api, ApiError } from "@/lib/api";
@@ -20,6 +21,7 @@ function estimateReadingMinutes(content: string): number {
 interface ArticleEditorProps {
   mode: "create" | "edit";
   initialArticle?: AdminArticleDetail;
+  readOnly?: boolean;
 }
 
 /**
@@ -29,7 +31,7 @@ interface ArticleEditorProps {
  * panel, and a sticky save bar. Shared between /admin/articles/new and
  * /admin/articles/[slug]/edit.
  */
-export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
+export function ArticleEditor({ mode, initialArticle, readOnly = false }: ArticleEditorProps) {
   const router = useRouter();
 
   const [topics, setTopics] = useState<ArticleTopicSummary[]>([]);
@@ -104,17 +106,20 @@ export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
             variant="pill"
           />
         </div>
+        {readOnly && <ReadOnlyBanner section="Articles" className="mb-1" />}
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          readOnly={readOnly}
+          onChange={(e) => !readOnly && setTitle(e.target.value)}
           placeholder="Article title..."
           className="w-full text-xl font-extrabold text-primary bg-transparent outline-none placeholder:text-text-muted"
         />
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={articleTopicId}
-            onChange={(e) => setArticleTopicId(e.target.value)}
-            className="px-2.5 py-1.5 rounded-control bg-elevated border border-border-subtle text-primary text-2xs font-semibold outline-none focus:border-accent-primary"
+            disabled={readOnly}
+            onChange={(e) => !readOnly && setArticleTopicId(e.target.value)}
+            className="px-2.5 py-1.5 rounded-control bg-elevated border border-border-subtle text-primary text-2xs font-semibold outline-none focus:border-accent-primary disabled:opacity-70"
           >
             <option value="">Select topic...</option>
             {topics.map((t) => (
@@ -127,18 +132,20 @@ export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
             type="number"
             min={0}
             value={displayOrder}
-            onChange={(e) => setDisplayOrder(e.target.value)}
+            disabled={readOnly}
+            onChange={(e) => !readOnly && setDisplayOrder(e.target.value)}
             title="Order within topic"
-            className="w-16 px-2.5 py-1.5 rounded-control bg-elevated border border-border-subtle text-primary text-2xs font-semibold outline-none focus:border-accent-primary"
+            className="w-16 px-2.5 py-1.5 rounded-control bg-elevated border border-border-subtle text-primary text-2xs font-semibold outline-none focus:border-accent-primary disabled:opacity-70"
           />
           <div className="flex gap-1 p-0.5 rounded-control bg-elevated border border-border-subtle">
             {(["draft", "published"] as const).map((s) => (
               <button
                 key={s}
                 type="button"
-                onClick={() => setStatus(s)}
+                disabled={readOnly}
+                onClick={() => !readOnly && setStatus(s)}
                 className={cn(
-                  "px-2.5 py-1 rounded-control text-3xs font-bold capitalize transition-all",
+                  "px-2.5 py-1 rounded-control text-3xs font-bold capitalize transition-all disabled:opacity-70",
                   status === s ? "bg-accent-primary text-white" : "text-text-secondary hover:text-primary"
                 )}
               >
@@ -150,19 +157,22 @@ export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
             <Clock3 className="w-3 h-3" />
             {readingMinutes} min read · {wordCount} words
           </span>
-          <button
-            type="button"
-            onClick={() => handleSave()}
-            disabled={saving || !canSave}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
-          >
-            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {mode === "create" ? "Create Article" : "Save Changes"}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => handleSave()}
+              disabled={saving || !canSave}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
+            >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {mode === "create" ? "Create Article" : "Save Changes"}
+            </button>
+          )}
         </div>
         <textarea
           value={excerpt}
-          onChange={(e) => setExcerpt(e.target.value)}
+          readOnly={readOnly}
+          onChange={(e) => !readOnly && setExcerpt(e.target.value)}
           rows={2}
           placeholder="Excerpt — a 1-2 sentence summary shown on cards and in search previews..."
           maxLength={500}
@@ -202,7 +212,8 @@ export function ArticleEditor({ mode, initialArticle }: ArticleEditorProps) {
         <div className={cn("min-h-0 overflow-y-auto bg-background", view === "preview" && "hidden lg:block")}>
           <textarea
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            readOnly={readOnly}
+            onChange={(e) => !readOnly && setContent(e.target.value)}
             placeholder="Write in Markdown — # headings, **bold**, `code`, ```language fenced code blocks```, tables, lists..."
             className="w-full h-full min-h-[60vh] p-4 sm:p-6 bg-transparent text-13 font-mono text-primary leading-relaxed outline-none resize-none"
             spellCheck={false}

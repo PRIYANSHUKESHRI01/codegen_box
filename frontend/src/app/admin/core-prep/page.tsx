@@ -13,7 +13,8 @@ import { CoreReportsPanel } from "@/components/admin/core/CoreReportsPanel";
 import { CoreTaxonomyPanel } from "@/components/admin/core/CoreTaxonomyPanel";
 import { CoreTestsPanel } from "@/components/admin/core/CoreTestsPanel";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { api } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ const TABS: { id: Tab; label: string; icon: typeof ListChecks }[] = [
 export default function CorePrepAdminPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "core_prep");
+  const canEdit = userCanEdit(user, "core_prep");
 
   const [tab, setTab] = useState<Tab>("questions");
   const [taxonomy, setTaxonomy] = useState<CoreTaxonomyResponse | null>(null);
@@ -70,8 +72,9 @@ export default function CorePrepAdminPage() {
         <AccessDeniedNotice section="Core Prep" />
       ) : (
         <>
+          {!canEdit && <ReadOnlyBanner section="Domain Prep" />}
           <div className="flex flex-wrap items-center gap-1.5 rounded-control border border-border-subtle bg-elevated p-1 w-fit" role="tablist" aria-label="Core Prep sections">
-            {TABS.map((t) => {
+            {TABS.filter((t) => canEdit || t.id !== "import").map((t) => {
               const Icon = t.icon;
               return (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-control px-3.5 py-1.5 text-2xs font-bold transition-colors", tab === t.id ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary")}>
@@ -85,12 +88,12 @@ export default function CorePrepAdminPage() {
             <div className="h-64 animate-pulse rounded-panel border border-border-subtle bg-surface" aria-busy="true" />
           ) : (
             <>
-              {tab === "questions" && <CoreQuestionsPanel key={version} taxonomy={taxonomy} onToast={showToast} />}
-              {tab === "tests" && <CoreTestsPanel mode="admin" onToast={showToast} />}
-              {tab === "import" && <CoreImportPanel onToast={showToast} onImported={() => { setVersion((v) => v + 1); void loadTaxonomy(); }} />}
+              {tab === "questions" && <CoreQuestionsPanel key={version} taxonomy={taxonomy} onToast={showToast} readOnly={!canEdit} />}
+              {tab === "tests" && <CoreTestsPanel mode="admin" onToast={showToast} readOnly={!canEdit} />}
+              {tab === "import" && canEdit && <CoreImportPanel onToast={showToast} onImported={() => { setVersion((v) => v + 1); void loadTaxonomy(); }} />}
               {tab === "coverage" && <CoreCoveragePanel isSuperadmin={user?.role === "superadmin"} onToast={showToast} />}
-              {tab === "reports" && <CoreReportsPanel onToast={showToast} onOpen={setOpened} />}
-              {tab === "taxonomy" && <CoreTaxonomyPanel taxonomy={taxonomy} onChanged={() => void loadTaxonomy()} onToast={showToast} />}
+              {tab === "reports" && <CoreReportsPanel onToast={showToast} onOpen={setOpened} readOnly={!canEdit} />}
+              {tab === "taxonomy" && <CoreTaxonomyPanel taxonomy={taxonomy} onChanged={() => void loadTaxonomy()} onToast={showToast} readOnly={!canEdit} />}
             </>
           )}
 
@@ -104,6 +107,7 @@ export default function CorePrepAdminPage() {
               onSaved={() => setVersion((v) => v + 1)}
               onDeleted={() => { setOpened(null); setVersion((v) => v + 1); }}
               onToast={showToast}
+              readOnly={!canEdit}
             />
           )}
         </>

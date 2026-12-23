@@ -1178,7 +1178,12 @@ class SuperAdminController extends Controller
             'company' => $user->company ? ['id' => $user->company->id, 'name' => $user->company->name] : null,
             'permissions' => $user->permissions,
             'is_read_only_staff' => (bool) $user->is_read_only_staff,
+            'read_only_sections' => array_values(array_filter((array) ($user->read_only_sections ?? []))),
             'staff_access_preset' => $user->staff_access_preset,
+            'allow_work_from_home' => (bool) $user->allow_work_from_home,
+            'effective_work_mode' => $user->effectiveWorkMode(),
+            'two_factor_enabled' => (bool) $user->two_factor_enabled,
+            'two_factor_enabled_at' => $user->two_factor_enabled_at,
             'is_blocked' => $user->is_blocked,
             'blocked_reason' => $user->blocked_reason,
             'created_at' => $user->created_at,
@@ -1229,7 +1234,11 @@ class SuperAdminController extends Controller
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string'],
             'is_read_only_staff' => ['nullable', 'boolean'],
+            'read_only_sections' => ['nullable', 'array'],
+            'read_only_sections.*' => ['string'],
             'staff_access_preset' => ['nullable', 'string', 'max:64'],
+            'allow_work_from_home' => ['nullable', 'boolean'],
+            'two_factor_enabled' => ['nullable', 'boolean'],
         ]);
 
         // Same seat cap every other student-creation path enforces — a
@@ -1287,9 +1296,21 @@ class SuperAdminController extends Controller
         ]);
 
         if ($isStaffRole) {
+            $readOnlySections = array_values(array_intersect(
+                $validated['read_only_sections'] ?? [],
+                $grantedPermissions
+            ));
+            $twoFactorEnabled = $user->role === User::ROLE_ADMIN_INTERNAL
+                ? (array_key_exists('two_factor_enabled', $validated) ? (bool) $validated['two_factor_enabled'] : true)
+                : false;
             $user->forceFill([
                 'is_read_only_staff' => (bool) ($validated['is_read_only_staff'] ?? false),
+                'read_only_sections' => $readOnlySections,
                 'staff_access_preset' => $validated['staff_access_preset'] ?? null,
+                'allow_work_from_home' => (bool) ($validated['allow_work_from_home'] ?? false),
+                'wfh_expires_at' => null,
+                'two_factor_enabled' => $twoFactorEnabled,
+                'two_factor_enabled_at' => $twoFactorEnabled ? now() : null,
             ])->save();
         }
 
@@ -1722,16 +1743,30 @@ class SuperAdminController extends Controller
             'permissions' => ['required', 'array'],
             'permissions.*' => ['string'],
             'is_read_only_staff' => ['sometimes', 'boolean'],
+            'read_only_sections' => ['sometimes', 'array'],
+            'read_only_sections.*' => ['string'],
             'staff_access_preset' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'two_factor_enabled' => ['sometimes', 'boolean'],
         ]);
 
-        $user->permissions = array_values(array_intersect($validated['permissions'], $allowedPermissions));
+        $granted = array_values(array_intersect($validated['permissions'], $allowedPermissions));
+        $user->permissions = $granted;
         $extra = [];
         if (array_key_exists('is_read_only_staff', $validated)) {
             $extra['is_read_only_staff'] = (bool) $validated['is_read_only_staff'];
         }
+        if (array_key_exists('read_only_sections', $validated)) {
+            $extra['read_only_sections'] = array_values(array_intersect($validated['read_only_sections'], $granted));
+        } elseif (is_array($user->read_only_sections)) {
+            $extra['read_only_sections'] = array_values(array_intersect($user->read_only_sections, $granted));
+        }
         if (array_key_exists('staff_access_preset', $validated)) {
             $extra['staff_access_preset'] = $validated['staff_access_preset'];
+        }
+        if (array_key_exists('two_factor_enabled', $validated) && $user->isTwoFactorEligible()) {
+            $enabled = (bool) $validated['two_factor_enabled'];
+            $extra['two_factor_enabled'] = $enabled;
+            $extra['two_factor_enabled_at'] = $enabled ? ($user->two_factor_enabled_at ?? now()) : null;
         }
         if ($extra !== []) {
             $user->forceFill($extra);
@@ -1746,6 +1781,7 @@ class SuperAdminController extends Controller
             [
                 'permissions' => $user->permissions,
                 'is_read_only_staff' => (bool) $user->is_read_only_staff,
+                'read_only_sections' => $user->read_only_sections ?? [],
                 'staff_access_preset' => $user->staff_access_preset,
             ]
         );

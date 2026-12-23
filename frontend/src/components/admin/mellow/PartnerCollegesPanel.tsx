@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X, BellOff, BellRing } from "lucide-react";
+import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X, BellOff, BellRing, Activity } from "lucide-react";
 import { BulkImportStudentsPanel } from "@/components/dashboard/tpo/BulkImportStudentsPanel";
 import { CollegeCoordinatorsModal } from "@/components/admin/mellow/CollegeCoordinatorsModal";
 import { CollegeDepartmentsModal } from "@/components/admin/mellow/CollegeDepartmentsModal";
@@ -53,6 +53,12 @@ interface PartnerCollegesPanelProps {
    * Superadmin-only for the same reason as deleting: both routes live in the superadmin group and 403 for Ops staff.
    */
   canManageDetails?: boolean;
+  /** Read-Only mode: hide onboarding & Manage menu mutations while keeping search/filters/views active. */
+  readOnly?: boolean;
+  /** Jump directly to structured activity report for a single college (when caller has activity permission). */
+  onViewActivity?: (collegeId: number) => void;
+  /** Open the unified College & TPO Activity Tracker view. */
+  onOpenActivityTracker?: () => void;
 }
 
 const FILTERS: { id: CollegeFilter; label: string }[] = [
@@ -108,7 +114,7 @@ function Kpi({ icon: Icon, label, value, tone }: { icon: typeof Users; label: st
   );
 }
 
-export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, canManageDetails = false }: PartnerCollegesPanelProps) {
+export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, canManageDetails = false, readOnly = false, onViewActivity, onOpenActivityTracker }: PartnerCollegesPanelProps) {
   const [colleges, setColleges] = useState<College[]>([]);
   const [collegesLoading, setCollegesLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -286,7 +292,17 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
           <p className="mt-1 text-xs text-text-muted">Supervise onboarded colleges, provision TPO credentials, and manage institutional plans.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canManageDetails && (
+          {onOpenActivityTracker && (
+            <button
+              type="button"
+              onClick={onOpenActivityTracker}
+              className="flex shrink-0 items-center justify-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 py-2 text-xs font-bold text-primary shadow-subtle transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+            >
+              <Activity className="h-3.5 w-3.5 text-accent-primary" />
+              <span>College Activity Tracker</span>
+            </button>
+          )}
+          {!readOnly && canManageDetails && (
             <button
               type="button"
               onClick={handleToggleGlobalPushMail}
@@ -303,14 +319,16 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
               <span>{globalPushMailEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowOnboard(true)}
-            className="flex shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-xs font-bold text-white shadow-subtle transition-all hover:bg-accent-primary-hover hover:shadow-glow"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Onboard University</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowOnboard(true)}
+              className="flex shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-xs font-bold text-white shadow-subtle transition-all hover:bg-accent-primary-hover hover:shadow-glow"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Onboard University</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -481,11 +499,11 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
       ) : (
         <div className="space-y-3">
           {view === "list" ? (
-            <CollegeTable colleges={visible} sortKey={sortKey} sortDir={sortDir} onSort={sortBy} actionsFor={actionsFor} />
+            <CollegeTable colleges={visible} sortKey={sortKey} sortDir={sortDir} onSort={sortBy} actionsFor={actionsFor} readOnly={readOnly} onViewActivity={onViewActivity} />
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19.5rem),1fr))] gap-3">
               {visible.map((col) => (
-                <CollegeCard key={col.id} college={col} catalog={catalog} actions={actionsFor(col)} />
+                <CollegeCard key={col.id} college={col} catalog={catalog} actions={actionsFor(col)} readOnly={readOnly} onViewActivity={onViewActivity} />
               ))}
             </div>
           )}

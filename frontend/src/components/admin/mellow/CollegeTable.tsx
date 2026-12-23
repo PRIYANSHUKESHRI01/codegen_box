@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Activity } from "lucide-react";
 import { HpCompanyLogo } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
 import { CollegeManageMenu, type CollegeCardActions } from "./CollegeManageMenu";
@@ -13,6 +13,8 @@ interface Props {
   sortDir: SortDir;
   onSort: (key: SortKey) => void;
   actionsFor: (college: College) => CollegeCardActions;
+  readOnly?: boolean;
+  onViewActivity?: (collegeId: number) => void;
 }
 
 function SortHead({ label, k, sortKey, sortDir, onSort, className }: { label: string; k: SortKey; sortKey: SortKey; sortDir: SortDir; onSort: (k: SortKey) => void; className?: string }) {
@@ -36,7 +38,7 @@ function SortHead({ label, k, sortKey, sortDir, onSort, className }: { label: st
 const PLAIN_HEAD = "px-3 py-2.5 text-left text-3xs font-bold uppercase tracking-wider text-text-muted";
 
 /** The dense view: one college per row, sortable, built to be scanned (and filtered) when there are a hundred of them. */
-export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor }: Props) {
+export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor, readOnly = false, onViewActivity }: Props) {
   const sort = { sortKey, sortDir, onSort };
 
   return (
@@ -118,7 +120,20 @@ export function CollegeTable({ colleges, sortKey, sortDir, onSort, actionsFor }:
                 </td>
 
                 <td className="py-2.5 pl-3 pr-4 text-right">
-                  <CollegeManageMenu college={c} actions={actionsFor(c)} />
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    {onViewActivity && (
+                      <button
+                        type="button"
+                        onClick={() => onViewActivity(Number(c.id))}
+                        title={`View ${c.name} live activity`}
+                        className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-2xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+                      >
+                        <Activity className="h-3 w-3 text-accent-primary" aria-hidden />
+                        <span>Activity</span>
+                      </button>
+                    )}
+                    {!readOnly && <CollegeManageMenu college={c} actions={actionsFor(c)} />}
+                  </div>
                 </td>
               </tr>
             );

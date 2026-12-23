@@ -38,7 +38,7 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function BlogStudioPanel() {
+export function BlogStudioPanel({ readOnly = false }: { readOnly?: boolean } = {}) {
   const [data, setData] = useState<EditorialBlogIndexResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<BlogPostStatus | "">("");
@@ -88,7 +88,8 @@ export function BlogStudioPanel() {
     loadStudio();
   }, [loadStudio]);
 
-  const canPublish = Boolean(data?.capabilities.can_publish);
+  const canPublish = !readOnly && Boolean(data?.capabilities.can_publish);
+  const canAuthor = !readOnly && (Boolean(data?.capabilities.can_author) || canPublish);
   const kpis = data?.kpis;
 
   const handleApprove = async (post: BlogPostSummary) => {
@@ -213,17 +214,19 @@ export function BlogStudioPanel() {
                 Categories ({data?.categories.length ?? 0})
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditingSlug(null);
-                setEditorOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-glow hover:bg-accent-primary-hover"
-            >
-              <Plus className="h-4 w-4" />
-              New Blog Post
-            </button>
+            {canAuthor && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingSlug(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-glow hover:bg-accent-primary-hover"
+              >
+                <Plus className="h-4 w-4" />
+                New Blog Post
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -442,19 +445,21 @@ export function BlogStudioPanel() {
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSlug(post.slug);
-                              setEditorOpen(true);
-                            }}
-                            title="Edit post"
-                            className="rounded-lg border border-border-subtle bg-elevated p-1.5 text-text-secondary hover:text-primary"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          {canAuthor && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSlug(post.slug);
+                                setEditorOpen(true);
+                              }}
+                              title="Edit post"
+                              className="rounded-lg border border-border-subtle bg-elevated p-1.5 text-text-secondary hover:text-primary"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
 
-                          {(canPublish || post.status !== "published") && (
+                          {canAuthor && (canPublish || post.status !== "published") && (
                             <button
                               type="button"
                               onClick={() => handleDelete(post)}

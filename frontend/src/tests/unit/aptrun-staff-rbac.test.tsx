@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuthUser } from "@/lib/auth";
+import { userAccessMode, userCanEdit, type AuthUser } from "@/lib/auth";
 import type { StaffRoleTemplate } from "@/components/admin/superadmin/types";
 
 const calls = vi.hoisted(() => ({
@@ -29,9 +29,15 @@ vi.mock("@/components/ui/Modal", () => ({
 }));
 
 vi.mock("@/components/admin/mellow/OpsOverviewPanel", () => ({ OpsOverviewPanel: () => <div data-testid="ops-overview" /> }));
-vi.mock("@/components/admin/mellow/PartnerCollegesPanel", () => ({ PartnerCollegesPanel: () => <div data-testid="ops-colleges" /> }));
-vi.mock("@/components/admin/mellow/PlatformUsersPanel", () => ({ PlatformUsersPanel: () => <div data-testid="ops-users" /> }));
-vi.mock("@/components/admin/mellow/ProblemBankPanel", () => ({ ProblemBankPanel: () => <div data-testid="ops-problems" /> }));
+vi.mock("@/components/admin/mellow/PartnerCollegesPanel", () => ({
+  PartnerCollegesPanel: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="ops-colleges" data-readonly={String(Boolean(readOnly))} />,
+}));
+vi.mock("@/components/admin/mellow/PlatformUsersPanel", () => ({
+  PlatformUsersPanel: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="ops-users" data-readonly={String(Boolean(readOnly))} />,
+}));
+vi.mock("@/components/admin/mellow/ProblemBankPanel", () => ({
+  ProblemBankPanel: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="ops-problems" data-readonly={String(Boolean(readOnly))} />,
+}));
 vi.mock("@/components/admin/superadmin/OverviewPanel", () => ({ OverviewPanel: () => <div data-testid="sa-overview" /> }));
 vi.mock("@/components/admin/superadmin/TrafficPulseBar", () => ({ TrafficPulseBar: () => <div data-testid="sa-pulse" /> }));
 vi.mock("@/components/admin/superadmin/PlatformUsageTimelineGraph", () => ({ PlatformUsageTimelineGraph: () => <div data-testid="sa-usage-graph" /> }));
@@ -173,6 +179,7 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
       expect(calls.post).toHaveBeenCalledWith("/superadmin/users/22/permissions", {
         permissions: ["sa_overview", "sa_analytics", "sa_activity"],
         is_read_only_staff: true,
+        read_only_sections: [],
         staff_access_preset: "data_analyst",
       });
     });
@@ -238,5 +245,131 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
 
     expect(screen.queryByRole("button", { name: /Partner Colleges & TPOs/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Billing & Plans/i })).toBeNull();
+  });
+
+  it("evaluates userAccessMode and userCanEdit accurately for section-wise vs global vs superadmin access", () => {
+    const hybrid: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["colleges", "platform_users", "sa_overview"],
+      is_read_only_staff: false,
+      read_only_sections: ["colleges"],
+    };
+
+    expect(userAccessMode(hybrid, "colleges")).toBe("read");
+    expect(userCanEdit(hybrid, "colleges")).toBe(false);
+    expect(userAccessMode(hybrid, "platform_users")).toBe("edit");
+    expect(userCanEdit(hybrid, "platform_users")).toBe(true);
+    expect(userAccessMode(hybrid, "placements")).toBe("none");
+    expect(userCanEdit(hybrid, "placements")).toBe(false);
+    expect(userAccessMode(hybrid, "sa_overview")).toBe("read");
+    expect(userCanEdit(hybrid, "sa_overview")).toBe(false);
+
+    const strictGlobal: AuthUser = { ...hybrid, is_read_only_staff: true };
+    expect(userAccessMode(strictGlobal, "platform_users")).toBe("read");
+    expect(userCanEdit(strictGlobal, "platform_users")).toBe(false);
+
+    const superadmin: AuthUser = { ...STAFF_USER_BASE, role: "superadmin", permissions: [] };
+    expect(userAccessMode(superadmin, "placements")).toBe("edit");
+    expect(userCanEdit(superadmin, "placements")).toBe(true);
+  });
+
+  it("lets Superadmin set Hidden, Read Only, and Read & Edit per section in Manage Access", async () => {
+    calls.get.mockImplementation(async (url: string) => {
+      if (url === "/superadmin/staff-templates") return { templates: TEMPLATES };
+      if (url.startsWith("/superadmin/users/facets")) {
+        return { roles: { admin_internal: 1, admin_marketing: 0, superadmin: 1 }, colleges: [] };
+      }
+      if (url.startsWith("/superadmin/users?")) {
+        return {
+          data: [
+            {
+              id: 22,
+              name: "Kavita Rao",
+              email: "kavita@aptrun.com",
+              handle: "kavita",
+              role: "admin_internal",
+              is_blocked: false,
+              created_at: "2026-12-01T00:00:00Z",
+              college: null,
+              branch: null,
+              permissions: ["colleges", "problem_bank"],
+              is_read_only_staff: false,
+              read_only_sections: ["problem_bank"],
+            },
+          ],
+          current_page: 1,
+          last_page: 1,
+          total: 1,
+        };
+      }
+      return { colleges: [] };
+    });
+
+    calls.post.mockResolvedValue({
+      user: {
+        id: 22,
+        name: "Kavita Rao",
+        email: "kavita@aptrun.com",
+        role: "admin_internal",
+        is_blocked: false,
+        created_at: "2026-12-01T00:00:00Z",
+        college: null,
+        branch: null,
+        permissions: ["colleges", "platform_users"],
+        is_read_only_staff: false,
+        read_only_sections: ["colleges"],
+        staff_access_preset: null,
+      },
+    });
+
+    render(<MellowStaffPanel meId={1} triggerToast={vi.fn()} />);
+
+    await screen.findByText("Kavita Rao");
+    fireEvent.click(screen.getByRole("button", { name: /Manage Access/i }));
+
+    const collegesGroup = await screen.findByRole("group", { name: /Partner Colleges & TPOs access/i });
+    fireEvent.click(within(collegesGroup).getByRole("button", { name: /^Read Only$/i }));
+
+    const usersGroup = screen.getByRole("group", { name: /Platform Users access/i });
+    fireEvent.click(within(usersGroup).getByRole("button", { name: /Read & Edit/i }));
+
+    const problemGroup = screen.getByRole("group", { name: /Problem Bank access/i });
+    fireEvent.click(within(problemGroup).getByRole("button", { name: /^Hidden$/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Access" }));
+
+    await waitFor(() => {
+      expect(calls.post).toHaveBeenCalledWith("/superadmin/users/22/permissions", {
+        permissions: ["colleges", "platform_users"],
+        is_read_only_staff: false,
+        read_only_sections: ["colleges"],
+        staff_access_preset: null,
+      });
+    });
+
+    await screen.findByText(/1 read-only/i);
+  });
+
+  it("enforces section-wise Read Only vs Read & Edit inside AptRunStaffWorkspace", async () => {
+    const hybrid: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["colleges", "platform_users"],
+      is_read_only_staff: false,
+      read_only_sections: ["colleges"],
+    };
+
+    render(<AptRunStaffWorkspace user={hybrid} isSuperadmin={false} triggerToast={vi.fn()} />);
+
+    expect(screen.getByText(/1 edit · 1 read-only · 0 superadmin insights/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Partner Colleges & TPOs/i }));
+    const collegesPanel = await screen.findByTestId("ops-colleges");
+    expect(collegesPanel.getAttribute("data-readonly")).toBe("true");
+    expect(screen.getByText(/Read-Only Section/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Platform Users/i }));
+    const usersPanel = await screen.findByTestId("ops-users");
+    expect(usersPanel.getAttribute("data-readonly")).toBe("false");
+    expect(screen.queryByText(/Read-Only Section/i)).toBeNull();
   });
 });

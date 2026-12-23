@@ -10,7 +10,8 @@ import { DriveVisibilityPanel } from "@/components/admin/contests/DriveVisibilit
 import { ManageInterviewQuestionsModal } from "@/components/dashboard/interviews/ManageInterviewQuestionsModal";
 import { GenerateQuestionsPanel } from "@/components/dashboard/interviews/GenerateQuestionsPanel";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { InterviewSummary, InterviewType } from "@/types/interview";
@@ -64,6 +65,7 @@ const TYPE_BADGE: Record<InterviewType, string> = {
 export default function AdminInterviewsPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "interviews");
+  const canEdit = userCanEdit(user, "interviews");
   const [interviews, setInterviews] = useState<AdminInterview[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -124,8 +126,9 @@ export default function AdminInterviewsPage() {
       role="admin_internal"
       title="AI Interviews"
       subtitle="Create and curate platform-run voice interviews — students only ever see published ones."
-      actionButton={{ label: "New Interview", icon: Plus, onClick: () => setShowCreate(true) }}
+      actionButton={canEdit ? { label: "New Interview", icon: Plus, onClick: () => setShowCreate(true) } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="AI Interviews" />}
       <div className="flex justify-end gap-2">
         <Link
           href="/admin/interviews/tracks"
@@ -220,6 +223,8 @@ export default function AdminInterviewsPage() {
                     <FileText className="w-3 h-3" />
                     Managed by its owning {interview.interview_type === "tpo_mock" ? "college's TPO" : "company"}
                   </span>
+                ) : !canEdit ? (
+                  <span className="text-3xs text-text-muted italic px-1">Read-Only</span>
                 ) : (
                   <>
                     {interview.interview_type === "company" && interview.placement_drive && (

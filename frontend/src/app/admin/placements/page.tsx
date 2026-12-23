@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Briefcase, Building2, BookOpen, Code2, Loader2 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { CompaniesPanel } from "@/components/admin/placements/CompaniesPanel";
 import { DrivesPanel } from "@/components/admin/placements/DrivesPanel";
@@ -31,6 +32,7 @@ export default function PlacementsAdminPage() {
   // signed in, since it's the same underlying content either way.
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "placements");
+  const canEdit = userCanEdit(user, "placements");
   const [activeTab, setActiveTab] = useState<Tab>("companies");
   const [companies, setCompanies] = useState<AdminCompanyRow[]>([]);
   const [companiesLoading, setCompaniesLoading] = useState(true);
@@ -73,6 +75,8 @@ export default function PlacementsAdminPage() {
       title="Placement Drives & Companies"
       subtitle="Manage the shared company catalog, scheduled drives, and prep content TPOs map into their college."
     >
+      {!canEdit && <ReadOnlyBanner section="Companies & Placement Drives" />}
+
       <div className="flex items-center gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit flex-wrap">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -108,10 +112,10 @@ export default function PlacementsAdminPage() {
         </div>
       ) : (
         <>
-          {activeTab === "companies" && <CompaniesPanel companies={companies} onChanged={loadCompanies} />}
-          {activeTab === "drives" && <DrivesPanel companies={companies} />}
-          {activeTab === "prep" && <PrepQuestionsPanel companies={companies} onCompaniesChanged={loadCompanies} />}
-          {activeTab === "problems" && <RecommendedProblemsPanel companies={companies} onCompaniesChanged={loadCompanies} />}
+          {activeTab === "companies" && <CompaniesPanel companies={companies} onChanged={loadCompanies} readOnly={!canEdit} />}
+          {activeTab === "drives" && <DrivesPanel companies={companies} readOnly={!canEdit} />}
+          {activeTab === "prep" && <PrepQuestionsPanel companies={companies} onCompaniesChanged={loadCompanies} readOnly={!canEdit} />}
+          {activeTab === "problems" && <RecommendedProblemsPanel companies={companies} onCompaniesChanged={loadCompanies} readOnly={!canEdit} />}
         </>
       )}
     </DashboardShell>

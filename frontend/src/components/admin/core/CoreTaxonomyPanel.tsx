@@ -17,7 +17,7 @@ const slug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(
  * syllabi for EC, EE, ME and CE); add your own, rename, or hide. A subject or topic that already has questions
  * cannot be deleted — hide it instead.
  */
-export function CoreTaxonomyPanel({ taxonomy, onChanged, onToast }: { taxonomy: CoreTaxonomyResponse; onChanged: () => void; onToast: ToastTrigger }) {
+export function CoreTaxonomyPanel({ taxonomy, onChanged, onToast, readOnly = false }: { taxonomy: CoreTaxonomyResponse; onChanged: () => void; onToast: ToastTrigger; readOnly?: boolean }) {
   const [open, setOpen] = useState<string | null>(taxonomy.disciplines[0]?.code ?? null);
   const [adding, setAdding] = useState<{ kind: "subject" | "topic"; parent: string | number } | null>(null);
   const [name, setName] = useState("");
@@ -75,37 +75,45 @@ export function CoreTaxonomyPanel({ taxonomy, onChanged, onToast }: { taxonomy: 
                     <span className="text-xs font-bold text-primary">{s.name}</span>
                     <span className="font-mono text-3xs text-text-muted">{s.code}</span>
                     <span className="rounded-full bg-elevated px-2 py-0.5 text-3xs font-bold text-text-muted">{s.questions} questions</span>
-                    <div className="ml-auto flex items-center gap-2 text-2xs font-semibold">
-                      <button disabled={busy} onClick={() => rename("subjects", s.id, s.name)} className="text-accent-primary hover:underline">Rename</button>
-                      <button disabled={busy} onClick={() => hide("subjects", s.id, s.is_active)} className="inline-flex items-center gap-1 text-text-muted hover:text-primary">{s.is_active ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />} {s.is_active ? "Hide" : "Show"}</button>
-                      {s.questions === 0 && <button disabled={busy} onClick={async () => {
-                        if (await confirmDialog({ title: `Delete “${s.name}”?`, tone: "danger", confirmLabel: "Delete subject" })) await run(() => api.delete(`/admin/core/subjects/${s.id}`), "Subject deleted.");
-                      }} className="text-status-danger hover:underline">Delete</button>}
-                    </div>
+                    {!readOnly && (
+                      <div className="ml-auto flex items-center gap-2 text-2xs font-semibold">
+                        <button disabled={busy} onClick={() => rename("subjects", s.id, s.name)} className="text-accent-primary hover:underline">Rename</button>
+                        <button disabled={busy} onClick={() => hide("subjects", s.id, s.is_active)} className="inline-flex items-center gap-1 text-text-muted hover:text-primary">{s.is_active ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />} {s.is_active ? "Hide" : "Show"}</button>
+                        {s.questions === 0 && <button disabled={busy} onClick={async () => {
+                          if (await confirmDialog({ title: `Delete “${s.name}”?`, tone: "danger", confirmLabel: "Delete subject" })) await run(() => api.delete(`/admin/core/subjects/${s.id}`), "Subject deleted.");
+                        }} className="text-status-danger hover:underline">Delete</button>}
+                      </div>
+                    )}
                   </div>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {s.topics.map((t) => (
                       <li key={t.id} className={cn("group inline-flex items-center gap-1 rounded-full border border-border-subtle bg-elevated px-2.5 py-1 text-2xs text-text-secondary", !t.is_active && "opacity-50 line-through")}>
                         {t.name}
-                        <button aria-label={`Rename ${t.name}`} onClick={() => rename("topics", t.id, t.name)} className="hidden text-accent-primary group-hover:inline">✎</button>
-                        <button aria-label={`${t.is_active ? "Hide" : "Show"} ${t.name}`} onClick={() => hide("topics", t.id, t.is_active)} className="hidden text-text-muted group-hover:inline">{t.is_active ? "⊘" : "↺"}</button>
+                        {!readOnly && (
+                          <>
+                            <button aria-label={`Rename ${t.name}`} onClick={() => rename("topics", t.id, t.name)} className="hidden text-accent-primary group-hover:inline">✎</button>
+                            <button aria-label={`${t.is_active ? "Hide" : "Show"} ${t.name}`} onClick={() => hide("topics", t.id, t.is_active)} className="hidden text-text-muted group-hover:inline">{t.is_active ? "⊘" : "↺"}</button>
+                          </>
+                        )}
                       </li>
                     ))}
-                    <li>
-                      {adding?.kind === "topic" && adding.parent === s.id ? (
-                        <form onSubmit={(e) => { e.preventDefault(); void add(); }} className="inline-flex items-center gap-1">
-                          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="New topic" className={cn(inp, "w-48")} aria-label="New topic name" />
-                          <button type="submit" disabled={busy} className="rounded-control bg-accent-primary px-2.5 py-1.5 text-2xs font-bold text-white">Add</button>
-                          <button type="button" onClick={() => setAdding(null)} className="text-2xs text-text-muted">Cancel</button>
-                        </form>
-                      ) : (
-                        <button onClick={() => { setAdding({ kind: "topic", parent: s.id }); setName(""); }} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border-strong px-2.5 py-1 text-2xs font-semibold text-text-muted hover:text-primary"><Plus className="h-3 w-3" /> Topic</button>
-                      )}
-                    </li>
+                    {!readOnly && (
+                      <li>
+                        {adding?.kind === "topic" && adding.parent === s.id ? (
+                          <form onSubmit={(e) => { e.preventDefault(); void add(); }} className="inline-flex items-center gap-1">
+                            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="New topic" className={cn(inp, "w-48")} aria-label="New topic name" />
+                            <button type="submit" disabled={busy} className="rounded-control bg-accent-primary px-2.5 py-1.5 text-2xs font-bold text-white">Add</button>
+                            <button type="button" onClick={() => setAdding(null)} className="text-2xs text-text-muted">Cancel</button>
+                          </form>
+                        ) : (
+                          <button onClick={() => { setAdding({ kind: "topic", parent: s.id }); setName(""); }} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border-strong px-2.5 py-1 text-2xs font-semibold text-text-muted hover:text-primary"><Plus className="h-3 w-3" /> Topic</button>
+                        )}
+                      </li>
+                    )}
                   </ul>
                 </div>
               ))}
-              {adding?.kind === "subject" && adding.parent === d.code ? (
+              {!readOnly && (adding?.kind === "subject" && adding.parent === d.code ? (
                 <form onSubmit={(e) => { e.preventDefault(); void add(); }} className="flex flex-wrap items-center gap-2">
                   <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="New subject name" className={cn(inp, "w-64")} aria-label="New subject name" />
                   <button type="submit" disabled={busy} className="rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white">Add subject</button>
@@ -113,7 +121,7 @@ export function CoreTaxonomyPanel({ taxonomy, onChanged, onToast }: { taxonomy: 
                 </form>
               ) : (
                 <button onClick={() => { setAdding({ kind: "subject", parent: d.code }); setName(""); }} className="inline-flex items-center gap-1 text-2xs font-bold text-accent-primary hover:underline"><Plus className="h-3 w-3" /> Add a subject</button>
-              )}
+              ))}
             </div>
           )}
         </section>

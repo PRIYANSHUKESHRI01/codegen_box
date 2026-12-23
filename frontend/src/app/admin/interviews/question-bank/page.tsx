@@ -6,7 +6,8 @@ import { BookOpen, Plus, Loader2, EyeOff, Eye } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
@@ -40,6 +41,7 @@ interface BankRow {
 export default function InterviewQuestionBankPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "interviews");
+  const canEdit = userCanEdit(user, "interviews");
   const [questions, setQuestions] = useState<BankRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -89,8 +91,9 @@ export default function InterviewQuestionBankPage() {
       role="admin_internal"
       title="Interview Question Bank"
       subtitle="The shared bank every AI Interview draws questions from — no LLM generation, real content only."
-      actionButton={{ label: "New Question", icon: Plus, onClick: () => setShowCreate(true) }}
+      actionButton={canEdit ? { label: "New Question", icon: Plus, onClick: () => setShowCreate(true) } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Interview Question Bank" />}
       <div className="flex items-center gap-2 flex-wrap">
         <button
           onClick={() => setCategoryFilter("")}
@@ -150,13 +153,15 @@ export default function InterviewQuestionBankPage() {
                   <p className="text-3xs text-text-muted mt-1 italic">Reviewer note: {q.notes_for_reviewer}</p>
                 )}
               </div>
-              <button
-                onClick={() => handleToggleActive(q)}
-                title={q.is_active ? "Deactivate" : "Activate"}
-                className="p-1.5 rounded-control text-text-muted hover:text-primary hover:bg-elevated transition-colors shrink-0"
-              >
-                {q.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => handleToggleActive(q)}
+                  title={q.is_active ? "Deactivate" : "Activate"}
+                  className="p-1.5 rounded-control text-text-muted hover:text-primary hover:bg-elevated transition-colors shrink-0"
+                >
+                  {q.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              )}
             </div>
           ))}
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellOff, BellRing, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellOff, BellRing, Building2, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Radio, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { CollegeDirectory, CollegeStatus } from "@/types/activity";
@@ -77,11 +77,90 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
 
   const counts = data.counts;
   const all = Object.values(counts).reduce((a, n) => a + (n ?? 0), 0);
+  const needsFollowUpCount = (counts.not_opened ?? 0) + (counts.tried ?? 0) + (counts.dormant ?? 0);
+  const activeCollegesCount = counts.active ?? 0;
+  const onlineCollegesOnPage = data.rows.filter((r) => r.online_now > 0).length;
+  const onlinePeopleOnPage = data.rows.reduce((sum, r) => sum + (r.online_now ?? 0), 0);
   const pages = Math.max(1, Math.ceil(data.total / data.per_page));
   const globalPushEnabled = data.push_mail_global_enabled ?? true;
 
   return (
     <div className="min-w-0 space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => { setStatus("all"); setPage(1); }}
+          className={cn(
+            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
+            status === "all" ? "border-accent-primary/50" : "border-border-subtle hover:border-border-strong"
+          )}
+        >
+          <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-text-muted">
+            <span>Onboarded Campuses</span>
+            <Building2 className="h-3.5 w-3.5 text-accent-primary" aria-hidden />
+          </div>
+          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{all}</div>
+          <div className="mt-0.5 text-3xs text-text-secondary">
+            {counts.no_tpo ? `${counts.no_tpo} awaiting TPO account` : "All have TPO assigned"}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const target: CollegeStatus = (counts.not_opened ?? 0) > 0 ? "not_opened" : (counts.tried ?? 0) > 0 ? "tried" : "dormant";
+            setStatus(target);
+            setSort("attention");
+            setPage(1);
+          }}
+          className={cn(
+            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
+            status === "not_opened" || status === "tried" || status === "dormant"
+              ? "border-amber-500/50 bg-amber-500/[0.04]"
+              : "border-border-subtle hover:border-amber-500/40"
+          )}
+        >
+          <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+            <span>Needs Follow-Up Call</span>
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+          </div>
+          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{needsFollowUpCount}</div>
+          <div className="mt-0.5 text-3xs text-text-secondary">
+            {counts.not_opened ?? 0} unopened · {counts.tried ?? 0} no pwd · {counts.dormant ?? 0} quiet
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setStatus("active"); setSort("recent"); setPage(1); }}
+          className={cn(
+            "rounded-panel border bg-surface p-3.5 text-left shadow-subtle transition-colors",
+            status === "active" ? "border-emerald-500/50 bg-emerald-500/[0.04]" : "border-border-subtle hover:border-emerald-500/40"
+          )}
+        >
+          <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+            <span>Actively Using</span>
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+          </div>
+          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{activeCollegesCount}</div>
+          <div className="mt-0.5 text-3xs text-text-secondary">
+            {counts.password_set ? `${counts.password_set} set pwd (not signed in)` : "TPO actively logging in"}
+          </div>
+        </button>
+
+        <div className="rounded-panel border border-border-subtle bg-surface p-3.5 shadow-subtle">
+          <div className="flex items-center justify-between text-3xs font-bold uppercase tracking-wider text-text-muted">
+            <span>Online Right Now</span>
+            <Radio className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
+          </div>
+          <div className="mt-1 text-2xl font-black tabular-nums text-primary">{onlinePeopleOnPage}</div>
+          <div className="mt-0.5 text-3xs text-text-secondary">
+            Across {onlineCollegesOnPage} campus{onlineCollegesOnPage === 1 ? "" : "es"} on this page
+          </div>
+        </div>
+      </div>
+
+      {!readOnly && (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border-subtle bg-surface px-4 py-3 shadow-subtle">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -126,6 +205,7 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
           </button>
         )}
       </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by login status">
         <Chip active={status === "all"} onClick={() => { setStatus("all"); setPage(1); }}>
@@ -171,9 +251,10 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
                 <Th className="pl-4">College</Th>
                 <Th>TPO login</Th>
                 <Th>Plan</Th>
-                <Th>Students</Th>
+                <Th>Students &amp; Activation</Th>
                 <Th>Last seen</Th>
-                <Th className="pr-4">Online</Th>
+                <Th>Online</Th>
+                <Th className="pr-4 text-right">Details</Th>
               </tr>
             </thead>
             <tbody>
@@ -246,11 +327,26 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
                     )}
                   </td>
                   <td className="py-3 pr-3">
-                    <span className="font-mono font-bold text-primary">{c.students.total}</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono font-bold text-primary">{c.students.total}</span>
+                      {c.students.total > 0 && (
+                        <span className="text-3xs font-semibold text-indigo-500">
+                          {Math.round((c.students.activated / c.students.total) * 100)}% activated
+                        </span>
+                      )}
+                    </div>
                     {c.students.total > 0 && (
-                      <span className="block text-2xs text-text-muted">
-                        {c.students.activated} set password · {c.students.active_7d} active this week
-                      </span>
+                      <>
+                        <div className="mt-1 h-1 w-28 overflow-hidden rounded-full bg-elevated">
+                          <div
+                            className="h-full rounded-full bg-indigo-500"
+                            style={{ width: `${Math.min(100, Math.round((c.students.activated / c.students.total) * 100))}%` }}
+                          />
+                        </div>
+                        <span className="mt-1 block text-2xs text-text-muted">
+                          {c.students.activated} set pwd · {c.students.active_7d} active 7d
+                        </span>
+                      </>
                     )}
                     {c.imports && c.imports.batches > 0 ? (
                       <span className="mt-0.5 block text-3xs font-medium text-indigo-600 dark:text-indigo-300">
@@ -262,7 +358,7 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
                     ) : null}
                   </td>
                   <td className="py-3 pr-3 text-text-secondary">{ago(c.last_activity_at)}</td>
-                  <td className="py-3 pr-4">
+                  <td className="py-3 pr-3">
                     {c.online_now > 0 ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-300">
                         <LiveDot /> {c.online_now}
@@ -270,6 +366,16 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
                     ) : (
                       <span className="text-text-muted">—</span>
                     )}
+                  </td>
+                  <td className="py-3 pr-4 text-right">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onOpenCollege(c.id); }}
+                      className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated px-2.5 py-1 text-2xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:bg-accent-primary/10 hover:text-accent-primary"
+                    >
+                      <span>View</span>
+                      <ArrowRight className="h-3 w-3" aria-hidden />
+                    </button>
                   </td>
                 </tr>
               ))}

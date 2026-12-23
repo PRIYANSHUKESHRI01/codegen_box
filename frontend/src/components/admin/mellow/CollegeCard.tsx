@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Activity, Check, Copy } from "lucide-react";
 import { HpCompanyLogo } from "@/components/portal/kit";
 import { cn } from "@/lib/utils";
 import { departmentShort, type BranchCatalog } from "@/lib/branches";
@@ -46,7 +46,7 @@ export function StatusPill({ status }: { status: College["status"] }) {
 }
 
 /** A compact card: enough to recognise a college and see if it needs attention at a glance; everything else is one click away in "Manage". */
-export function CollegeCard({ college, catalog, actions }: { college: College; catalog: BranchCatalog | null; actions: CollegeCardActions }) {
+export function CollegeCard({ college, catalog, actions, readOnly = false, onViewActivity }: { college: College; catalog: BranchCatalog | null; actions: CollegeCardActions; readOnly?: boolean; onViewActivity?: (collegeId: number) => void }) {
   const [copied, setCopied] = useState(false);
   const hasTpo = college.tpoUserId !== undefined;
   const pct = seatPercent(college);
@@ -122,7 +122,19 @@ export function CollegeCard({ college, catalog, actions }: { college: College; c
             {copied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
         )}
-        <CollegeManageMenu college={college} actions={actions} />
+        {onViewActivity && (
+          <button
+            type="button"
+            onClick={() => onViewActivity(Number(college.id))}
+            title={`View ${college.name} activity`}
+            aria-label={`View activity for ${college.name}`}
+            className="inline-flex shrink-0 items-center gap-1 rounded-control border border-border-subtle bg-surface px-2 py-1 text-3xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary"
+          >
+            <Activity className="h-3 w-3 text-accent-primary" aria-hidden />
+            <span>Activity</span>
+          </button>
+        )}
+        {!readOnly && <CollegeManageMenu college={college} actions={actions} />}
       </footer>
     </article>
   );

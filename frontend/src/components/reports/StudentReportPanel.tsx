@@ -20,12 +20,14 @@ export function StudentReportPanel({
   studentId,
   studentName,
   variant = "secondary",
+  readOnly = false,
   className,
 }: {
   /** Omit on a student's own page — the server uses the signed-in student. */
   studentId?: number;
   studentName?: string;
   variant?: "primary" | "secondary";
+  readOnly?: boolean;
   className?: string;
 }) {
   const { user } = useAuth();
@@ -85,9 +87,11 @@ export function StudentReportPanel({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <HpButton variant={variant} size="md" className="w-full" onClick={() => void generate()} isLoading={busy} leftIcon={<FileText className="h-4 w-4" />}>
-        {busy ? "Preparing the report…" : "Download full report (PDF)"}
-      </HpButton>
+      {!readOnly && (
+        <HpButton variant={variant} size="md" className="w-full" onClick={() => void generate()} isLoading={busy} leftIcon={<FileText className="h-4 w-4" />}>
+          {busy ? "Preparing the report…" : "Download full report (PDF)"}
+        </HpButton>
+      )}
 
       <button
         type="button"

@@ -244,6 +244,22 @@ export const SUPERADMIN_TAB_LABELS: Record<string, string> = {
   audit: "Audit Log",
 };
 
+const OPS_TAB_LABELS: Record<string, string> = {
+  overview: "Overview",
+  colleges: "Partner Colleges & TPOs",
+  users: "Platform Users",
+  problems: "Problem Bank",
+  platform_usage: "Usage Graphs",
+  activity: "Live Activity",
+  tpo_activity: "TPO Live Activity",
+  vault_ai: "Vault AI Results",
+  students_dir: "Students",
+  marketing_view: "Marketing Analytics",
+  billing_view: "Billing & Plans",
+  academics_view: "Assessments & Rewards",
+  audit_infra: "Audit & Infra Health",
+};
+
 function trailKeyFor(path: string, search: string, portal: PortalInfo): string {
   const cleanSearch = search && !search.startsWith("?") ? `?${search}` : search;
   if (path === "/superadmin") {
@@ -252,7 +268,12 @@ function trailKeyFor(path: string, search: string, portal: PortalInfo): string {
   }
   const portalPath = normalise(portal.href.split("?")[0]);
   if (path === portalPath && path === "/admin") {
-    const view = new URLSearchParams(cleanSearch).get("view");
+    const params = new URLSearchParams(cleanSearch);
+    const view = params.get("view");
+    if (view === "mellow" || portal.href === "/admin?view=mellow") {
+      const tab = params.get("tab") || "overview";
+      return `/admin?view=mellow&tab=${tab}`;
+    }
     return view ? `/admin?view=${view}` : "/admin";
   }
   return path;
@@ -263,6 +284,10 @@ function isPortalHome(path: string, search: string, portal: PortalInfo): boolean
   if (path === "/superadmin") {
     const tab = new URLSearchParams(search).get("tab") || "overview";
     return portalPath === "/superadmin" && tab === "overview";
+  }
+  if (path === portalPath && path === "/admin" && portal.href === "/admin?view=mellow") {
+    const tab = new URLSearchParams(search).get("tab") || "overview";
+    return tab === "overview";
   }
   return path === portalPath;
 }
@@ -319,6 +344,10 @@ function labelForTrailPath(path: string, search: string, portal: PortalInfo): st
     return SUPERADMIN_TAB_LABELS[tab] ?? portal.label;
   }
   const portalPath = normalise(portal.href.split("?")[0]);
+  if (path === portalPath && path === "/admin" && portal.href === "/admin?view=mellow") {
+    const tab = new URLSearchParams(search).get("tab") || "overview";
+    return OPS_TAB_LABELS[tab] ?? portal.label;
+  }
   if (path === portalPath) return portal.label;
   return ROUTE_TREE[path]?.title ?? portal.label;
 }
@@ -364,8 +393,19 @@ export function popNavTrailTo(href: string): void {
   const targetPath = normalise(rawPath);
   const qIdx = href.indexOf("?");
   const targetSearch = qIdx !== -1 ? href.slice(qIdx).split("#")[0] : "";
-  const targetTab = targetPath === "/superadmin" ? new URLSearchParams(targetSearch).get("tab") || "overview" : null;
-  const targetKey = targetTab ? `/superadmin?tab=${targetTab}` : targetPath;
+  const qParams = new URLSearchParams(targetSearch);
+  const targetTab =
+    targetPath === "/superadmin"
+      ? qParams.get("tab") || "overview"
+      : targetPath === "/admin" && qParams.get("view") === "mellow"
+      ? qParams.get("tab") || "overview"
+      : null;
+  const targetKey =
+    targetPath === "/superadmin" && targetTab
+      ? `/superadmin?tab=${targetTab}`
+      : targetPath === "/admin" && targetTab
+      ? `/admin?view=mellow&tab=${targetTab}`
+      : targetPath;
 
   const trail = readTrail();
   const idx = trail.findLastIndex((e) => (e.key ?? e.path) === targetKey || e.path === href);
@@ -425,6 +465,10 @@ export function resolveContextualBack(
 
   if (path === "/superadmin") {
     return { href: "/superadmin?tab=overview", label: "Overview" };
+  }
+
+  if (path === "/admin" && portal.href === "/admin?view=mellow") {
+    return { href: "/admin?view=mellow", label: "Overview" };
   }
 
   return resolveBack(pathname, portal, search);

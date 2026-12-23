@@ -113,7 +113,7 @@ class SuperAdminEmployeeManagementController extends Controller
             $employees = $employees->where('is_blocked', true)->values();
         }
 
-        $callerIp = $request->ip();
+        $callerIp = $policy->resolveClientIp($request);
         $meId = $request->user()->id;
 
         $departments = $allEmployees->pluck('staff_department')->filter()->unique()->sort()->values();
@@ -164,7 +164,10 @@ class SuperAdminEmployeeManagementController extends Controller
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string'],
             'is_read_only_staff' => ['nullable', 'boolean'],
+            'read_only_sections' => ['nullable', 'array'],
+            'read_only_sections.*' => ['string'],
             'staff_access_preset' => ['nullable', 'string', 'max:64'],
+            'two_factor_enabled' => ['nullable', 'boolean'],
 
             // Network & Shift rules
             'wfh_mode' => ['nullable', Rule::in(['office_only', 'wfh_permanent', 'wfh_24h', 'wfh_7d'])],
@@ -176,6 +179,7 @@ class SuperAdminEmployeeManagementController extends Controller
             'work_days' => ['nullable', 'array'],
             'work_days.*' => ['integer', 'between:1,7'],
             'work_timezone' => ['nullable', 'string', 'max:64'],
+            'two_factor_enabled' => ['sometimes', 'boolean'],
         ]);
 
         if ($validated['role'] === User::ROLE_SUPERADMIN) {
@@ -187,12 +191,8 @@ class SuperAdminEmployeeManagementController extends Controller
             $this->confirmSuperadminPassword($request, $validated['admin_password']);
         }
 
-        $wfhMode = $validated['wfh_mode'] ?? 'wfh_permanent';
+        $wfhMode = $validated['wfh_mode'] ?? ($validated['role'] === User::ROLE_SUPERADMIN ? 'wfh_permanent' : 'office_only');
         $customIps = $this->parseValidatedCidrs($validated['custom_allowed_ips'] ?? [], 'custom_allowed_ips');
-
-        if ($wfhMode === 'office_only') {
-            $this->assertOfficeNetworkExistsForRestriction($policy, $customIps);
-        }
 
         [$allowWfh, $expiresAt] = $this->resolveModeFields($wfhMode, null);
 
@@ -233,9 +233,18 @@ class SuperAdminEmployeeManagementController extends Controller
             'permissions' => $grantedPermissions,
         ]);
 
+        $twoFactorEnabled = $validated['role'] === User::ROLE_ADMIN_INTERNAL
+            ? (array_key_exists('two_factor_enabled', $validated) ? (bool) $validated['two_factor_enabled'] : true)
+            : false;
+
         $created->forceFill([
             'is_read_only_staff' => $validated['role'] === User::ROLE_ADMIN_INTERNAL ? (bool) ($validated['is_read_only_staff'] ?? false) : false,
+            'read_only_sections' => $grantedPermissions !== null
+                ? array_values(array_intersect($validated['read_only_sections'] ?? [], $grantedPermissions))
+                : null,
             'staff_access_preset' => $validated['role'] === User::ROLE_ADMIN_INTERNAL ? ($validated['staff_access_preset'] ?? null) : null,
+            'two_factor_enabled' => $twoFactorEnabled,
+            'two_factor_enabled_at' => $twoFactorEnabled ? now() : null,
             'allow_work_from_home' => $allowWfh,
             'wfh_expires_at' => $expiresAt,
             'custom_allowed_ips' => $customIps !== [] ? $customIps : null,
@@ -363,6 +372,7 @@ class SuperAdminEmployeeManagementController extends Controller
             'work_days' => ['nullable', 'array'],
             'work_days.*' => ['integer', 'between:1,7'],
             'work_timezone' => ['nullable', 'string', 'max:64'],
+            'two_factor_enabled' => ['sometimes', 'boolean'],
         ]);
 
         if (isset($validated['reporting_manager_id']) && (int) $validated['reporting_manager_id'] === $user->id) {
@@ -414,6 +424,11 @@ class SuperAdminEmployeeManagementController extends Controller
         }
         if (array_key_exists('work_timezone', $validated)) {
             $updates['work_timezone'] = $validated['work_timezone'] ?: 'Asia/Kolkata';
+        }
+        if (array_key_exists('two_factor_enabled', $validated) && $user->isTwoFactorEligible()) {
+            $enabled = (bool) $validated['two_factor_enabled'];
+            $updates['two_factor_enabled'] = $enabled;
+            $updates['two_factor_enabled_at'] = $enabled ? ($user->two_factor_enabled_at ?? now()) : null;
         }
         if (array_key_exists('employment_status', $validated)) {
             $status = $validated['employment_status'];
@@ -588,6 +603,7 @@ class SuperAdminEmployeeManagementController extends Controller
             'custom_allowed_ips' => null,
             'permissions' => $user->role === User::ROLE_SUPERADMIN ? null : [],
             'is_read_only_staff' => false,
+            'read_only_sections' => null,
         ])->save();
 
         ActivityLog::record(
@@ -691,10 +707,8 @@ class SuperAdminEmployeeManagementController extends Controller
         $mode = $validated['mode'];
 
         if ($mode === 'office_only') {
-            $this->assertOfficeNetworkExistsForRestriction($policy, $customIps);
-
             if ($user->id === $request->user()->id) {
-                $callerIp = $request->ip();
+                $callerIp = $policy->resolveClientIp($request);
                 $callerAllowed = $policy->matchOfficeNetwork($callerIp) !== null
                     || ($customIps !== [] && NetworkIntel::matchesAny($callerIp, $customIps));
                 abort_unless(
@@ -777,7 +791,7 @@ class SuperAdminEmployeeManagementController extends Controller
         [$allowWfh, $expiresAt] = $this->resolveModeFields($mode, null);
 
         $meId = $request->user()->id;
-        $callerIp = $request->ip();
+        $callerIp = $policy->resolveClientIp($request);
         $callerInOffice = $policy->matchOfficeNetwork($callerIp) !== null;
         $updatedCount = 0;
         $skippedSelf = false;
@@ -837,10 +851,12 @@ class SuperAdminEmployeeManagementController extends Controller
 
     public function officeNetworks(Request $request, EmployeeNetworkPolicyService $policy): JsonResponse
     {
+        $callerIp = $policy->resolveClientIp($request);
+
         return response()->json([
             'office_networks' => OfficeNetwork::with('addedBy:id,name')->orderByDesc('is_active')->orderByDesc('id')->get(),
-            'caller_ip' => $request->ip(),
-            'caller_inside_office' => $policy->matchOfficeNetwork($request->ip()) !== null,
+            'caller_ip' => $callerIp,
+            'caller_inside_office' => $policy->matchOfficeNetwork($callerIp) !== null,
         ]);
     }
 
@@ -1000,8 +1016,11 @@ class SuperAdminEmployeeManagementController extends Controller
             'joined_at' => $u->joined_at?->toDateString(),
             'offboarded_at' => $u->offboarded_at,
             'must_change_password' => (bool) $u->must_change_password,
+            'two_factor_enabled' => (bool) $u->two_factor_enabled,
+            'two_factor_enabled_at' => $u->two_factor_enabled_at,
             'staff_access_preset' => $u->staff_access_preset,
             'is_read_only_staff' => (bool) $u->is_read_only_staff,
+            'read_only_sections' => array_values(array_filter((array) ($u->read_only_sections ?? []))),
             'permissions' => $u->permissions ?? [],
             'allow_work_from_home' => (bool) ($u->allow_work_from_home ?? true),
             'effective_work_mode' => $mode,

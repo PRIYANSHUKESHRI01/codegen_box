@@ -195,7 +195,15 @@ function SuperAdminPageContent() {
           <PlatformUsageAnalytics />
         </div>
       )}
-      {activeTab === "activity" && <ActivityPanel key={collegeParam ?? "all"} initialCollegeId={collegeParam} />}
+      {activeTab === "activity" && (
+        <ActivityPanel
+          key={collegeParam ?? "all"}
+          initialCollegeId={collegeParam}
+          onCollegeChange={(id) =>
+            router.replace(id ? `/superadmin?tab=activity&college=${id}` : `/superadmin?tab=activity`, { scroll: false })
+          }
+        />
+      )}
       {activeTab === "gemini_keys" && <GeminiKeysPanel triggerToast={triggerToast} />}
       {activeTab === "voice_verification" && <VoiceVerificationPanel triggerToast={triggerToast} />}
       {activeTab === "assessments" && <CollegeAssessmentsPanel triggerToast={triggerToast} />}
@@ -220,7 +228,15 @@ function SuperAdminPageContent() {
       {activeTab === "marketing" && <MarketingPerformancePanel />}
       {activeTab === "marketing_team" && <MarketingTeamPanel triggerToast={triggerToast} />}
       {activeTab === "blog_studio" && <BlogStudioPanel />}
-      {activeTab === "colleges" && <PartnerCollegesPanel triggerToast={triggerToast} canDeleteColleges canManageDetails />}
+      {activeTab === "colleges" && (
+        <PartnerCollegesPanel
+          triggerToast={triggerToast}
+          canDeleteColleges
+          canManageDetails
+          onViewActivity={(id) => goToTab("activity", id)}
+          onOpenActivityTracker={() => goToTab("activity")}
+        />
+      )}
       {activeTab === "campus_partners" && <CampusPartnersAdminPanel triggerToast={triggerToast} />}
       {activeTab === "departments" && <DepartmentsPanel triggerToast={triggerToast} />}
       {activeTab === "merchant_navy" && <MerchantNavyPanel triggerToast={triggerToast} />}

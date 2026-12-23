@@ -6,9 +6,10 @@ import { Search, Users2, UserPlus, CheckCircle2, StickyNote } from "lucide-react
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CustomerDetailDrawer } from "@/components/customers/CustomerDetailDrawer";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { cn } from "@/lib/utils";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import type { CustomerSummary, CustomerPage } from "@/types/customer";
 
@@ -64,6 +65,7 @@ export default function InternalCustomersPage() {
   }, []);
 
   const hasAccess = userHasPermission(me, "customers");
+  const canEdit = userCanEdit(me, "customers");
 
   useEffect(() => {
     if (status === "ready" && hasAccess) loadCustomers(searchDebounced);
@@ -90,6 +92,7 @@ export default function InternalCustomersPage() {
       subtitle="Converted AptRun Direct leads handed off from AptRun Marketing — real subscribers, now yours to onboard and support."
     >
       <div className="space-y-6">
+        {!canEdit && <ReadOnlyBanner section="My Customers" />}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle">
             <span className="text-2xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
@@ -192,6 +195,7 @@ export default function InternalCustomersPage() {
           customerId={activeCustomerId}
           onClose={() => setActiveCustomerId(null)}
           onChanged={() => loadCustomers(searchDebounced)}
+          readOnly={!canEdit}
         />
       )}
     </DashboardShell>

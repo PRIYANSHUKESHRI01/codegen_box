@@ -5,10 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { TopicEditor } from "@/components/admin/projectLab/TopicEditor";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { api } from "@/lib/api";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/projectLab";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import type { AdminTopicFull } from "@/types/projectLab";
@@ -25,6 +26,7 @@ export default function EditProjectPage() {
 function EditProjectContent() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "project_lab");
+  const canEdit = userCanEdit(user, "project_lab");
   const id = useSearchParams().get("id");
 
   const [topic, setTopic] = useState<AdminTopicFull | undefined>();
@@ -55,8 +57,17 @@ function EditProjectContent() {
     );
   }
 
+  if (!id && !canEdit) {
+    return (
+      <DashboardShell role="admin_internal" title="New project">
+        <ReadOnlyBanner section="Project Lab" />
+      </DashboardShell>
+    );
+  }
+
   return (
-    <DashboardShell role="admin_internal" title={id ? "Edit project" : "New project"} subtitle="Write the SOW, list the milestones, then publish when it's ready.">
+    <DashboardShell role="admin_internal" title={id ? (canEdit ? "Edit project" : "View project") : "New project"} subtitle="Write the SOW, list the milestones, then publish when it's ready.">
+      {!canEdit && <ReadOnlyBanner section="Project Lab" />}
       {loading ? (
         <div className="flex items-center gap-2 py-10 text-xs text-text-secondary" aria-busy="true">
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -68,7 +79,7 @@ function EditProjectContent() {
         </div>
       ) : (
         // Keyed so moving between projects (or creating → editing) rebuilds the form from scratch.
-        <TopicEditor key={topic?.id ?? "new"} topic={topic} />
+        <TopicEditor key={topic?.id ?? "new"} topic={topic} readOnly={!canEdit} />
       )}
     </DashboardShell>
   );

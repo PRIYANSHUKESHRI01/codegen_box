@@ -27,7 +27,7 @@ class EditorialBlogController extends Controller
 {
     private function canPublish(User $user): bool
     {
-        return $user->hasPermission(User::PERM_BLOG_PUBLISH);
+        return $user->canEditPermission(User::PERM_BLOG_PUBLISH);
     }
 
     public function index(Request $request): JsonResponse
@@ -99,7 +99,7 @@ class EditorialBlogController extends Controller
             'posts' => $posts,
             'categories' => $categories,
             'capabilities' => [
-                'can_author' => $user->hasPermission(User::PERM_BLOG) || $this->canPublish($user),
+                'can_author' => $user->canEditPermission(User::PERM_BLOG) || $this->canPublish($user),
                 'can_publish' => $this->canPublish($user),
             ],
         ]);

@@ -10,7 +10,8 @@ import { SimpleQuestionBankPicker } from "@/components/admin/contests/SimpleQues
 import { ContestProblemCreatorModal } from "@/components/admin/problems/ContestProblemCreatorModal";
 import { ContestParticipantsModal } from "@/components/dashboard/ContestParticipantsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { confirmDialog } from "@/lib/dialogs";
@@ -98,6 +99,7 @@ interface AdminContestProblem {
 export default function AdminContestsPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "contests");
+  const canEdit = userCanEdit(user, "contests");
   const isSuperAdmin = user?.role === "superadmin";
   const [contests, setContests] = useState<AdminContest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -257,8 +259,9 @@ export default function AdminContestsPage() {
           ? "Full oversight and control over all platform contests and college TPO mock contests."
           : "Create and curate platform-run rated contests — students only ever see published ones."
       }
-      actionButton={{ label: "New Contest", icon: Plus, onClick: () => setShowCreate(true) }}
+      actionButton={canEdit ? { label: "New Contest", icon: Plus, onClick: () => setShowCreate(true) } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Contests" />}
       {loading ? (
         <div className="p-10 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -316,7 +319,7 @@ export default function AdminContestsPage() {
             <div className="space-y-3">
               {filteredContests.map((contest) => {
                 const hasEnded = new Date(contest.end_at) < new Date();
-                const canMutate = contest.contest_type !== "tpo_mock" || isSuperAdmin;
+                const canMutate = canEdit && (contest.contest_type !== "tpo_mock" || isSuperAdmin);
                 const isBusy = busySlug === contest.slug;
                 return (
                   <div key={contest.id} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex items-center justify-between gap-4 flex-wrap">
@@ -420,7 +423,9 @@ export default function AdminContestsPage() {
                       )}
 
                       {!canMutate ? (
-                        <span className="text-3xs text-text-muted italic px-1">Managed by {contest.owning_college?.name ?? "the owning college"}&apos;s TPO</span>
+                        !canEdit ? null : (
+                          <span className="text-3xs text-text-muted italic px-1">Managed by {contest.owning_college?.name ?? "the owning college"}&apos;s TPO</span>
+                        )
                       ) : (
                         <>
                           {((contest.contest_type === "company" && contest.placement_drive) ||

@@ -85,6 +85,7 @@ interface Props {
   onSaved: (question: CoreQuestion) => void;
   onDeleted: () => void;
   onToast: ToastTrigger;
+  readOnly?: boolean;
 }
 
 /**
@@ -95,7 +96,7 @@ interface Props {
  * Server rules are not duplicated in the browser beyond the obvious: a validation error from the API is shown
  * next to the field it names, so the editor can never say "ok" to something the importer or a publish would refuse.
  */
-export function CoreQuestionEditor({ question: initial, taxonomy, defaultDiscipline, onClose, onSaved, onDeleted, onToast }: Props) {
+export function CoreQuestionEditor({ question: initial, taxonomy, defaultDiscipline, onClose, onSaved, onDeleted, onToast, readOnly = false }: Props) {
   const [question, setQuestion] = useState<CoreQuestion | null>(initial);
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial, defaultDiscipline));
   const [saved, setSaved] = useState<string>(() => JSON.stringify(toDraft(initial, defaultDiscipline)));
@@ -291,7 +292,14 @@ export function CoreQuestionEditor({ question: initial, taxonomy, defaultDiscipl
   const status = question?.status ?? "draft";
   const letter = (id: string) => id.toUpperCase();
 
-  const footer = (
+  const footer = readOnly ? (
+    <div className="flex w-full items-center justify-between gap-2">
+      <span className="text-2xs font-semibold text-amber-500">Read-Only Mode — editing and status changes are disabled.</span>
+      <button type="button" onClick={onClose} className="rounded-control border border-border-strong bg-elevated px-4 py-2 text-2xs font-bold text-primary">
+        Close
+      </button>
+    </div>
+  ) : (
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2">
         {question && status === "draft" && question.attempts_count === 0 && (

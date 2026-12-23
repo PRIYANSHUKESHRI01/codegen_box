@@ -21,10 +21,12 @@ export function CustomerDetailDrawer({
   customerId,
   onClose,
   onChanged,
+  readOnly = false,
 }: {
   customerId: number;
   onClose: () => void;
   onChanged: () => void;
+  readOnly?: boolean;
 }) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -126,23 +128,25 @@ export function CustomerDetailDrawer({
               )}
             </div>
 
-            <div>
-              <p className="text-2xs font-bold uppercase tracking-wider text-text-muted mb-2">Add Note</p>
-              <textarea
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="Onboarding call scheduled for Friday..."
-                rows={3}
-                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary text-xs placeholder:text-text-muted outline-none focus:border-accent-primary resize-none"
-              />
-              <button
-                onClick={handleAddNote}
-                disabled={savingNote || !noteText.trim()}
-                className="mt-2 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
-              >
-                {savingNote ? "Saving..." : "Save Note"}
-              </button>
-            </div>
+            {!readOnly && (
+              <div>
+                <p className="text-2xs font-bold uppercase tracking-wider text-text-muted mb-2">Add Note</p>
+                <textarea
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="Onboarding call scheduled for Friday..."
+                  rows={3}
+                  className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary text-xs placeholder:text-text-muted outline-none focus:border-accent-primary resize-none"
+                />
+                <button
+                  onClick={handleAddNote}
+                  disabled={savingNote || !noteText.trim()}
+                  className="mt-2 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
+                >
+                  {savingNote ? "Saving..." : "Save Note"}
+                </button>
+              </div>
+            )}
 
             <div>
               <p className="text-2xs font-bold uppercase tracking-wider text-text-muted mb-2">History</p>

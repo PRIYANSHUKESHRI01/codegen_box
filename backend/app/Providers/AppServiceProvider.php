@@ -153,6 +153,20 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('two-factor-verify', function (Request $request) {
+            return [
+                Limit::perMinute(10)->by('2fa-verify:'.substr((string) $request->input('challenge_token'), 0, 16)),
+                Limit::perMinute(120)->by('2fa-verify-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('two-factor-resend', function (Request $request) {
+            return [
+                Limit::perMinute(4)->by('2fa-resend:'.substr((string) $request->input('challenge_token'), 0, 16)),
+                Limit::perMinute(60)->by('2fa-resend-ip:'.$request->ip()),
+            ];
+        });
+
         // Public registration: stops bot account flooding, mass bcrypt hashing,
         // welcome email storms, and external API sync hammering.
         RateLimiter::for('register', function (Request $request) {

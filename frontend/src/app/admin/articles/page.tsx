@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { Plus, Loader2, Trash2, Pencil, Eye, EyeOff, FolderPlus, Newspaper } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { TopicIcon } from "@/components/dashboard/articles/topicIcons";
 import { useAuthGuard } from "@/lib/useAuthGuard";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { TOPIC_COLORS, TOPIC_ICON_NAMES, type ArticleTopicSummary, type AdminArticleSummary, type TopicColor, type TopicIconName } from "@/types/article";
@@ -21,6 +22,7 @@ const COLORS: TopicColor[] = ["indigo", "emerald", "amber", "sky", "rose"];
 export default function AdminArticlesPage() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "articles");
+  const canEdit = userCanEdit(user, "articles");
   const router = useRouter();
 
   const [topics, setTopics] = useState<ArticleTopicSummary[]>([]);
@@ -99,18 +101,21 @@ export default function AdminArticlesPage() {
       role="admin_internal"
       title="Articles"
       subtitle="The Articles knowledge base — organized into topics, read topic-by-topic by every student."
-      actionButton={{ label: "New Article", icon: Plus, onClick: () => router.push("/admin/articles/new") }}
+      actionButton={canEdit ? { label: "New Article", icon: Plus, onClick: () => router.push("/admin/articles/new") } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Articles" />}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wide">Topics</h3>
-          <button
-            onClick={() => setShowTopicModal("new")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            New Topic
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => setShowTopicModal("new")}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              New Topic
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -137,22 +142,24 @@ export default function AdminArticlesPage() {
                 {topic.name}
                 <span className="opacity-60">({topic.articles_count ?? 0})</span>
               </button>
-              <div className="hidden group-hover:flex absolute -top-2 -right-2 items-center gap-0.5">
-                <button
-                  onClick={() => setShowTopicModal(topic)}
-                  title="Edit topic"
-                  className="w-5 h-5 rounded-full bg-surface border border-border-strong flex items-center justify-center text-text-muted hover:text-accent-primary shadow-subtle"
-                >
-                  <Pencil className="w-2.5 h-2.5" />
-                </button>
-                <button
-                  onClick={() => handleDeleteTopic(topic)}
-                  title="Delete topic"
-                  className="w-5 h-5 rounded-full bg-surface border border-border-strong flex items-center justify-center text-text-muted hover:text-status-danger shadow-subtle"
-                >
-                  <Trash2 className="w-2.5 h-2.5" />
-                </button>
-              </div>
+              {canEdit && (
+                <div className="hidden group-hover:flex absolute -top-2 -right-2 items-center gap-0.5">
+                  <button
+                    onClick={() => setShowTopicModal(topic)}
+                    title="Edit topic"
+                    className="w-5 h-5 rounded-full bg-surface border border-border-strong flex items-center justify-center text-text-muted hover:text-accent-primary shadow-subtle"
+                  >
+                    <Pencil className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteTopic(topic)}
+                    title="Delete topic"
+                    className="w-5 h-5 rounded-full bg-surface border border-border-strong flex items-center justify-center text-text-muted hover:text-status-danger shadow-subtle"
+                  >
+                    <Trash2 className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -196,27 +203,31 @@ export default function AdminArticlesPage() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => handleTogglePublish(article)}
-                  title={article.status === "published" ? "Unpublish" : "Publish"}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
-                >
-                  {article.status === "published" ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  {article.status === "published" ? "Unpublish" : "Publish"}
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => handleTogglePublish(article)}
+                    title={article.status === "published" ? "Unpublish" : "Publish"}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
+                  >
+                    {article.status === "published" ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {article.status === "published" ? "Unpublish" : "Publish"}
+                  </button>
+                )}
                 <button
                   onClick={() => router.push(`/admin/articles/edit?slug=${article.slug}`)}
                   className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
                 >
-                  Edit
+                  {canEdit ? "Edit" : "View"}
                 </button>
-                <button
-                  onClick={() => handleDeleteArticle(article)}
-                  title="Delete article"
-                  className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => handleDeleteArticle(article)}
+                    title="Delete article"
+                    className="p-1.5 rounded-control bg-elevated hover:bg-status-danger/10 border border-border-subtle hover:border-status-danger/30 text-text-muted hover:text-status-danger transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

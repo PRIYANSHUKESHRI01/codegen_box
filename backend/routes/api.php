@@ -181,6 +181,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/login/two-factor/verify', [AuthController::class, 'verifyTwoFactor'])->middleware('throttle:two-factor-verify');
+Route::post('/login/two-factor/resend', [AuthController::class, 'resendTwoFactor'])->middleware('throttle:two-factor-resend');
 
 // MellowVault 1-Click Single Sign-On (SSO)
 Route::get('/sso/login', [SSOController::class, 'handleSSOLogin'])->name('sso.login')->middleware('throttle:sso-login');
@@ -349,6 +351,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     // Scoped entirely to $request->user(), so no role middleware is needed.
     Route::put('/me/profile', [AuthController::class, 'updateProfile']);
     Route::put('/me/password', [AuthController::class, 'updatePassword']);
+    Route::post('/me/two-factor/toggle', [AuthController::class, 'toggleTwoFactor']);
     Route::post('/me/phone/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:phone-verify');
     Route::post('/me/avatar', [AuthController::class, 'updateAvatar']);
     Route::delete('/me/avatar', [AuthController::class, 'deleteAvatar']);

@@ -39,7 +39,7 @@ interface ApiPage<T> {
  * self-contained-per-panel convention superadmin's MellowStaffPanel already
  * uses for the identical need.
  */
-export function PlatformUsersPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
+export function PlatformUsersPanel({ triggerToast, readOnly = false }: { triggerToast: ToastTrigger; readOnly?: boolean }) {
   const [platformUsers, setPlatformUsers] = useState<ApiUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -192,13 +192,15 @@ export function PlatformUsersPanel({ triggerToast }: { triggerToast: ToastTrigge
               className="pl-8 pr-3 py-1.5 rounded-control bg-surface border border-border-subtle text-xs text-primary placeholder:text-text-muted focus:border-accent-primary outline-none w-48 sm:w-60"
             />
           </div>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-all shadow-subtle hover:shadow-glow"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add User</span>
-          </button>
+          {!readOnly && (
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-all shadow-subtle hover:shadow-glow"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add User</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -276,17 +278,19 @@ export function PlatformUsersPanel({ triggerToast }: { triggerToast: ToastTrigge
                           <BarChart3 className="h-3 w-3" />
                           Report
                         </Link>
-                        <button
-                          onClick={() => handleToggleBlock(u)}
-                          className={cn(
-                            "px-2.5 py-1 rounded-control border text-2xs font-semibold transition-colors",
-                            u.is_blocked
-                              ? "bg-status-success/10 text-status-success border-status-success/30 hover:bg-status-success/20"
-                              : "bg-status-danger/10 text-status-danger border-status-danger/30 hover:bg-status-danger/20"
-                          )}
-                        >
-                          {u.is_blocked ? "Unblock" : "Block"}
-                        </button>
+                        {!readOnly && (
+                          <button
+                            onClick={() => handleToggleBlock(u)}
+                            className={cn(
+                              "px-2.5 py-1 rounded-control border text-2xs font-semibold transition-colors",
+                              u.is_blocked
+                                ? "bg-status-success/10 text-status-success border-status-success/30 hover:bg-status-success/20"
+                                : "bg-status-danger/10 text-status-danger border-status-danger/30 hover:bg-status-danger/20"
+                            )}
+                          >
+                            {u.is_blocked ? "Unblock" : "Block"}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

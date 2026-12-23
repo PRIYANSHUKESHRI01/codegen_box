@@ -5,7 +5,7 @@ import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { HpPill, type HpTone } from "@/components/portal/kit";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { PHASE_META } from "@/lib/hackathon";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import type { HackathonPhase, HostScope } from "@/types/hackathon";
@@ -18,8 +18,9 @@ import type { HackathonPhase, HostScope } from "@/types/hackathon";
 export function useHostAccess(scope: HostScope) {
   const guard = useAuthGuard(scope === "admin" ? ["admin_internal", "superadmin"] : ["admin_company"]);
   const hasAccess = scope === "company" || userHasPermission(guard.user, "hackathons");
+  const canEdit = scope === "company" || userCanEdit(guard.user, "hackathons");
 
-  return { ...guard, hasAccess };
+  return { ...guard, hasAccess, canEdit };
 }
 
 interface HostShellProps {

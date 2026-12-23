@@ -6,9 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ClipboardCheck, FlaskConical, Loader2, Minus, Pencil, Plus } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { api } from "@/lib/api";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { AUTHORSHIP_LABEL_META, DIFFICULTY_META, SUBMISSION_STATUS_META, errorMessage, formatBytes } from "@/lib/projectLab";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ function formatWhen(iso: string | null): string {
 function AdminProjectLabContent() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "project_lab");
+  const canEdit = userCanEdit(user, "project_lab");
   const router = useRouter();
   const tab: Tab = useSearchParams().get("tab") === "review" ? "review" : "topics";
 
@@ -86,8 +88,9 @@ function AdminProjectLabContent() {
       role="admin_internal"
       title="Project Lab"
       subtitle="Write project SOWs and review what students submit."
-      actionButton={{ label: "New project", icon: Plus, onClick: () => router.push("/admin/projects/edit") }}
+      actionButton={canEdit ? { label: "New project", icon: Plus, onClick: () => router.push("/admin/projects/edit") } : undefined}
     >
+      {!canEdit && <ReadOnlyBanner section="Project Lab" />}
       <div role="tablist" aria-label="Project Lab sections" className="flex gap-1 border-b border-border-subtle">
         {(
           [
@@ -137,10 +140,12 @@ function AdminProjectLabContent() {
               <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-text-secondary">
                 Add the first project, write its SOW (the editor can insert the standard structure) and list its milestones. Students only see it once you publish.
               </p>
-              <Link href="/admin/projects/edit" className="mt-4 inline-flex items-center gap-2 rounded-btn bg-accent-primary px-4 py-2 text-xs font-bold text-white hover:bg-accent-primary-hover">
-                <Plus className="h-3.5 w-3.5" />
-                New project
-              </Link>
+              {canEdit && (
+                <Link href="/admin/projects/edit" className="mt-4 inline-flex items-center gap-2 rounded-btn bg-accent-primary px-4 py-2 text-xs font-bold text-white hover:bg-accent-primary-hover">
+                  <Plus className="h-3.5 w-3.5" />
+                  New project
+                </Link>
+              )}
             </div>
           ) : (
             <table className="w-full min-w-[760px] text-left text-xs">
@@ -181,7 +186,7 @@ function AdminProjectLabContent() {
                     <td className="px-3 py-3 text-right">
                       <Link href={`/admin/projects/edit?id=${t.id}`} className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-2.5 py-1.5 text-2xs font-bold text-primary hover:bg-surface-hover">
                         <Pencil className="h-3 w-3" />
-                        Edit
+                        {canEdit ? "Edit" : "View"}
                       </Link>
                     </td>
                   </tr>
@@ -265,7 +270,7 @@ function AdminProjectLabContent() {
                       </td>
                       <td className="px-3 py-3 text-right">
                         <Link href={`/admin/projects/review?id=${s.id}`} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white hover:bg-accent-primary-hover">
-                          {s.status === "pending_review" || s.status === "in_review" ? "Review" : "Open"}
+                          {canEdit && (s.status === "pending_review" || s.status === "in_review") ? "Review" : "Open"}
                         </Link>
                       </td>
                     </tr>

@@ -11,9 +11,10 @@ import { toast } from "@/lib/toast";
 interface RecommendedProblemsPanelProps {
   companies: AdminCompanyRow[];
   onCompaniesChanged: () => void;
+  readOnly?: boolean;
 }
 
-export function RecommendedProblemsPanel({ companies, onCompaniesChanged }: RecommendedProblemsPanelProps) {
+export function RecommendedProblemsPanel({ companies, onCompaniesChanged, readOnly = false }: RecommendedProblemsPanelProps) {
   const [companyId, setCompanyId] = useState<string>("");
   const [rows, setRows] = useState<AdminRecommendedProblemRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -102,10 +103,12 @@ export function RecommendedProblemsPanel({ companies, onCompaniesChanged }: Reco
         </select>
       </div>
 
-      <form
-        onSubmit={handleAdd}
-        className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex flex-wrap items-end gap-3 text-xs"
-      >
+      {!readOnly && (
+        <>
+          <form
+            onSubmit={handleAdd}
+            className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex flex-wrap items-end gap-3 text-xs"
+          >
         <div className="flex-1 min-w-[220px]">
           <label className="block font-semibold text-text-secondary mb-1">Problem</label>
           <select required value={selectedSlug} onChange={(e) => setSelectedSlug(e.target.value)} className={inputClass}>
@@ -133,6 +136,8 @@ export function RecommendedProblemsPanel({ companies, onCompaniesChanged }: Reco
         </button>
       </form>
       {error && <p className="text-2xs text-status-danger">{error}</p>}
+        </>
+      )}
 
       {loading ? (
         <div className="p-8 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
@@ -158,12 +163,14 @@ export function RecommendedProblemsPanel({ companies, onCompaniesChanged }: Reco
                       Priority {r.priority} · {r.topic_tag ?? problem?.difficulty ?? "—"}
                     </p>
                   </div>
-                  <button
-                    onClick={() => handleDelete(r.id)}
-                    className="p-1.5 rounded text-text-muted hover:text-status-danger transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {!readOnly && (
+                    <button
+                      onClick={() => handleDelete(r.id)}
+                      className="p-1.5 rounded text-text-muted hover:text-status-danger transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}

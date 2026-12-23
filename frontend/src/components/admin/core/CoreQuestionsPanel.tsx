@@ -18,7 +18,7 @@ const sel = "px-2.5 py-1.5 rounded-control bg-elevated border border-border-subt
  * Core Prep → Questions: the bank. Filter by branch family / subject / status / difficulty, search the
  * text or id, open any question in the editor, and move several through review at once.
  */
-export function CoreQuestionsPanel({ taxonomy, onToast, initialDiscipline = "ece" }: { taxonomy: CoreTaxonomyResponse; onToast: ToastTrigger; initialDiscipline?: CoreDiscipline }) {
+export function CoreQuestionsPanel({ taxonomy, onToast, initialDiscipline = "ece", readOnly = false }: { taxonomy: CoreTaxonomyResponse; onToast: ToastTrigger; initialDiscipline?: CoreDiscipline; readOnly?: boolean }) {
   const [discipline, setDiscipline] = useState<CoreDiscipline>(initialDiscipline);
   const [subjectId, setSubjectId] = useState("");
   const [status, setStatus] = useState<CoreStatus | "all">("all");
@@ -128,14 +128,16 @@ export function CoreQuestionsPanel({ taxonomy, onToast, initialDiscipline = "ece
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" aria-hidden />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search question text or id…" aria-label="Search questions" className={cn(sel, "w-full pl-8")} />
         </div>
-        {taxonomy.ai_drafts && (
+        {!readOnly && taxonomy.ai_drafts && (
           <button type="button" onClick={() => setDrafting(true)} className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-2 text-2xs font-bold text-primary">
             <Sparkles className="h-3.5 w-3.5 text-accent-primary" /> Draft with AI
           </button>
         )}
-        <button type="button" onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white">
-          <Plus className="h-3.5 w-3.5" /> New question
-        </button>
+        {!readOnly && (
+          <button type="button" onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3.5 py-2 text-2xs font-bold text-white">
+            <Plus className="h-3.5 w-3.5" /> New question
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -164,12 +166,14 @@ export function CoreQuestionsPanel({ taxonomy, onToast, initialDiscipline = "ece
         <label className="inline-flex items-center gap-1.5 text-2xs font-semibold text-text-secondary" title="Questions the numbers say are worth a second look — recomputed every night">
           <input type="checkbox" checked={flagged} onChange={(e) => setFlagged(e.target.checked)} /> <Activity className="h-3 w-3 text-status-warning" aria-hidden /> Flagged by analysis
         </label>
-        <button type="button" onClick={analyseNow} disabled={analysing} className="inline-flex items-center gap-1 text-2xs font-semibold text-text-muted hover:text-primary disabled:opacity-50">
-          {analysing ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Activity className="h-3 w-3" aria-hidden />} Re-run analysis
-        </button>
+        {!readOnly && (
+          <button type="button" onClick={analyseNow} disabled={analysing} className="inline-flex items-center gap-1 text-2xs font-semibold text-text-muted hover:text-primary disabled:opacity-50">
+            {analysing ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Activity className="h-3 w-3" aria-hidden />} Re-run analysis
+          </button>
+        )}
       </div>
 
-      {selected.size > 0 && (
+      {!readOnly && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-control border border-accent-primary/30 bg-accent-primary/5 px-3 py-2">
           <span className="text-2xs font-bold text-primary">{selected.size} selected</span>
           {(["in_review", "published", "retired", "draft"] as const).map((s) => (
@@ -270,6 +274,7 @@ export function CoreQuestionsPanel({ taxonomy, onToast, initialDiscipline = "ece
             void load();
           }}
           onToast={onToast}
+          readOnly={readOnly}
         />
       )}
     </div>

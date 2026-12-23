@@ -18,7 +18,9 @@ import {
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import type { ToastTrigger } from "@/lib/toast";
-import { MARKETING_PERMISSIONS, PERMISSION_LABELS } from "@/types/permissions";
+import { INTERNAL_PERMISSIONS, MARKETING_PERMISSIONS, PERMISSION_LABELS, type Permission } from "@/types/permissions";
+import { StaffAccessConfigurator } from "./StaffAccessConfigurator";
+import type { StaffRoleTemplate } from "./types";
 import type {
   EmployeeRole,
   EmploymentType,
@@ -77,13 +79,17 @@ export function CreateEmployeeModal({
   const [adminPassword, setAdminPassword] = useState("");
 
   const [presetSlug, setPresetSlug] = useState<string>("");
+  const [staffPerms, setStaffPerms] = useState<Permission[]>([...INTERNAL_PERMISSIONS]);
+  const [staffReadOnly, setStaffReadOnly] = useState(false);
+  const [staffReadOnlySections, setStaffReadOnlySections] = useState<string[]>([]);
   const [marketingPerms, setMarketingPerms] = useState<string[]>(["leads", "lead_outreach"]);
 
-  const [wfhMode, setWfhMode] = useState<"wfh_permanent" | "office_only" | "wfh_24h" | "wfh_7d">("wfh_permanent");
+  const [wfhMode, setWfhMode] = useState<"wfh_permanent" | "office_only" | "wfh_24h" | "wfh_7d">("office_only");
   const [customIpsText, setCustomIpsText] = useState("");
   const [workHoursRestricted, setWorkHoursRestricted] = useState(false);
   const [shiftStart, setShiftStart] = useState("09:00");
   const [shiftEnd, setShiftEnd] = useState("20:00");
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [createdResult, setCreatedResult] = useState<{
@@ -94,7 +100,6 @@ export function CreateEmployeeModal({
 
   if (!open) return null;
 
-  const selectedTemplate = templates.find((t) => t.slug === presetSlug) ?? null;
   const parsedCustomIps = customIpsText
     .split(/[\n,]+/)
     .map((s) => s.trim())
@@ -119,8 +124,8 @@ export function CreateEmployeeModal({
     setSubmitting(true);
     try {
       const permissions =
-        role === "admin_internal" && selectedTemplate
-          ? selectedTemplate.permissions
+        role === "admin_internal"
+          ? staffPerms
           : role === "admin_marketing"
           ? marketingPerms
           : [];
@@ -144,10 +149,12 @@ export function CreateEmployeeModal({
         ...(reportingManagerId ? { reporting_manager_id: Number(reportingManagerId) } : {}),
         employment_type: employmentType,
         permissions,
-        ...(role === "admin_internal" && selectedTemplate
+        ...(role === "admin_internal"
           ? {
-              staff_access_preset: selectedTemplate.slug,
-              is_read_only_staff: selectedTemplate.is_read_only,
+              ...(presetSlug ? { staff_access_preset: presetSlug } : {}),
+              is_read_only_staff: staffReadOnly,
+              read_only_sections: staffReadOnlySections,
+              two_factor_enabled: twoFactorEnabled,
             }
           : {}),
         wfh_mode: wfhMode,
@@ -178,8 +185,12 @@ export function CreateEmployeeModal({
     setPassword("");
     setAdminPassword("");
     setPresetSlug("");
+    setStaffPerms([...INTERNAL_PERMISSIONS]);
+    setStaffReadOnly(false);
+    setStaffReadOnlySections([]);
+    setTwoFactorEnabled(true);
     setCustomIpsText("");
-    setWfhMode("wfh_permanent");
+    setWfhMode("office_only");
     onClose();
   };
 
@@ -464,25 +475,26 @@ export function CreateEmployeeModal({
               </div>
             </div>
 
-            {/* Role Presets / Permissions */}
-            {role === "admin_internal" && templates.length > 0 && (
-              <div className="p-4 rounded-panel bg-elevated/30 border border-border-subtle space-y-2">
-                <label className="block text-2xs font-bold uppercase text-text-muted flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" /> Staff Role Template Preset
-                </label>
-                <select
-                  value={presetSlug}
-                  onChange={(e) => setPresetSlug(e.target.value)}
-                  className="w-full px-3 py-2 rounded-control bg-background border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
-                >
-                  <option value="">No initial access (configure later in AptRun Staff)</option>
-                  {templates.map((t) => (
-                    <option key={t.slug} value={t.slug}>
-                      {t.name} {t.is_read_only ? "[Read-Only]" : ""} ({t.permissions.length} permissions)
-                    </option>
-                  ))}
-                </select>
-                {selectedTemplate?.description && <p className="text-3xs text-text-muted">{selectedTemplate.description}</p>}
+            {/* Role Presets / Section-Wise Permissions */}
+            {role === "admin_internal" && (
+              <div className="p-4 rounded-panel bg-elevated/30 border border-border-subtle space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-2xs font-bold uppercase text-text-muted flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" /> Section Visibility &amp; Read-Only / Edit Access
+                  </label>
+                </div>
+                <StaffAccessConfigurator
+                  role="admin_internal"
+                  permissions={staffPerms}
+                  onPermissionsChange={setStaffPerms}
+                  isReadOnly={staffReadOnly}
+                  onReadOnlyChange={setStaffReadOnly}
+                  readOnlySections={staffReadOnlySections}
+                  onReadOnlySectionsChange={setStaffReadOnlySections}
+                  selectedPreset={presetSlug || null}
+                  onPresetChange={(slug) => setPresetSlug(slug ?? "")}
+                  templates={templates.map((t): StaffRoleTemplate => ({ ...t, role: "admin_internal" }))}
+                />
               </div>
             )}
 
@@ -521,13 +533,17 @@ export function CreateEmployeeModal({
                   onChange={(e) => setWfhMode(e.target.value as typeof wfhMode)}
                   className="w-full px-3 py-1.5 rounded-control bg-background border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
                 >
+                  <option value="office_only">Office WiFi Only (Default for Staff &amp; Marketing)</option>
                   <option value="wfh_permanent">Work From Home Allowed (Any IP)</option>
-                  <option value="office_only" disabled={!canEnforceOfficeOnly}>
-                    Office IP / WiFi Only {!canEnforceOfficeOnly ? "(Enter Office IP below or add Office Network)" : ""}
-                  </option>
                   <option value="wfh_24h">24-Hour WFH Pass</option>
                   <option value="wfh_7d">7-Day WFH Pass</option>
                 </select>
+
+                {wfhMode === "office_only" && !canEnforceOfficeOnly && (
+                  <p className="text-3xs text-amber-500 font-medium">
+                    No active Office WiFi IP configured yet — click &ldquo;Use My IP&rdquo; below or add one in the Office WiFi IPs tab so this employee can sign in from the office.
+                  </p>
+                )}
 
                 <div className="pt-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
@@ -574,7 +590,7 @@ export function CreateEmployeeModal({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <label className="flex items-center gap-2 text-2xs font-bold uppercase text-text-muted cursor-pointer">
                   <input
                     type="checkbox"
@@ -600,6 +616,23 @@ export function CreateEmployeeModal({
                       className="px-2 py-1 rounded bg-background border border-border-subtle text-primary"
                     />
                   </div>
+                )}
+
+                {role === "admin_internal" && (
+                  <label className="flex items-start gap-2 pt-2 border-t border-border-subtle text-xs text-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={twoFactorEnabled}
+                      onChange={(e) => setTwoFactorEnabled(e.target.checked)}
+                      className="mt-0.5 rounded"
+                    />
+                    <span>
+                      <span className="block font-bold">Require Email 2FA at Login</span>
+                      <span className="block text-3xs text-text-muted">
+                        Sends a 6-digit verification code to the staff member&apos;s email on every sign-in. Employees can also toggle 2FA in their Profile Security settings.
+                      </span>
+                    </span>
+                  </label>
                 )}
               </div>
             </div>

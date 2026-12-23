@@ -34,7 +34,7 @@ class EnsureAccountIsActive
             ], 403);
         }
 
-        if ($user !== null && $user->isPlatformEmployee() && ! $request->is('api/logout')) {
+        if ($user !== null && $user->isNetworkRestrictedEmployee() && ! $request->is('api/logout')) {
             $policy = app(EmployeeNetworkPolicyService::class);
             $eval = $policy->evaluate($user, $request);
 

@@ -62,7 +62,7 @@ import { departmentShort, loadBranchCatalog, useBranchCatalog } from "@/lib/bran
 import { capabilitiesOf, codesAtAll, useDomainPrepLabel } from "@/lib/departments";
 import { buildStudentNav } from "./studentNav";
 import { useVaultAiAccess } from "@/lib/useVaultAiAccess";
-import { getStoredUser, userHasPermission } from "@/lib/auth";
+import { getStoredUser, userCanEdit, userHasPermission } from "@/lib/auth";
 import { useAuth } from "@/lib/AuthContext";
 import { getRatingTier } from "@/lib/rating";
 import { isTopPlan } from "@/lib/pricing";
@@ -119,6 +119,8 @@ export interface NavItem {
   /** A locked item that is not an upgrade (the Vault AI Interview's wait) says so itself: the chip beside the lock ("45d"; a bare lock when absent) and the tooltip. */
   lockChip?: string;
   lockTitle?: string;
+  /** Shown on AptRun Staff sections configured as Read-Only so employees know before opening. */
+  readOnlyChip?: boolean;
   /** Highlight this item on its sub-pages too (/dashboard/projects/view, …), not only on its exact path. */
   matchPrefix?: boolean;
 }
@@ -357,9 +359,17 @@ export function DashboardSidebar({
     }
     if (pathname !== itemPath) return false;
 
-    // 2. Query parameter check (e.g. view=mellow vs view=tpo)
-    if (itemQuery && currentSearch && !currentSearch.includes(itemQueryPart)) {
-      return false;
+    // 2. Query parameter check (e.g. view=mellow&tab=colleges vs superadmin?tab=overview)
+    if (itemQuery) {
+      const itemParams = new URLSearchParams(itemQueryPart);
+      const activeParams = new URLSearchParams(currentSearch);
+      for (const [k, v] of Array.from(itemParams.entries())) {
+        const actual = activeParams.get(k);
+        if (k === "tab" && v === "overview" && pathname === "/admin" && actual === null && activeParams.get("view") === "mellow") {
+          continue;
+        }
+        if (actual !== v) return false;
+      }
     }
 
     // 3. Anchor hash check
@@ -632,13 +642,22 @@ export function DashboardSidebar({
       const filteredOpsSections = mellowOpsSections
         .map((section) => ({
           ...section,
-          items: section.items.filter((item) => {
-            const reqPerm = PERM_BY_HREF[item.href];
-            if (reqPerm === undefined || reqPerm === null) return true;
-            return Array.isArray(reqPerm)
-              ? reqPerm.some((p) => userHasPermission(storedUser ?? null, p))
-              : userHasPermission(storedUser ?? null, reqPerm);
-          }),
+          items: section.items
+            .filter((item) => {
+              const reqPerm = PERM_BY_HREF[item.href];
+              if (reqPerm === undefined || reqPerm === null) return true;
+              return Array.isArray(reqPerm)
+                ? reqPerm.some((p) => userHasPermission(storedUser ?? null, p))
+                : userHasPermission(storedUser ?? null, reqPerm);
+            })
+            .map((item) => {
+              const reqPerm = PERM_BY_HREF[item.href];
+              if (!reqPerm) return item;
+              const canEditAny = Array.isArray(reqPerm)
+                ? reqPerm.some((p) => userCanEdit(storedUser ?? null, p))
+                : userCanEdit(storedUser ?? null, reqPerm);
+              return canEditAny ? item : { ...item, readOnlyChip: true };
+            }),
         }))
         .filter((section) => section.items.length > 0);
 
@@ -648,6 +667,9 @@ export function DashboardSidebar({
       }
       if (userHasPermission(storedUser ?? null, "sa_activity")) {
         insightItems.push({ label: "Live Activity", href: "/admin?view=mellow&tab=activity", icon: Activity, badge: "Live", badgeTone: "live" });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_tpo_activity")) {
+        insightItems.push({ label: "TPO Live Activity", href: "/admin?view=mellow&tab=tpo_activity", icon: Building2, badge: "Live", badgeTone: "live" });
       }
       if (
         userHasPermission(storedUser ?? null, "sa_analytics") ||
@@ -1355,6 +1377,16 @@ export function DashboardSidebar({
                                 )}
                                 {item.badgeTone === "priority" && <Star aria-hidden className="h-2.5 w-2.5 fill-amber-300 text-amber-300" />}
                                 {item.badge}
+                              </span>
+                            )}
+
+                            {item.readOnlyChip && !item.locked && (
+                              <span
+                                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-[3px] text-3xs font-bold leading-none text-amber-300"
+                                title="Read-Only access"
+                              >
+                                <Lock aria-hidden className="h-2.5 w-2.5" />
+                                <span className="sr-only">Read-only</span>
                               </span>
                             )}
 

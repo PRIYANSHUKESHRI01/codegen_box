@@ -253,3 +253,61 @@ describe("contextual history-aware back trail", () => {
     });
   });
 });
+
+describe("AptRun Staff (admin_internal) navigation & back resolution", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("returns every staff top-level admin page to Platform Ops (/admin?view=mellow)", () => {
+    const staffPages = [
+      "/admin/placements",
+      "/admin/contests",
+      "/admin/interviews",
+      "/admin/core-prep",
+      "/admin/projects",
+      "/admin/hackathons",
+      "/admin/articles",
+      "/admin/blog",
+      "/admin/vault",
+      "/admin/customers",
+      "/admin/soft-skills",
+    ];
+    for (const p of staffPages) {
+      expect(resolveBack(p, OPS)).toEqual({
+        href: "/admin?view=mellow",
+        label: "Platform Ops",
+      });
+    }
+  });
+
+  it("resolves nested staff sub-pages cleanly to their module parent", () => {
+    expect(resolveBack("/admin/interviews/tracks", OPS)).toEqual({ href: "/admin/interviews", label: "AI Interviews" });
+    expect(resolveBack("/admin/interviews/question-bank", OPS)).toEqual({ href: "/admin/interviews", label: "AI Interviews" });
+    expect(resolveBack("/admin/interviews/mock-questions", OPS)).toEqual({ href: "/admin/interviews", label: "AI Interviews" });
+    expect(resolveBack("/admin/projects/edit", OPS, "?id=4")).toEqual({ href: "/admin/projects", label: "Projects" });
+    expect(resolveBack("/admin/projects/review", OPS)).toEqual({ href: "/admin/projects?tab=review", label: "Review queue" });
+    expect(resolveBack("/admin/hackathons/edit", OPS, "?id=7")).toEqual({ href: "/admin/hackathons", label: "Hackathons" });
+    expect(resolveBack("/admin/hackathons/manage", OPS, "?id=7")).toEqual({ href: "/admin/hackathons", label: "Hackathons" });
+    expect(resolveBack("/admin/articles/new", OPS)).toEqual({ href: "/admin/articles", label: "Articles" });
+    expect(resolveBack("/admin/articles/edit", OPS, "?id=9")).toEqual({ href: "/admin/articles", label: "Articles" });
+  });
+
+  it("returns from Student Readiness Report back to exact Platform Users tab via contextual trail", () => {
+    recordNavVisit("/admin", "?view=mellow", OPS);
+    recordNavVisit("/admin", "?view=mellow&tab=users", OPS);
+    recordNavVisit("/admin/students/report", "?studentId=5", OPS);
+
+    expect(resolveContextualBack("/admin/students/report", OPS, "?studentId=5")).toEqual({
+      href: "/admin?view=mellow&tab=users",
+      label: "Platform Users",
+    });
+
+    popNavTrailTo("/admin?view=mellow&tab=users");
+
+    expect(resolveContextualBack("/admin", OPS, "?view=mellow&tab=users")).toEqual({
+      href: "/admin?view=mellow",
+      label: "Overview",
+    });
+  });
+});

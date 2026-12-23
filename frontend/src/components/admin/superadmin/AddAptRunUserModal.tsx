@@ -46,6 +46,7 @@ export function AddAptRunUserModal({
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [readOnlyStaff, setReadOnlyStaff] = useState(false);
+  const [readOnlySections, setReadOnlySections] = useState<string[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,16 +69,27 @@ export function AddAptRunUserModal({
     }
     if (next === "admin_marketing") {
       setPermissions(["leads", "lead_outreach"]);
+      setReadOnlySections([]);
     } else if (next === "admin_internal") {
       setPermissions([]);
+      setReadOnlySections([]);
     } else {
       setPermissions([]);
       setReadOnlyStaff(false);
+      setReadOnlySections([]);
     }
   };
 
-  const togglePerm = (perm: string) => {
-    setPermissions((prev) => (prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]));
+  const cyclePerm = (perm: string) => {
+    if (!permissions.includes(perm)) {
+      setPermissions((prev) => [...prev, perm]);
+      setReadOnlySections((prev) => prev.filter((p) => p !== perm));
+    } else if (!readOnlyStaff && !readOnlySections.includes(perm)) {
+      setReadOnlySections((prev) => [...prev, perm]);
+    } else {
+      setPermissions((prev) => prev.filter((p) => p !== perm));
+      setReadOnlySections((prev) => prev.filter((p) => p !== perm));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -114,6 +126,7 @@ export function AddAptRunUserModal({
       if (isStaff) {
         payload.permissions = permissions;
         payload.is_read_only_staff = readOnlyStaff;
+        payload.read_only_sections = readOnlySections;
       }
 
       const res = await api.post<{
@@ -344,7 +357,7 @@ export function AddAptRunUserModal({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
                   <Shield className="h-3.5 w-3.5 text-indigo-400" />
-                  Permissions
+                  Permissions <span className="text-3xs font-normal text-text-muted">(click to cycle: Hidden → Read &amp; Edit → Read Only)</span>
                 </span>
                 <label className="flex items-center gap-1.5 text-2xs font-semibold text-amber-400 cursor-pointer">
                   <input
@@ -353,25 +366,29 @@ export function AddAptRunUserModal({
                     onChange={(e) => setReadOnlyStaff(e.target.checked)}
                     className="rounded accent-amber-500"
                   />
-                  Read-Only Observer
+                  Global Read-Only
                 </label>
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 {permissionList.map((perm) => {
                   const active = permissions.includes(perm);
+                  const isSectionRo = active && (readOnlyStaff || readOnlySections.includes(perm));
                   return (
                     <button
                       key={perm}
                       type="button"
-                      onClick={() => togglePerm(perm)}
+                      onClick={() => cyclePerm(perm)}
                       className={cn(
                         "rounded-lg border px-2.5 py-1 text-3xs font-bold transition",
-                        active
+                        isSectionRo
+                          ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
+                          : active
                           ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
                           : "border-border-subtle bg-surface text-text-muted hover:text-primary"
                       )}
                     >
                       {PERMISSION_LABELS[perm]}
+                      {isSectionRo ? " (Read Only)" : active ? " (Edit)" : ""}
                     </button>
                   );
                 })}

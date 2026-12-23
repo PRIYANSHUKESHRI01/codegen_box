@@ -21,7 +21,7 @@ type Filter = "all" | "open" | "coming_soon";
  * moment it reaches the minimum, and its stack opens with its first round - so the work here is: pick a stack, add its questions (one at
  * a time, or a spreadsheet for many stacks at once), and watch the rounds turn green.
  */
-export function MockQuestionBank({ onToast }: { onToast: ToastTrigger }) {
+export function MockQuestionBank({ onToast, readOnly = false }: { onToast: ToastTrigger; readOnly?: boolean }) {
   const [coverage, setCoverage] = useState<MockCoverage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stackKey, setStackKey] = useState<string | null>(null);
@@ -70,6 +70,7 @@ export function MockQuestionBank({ onToast }: { onToast: ToastTrigger }) {
     return (
       <StackEditor
         stackKey={stackKey}
+        readOnly={readOnly}
         onBack={() => {
           setStackKey(null);
           void load();
@@ -89,7 +90,7 @@ export function MockQuestionBank({ onToast }: { onToast: ToastTrigger }) {
         <Stat label="Coming soon" value={stats.coming_soon} tone={stats.coming_soon > 0 ? "warning" : undefined} hint={`a round opens at ${min} questions`} />
       </div>
 
-      <ImportPanel onToast={onToast} onDone={() => void load()} />
+      {!readOnly && <ImportPanel onToast={onToast} onDone={() => void load()} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Filter stacks" className="flex items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
@@ -294,7 +295,7 @@ function ImportPanel({ onToast, onDone }: { onToast: ToastTrigger; onDone: () =>
   );
 }
 
-function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: () => void; onToast: ToastTrigger }) {
+function StackEditor({ stackKey, onBack, onToast, readOnly = false }: { stackKey: string; onBack: () => void; onToast: ToastTrigger; readOnly?: boolean }) {
   const [stack, setStack] = useState<MockAdminStack | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ round: MockAdminRound; question: MockAdminQuestion | null } | null>(null);
@@ -355,9 +356,11 @@ function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: 
                   <span className={cn("rounded-full px-2.5 py-1 text-3xs font-extrabold uppercase ring-1 ring-inset", round.ready ? "bg-status-success/10 text-status-success ring-status-success/25" : "bg-status-warning/10 text-status-warning ring-status-warning/25")}>
                     {round.questions.length} / {stack.min_questions} {round.ready ? "· ready" : ""}
                   </span>
-                  <button type="button" onClick={() => setEditing({ round, question: null })} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white hover:bg-accent-primary-hover">
-                    <Plus className="h-3 w-3" aria-hidden /> Add question
-                  </button>
+                  {!readOnly && (
+                    <button type="button" onClick={() => setEditing({ round, question: null })} className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-3 py-1.5 text-2xs font-bold text-white hover:bg-accent-primary-hover">
+                      <Plus className="h-3 w-3" aria-hidden /> Add question
+                    </button>
+                  )}
                 </div>
               </header>
               {round.questions.length === 0 ? (
@@ -393,14 +396,16 @@ function StackEditor({ stackKey, onBack, onToast }: { stackKey: string; onBack: 
                           {q.note && <span className="max-w-xl truncate">Looks for: {q.note}</span>}
                         </p>
                       </div>
-                      <div className="flex shrink-0 gap-1.5">
-                        <button type="button" onClick={() => setEditing({ round, question: q })} aria-label={`Edit question ${i + 1} of ${round.title}`} className="rounded-control border border-border-strong bg-elevated p-1.5 text-text-secondary hover:text-primary">
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button type="button" onClick={() => void remove(q)} aria-label={`Remove question ${i + 1} of ${round.title}`} className="rounded-control border border-status-danger/30 bg-status-danger/10 p-1.5 text-status-danger hover:bg-status-danger/20">
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
+                      {!readOnly && (
+                        <div className="flex shrink-0 gap-1.5">
+                          <button type="button" onClick={() => setEditing({ round, question: q })} aria-label={`Edit question ${i + 1} of ${round.title}`} className="rounded-control border border-border-strong bg-elevated p-1.5 text-text-secondary hover:text-primary">
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button type="button" onClick={() => void remove(q)} aria-label={`Remove question ${i + 1} of ${round.title}`} className="rounded-control border border-status-danger/30 bg-status-danger/10 p-1.5 text-status-danger hover:bg-status-danger/20">
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>

@@ -67,12 +67,15 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
   const [newCollegeId, setNewCollegeId] = useState("");
   const [newPermissions, setNewPermissions] = useState<Permission[]>([...INTERNAL_PERMISSIONS]);
   const [newReadOnly, setNewReadOnly] = useState(false);
+  const [newReadOnlySections, setNewReadOnlySections] = useState<string[]>([]);
   const [newPreset, setNewPreset] = useState<string | null>(null);
+  const [newAllowWfh, setNewAllowWfh] = useState(false);
 
   const [managedId, setManagedId] = useState<number | null>(null);
   const [accessModalTarget, setAccessModalTarget] = useState<ApiPlatformUser | null>(null);
   const [accessPermissions, setAccessPermissions] = useState<Permission[]>([]);
   const [accessReadOnly, setAccessReadOnly] = useState(false);
+  const [accessReadOnlySections, setAccessReadOnlySections] = useState<string[]>([]);
   const [accessPreset, setAccessPreset] = useState<string | null>(null);
   const [savingAccess, setSavingAccess] = useState(false);
 
@@ -185,7 +188,9 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
         college_id: newCollegeId ? Number(newCollegeId) : null,
         permissions: newRole === "admin_internal" ? newPermissions : undefined,
         is_read_only_staff: newRole === "admin_internal" ? newReadOnly : undefined,
+        read_only_sections: newRole === "admin_internal" ? newReadOnlySections : undefined,
         staff_access_preset: newRole === "admin_internal" ? newPreset : undefined,
+        allow_work_from_home: newRole === "admin_internal" ? newAllowWfh : undefined,
       });
 
       // A new staff account may not belong under the team or search on screen, and the chip counts moved: read both again.
@@ -201,7 +206,9 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
       setNewStaffTeam("ops");
       setNewPermissions([...INTERNAL_PERMISSIONS]);
       setNewReadOnly(false);
+      setNewReadOnlySections([]);
       setNewPreset(null);
+      setNewAllowWfh(false);
       triggerToast(`Created ${ROLE_LABEL[res.user.role]} account for ${res.user.name}. Temporary password: ${res.temporary_password}.${credentialsEmailNote(res.credentials_email_sent, res.user.email)}`);
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to create account.", "error");
@@ -215,6 +222,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
       const res = await api.post<{ user: ApiPlatformUser }>(`/superadmin/users/${accessModalTarget.id}/permissions`, {
         permissions: accessPermissions,
         is_read_only_staff: accessReadOnly,
+        read_only_sections: accessReadOnlySections,
         staff_access_preset: accessPreset,
       });
       setStaff((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
@@ -372,9 +380,19 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                             <Eye className="w-2.5 h-2.5" /> Read-Only
                           </span>
                         )}
+                        {usr.role === "admin_internal" && usr.two_factor_enabled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-3xs font-bold rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-500">
+                            <ShieldCheck className="w-2.5 h-2.5" /> 2FA
+                          </span>
+                        )}
                         {(usr.role === "admin_internal" || usr.role === "admin_marketing") && usr.permissions && (
                           <span className="text-3xs text-text-muted">
-                            {usr.permissions.filter((p) => !isSuperadminInsightPermission(p)).length} ops · {usr.permissions.filter((p) => isSuperadminInsightPermission(p)).length} insights
+                            {usr.permissions.filter((p) => !isSuperadminInsightPermission(p)).length} ops
+                            {(usr.read_only_sections?.length ?? 0) > 0 && !usr.is_read_only_staff
+                              ? ` (${usr.read_only_sections?.length} read-only)`
+                              : ""}
+                            {" · "}
+                            {usr.permissions.filter((p) => isSuperadminInsightPermission(p)).length} insights
                           </span>
                         )}
                       </div>
@@ -407,6 +425,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                               setAccessModalTarget(usr);
                               setAccessPermissions((usr.permissions ?? []) as Permission[]);
                               setAccessReadOnly(Boolean(usr.is_read_only_staff));
+                              setAccessReadOnlySections(usr.read_only_sections ?? []);
                               setAccessPreset(usr.staff_access_preset ?? null);
                             }}
                             className="px-2.5 py-1 rounded-control text-xs font-semibold transition-colors border bg-elevated hover:bg-surface-hover text-text-secondary hover:text-primary border-border-subtle flex items-center gap-1"
@@ -535,6 +554,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                           setNewPermissions([...INTERNAL_PERMISSIONS]);
                           setNewPreset(null);
                           setNewReadOnly(false);
+                          setNewReadOnlySections([]);
                         }}
                         className={cn(
                           "py-2 rounded-control text-xs font-bold border transition-colors",
@@ -550,6 +570,7 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                           setNewPermissions([...permissionCatalogForRole("admin_marketing")]);
                           setNewPreset(null);
                           setNewReadOnly(false);
+                          setNewReadOnlySections([]);
                         }}
                         className={cn(
                           "py-2 rounded-control text-xs font-bold border transition-colors",
@@ -567,6 +588,8 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                     onPermissionsChange={setNewPermissions}
                     isReadOnly={newReadOnly}
                     onReadOnlyChange={setNewReadOnly}
+                    readOnlySections={newReadOnlySections}
+                    onReadOnlySectionsChange={setNewReadOnlySections}
                     selectedPreset={newPreset}
                     onPresetChange={setNewPreset}
                     templates={templates}
@@ -577,6 +600,21 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
                       No access granted — this employee will only see the basic Overview until you grant something.
                     </p>
                   )}
+
+                  <label className="mt-3 flex items-start gap-2 rounded-control border border-border-subtle bg-elevated/50 p-2.5 text-xs text-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newAllowWfh}
+                      onChange={(e) => setNewAllowWfh(e.target.checked)}
+                      className="mt-0.5 rounded"
+                    />
+                    <span>
+                      <span className="block font-bold">Allow Work From Home (WFH)</span>
+                      <span className="block text-3xs text-text-muted">
+                        Leave unchecked to enforce strict Office WiFi Only login (shows &ldquo;You can only access this inside office&rdquo; from external WiFi).
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
 
@@ -644,6 +682,8 @@ export function MellowStaffPanel({ meId, triggerToast, onOpenSuperadmins }: Mell
               onPermissionsChange={setAccessPermissions}
               isReadOnly={accessReadOnly}
               onReadOnlyChange={setAccessReadOnly}
+              readOnlySections={accessReadOnlySections}
+              onReadOnlySectionsChange={setAccessReadOnlySections}
               selectedPreset={accessPreset}
               onPresetChange={setAccessPreset}
               templates={templates}

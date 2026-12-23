@@ -143,7 +143,7 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
 
   // Create employee & lifecycle drawer state
   const [createOpen, setCreateOpen] = useState(false);
-  const [drawerState, setDrawerState] = useState<{ userId: number; tab: "profile" | "security" | "password" } | null>(null);
+  const [drawerState, setDrawerState] = useState<{ userId: number; tab: "profile" | "access" | "security" | "password" } | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
   // Per-employee detailed policy modal
@@ -959,28 +959,34 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <div className="flex flex-col gap-1 items-start">
-                              <span
-                                className={cn(
-                                  "px-2.5 py-1 rounded-full text-3xs font-bold border inline-flex items-center gap-1.5",
-                                  isWfh
-                                    ? "bg-sky-500/10 text-sky-400 border-sky-500/25"
-                                    : "bg-status-success/10 text-status-success border-status-success/25"
-                                )}
-                              >
-                                {isWfh ? <Globe className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
-                                {isWfh
-                                  ? emp.wfh_expires_at
-                                    ? `WFH until ${fmtDate(emp.wfh_expires_at)}`
-                                    : "Work From Home (Any IP)"
-                                  : "Office WiFi Only"}
+                            {emp.role === "superadmin" ? (
+                              <span className="px-2.5 py-1 rounded-full text-3xs font-bold border inline-flex items-center gap-1.5 bg-amber-500/10 text-amber-500 border-amber-500/25">
+                                <ShieldCheck className="w-3 h-3" /> Superadmin (Unrestricted)
                               </span>
-                              {emp.custom_allowed_ips.length > 0 && (
-                                <span className="text-[11px] text-text-muted font-mono">
-                                  +{emp.custom_allowed_ips.length} personal IP rule(s)
+                            ) : (
+                              <div className="flex flex-col gap-1 items-start">
+                                <span
+                                  className={cn(
+                                    "px-2.5 py-1 rounded-full text-3xs font-bold border inline-flex items-center gap-1.5",
+                                    isWfh
+                                      ? "bg-sky-500/10 text-sky-400 border-sky-500/25"
+                                      : "bg-status-success/10 text-status-success border-status-success/25"
+                                  )}
+                                >
+                                  {isWfh ? <Globe className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
+                                  {isWfh
+                                    ? emp.wfh_expires_at
+                                      ? `WFH until ${fmtDate(emp.wfh_expires_at)}`
+                                      : "Work From Home (Any IP)"
+                                    : "Office WiFi Only"}
                                 </span>
-                              )}
-                            </div>
+                                {emp.custom_allowed_ips.length > 0 && (
+                                  <span className="text-[11px] text-text-muted font-mono">
+                                    +{emp.custom_allowed_ips.length} personal IP rule(s)
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           <td className="px-4 py-3.5">
@@ -1008,25 +1014,37 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
 
                           <td className="px-4 py-3.5 text-right">
                             <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                              <button
-                                disabled={isBusy}
-                                onClick={() => void quickToggleWorkMode(emp, isWfh ? "office_only" : "wfh_permanent")}
-                                className={cn(
-                                  "px-2.5 py-1.5 rounded-lg text-3xs font-bold border transition-all flex items-center gap-1 disabled:opacity-50",
-                                  isWfh
-                                    ? "border-status-success/35 bg-status-success/10 text-status-success hover:bg-status-success/20"
-                                    : "border-sky-500/35 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20"
-                                )}
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : isWfh ? (
-                                  <Wifi className="w-3 h-3" />
-                                ) : (
-                                  <Globe className="w-3 h-3" />
-                                )}
-                                <span>{isWfh ? "Set Office Only" : "Allow WFH"}</span>
-                              </button>
+                              {emp.role !== "superadmin" && (
+                                <button
+                                  disabled={isBusy}
+                                  onClick={() => void quickToggleWorkMode(emp, isWfh ? "office_only" : "wfh_permanent")}
+                                  className={cn(
+                                    "px-2.5 py-1.5 rounded-lg text-3xs font-bold border transition-all flex items-center gap-1 disabled:opacity-50",
+                                    isWfh
+                                      ? "border-status-success/35 bg-status-success/10 text-status-success hover:bg-status-success/20"
+                                      : "border-sky-500/35 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20"
+                                  )}
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : isWfh ? (
+                                    <Wifi className="w-3 h-3" />
+                                  ) : (
+                                    <Globe className="w-3 h-3" />
+                                  )}
+                                  <span>{isWfh ? "Set Office Only" : "Allow WFH"}</span>
+                                </button>
+                              )}
+
+                              {emp.role !== "superadmin" && (
+                                <button
+                                  onClick={() => setDrawerState({ userId: emp.id, tab: "access" })}
+                                  className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-elevated/80 hover:border-indigo-500/40 text-3xs font-bold text-primary flex items-center gap-1 transition-colors"
+                                  title="Configure section visibility & Read-Only vs Read & Edit access"
+                                >
+                                  <ShieldCheck className="w-3 h-3 text-indigo-400" /> Access
+                                </button>
+                              )}
 
                               <button
                                 onClick={() => setDrawerState({ userId: emp.id, tab: "password" })}
@@ -1080,16 +1098,27 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 space-y-4">
             <form onSubmit={handleAddNetwork} className="p-5 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-3.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-bold text-primary">Add Office WiFi / VPN IP Range</h3>
                 {data?.caller_ip && (
-                  <button
-                    type="button"
-                    onClick={() => setNetCidr(data.caller_ip ?? "")}
-                    className="text-2xs font-bold text-accent-primary hover:underline"
-                  >
-                    Use My IP ({data.caller_ip})
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNetCidr(data.caller_ip ?? "")}
+                      className="text-2xs font-bold text-accent-primary hover:underline"
+                    >
+                      Use My IP ({data.caller_ip})
+                    </button>
+                    {!data.caller_inside_office && (
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickAddCurrentIp()}
+                        className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-3xs font-bold hover:bg-emerald-500/25"
+                      >
+                        Save Current IP Now
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               <div>
@@ -1615,6 +1644,7 @@ export function EmployeeManagementPanel({ triggerToast }: { triggerToast: ToastT
           onUpdated={() => void loadDirectory()}
           triggerToast={triggerToast}
           managers={data?.manager_options ?? []}
+          templates={data?.staff_role_templates ?? []}
         />
       )}
     </div>

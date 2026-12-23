@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 interface PrepQuestionsPanelProps {
   companies: AdminCompanyRow[];
   onCompaniesChanged: () => void;
+  readOnly?: boolean;
 }
 
 const emptyForm = {
@@ -21,7 +22,7 @@ const emptyForm = {
   answer_notes: "",
 };
 
-export function PrepQuestionsPanel({ companies, onCompaniesChanged }: PrepQuestionsPanelProps) {
+export function PrepQuestionsPanel({ companies, onCompaniesChanged, readOnly = false }: PrepQuestionsPanelProps) {
   const [companyId, setCompanyId] = useState<string>("");
   const [questions, setQuestions] = useState<AdminPrepQuestionRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,7 +94,8 @@ export function PrepQuestionsPanel({ companies, onCompaniesChanged }: PrepQuesti
         </select>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-3 text-xs">
+      {!readOnly && (
+        <form onSubmit={handleSubmit} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle space-y-3 text-xs">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
             <label className="block font-semibold text-text-secondary mb-1">Year</label>
@@ -160,6 +162,7 @@ export function PrepQuestionsPanel({ companies, onCompaniesChanged }: PrepQuesti
           </button>
         </div>
       </form>
+      )}
 
       {loading ? (
         <div className="p-8 flex items-center justify-center gap-2 text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">
@@ -187,12 +190,14 @@ export function PrepQuestionsPanel({ companies, onCompaniesChanged }: PrepQuesti
                 <p className="text-xs font-semibold text-primary">{q.question}</p>
                 {q.answer_notes && <p className="text-2xs text-text-secondary mt-1">{q.answer_notes}</p>}
               </div>
-              <button
-                onClick={() => handleDelete(q.id)}
-                className="p-1.5 rounded text-text-muted hover:text-status-danger transition-colors shrink-0"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {!readOnly && (
+                <button
+                  onClick={() => handleDelete(q.id)}
+                  className="p-1.5 rounded text-text-muted hover:text-status-danger transition-colors shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>

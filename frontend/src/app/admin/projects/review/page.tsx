@@ -10,7 +10,8 @@ import { AuthorshipCard } from "@/components/admin/projectLab/AuthorshipCard";
 import { SubmissionFilesPanel } from "@/components/admin/projectLab/SubmissionFilesPanel";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { api, ApiError } from "@/lib/api";
-import { userHasPermission } from "@/lib/auth";
+import { userCanEdit, userHasPermission } from "@/lib/auth";
+import { ReadOnlyBanner } from "@/components/admin/ReadOnlyBanner";
 import { SUBMISSION_STATUS_META, errorMessage, formatBytes, saveBlob } from "@/lib/projectLab";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export default function ReviewSubmissionPage() {
 function ReviewContent() {
   const { status, user } = useAuthGuard(["admin_internal", "superadmin"]);
   const hasAccess = userHasPermission(user, "project_lab");
+  const canEdit = userCanEdit(user, "project_lab");
   const id = useSearchParams().get("id");
 
   const [s, setS] = useState<AdminSubmissionDetail | null>(null);
@@ -122,6 +124,7 @@ function ReviewContent() {
 
   return (
     <DashboardShell role="admin_internal" title={s ? `${s.student.name} — ${s.topic.title}` : "Review submission"} subtitle={s ? `Attempt ${s.attempt}` : undefined}>
+      {!canEdit && <ReadOnlyBanner section="Project Lab" />}
       {error && (
         <div role="alert" className="rounded-panel border border-status-danger/30 bg-status-danger/10 p-5 text-sm text-status-danger">
           {error}
@@ -301,24 +304,30 @@ function ReviewContent() {
               )}
               {saved && <p role="status" className="mt-3 rounded-control border border-status-success/30 bg-status-success/10 p-3 text-xs font-semibold text-status-success">{saved}</p>}
 
-              <div className="mt-5 grid gap-2">
-                <button type="button" onClick={() => submit("reviewed")} disabled={busy !== null || score === ""} className="flex items-center justify-center gap-2 rounded-btn bg-accent-primary py-2.5 text-xs font-bold text-white hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
-                  {busy === "reviewed" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {final ? "Update review" : "Approve and score"}
-                </button>
-                <button type="button" onClick={() => submit("needs_changes")} disabled={busy !== null || feedback.trim() === ""} className="flex items-center justify-center gap-2 rounded-btn border border-rose-500/40 bg-rose-500/10 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50 dark:text-rose-300">
-                  {busy === "needs_changes" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Request changes
-                </button>
-                {s.status === "pending_review" && (
-                  <button type="button" onClick={() => submit("in_review")} disabled={busy !== null} className="rounded-btn border border-border-strong bg-elevated py-2.5 text-xs font-bold text-primary hover:bg-surface-hover disabled:opacity-50">
-                    Mark as in review
-                  </button>
-                )}
-              </div>
-              <p className="mt-3 text-2xs leading-snug text-text-secondary">
-                Approving finishes the project. Requesting changes hands it back so the student can fix it and submit again; feedback is required.
-              </p>
+              {!canEdit ? (
+                <p className="mt-3 text-xs text-text-muted">Read-Only access — submitting reviews or requesting changes is disabled.</p>
+              ) : (
+                <>
+                  <div className="mt-5 grid gap-2">
+                    <button type="button" onClick={() => submit("reviewed")} disabled={busy !== null || score === ""} className="flex items-center justify-center gap-2 rounded-btn bg-accent-primary py-2.5 text-xs font-bold text-white hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
+                      {busy === "reviewed" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {final ? "Update review" : "Approve and score"}
+                    </button>
+                    <button type="button" onClick={() => submit("needs_changes")} disabled={busy !== null || feedback.trim() === ""} className="flex items-center justify-center gap-2 rounded-btn border border-rose-500/40 bg-rose-500/10 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50 dark:text-rose-300">
+                      {busy === "needs_changes" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Request changes
+                    </button>
+                    {s.status === "pending_review" && (
+                      <button type="button" onClick={() => submit("in_review")} disabled={busy !== null} className="rounded-btn border border-border-strong bg-elevated py-2.5 text-xs font-bold text-primary hover:bg-surface-hover disabled:opacity-50">
+                        Mark as in review
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-3 text-2xs leading-snug text-text-secondary">
+                    Approving finishes the project. Requesting changes hands it back so the student can fix it and submit again; feedback is required.
+                  </p>
+                </>
+              )}
             </section>
           </aside>
         </div>

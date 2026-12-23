@@ -854,6 +854,14 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             });
         });
 
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_COLLEGES)
+            ->middleware('throttle:superadmin-activity')
+            ->prefix('activity')
+            ->group(function () {
+                Route::get('/colleges/report', [SuperAdminActivityController::class, 'collegesReport']);
+                Route::get('/colleges/{college}/report', [SuperAdminActivityController::class, 'collegeReport'])->whereNumber('college');
+            });
+
         Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY)->middleware('throttle:superadmin-activity')->prefix('activity')->group(function () {
             Route::get('/live', [SuperAdminActivityController::class, 'live']);
             Route::get('/pulse', [SuperAdminActivityController::class, 'pulse']);

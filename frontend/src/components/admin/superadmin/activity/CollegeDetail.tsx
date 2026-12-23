@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BarChart3, BellOff, BellRing, Building2, Check, ChevronLeft, ChevronRight, Clock, FileSpreadsheet, KeyRound, Loader2, LogIn, Mail, Search, Users } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { ArrowLeft, BarChart3, BellOff, BellRing, Building2, Check, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileSpreadsheet, KeyRound, Loader2, LogIn, Mail, Search, Users } from "lucide-react";
+import { api, ApiError, triggerBlobDownload } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { AccountState, CollegeDetail as Detail, PeopleList, RecentItem } from "@/types/activity";
 import { EVENT_NAME, REASON_NAME, STATE_META, STATE_ORDER, ago, date, isAccountState, span, stamp } from "./format";
@@ -58,8 +58,27 @@ function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenP
   const [tab, setTab] = useState<DetailTab>("overview");
   const [togglingPush, setTogglingPush] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<"pdf" | "csv" | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const collegePushEnabled = college.push_mail_enabled ?? true;
   const globalPushEnabled = data.push_mail_global_enabled ?? true;
+
+  const downloadReport = async (format: "pdf" | "csv") => {
+    if (downloadingFormat) return;
+    setDownloadingFormat(format);
+    setDownloadError(null);
+    try {
+      const p = new URLSearchParams({ days: String(days), format });
+      if (who !== "all") p.set("role", who);
+      const blob = await api.getFile(`/superadmin/activity/colleges/${collegeId}/report?${p.toString()}`);
+      const slug = (college.code || college.name || "college").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      triggerBlobDownload(blob, `aptrun-verified-${slug}-activity.${format}`);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : "Could not generate campus report.");
+    } finally {
+      setDownloadingFormat(null);
+    }
+  };
 
   const toggleCollegePushMail = async () => {
     if (togglingPush) return;
@@ -130,6 +149,26 @@ function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenP
               {collegePushEnabled ? "Deactivate Push Mail" : "Activate Push Mail"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => downloadReport("pdf")}
+            disabled={downloadingFormat !== null}
+            title="Download official Verified AptRun Campus Report (PDF)"
+            className="inline-flex items-center gap-1.5 rounded-control border border-accent-primary/35 bg-accent-primary/10 px-2.5 py-1.5 text-2xs font-bold text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:opacity-50"
+          >
+            {downloadingFormat === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <FileCheck2 className="h-3.5 w-3.5" aria-hidden />}
+            <span>Verified Report (PDF)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadReport("csv")}
+            disabled={downloadingFormat !== null}
+            title="Export detailed campus tracking report (CSV)"
+            className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-surface px-2.5 py-1.5 text-2xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary disabled:opacity-50"
+          >
+            {downloadingFormat === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Download className="h-3.5 w-3.5" aria-hidden />}
+            <span>CSV</span>
+          </button>
           <Segmented
             value={String(days) as "7" | "30" | "90"}
             onChange={(v) => setDays(Number(v))}
@@ -139,6 +178,7 @@ function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenP
         </div>
       </header>
       {pushError && <p className="text-2xs font-semibold text-rose-600 dark:text-rose-300">{pushError}</p>}
+      {downloadError && <p className="text-2xs font-semibold text-rose-600 dark:text-rose-300">{downloadError}</p>}
 
       {/* Executive Summary KPI Strip — always visible above tabs */}
       {(() => {

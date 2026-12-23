@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowRight, BellOff, BellRing, Building2, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Radio, Search } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { AlertTriangle, ArrowRight, BellOff, BellRing, Building2, CheckCircle2, ChevronLeft, ChevronRight, Download, FileCheck2, Loader2, Radio, Search } from "lucide-react";
+import { api, ApiError, triggerBlobDownload } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { CollegeDirectory, CollegeStatus } from "@/types/activity";
 import { STATE_META, STATE_ORDER, ago, date } from "./format";
@@ -31,6 +31,25 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
   const [error, setError] = useState<string | null>(null);
   const [togglingPushMail, setTogglingPushMail] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<"pdf" | "csv" | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const downloadReport = async (format: "pdf" | "csv") => {
+    if (downloadingFormat) return;
+    setDownloadingFormat(format);
+    setDownloadError(null);
+    try {
+      const p = new URLSearchParams({ sort, format });
+      if (status !== "all") p.set("status", status);
+      if (debounced) p.set("q", debounced);
+      const blob = await api.getFile(`/superadmin/activity/colleges/report?${p.toString()}`);
+      triggerBlobDownload(blob, `aptrun-verified-college-activity.${format}`);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : "Could not generate report.");
+    } finally {
+      setDownloadingFormat(null);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -229,17 +248,41 @@ export function CollegesPanel({ onOpenCollege, readOnly = false }: { onOpenColle
             className="h-9 w-64 rounded-control border border-border-subtle bg-surface pl-8 pr-2 text-xs text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
           />
         </label>
-        <label className="flex items-center gap-2 text-2xs text-text-muted">
-          Sort
-          <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} className="h-9 rounded-control border border-border-subtle bg-surface px-2 text-xs text-primary">
-            {SORTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-2xs text-text-muted">
+            Sort
+            <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} className="h-9 rounded-control border border-border-subtle bg-surface px-2 text-xs text-primary">
+              {SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => downloadReport("pdf")}
+            disabled={downloadingFormat !== null}
+            title="Download official Verified AptRun PDF tracking report (respects active filter and search)"
+            className="inline-flex h-9 items-center gap-1.5 rounded-control border border-accent-primary/35 bg-accent-primary/10 px-3 text-xs font-bold text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:opacity-50"
+          >
+            {downloadingFormat === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <FileCheck2 className="h-3.5 w-3.5" aria-hidden />}
+            <span>Verified Report (PDF)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadReport("csv")}
+            disabled={downloadingFormat !== null}
+            title="Export detailed college tracking spreadsheet (CSV)"
+            className="inline-flex h-9 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-xs font-bold text-primary transition-colors hover:border-accent-primary/40 hover:text-accent-primary disabled:opacity-50"
+          >
+            {downloadingFormat === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Download className="h-3.5 w-3.5" aria-hidden />}
+            <span>Export CSV</span>
+          </button>
+        </div>
       </div>
+
+      {downloadError && <p className="text-2xs font-semibold text-rose-600 dark:text-rose-300">{downloadError}</p>}
 
       {data.rows.length === 0 ? (
         <Empty>No college matches.</Empty>

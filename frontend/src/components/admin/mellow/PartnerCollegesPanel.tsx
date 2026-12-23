@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X, BellOff, BellRing, Activity } from "lucide-react";
+import { Search, Plus, Building2, Users, TrendingUp, ShieldCheck, Upload, LayoutGrid, Rows3, X, BellOff, BellRing, Activity, FileCheck2, Loader2 } from "lucide-react";
 import { BulkImportStudentsPanel } from "@/components/dashboard/tpo/BulkImportStudentsPanel";
 import { CollegeCoordinatorsModal } from "@/components/admin/mellow/CollegeCoordinatorsModal";
 import { CollegeDepartmentsModal } from "@/components/admin/mellow/CollegeDepartmentsModal";
@@ -30,7 +30,7 @@ import { CollegePushMailModal } from "@/components/admin/superadmin/CollegePushM
 import { Modal } from "@/components/ui/Modal";
 import { useBranchCatalog } from "@/lib/branches";
 import { cn } from "@/lib/utils";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, triggerBlobDownload } from "@/lib/api";
 import { type ToastTrigger } from "@/lib/toast";
 
 /**
@@ -151,6 +151,21 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
   const [endPlanCollege, setEndPlanCollege] = useState<{ id: number; name: string } | null>(null);
   const [globalPushMailEnabled, setGlobalPushMailEnabled] = useState(true);
   const [togglingGlobalPush, setTogglingGlobalPush] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
+
+  const handleDownloadVerifiedReport = async () => {
+    if (downloadingReport) return;
+    setDownloadingReport(true);
+    try {
+      const blob = await api.getFile("/superadmin/activity/colleges/report?format=pdf");
+      triggerBlobDownload(blob, "aptrun-verified-college-activity.pdf");
+      triggerToast("Verified AptRun college activity report downloaded.", "success");
+    } catch (err) {
+      triggerToast(err instanceof ApiError ? err.message : "Could not generate verified college report.", "error");
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
 
   const loadColleges = useCallback(() => {
     setCollegesLoading(true);
@@ -302,6 +317,16 @@ export function PartnerCollegesPanel({ triggerToast, canDeleteColleges = false, 
               <span>College Activity Tracker</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleDownloadVerifiedReport}
+            disabled={downloadingReport}
+            title="Download official Verified AptRun College Activity & Tracking Report (PDF)"
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-control border border-accent-primary/35 bg-accent-primary/10 px-3 py-2 text-xs font-bold text-accent-primary shadow-subtle transition-colors hover:bg-accent-primary/20 disabled:opacity-50"
+          >
+            {downloadingReport ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck2 className="h-3.5 w-3.5" />}
+            <span>Verified Activity Report</span>
+          </button>
           {!readOnly && canManageDetails && (
             <button
               type="button"

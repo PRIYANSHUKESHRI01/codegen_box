@@ -6,11 +6,12 @@ import { PartnerCollegesPanel } from "@/components/admin/mellow/PartnerCollegesP
 const calls = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  getFile: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-  return { ...actual, api: { get: calls.get, post: calls.post, put: vi.fn(), delete: vi.fn() } };
+  return { ...actual, api: { get: calls.get, post: calls.post, getFile: calls.getFile, put: vi.fn(), delete: vi.fn() } };
 });
 
 vi.mock("@/lib/branches", () => ({
@@ -110,6 +111,10 @@ const MOCK_DETAIL = {
 beforeEach(() => {
   calls.get.mockReset();
   calls.post.mockReset();
+  calls.getFile.mockReset();
+  calls.getFile.mockResolvedValue(new Blob(["%PDF-1.4\n"], { type: "application/pdf" }));
+  URL.createObjectURL = vi.fn(() => "blob:aptrun-test");
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(cleanup);
 
@@ -197,5 +202,78 @@ describe("Structured College Activity Tracker & Onboarding Bridge UX", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Activity$/i }));
     await waitFor(() => expect(onViewActivity).toHaveBeenCalledWith(10));
+  });
+
+  it("downloads verified PDF and CSV reports from directory, campus detail, and partner colleges even in Read-Only mode", async () => {
+    calls.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/superadmin/activity/colleges?")) return MOCK_COLLEGES;
+      if (url.startsWith("/superadmin/activity/colleges/10/people")) return { total: 0, page: 1, per_page: 15, rows: [] };
+      if (url.startsWith("/superadmin/activity/colleges/10")) return MOCK_DETAIL;
+      if (url === "/admin/colleges") {
+        return {
+          colleges: [
+            {
+              id: 10,
+              name: "Apex Engineering College",
+              code: "APEX",
+              city: "Pune",
+              state: "MH",
+              tpo_name: "Dr. Meera",
+              tpo_email: "tpo@apex.edu",
+              tpo_user_id: 51,
+              tpo_blocked: false,
+              active_students: 100,
+              placement_rate: 72,
+              departments: ["CSE"],
+              plan_name: "Academic Enterprise",
+              subscription_status: "active",
+              subscription_days_remaining: 160,
+              plan_max_students: 500,
+              created_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+          tpo_push_mail_global_enabled: true,
+        };
+      }
+      return {};
+    });
+
+    render(<ActivityPanel readOnly tpoOnly />);
+    expect(await screen.findByText("Apex Engineering College")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Verified Report \(PDF\)/i }));
+    await waitFor(() =>
+      expect(calls.getFile).toHaveBeenCalledWith("/superadmin/activity/colleges/report?sort=attention&format=pdf")
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Export CSV/i }));
+    await waitFor(() =>
+      expect(calls.getFile).toHaveBeenCalledWith("/superadmin/activity/colleges/report?sort=attention&format=csv")
+    );
+
+    // Drill down to single college and verify campus-level PDF & CSV downloads
+    fireEvent.click(screen.getAllByRole("button", { name: /^View$/i })[0]);
+    expect(await screen.findByRole("button", { name: /Verified Report \(PDF\)/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Verified Report \(PDF\)/i }));
+    await waitFor(() =>
+      expect(calls.getFile).toHaveBeenCalledWith("/superadmin/activity/colleges/10/report?days=30&format=pdf")
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^CSV$/i }));
+    await waitFor(() =>
+      expect(calls.getFile).toHaveBeenCalledWith("/superadmin/activity/colleges/10/report?days=30&format=csv")
+    );
+
+    cleanup();
+    const toast = vi.fn();
+    render(<PartnerCollegesPanel triggerToast={toast} readOnly />);
+    expect(await screen.findByText("Apex Engineering College")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Verified Activity Report/i }));
+    await waitFor(() =>
+      expect(calls.getFile).toHaveBeenCalledWith("/superadmin/activity/colleges/report?format=pdf")
+    );
+    expect(toast).toHaveBeenCalledWith("Verified AptRun college activity report downloaded.", "success");
   });
 });

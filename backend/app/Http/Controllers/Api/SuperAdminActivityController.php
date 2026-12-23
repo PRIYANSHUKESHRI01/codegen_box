@@ -9,10 +9,13 @@ use App\Models\College;
 use App\Models\User;
 use App\Services\Activity\ActivityAnalytics;
 use App\Services\Activity\AttentionService;
+use App\Services\Activity\CollegeActivityReportService;
 use App\Services\Activity\CollegeAdoption;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 
 /**
  * Superadmin → Live Activity: who is on AptRun right now, how many came today / this week / this month, which screens are used, and —
@@ -137,6 +140,66 @@ class SuperAdminActivityController extends Controller
         $role = $this->role($request);
 
         return response()->json($this->adoption->college($college, $role, max(7, min($request->integer('days', 30), 90))));
+    }
+
+    public function collegesReport(Request $request, CollegeActivityReportService $reports): Response
+    {
+        $format = strtolower((string) $request->query('format', 'pdf')) === 'csv' ? 'csv' : 'pdf';
+        $filters = [
+            'q' => $request->query('q'),
+            'status' => $request->query('status'),
+            'sort' => $request->query('sort'),
+        ];
+
+        $data = $reports->directoryReportData($filters, $request->user());
+        $stamp = Carbon::now('Asia/Kolkata')->format('Ymd-Hi');
+
+        if ($format === 'csv') {
+            $content = $reports->renderDirectoryCsv($data);
+
+            return response($content, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"aptrun-verified-college-activity-{$stamp}.csv\"",
+                'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            ]);
+        }
+
+        $pdf = $reports->renderDirectoryPdf($data);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"aptrun-verified-college-activity-{$stamp}.pdf\"",
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        ]);
+    }
+
+    public function collegeReport(Request $request, College $college, CollegeActivityReportService $reports): Response
+    {
+        $format = strtolower((string) $request->query('format', 'pdf')) === 'csv' ? 'csv' : 'pdf';
+        $days = max(7, min($request->integer('days', 30), 90));
+        $role = $this->role($request);
+
+        $data = $reports->collegeReportData($college, $role, $days, $request->user());
+        $slug = Str::slug((string) ($college->code ?: $college->name ?: 'college'));
+        $stamp = Carbon::now('Asia/Kolkata')->format('Ymd-Hi');
+
+        if ($format === 'csv') {
+            $content = $reports->renderCollegeCsv($data);
+
+            return response($content, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"aptrun-verified-{$slug}-activity-{$stamp}.csv\"",
+                'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            ]);
+        }
+
+        $pdf = $reports->renderCollegePdf($data);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"aptrun-verified-{$slug}-activity-{$stamp}.pdf\"",
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        ]);
     }
 
     public function people(Request $request, College $college): JsonResponse

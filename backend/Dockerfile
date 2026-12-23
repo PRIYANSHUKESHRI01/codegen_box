@@ -55,9 +55,10 @@ RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progre
 RUN chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# Render injects the real PORT at container start (not at build time), so
-# Apache's static "80" config is rewritten to it right before starting.
+# Clear any stale route/config/view caches on boot (leaving package discovery
+# files untouched) so updated routes in routes/api.php always register, then
+# rewrite Apache's static port 80 to Render's runtime PORT.
 ENV PORT=10000
 EXPOSE 10000
 
-CMD ["/bin/sh", "-c", "sed -i \"s/80/${PORT}/g\" /etc/apache2/ports.conf /etc/apache2/sites-enabled/000-default.conf && apache2-foreground"]
+CMD ["/bin/sh", "-c", "rm -f bootstrap/cache/routes-*.php bootstrap/cache/config.php && sed -i \"s/80/${PORT}/g\" /etc/apache2/ports.conf /etc/apache2/sites-enabled/000-default.conf && apache2-foreground"]

@@ -285,6 +285,11 @@ export interface LaunchpadProgramSummary {
   starts_at: string | null;
   ends_at: string | null;
   published_at: string | null;
+  last_reminded_at?: string | null;
+  last_reminded_count?: number | null;
+  last_push_mail_at?: string | null;
+  last_push_mail_mode?: string | null;
+  last_push_mail_count?: number | null;
   enrolled_count: number;
   in_progress_count: number;
   completed_count: number;
@@ -317,6 +322,7 @@ export interface LaunchpadResultRow {
   enrollment_id: number;
   status: "enrolled" | "in_progress" | "completed";
   rotation_offset: number;
+  last_reminded_at?: string | null;
   assessments_completed: number;
   program_avg_score: number | null;
   readiness_score: number;

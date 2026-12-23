@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Ban, CheckCircle2, Clock, Database, Eye, KeyRound, LogOut, RefreshCw, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { formatDateTime } from "../types";
 import { DeleteAccountModal } from "../DeleteAccountModal";
 import { ResetPasswordModal } from "../ResetPasswordModal";
@@ -127,7 +128,16 @@ export function SecuritySection({ data, reload, triggerToast, onDeleted }: Secti
         <Card>
           <dl>
             <Row label="Password state">{passwordBadge}</Row>
-            <Row label="Login email sent">{login.credentials_email_sent_at ? formatDateTime(login.credentials_email_sent_at) : "—"}</Row>
+            <Row label="Login email sent">
+              {login.credentials_email_sent_at
+                ? formatPushTimestamp(login.credentials_email_sent_at)?.combined ?? formatDateTime(login.credentials_email_sent_at)
+                : "—"}
+            </Row>
+            <Row label="Last password reset mail">
+              {login.last_password_reset_mail_at
+                ? formatPushTimestamp(login.last_password_reset_mail_at)?.combined ?? formatDateTime(login.last_password_reset_mail_at)
+                : "—"}
+            </Row>
             <Row label="Last seen">{login.last_seen_at ? timeAgo(login.last_seen_at) : "—"}</Row>
             <Row label="Open sessions">{login.active_sessions}</Row>
           </dl>
@@ -309,7 +319,13 @@ export function SecuritySection({ data, reload, triggerToast, onDeleted }: Secti
 
       {resetting && (
         <ResetPasswordModal
-          target={{ id: user.id, name: user.name, email: user.email, role: user.role }}
+          target={{
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            lastPasswordMailAt: login.last_password_reset_mail_at ?? login.credentials_email_sent_at ?? null,
+          }}
           onClose={() => setResetting(false)}
           onReset={() => {
             // The password state, "email sent" time and open sessions all changed server-side.

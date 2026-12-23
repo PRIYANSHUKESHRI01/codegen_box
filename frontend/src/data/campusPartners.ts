@@ -1,5 +1,10 @@
 import { API_URL } from "@/lib/api";
 
+export interface CampusPartnerPhoto {
+  url: string;
+  caption?: string | null;
+}
+
 export interface CampusPartnerItem {
   slug: string;
   name: string;
@@ -7,10 +12,12 @@ export interface CampusPartnerItem {
   city: string | null;
   state: string | null;
   address: string;
+  collaboration_summary?: string | null;
   website: string | null;
   domain: string | null;
   logo_src: string | null;
   logo_wide?: boolean;
+  photos?: CampusPartnerPhoto[];
   is_mou: boolean;
   is_active_campus: boolean;
   show_on_landing?: boolean;
@@ -94,7 +101,8 @@ export function resolvePartnerLogoSrc(src?: string | null): string | null {
   const trimmed = src.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith("/api/")) {
-    return `${API_URL}${trimmed.slice(4)}`;
+    const base = API_URL.replace(/\/+$/, "");
+    return `${base}${trimmed.slice(4)}`;
   }
   return trimmed;
 }

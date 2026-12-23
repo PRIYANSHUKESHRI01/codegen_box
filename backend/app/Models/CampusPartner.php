@@ -15,9 +15,11 @@ class CampusPartner extends Model
         'city',
         'state',
         'address',
+        'collaboration_summary',
         'website',
         'logo_url',
         'logo_wide',
+        'gallery_photos',
         'is_mou',
         'is_visible',
         'show_on_landing',
@@ -28,6 +30,7 @@ class CampusPartner extends Model
     {
         return [
             'logo_wide' => 'boolean',
+            'gallery_photos' => 'array',
             'is_mou' => 'boolean',
             'is_visible' => 'boolean',
             'show_on_landing' => 'boolean',

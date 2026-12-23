@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\PublicCampusPartnersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -45,9 +46,11 @@ class SuperAdminCampusPartnerController extends Controller
                 'city' => $p->city,
                 'state' => $p->state,
                 'address' => $p->address,
+                'collaboration_summary' => $p->collaboration_summary,
                 'website' => $p->website,
                 'logo_url' => $p->logo_url,
                 'logo_wide' => (bool) $p->logo_wide,
+                'gallery_photos' => $this->normalizePhotos($p->gallery_photos),
                 'is_mou' => (bool) $p->is_mou,
                 'is_visible' => (bool) $p->is_visible,
                 'show_on_landing' => (bool) $p->show_on_landing,
@@ -95,7 +98,7 @@ class SuperAdminCampusPartnerController extends Controller
             $i++;
         }
 
-        $partner = CampusPartner::create([
+        $attrs = [
             'college_id' => $validated['college_id'] ?? null,
             'slug' => $slug,
             'name' => trim($validated['name']),
@@ -110,7 +113,18 @@ class SuperAdminCampusPartnerController extends Controller
             'is_visible' => (bool) ($validated['is_visible'] ?? true),
             'show_on_landing' => (bool) ($validated['show_on_landing'] ?? true),
             'sort_order' => (int) ($validated['sort_order'] ?? ((int) CampusPartner::max('sort_order') + 1)),
-        ]);
+        ];
+
+        if (Schema::hasColumn('campus_partners', 'collaboration_summary')) {
+            $attrs['collaboration_summary'] = isset($validated['collaboration_summary']) && trim((string) $validated['collaboration_summary']) !== ''
+                ? trim((string) $validated['collaboration_summary'])
+                : null;
+        }
+        if (Schema::hasColumn('campus_partners', 'gallery_photos')) {
+            $attrs['gallery_photos'] = $this->resolveGalleryPhotos($request, []);
+        }
+
+        $partner = CampusPartner::create($attrs);
 
         PublicCampusPartnersService::invalidateCache();
         ActivityLog::record($request->user(), 'Added campus partner', CampusPartner::class, $partner->name);
@@ -122,16 +136,35 @@ class SuperAdminCampusPartnerController extends Controller
     {
         $validated = $this->validatePartner($request, updating: true);
 
-        $updates = collect($validated)->except(['logo', 'logo_url'])->all();
+        $updates = collect($validated)->except([
+            'logo',
+            'logo_url',
+            'gallery_photos',
+            'gallery_captions',
+            'retained_gallery_photos',
+        ])->all();
         if (array_key_exists('name', $updates)) {
             $updates['name'] = trim((string) $updates['name']);
         }
         if (array_key_exists('short_code', $updates)) {
             $updates['short_code'] = $updates['short_code'] ? strtoupper(trim((string) $updates['short_code'])) : null;
         }
+        if (! Schema::hasColumn('campus_partners', 'collaboration_summary')) {
+            unset($updates['collaboration_summary']);
+        }
 
         if ($request->hasFile('logo') || array_key_exists('logo_url', $validated)) {
             $updates['logo_url'] = $this->resolveLogo($request, $validated['logo_url'] ?? $campusPartner->logo_url);
+        }
+
+        if (
+            Schema::hasColumn('campus_partners', 'gallery_photos') &&
+            ($request->hasFile('gallery_photos') || $request->exists('retained_gallery_photos'))
+        ) {
+            $updates['gallery_photos'] = $this->resolveGalleryPhotos(
+                $request,
+                is_array($campusPartner->gallery_photos) ? $campusPartner->gallery_photos : []
+            );
         }
 
         $campusPartner->fill($updates)->save();
@@ -184,17 +217,27 @@ class SuperAdminCampusPartnerController extends Controller
     public function upsertCollegePartner(Request $request, College $college, PublicCampusPartnersService $service): JsonResponse
     {
         $validated = $request->validate([
-            'logo' => ['sometimes', 'nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
+            'logo' => ['sometimes', 'nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'logo_url' => ['sometimes', 'nullable', 'string', 'max:500'],
             'logo_wide' => ['sometimes', 'boolean'],
             'website' => ['sometimes', 'nullable', 'url', 'max:500'],
+            'collaboration_summary' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'gallery_photos' => ['sometimes', 'array', 'max:15'],
+            'gallery_photos.*' => ['file', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'gallery_captions' => ['sometimes', 'array'],
+            'gallery_captions.*' => ['nullable', 'string', 'max:180'],
+            'retained_gallery_photos' => ['sometimes', 'nullable', 'string'],
             'is_mou' => ['sometimes', 'boolean'],
         ]);
 
-        $partner = CampusPartner::where('college_id', $college->id)->first();
+        $partner = CampusPartner::where('college_id', $college->id)->first()
+            ?? CampusPartner::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($college->name))])->first();
         $logoUrl = ($request->hasFile('logo') || array_key_exists('logo_url', $validated))
             ? $this->resolveLogo($request, $validated['logo_url'] ?? $partner?->logo_url)
             : $partner?->logo_url;
+
+        $hasSummary = Schema::hasColumn('campus_partners', 'collaboration_summary');
+        $hasGallery = Schema::hasColumn('campus_partners', 'gallery_photos');
 
         if (! $partner) {
             $baseSlug = Str::slug($college->name) ?: "campus-{$college->id}";
@@ -206,7 +249,7 @@ class SuperAdminCampusPartnerController extends Controller
             }
 
             $locationParts = array_filter([trim((string) $college->city), trim((string) $college->state)]);
-            $partner = CampusPartner::create([
+            $attrs = [
                 'college_id' => $college->id,
                 'slug' => $slug,
                 'name' => $college->name,
@@ -221,9 +264,21 @@ class SuperAdminCampusPartnerController extends Controller
                 'is_visible' => (bool) $college->show_as_public_partner,
                 'show_on_landing' => true,
                 'sort_order' => (int) CampusPartner::max('sort_order') + 1,
-            ]);
+            ];
+            if ($hasSummary) {
+                $attrs['collaboration_summary'] = isset($validated['collaboration_summary']) && trim((string) $validated['collaboration_summary']) !== ''
+                    ? trim((string) $validated['collaboration_summary'])
+                    : null;
+            }
+            if ($hasGallery) {
+                $attrs['gallery_photos'] = $this->resolveGalleryPhotos($request, []);
+            }
+            $partner = CampusPartner::create($attrs);
         } else {
             $updates = [];
+            if (! $partner->college_id) {
+                $updates['college_id'] = $college->id;
+            }
             if ($logoUrl !== null || array_key_exists('logo_url', $validated) || $request->hasFile('logo')) {
                 $updates['logo_url'] = $logoUrl;
             }
@@ -232,6 +287,17 @@ class SuperAdminCampusPartnerController extends Controller
             }
             if (array_key_exists('website', $validated)) {
                 $updates['website'] = $validated['website'] ?: null;
+            }
+            if ($hasSummary && array_key_exists('collaboration_summary', $validated)) {
+                $updates['collaboration_summary'] = $validated['collaboration_summary']
+                    ? trim((string) $validated['collaboration_summary'])
+                    : null;
+            }
+            if ($hasGallery && ($request->hasFile('gallery_photos') || $request->exists('retained_gallery_photos'))) {
+                $updates['gallery_photos'] = $this->resolveGalleryPhotos(
+                    $request,
+                    is_array($partner->gallery_photos) ? $partner->gallery_photos : []
+                );
             }
             if (array_key_exists('is_mou', $validated)) {
                 $updates['is_mou'] = (bool) $validated['is_mou'];
@@ -257,10 +323,16 @@ class SuperAdminCampusPartnerController extends Controller
             'city' => ['sometimes', 'nullable', 'string', 'max:120'],
             'state' => ['sometimes', 'nullable', 'string', 'max:120'],
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'collaboration_summary' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'website' => ['sometimes', 'nullable', 'url', 'max:500'],
             'logo_url' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'logo' => ['sometimes', 'nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
+            'logo' => ['sometimes', 'nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'logo_wide' => ['sometimes', 'boolean'],
+            'gallery_photos' => ['sometimes', 'array', 'max:15'],
+            'gallery_photos.*' => ['file', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'gallery_captions' => ['sometimes', 'array'],
+            'gallery_captions.*' => ['nullable', 'string', 'max:180'],
+            'retained_gallery_photos' => ['sometimes', 'nullable', 'string'],
             'is_mou' => ['sometimes', 'boolean'],
             'is_visible' => ['sometimes', 'boolean'],
             'show_on_landing' => ['sometimes', 'boolean'],
@@ -279,5 +351,66 @@ class SuperAdminCampusPartnerController extends Controller
         $trimmed = $fallbackUrl !== null ? trim($fallbackUrl) : '';
 
         return $trimmed !== '' ? $trimmed : null;
+    }
+
+    /**
+     * @param  mixed  $raw
+     * @return list<array{url: string, caption: string|null}>
+     */
+    private function normalizePhotos(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $item) {
+            if (is_string($item) && trim($item) !== '') {
+                $out[] = ['url' => trim($item), 'caption' => null];
+            } elseif (is_array($item) && ! empty($item['url'])) {
+                $caption = isset($item['caption']) && trim((string) $item['caption']) !== ''
+                    ? trim((string) $item['caption'])
+                    : null;
+                $out[] = ['url' => trim((string) $item['url']), 'caption' => $caption];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<int, mixed>  $existing
+     * @return list<array{url: string, caption: string|null}>
+     */
+    private function resolveGalleryPhotos(Request $request, array $existing): array
+    {
+        $base = $this->normalizePhotos($existing);
+        if ($request->exists('retained_gallery_photos')) {
+            $decoded = json_decode((string) $request->input('retained_gallery_photos', '[]'), true);
+            $base = is_array($decoded) ? $this->normalizePhotos($decoded) : [];
+        }
+
+        $files = $request->file('gallery_photos', []);
+        if (! is_array($files)) {
+            $files = $files ? [$files] : [];
+        }
+        $captions = $request->input('gallery_captions', []);
+        if (! is_array($captions)) {
+            $captions = [];
+        }
+
+        foreach (array_values($files) as $idx => $file) {
+            if (! $file || ! $file->isValid()) {
+                continue;
+            }
+            $storedPath = $file->store('campus-partners', 'public');
+            $rawCaption = isset($captions[$idx]) ? trim((string) $captions[$idx]) : '';
+            $base[] = [
+                'url' => '/api/public/partners/logo/' . basename($storedPath),
+                'caption' => $rawCaption !== '' ? $rawCaption : null,
+            ];
+        }
+
+        return array_slice($base, 0, 15);
     }
 }

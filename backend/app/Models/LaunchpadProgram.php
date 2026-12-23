@@ -45,6 +45,11 @@ class LaunchpadProgram extends Model
         'ends_at',
         'published_at',
         'scores_published_at',
+        'last_reminded_at',
+        'last_reminded_count',
+        'last_push_mail_at',
+        'last_push_mail_mode',
+        'last_push_mail_count',
         'created_by',
     ];
 
@@ -60,6 +65,10 @@ class LaunchpadProgram extends Model
             'ends_at' => 'datetime',
             'published_at' => 'datetime',
             'scores_published_at' => 'datetime',
+            'last_reminded_at' => 'datetime',
+            'last_reminded_count' => 'integer',
+            'last_push_mail_at' => 'datetime',
+            'last_push_mail_count' => 'integer',
         ];
     }
 

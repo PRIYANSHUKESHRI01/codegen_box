@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { api, API_URL, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { cn } from "@/lib/utils";
 import type { ToastTrigger } from "@/lib/toast";
 import type {
@@ -1013,7 +1014,7 @@ export function QuickIssueCertificateStudio({
                       {cert.category_label}
                       {cert.issued_at ? ` · ${cert.issued_at}` : ""}
                       {cert.notified_at ? " · Notified ✓" : ""}
-                      {cert.emailed_at ? " · Emailed ✓" : ""}
+                      {cert.emailed_at ? ` · Emailed ${formatPushTimestamp(cert.emailed_at)?.combined ?? "✓"}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-1">

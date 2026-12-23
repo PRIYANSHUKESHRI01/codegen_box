@@ -50,6 +50,8 @@ export interface ApiPlatformUser {
   must_change_password?: boolean;
   /** When the login-credentials email was last sent, or null if it never was (or the last attempt failed). */
   credentials_email_sent_at?: string | null;
+  /** When a password-reset email was last pushed by SuperAdmin. */
+  last_password_reset_mail_at?: string | null;
   /** Whether the temporary password this account was issued can be looked up — never the password itself. */
   credential_state?: CredentialState;
   /** Distinguish Mellow Vault synced accounts from AptRun-only users (whose MV fields stay null). */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Award, BadgeCheck, Ban, Clock, History, Layers, Loader2, LockOpen, Mail, PencilLine, Plus, RotateCcw, Send, ShieldAlert, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { type ToastTrigger } from "@/lib/toast";
 import type { VaultAiQualificationRow, VaultAiStudentResponse } from "@/types/superadminVaultAi";
 import { VaultAiActionModal, type VaultAiAction } from "../VaultAiActionModal";
@@ -332,9 +333,9 @@ export function VaultAiSection({ userId, reload, triggerToast }: { userId: numbe
                     ? [
                         data.mellow_vault_invite.stack_name ? `Track: ${data.mellow_vault_invite.stack_name}` : null,
                         data.mellow_vault_invite.reminded_at
-                          ? `Last sent: ${fmt(data.mellow_vault_invite.reminded_at)} (${data.mellow_vault_invite.reminder_count}x)`
+                          ? `Last sent: ${formatPushTimestamp(data.mellow_vault_invite.reminded_at)?.combined ?? fmt(data.mellow_vault_invite.reminded_at)} (${data.mellow_vault_invite.reminder_count}x)`
                           : data.mellow_vault_invite.invite_sent_at
-                            ? `Invited: ${fmt(data.mellow_vault_invite.invite_sent_at)}`
+                            ? `Invited: ${formatPushTimestamp(data.mellow_vault_invite.invite_sent_at)?.combined ?? fmt(data.mellow_vault_invite.invite_sent_at)}`
                             : "Ready to send invite link",
                       ]
                         .filter(Boolean)

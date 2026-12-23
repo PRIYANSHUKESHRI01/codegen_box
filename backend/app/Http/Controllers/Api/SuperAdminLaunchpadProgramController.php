@@ -100,6 +100,11 @@ class SuperAdminLaunchpadProgramController extends Controller
                 'published_at' => $p->published_at?->toIso8601String(),
                 'scores_published' => $p->areScoresPublished(),
                 'scores_published_at' => $p->scores_published_at?->toIso8601String(),
+                'last_reminded_at' => $p->last_reminded_at?->toIso8601String(),
+                'last_reminded_count' => $p->last_reminded_count !== null ? (int) $p->last_reminded_count : null,
+                'last_push_mail_at' => $p->last_push_mail_at?->toIso8601String(),
+                'last_push_mail_mode' => $p->last_push_mail_mode,
+                'last_push_mail_count' => $p->last_push_mail_count !== null ? (int) $p->last_push_mail_count : null,
                 'enrolled_count' => (int) $p->enrolled_count,
                 'in_progress_count' => (int) $p->in_progress_count,
                 'completed_count' => (int) $p->completed_count,
@@ -249,10 +254,13 @@ class SuperAdminLaunchpadProgramController extends Controller
     public function remind(LaunchpadProgram $launchpadProgram): JsonResponse
     {
         $count = $this->service->sendDeadlineReminders($launchpadProgram, force: true);
+        $fresh = $launchpadProgram->fresh();
 
         return response()->json([
             'message' => "Deadline reminder sent to {$count} pending student(s).",
             'reminded_count' => $count,
+            'last_reminded_at' => $fresh?->last_reminded_at?->toIso8601String(),
+            'last_reminded_count' => $fresh?->last_reminded_count !== null ? (int) $fresh->last_reminded_count : null,
         ]);
     }
 

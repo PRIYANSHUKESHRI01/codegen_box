@@ -1621,6 +1621,10 @@ class SuperAdminController extends Controller
             ? SingleMail::now(new SendAccountCredentialsEmail($user->id, $temporaryPassword))
             : null;
 
+        if ($emailed === true && \Illuminate\Support\Facades\Schema::hasColumn('users', 'last_password_reset_mail_at')) {
+            $user->forceFill(['last_password_reset_mail_at' => now()])->save();
+        }
+
         // Whoever's account it is should find out an administrator changed their password — the bell is the first place they'll look.
         app(\App\Services\NotificationService::class)->notify($user, \App\Enums\NotificationType::PasswordChanged, 'An administrator changed your password', 'The AptRun team '.($chosen ? 'set a new' : 'reset your').' password for your account'.($requireChange ? ', and you will be asked to choose your own at next sign-in' : '').'. If you were not expecting this, contact support.', [
             'url' => '/settings?tab=security',

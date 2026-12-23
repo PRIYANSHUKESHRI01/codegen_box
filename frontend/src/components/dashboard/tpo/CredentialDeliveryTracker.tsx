@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Clock, Loader2, Mail, RefreshCw, Search, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { cn } from "@/lib/utils";
 
 export type CredentialEmailStatus = "not_received" | "sent" | "failed" | "activated";
@@ -15,6 +16,9 @@ export interface CredentialSummary {
   not_received: number;
   failed: number;
   activated: number;
+  last_push_mail_at?: string | null;
+  last_push_mail_mode?: string | null;
+  last_push_mail_count?: number | null;
 }
 
 export interface CredentialStudentRow {
@@ -200,6 +204,19 @@ export function CredentialDeliveryTracker({
           <p className="mt-0.5 text-2xs text-text-muted">
             Track which students received their temporary login / password reset instructions and re-send to anyone missed.
           </p>
+          {(() => {
+            const pushTs = formatPushTimestamp(summary.last_push_mail_at);
+            return (
+              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 px-2.5 py-0.5 text-3xs font-semibold text-violet-700 dark:text-violet-300">
+                <Clock className="h-3 w-3" />
+                <span>
+                  {pushTs
+                    ? `Last Push Mail Sent: ${pushTs.combined}${summary.last_push_mail_count ? ` · ${summary.last_push_mail_count} student(s)` : ""}`
+                    : "Last Push Mail Sent: Never pushed yet"}
+                </span>
+              </p>
+            );
+          })()}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -383,7 +400,9 @@ export function CredentialDeliveryTracker({
                             Sent
                           </span>
                           {s.credentials_email_sent_at && (
-                            <span className="ml-1.5 text-3xs text-text-muted">{formatShortDate(s.credentials_email_sent_at)}</span>
+                            <span className="ml-1.5 text-3xs text-text-muted">
+                              {formatPushTimestamp(s.credentials_email_sent_at)?.combined ?? formatShortDate(s.credentials_email_sent_at)}
+                            </span>
                           )}
                         </div>
                       ) : s.email_status === "failed" ? (

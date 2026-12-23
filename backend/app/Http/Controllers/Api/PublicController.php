@@ -86,7 +86,7 @@ class PublicController extends Controller
      */
     public function partners(Request $request, PublicCampusPartnersService $service): JsonResponse
     {
-        return $this->cacheablePublicJson($request, $service->publicPayload(), 300);
+        return $this->cacheablePublicJson($request, $service->publicPayload(), 0);
     }
 
     public function partnerLogo(string $filename): BinaryFileResponse
@@ -123,8 +123,12 @@ class PublicController extends Controller
         $response = response()->json($payload);
         $response->setEtag(md5((string) $response->getContent()));
         $response->setPublic();
-        $response->setMaxAge($maxAgeSeconds);
-        $response->setSharedMaxAge($maxAgeSeconds * 2);
+        if ($maxAgeSeconds <= 0) {
+            $response->headers->set('Cache-Control', 'public, max-age=0, must-revalidate');
+        } else {
+            $response->setMaxAge($maxAgeSeconds);
+            $response->setSharedMaxAge($maxAgeSeconds * 2);
+        }
         $response->isNotModified($request);
 
         return $response;

@@ -29,6 +29,9 @@ class College extends Model
         'dream_offer_multiplier',
         'dream_offer_min_ctc',
         'block_placed_from_lower_ctc',
+        'last_credentials_push_at',
+        'last_credentials_push_mode',
+        'last_credentials_push_count',
     ];
 
     /** The relation is exposed through the `departments` codes below, never as raw rows. */
@@ -51,6 +54,8 @@ class College extends Model
             'dream_offer_multiplier' => 'decimal:2',
             'dream_offer_min_ctc' => 'decimal:2',
             'block_placed_from_lower_ctc' => 'boolean',
+            'last_credentials_push_at' => 'datetime',
+            'last_credentials_push_count' => 'integer',
         ];
     }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { KeyRound, Copy, Check, Mail, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { Modal } from "@/components/ui/Modal";
 import { roleInfo } from "./accountRoles";
 
@@ -13,6 +14,7 @@ export interface ResetTarget {
   name: string;
   email: string;
   role: string;
+  lastPasswordMailAt?: string | null;
 }
 
 interface ResetResult {
@@ -242,6 +244,20 @@ export function ResetPasswordModal({ target, onClose, onReset }: { target: Reset
               Also email it to <span className="font-mono">{target.email}</span>
             </span>
           </label>
+
+          {target.lastPasswordMailAt !== undefined && (() => {
+            const ts = formatPushTimestamp(target.lastPasswordMailAt);
+            return (
+              <div className="flex items-center gap-2 rounded-control border border-border-subtle bg-elevated/60 px-3 py-2 text-2xs text-text-secondary">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-accent-primary" />
+                <span>
+                  {ts
+                    ? <>Last password/login mail sent: <strong className="text-primary">{ts.combined}</strong></>
+                    : "No previous password/login email recorded."}
+                </span>
+              </div>
+            );
+          })()}
 
           <div>
             <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-text-secondary mb-1">

@@ -5,6 +5,7 @@ import { KeyRound, Search, Ban, CheckCircle2, Clock, UserCog, FilterX, RefreshCw
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { downloadApiFile } from "@/lib/download";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { formatDateTime, type ApiPage, type ApiPlatformUser } from "./types";
 import { PLAN_FILTERS, ROLE_FILTERS, roleInfo } from "./accountRoles";
 import { ResetPasswordModal } from "./ResetPasswordModal";
@@ -379,7 +380,21 @@ export function AccountsPanel({ triggerToast }: AccountsPanelProps) {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-text-muted">{a.credentials_email_sent_at ? formatDateTime(a.credentials_email_sent_at) : "—"}</td>
+                      <td className="px-4 py-3 text-text-muted">
+                        {(() => {
+                          const effectiveIso = a.last_password_reset_mail_at ?? a.credentials_email_sent_at;
+                          if (!effectiveIso) return "—";
+                          const ts = formatPushTimestamp(effectiveIso);
+                          return (
+                            <div>
+                              <div title={ts?.exact}>{ts?.combined ?? formatDateTime(effectiveIso)}</div>
+                              {a.last_password_reset_mail_at && a.credentials_email_sent_at && a.last_password_reset_mail_at !== a.credentials_email_sent_at && (
+                                <div className="text-3xs text-text-muted">Reset pushed</div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <button
@@ -432,7 +447,13 @@ export function AccountsPanel({ triggerToast }: AccountsPanelProps) {
 
       {resetTarget && (
         <ResetPasswordModal
-          target={resetTarget}
+          target={{
+            id: resetTarget.id,
+            name: resetTarget.name,
+            email: resetTarget.email,
+            role: resetTarget.role,
+            lastPasswordMailAt: resetTarget.last_password_reset_mail_at ?? resetTarget.credentials_email_sent_at ?? null,
+          }}
           onClose={() => setResetTarget(null)}
           onReset={() => {
             // The row's status/"email sent" columns changed server-side.

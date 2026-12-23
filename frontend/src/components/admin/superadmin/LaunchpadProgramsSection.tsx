@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { cn } from "@/lib/utils";
 import type {
   CollegeAssessmentBuilderOptions,
@@ -342,8 +343,23 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
   const handleRemind = async (slug: string) => {
     try {
       setBusyActionKey(`remind:${slug}`);
-      const res = await api.post<{ message: string }>(`/superadmin/launchpad-programs/${slug}/remind`);
+      const res = await api.post<{
+        message: string;
+        reminded_count?: number;
+        last_reminded_at?: string | null;
+        last_reminded_count?: number | null;
+      }>(`/superadmin/launchpad-programs/${slug}/remind`);
       triggerToast(res.message, "success");
+      const at = res.last_reminded_at ?? new Date().toISOString();
+      const cnt = res.last_reminded_count ?? res.reminded_count ?? null;
+      setPrograms((prev) =>
+        prev.map((item) =>
+          item.slug === slug ? { ...item, last_reminded_at: at, last_reminded_count: cnt } : item
+        )
+      );
+      if (resultsSlug === slug) {
+        setResultsProgram((prev) => (prev ? { ...prev, last_reminded_at: at, last_reminded_count: cnt } : prev));
+      }
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to send deadline reminder.", "error");
     } finally {
@@ -359,7 +375,15 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
     const actionKey = opts?.userId ? `user:${opts.userId}` : `mode:${targetMode}`;
     try {
       setPushingMailKey(actionKey);
-      const res = await api.post<{ queued: number; sent_immediately?: number; message: string }>(
+      const res = await api.post<{
+        queued: number;
+        sent_immediately?: number;
+        mode?: string;
+        last_push_mail_at?: string | null;
+        last_push_mail_mode?: string | null;
+        last_push_mail_count?: number | null;
+        message: string;
+      }>(
         `/superadmin/launchpad-programs/${encodeURIComponent(resultsSlug)}/push-mail`,
         {
           target_mode: targetMode,
@@ -374,6 +398,28 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
         }
       );
       triggerToast(res.message || "Push email dispatched.", res.queued > 0 ? "success" : "error");
+      if (res.queued > 0) {
+        const at = res.last_push_mail_at ?? new Date().toISOString();
+        const modeVal = res.last_push_mail_mode ?? res.mode ?? targetMode;
+        const countVal = res.last_push_mail_count ?? res.queued;
+        setPrograms((prev) =>
+          prev.map((item) =>
+            item.slug === resultsSlug
+              ? { ...item, last_push_mail_at: at, last_push_mail_mode: modeVal, last_push_mail_count: countVal }
+              : item
+          )
+        );
+        setResultsProgram((prev) =>
+          prev
+            ? { ...prev, last_push_mail_at: at, last_push_mail_mode: modeVal, last_push_mail_count: countVal }
+            : prev
+        );
+        if (opts?.userId) {
+          setResultsRows((prev) =>
+            prev.map((row) => (row.student.id === opts.userId ? { ...row, last_reminded_at: at } : row))
+          );
+        }
+      }
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Failed to send push mail.", "error");
     } finally {
@@ -744,6 +790,47 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                       <Clock className="h-3.5 w-3.5 text-indigo-600" /> {p.duration_days}d Window &middot; {p.min_readiness_percent}% Readiness Gate
                     </span>
                   </div>
+
+                  {p.status !== "draft" && (
+                    <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                      {(() => {
+                        const pushTs = formatPushTimestamp(p.last_push_mail_at);
+                        const remTs = formatPushTimestamp(p.last_reminded_at);
+                        return (
+                          <>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 font-semibold",
+                                pushTs
+                                  ? "border-violet-500/25 bg-violet-500/10 text-violet-700"
+                                  : "border-border-subtle bg-surface-muted text-text-muted"
+                              )}
+                              title={pushTs ? `Exact: ${pushTs.exact}` : undefined}
+                            >
+                              <Mail className="h-2.5 w-2.5" />
+                              {pushTs
+                                ? `Last Push Mail: ${pushTs.combined}${p.last_push_mail_count ? ` (${p.last_push_mail_count})` : ""}`
+                                : "Push Mail: Never sent"}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 font-semibold",
+                                remTs
+                                  ? "border-indigo-500/25 bg-indigo-500/10 text-indigo-700"
+                                  : "border-border-subtle bg-surface-muted text-text-muted"
+                              )}
+                              title={remTs ? `Exact: ${remTs.exact}` : undefined}
+                            >
+                              <Bell className="h-2.5 w-2.5" />
+                              {remTs
+                                ? `Last Remind: ${remTs.combined}${p.last_reminded_count ? ` (${p.last_reminded_count})` : ""}`
+                                : "Remind: Never sent"}
+                            </span>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-3 gap-2 tabular-nums">
                     <div className="rounded-lg border border-border-subtle bg-elevated/50 px-2.5 py-2 text-center">
@@ -1370,6 +1457,29 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                       <p className="mt-0.5 text-[11px] text-text-muted">
                         Sends queued assessment push emails + dashboard alerts in chunks (handles 500+ students smoothly) or sends instantly to a searched single email.
                       </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px]">
+                        {(() => {
+                          const pushTs = formatPushTimestamp(resultsProgram?.last_push_mail_at);
+                          const remTs = formatPushTimestamp(resultsProgram?.last_reminded_at);
+                          return (
+                            <>
+                              <span className="inline-flex items-center gap-1 rounded-pill border border-violet-500/25 bg-surface px-2 py-0.5 font-semibold text-violet-700">
+                                <Clock className="h-2.5 w-2.5" />
+                                {pushTs
+                                  ? `Last Push Mail: ${pushTs.combined}${resultsProgram?.last_push_mail_count ? ` · ${resultsProgram.last_push_mail_count} student(s)` : ""}${resultsProgram?.last_push_mail_mode ? ` · ${resultsProgram.last_push_mail_mode}` : ""}`
+                                  : "Last Push Mail: Never sent"}
+                              </span>
+                              {remTs && (
+                                <span className="inline-flex items-center gap-1 rounded-pill border border-indigo-500/25 bg-surface px-2 py-0.5 font-semibold text-indigo-700">
+                                  <Bell className="h-2.5 w-2.5" />
+                                  Last Reminder: {remTs.combined}
+                                  {resultsProgram?.last_reminded_count ? ` · ${resultsProgram.last_reminded_count} pending` : ""}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1480,6 +1590,14 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                                   {r.student.college?.name && (
                                     <span className="ml-2 text-[10px] text-text-muted">· {r.student.college.short_code || r.student.college.name}</span>
                                   )}
+                                  {(() => {
+                                    const ts = formatPushTimestamp(r.last_reminded_at);
+                                    return (
+                                      <span className="ml-2 text-[10px] font-medium text-violet-700">
+                                        {ts ? `· Last mailed ${ts.combined}` : "· Never pushed"}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <span
@@ -1706,6 +1824,15 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                             <div className="text-[11px] text-text-muted">
                               {row.student.email} {row.student.roll_number ? `· ${row.student.roll_number}` : ""}
                             </div>
+                            {(() => {
+                              const ts = formatPushTimestamp(row.last_reminded_at);
+                              if (!ts) return null;
+                              return (
+                                <div className="mt-0.5 text-[10px] font-medium text-violet-700">
+                                  Mailed: {ts.combined}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="p-3">
                             <div>{row.student.college?.short_code || row.student.college?.name || "—"}</div>

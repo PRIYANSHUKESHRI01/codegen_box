@@ -66,6 +66,7 @@ class SuperAdminAccountController extends Controller
                 // Whether the temporary password can be looked up (lookup itself: SuperAdminCredentialController).
                 'credential_state' => $this->credentialVault->statesFor([$user])[$user->id],
                 'credentials_email_sent_at' => $user->credentials_email_sent_at,
+                'last_password_reset_mail_at' => $user->last_password_reset_mail_at,
                 'last_seen_at' => $user->last_seen_at,
                 'active_sessions' => $user->tokens()->count(),
             ],

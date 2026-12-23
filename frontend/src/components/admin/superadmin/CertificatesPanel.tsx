@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api, API_URL, ApiError } from "@/lib/api";
 import { downloadApiFile } from "@/lib/download";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { cn } from "@/lib/utils";
 import type { ToastTrigger } from "@/lib/toast";
 import type {
@@ -1092,6 +1093,11 @@ function CertificateInspectModal({
               >
                 <Mail className="h-3.5 w-3.5" /> Resend Email &amp; Bell
               </button>
+              <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-elevated px-2.5 py-1 text-3xs font-semibold text-text-secondary">
+                {certificate.emailed_at
+                  ? `Last emailed: ${formatPushTimestamp(certificate.emailed_at)?.combined ?? formatDate(certificate.emailed_at)}`
+                  : "Not emailed yet"}
+              </span>
               <a
                 href={`${API_URL}/public/certificates/${encodeURIComponent(certificate.certificate_code)}/download`}
                 download={`${certificate.certificate_code}.pdf`}
@@ -1249,8 +1255,8 @@ function CertificateInspectModal({
               ["Expires On", certificate.expires_at ? formatDate(certificate.expires_at) : "Lifetime Valid"],
               ["Issued By", certificate.issued_by_name || "Automated Milestone"],
               ["Milestone Key", certificate.milestone_key || "Manual Issue"],
-              ["Dashboard Notified", certificate.notified_at ? formatDate(certificate.notified_at) : "Not yet"],
-              ["Email Sent", certificate.emailed_at ? formatDate(certificate.emailed_at) : "Not yet"],
+              ["Dashboard Notified", certificate.notified_at ? (formatPushTimestamp(certificate.notified_at)?.combined ?? formatDate(certificate.notified_at)) : "Not yet"],
+              ["Email Sent", certificate.emailed_at ? (formatPushTimestamp(certificate.emailed_at)?.combined ?? formatDate(certificate.emailed_at)) : "Not yet"],
             ].map(([label, val]) => (
               <div key={String(label)} className="rounded-control border border-border-subtle bg-elevated/40 p-2.5">
                 <dt className="text-3xs font-bold uppercase tracking-wider text-text-muted">{label}</dt>

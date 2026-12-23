@@ -323,6 +323,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'credentials_email_sent_at' => 'datetime',
+            'last_password_reset_mail_at' => 'datetime',
             'welcome_email_sent_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',

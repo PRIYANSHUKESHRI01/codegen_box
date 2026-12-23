@@ -18,6 +18,7 @@ import { Modal } from "@/components/ui/Modal";
 import { CredentialDeliveryTracker } from "@/components/dashboard/tpo/CredentialDeliveryTracker";
 import { api, ApiError } from "@/lib/api";
 import { confirmDialog } from "@/lib/dialogs";
+import { formatPushTimestamp } from "@/lib/formatPushTime";
 import { useBranchCatalog } from "@/lib/branches";
 import { type ToastTrigger } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,9 @@ interface CollegeCredentialRow {
   failed: number;
   import_count: number;
   latest_import_at: string | null;
+  last_push_mail_at?: string | null;
+  last_push_mail_mode?: string | null;
+  last_push_mail_count?: number | null;
 }
 
 interface OverviewResponse {
@@ -388,6 +392,25 @@ export function CollegePushMailModal({
                             {col.not_received} not received
                           </span>
                         )}
+                        {(() => {
+                          const pushTs = formatPushTimestamp(col.last_push_mail_at);
+                          return (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold",
+                                pushTs
+                                  ? "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                                  : "bg-elevated text-text-muted"
+                              )}
+                              title={pushTs ? `Exact: ${pushTs.exact}` : undefined}
+                            >
+                              <Mail className="h-3 w-3" />
+                              {pushTs
+                                ? `Last Push: ${pushTs.combined}${col.last_push_mail_count ? ` (${col.last_push_mail_count})` : ""}`
+                                : "Never pushed"}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 

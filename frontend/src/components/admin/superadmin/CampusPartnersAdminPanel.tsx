@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
+  Camera,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -17,12 +18,13 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api";
 import { confirmDialog } from "@/lib/dialogs";
 import { type ToastTrigger } from "@/lib/toast";
-import { campusMonogram, resolvePartnerLogoSrc } from "@/data/campusPartners";
+import { campusMonogram, resolvePartnerLogoSrc, type CampusPartnerPhoto } from "@/data/campusPartners";
 import { cn } from "@/lib/utils";
 
 interface AdminCustomPartner {
@@ -34,9 +36,11 @@ interface AdminCustomPartner {
   city: string | null;
   state: string | null;
   address: string | null;
+  collaboration_summary?: string | null;
   website: string | null;
   logo_url: string | null;
   logo_wide: boolean;
+  gallery_photos?: CampusPartnerPhoto[];
   is_mou: boolean;
   is_visible: boolean;
   show_on_landing: boolean;
@@ -71,6 +75,7 @@ interface FormState {
   city: string;
   state: string;
   address: string;
+  collaboration_summary: string;
   website: string;
   logo_url: string;
   logo_wide: boolean;
@@ -87,6 +92,7 @@ const EMPTY_FORM: FormState = {
   city: "",
   state: "",
   address: "",
+  collaboration_summary: "",
   website: "",
   logo_url: "",
   logo_wide: false,
@@ -96,6 +102,11 @@ const EMPTY_FORM: FormState = {
   sort_order: "10",
 };
 
+interface QueuedGalleryPhoto {
+  file: File;
+  caption: string;
+}
+
 export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: ToastTrigger }) {
   const [data, setData] = useState<AdminPartnersResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,11 +114,15 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
   const [editing, setEditing] = useState<AdminCustomPartner | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [retainedPhotos, setRetainedPhotos] = useState<CampusPartnerPhoto[]>([]);
+  const [newGalleryFiles, setNewGalleryFiles] = useState<QueuedGalleryPhoto[]>([]);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [collegeLogoModal, setCollegeLogoModal] = useState<AdminOnboardedCollege | null>(null);
   const [collegeLogoFile, setCollegeLogoFile] = useState<File | null>(null);
   const [collegeWebsite, setCollegeWebsite] = useState("");
+  const [collegeSummary, setCollegeSummary] = useState("");
+  const [collegeGalleryFiles, setCollegeGalleryFiles] = useState<QueuedGalleryPhoto[]>([]);
   const [collegeLogoWide, setCollegeLogoWide] = useState(false);
   const [collegeIsMou, setCollegeIsMou] = useState(false);
   const [savingCollegeLogo, setSavingCollegeLogo] = useState(false);
@@ -131,6 +146,8 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
     setEditing(null);
     setForm(EMPTY_FORM);
     setLogoFile(null);
+    setRetainedPhotos([]);
+    setNewGalleryFiles([]);
     setModalOpen(true);
   };
 
@@ -143,6 +160,7 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
       city: p.city ?? "",
       state: p.state ?? "",
       address: p.address ?? "",
+      collaboration_summary: p.collaboration_summary ?? "",
       website: p.website ?? "",
       logo_url: p.logo_url ?? "",
       logo_wide: p.logo_wide,
@@ -152,6 +170,8 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
       sort_order: String(p.sort_order),
     });
     setLogoFile(null);
+    setRetainedPhotos(p.gallery_photos ?? []);
+    setNewGalleryFiles([]);
     setModalOpen(true);
   };
 
@@ -168,9 +188,15 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
       if (form.city.trim()) fd.append("city", form.city.trim());
       if (form.state.trim()) fd.append("state", form.state.trim());
       if (form.address.trim()) fd.append("address", form.address.trim());
+      fd.append("collaboration_summary", form.collaboration_summary.trim());
       if (form.website.trim()) fd.append("website", form.website.trim());
       if (form.logo_url.trim()) fd.append("logo_url", form.logo_url.trim());
       if (logoFile) fd.append("logo", logoFile);
+      fd.append("retained_gallery_photos", JSON.stringify(retainedPhotos));
+      for (const item of newGalleryFiles) {
+        fd.append("gallery_photos[]", item.file);
+        fd.append("gallery_captions[]", item.caption.trim());
+      }
       fd.append("logo_wide", form.logo_wide ? "1" : "0");
       fd.append("is_mou", form.is_mou ? "1" : "0");
       fd.append("is_visible", form.is_visible ? "1" : "0");
@@ -178,7 +204,7 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
       fd.append("sort_order", form.sort_order || "0");
 
       const path = editing ? `/superadmin/campus-partners/${editing.id}` : "/superadmin/campus-partners";
-      const res = await api.post<AdminPartnersResponse>(path, fd);
+      const res = await api.postFormData<AdminPartnersResponse>(path, fd);
       setData(res);
       setModalOpen(false);
       triggerToast(editing ? `Updated ${form.name.trim()}.` : `Added ${form.name.trim()} to Campus Partners.`);
@@ -209,6 +235,8 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
     setCollegeLogoModal(c);
     setCollegeLogoFile(null);
     setCollegeWebsite("");
+    setCollegeSummary("");
+    setCollegeGalleryFiles([]);
     setCollegeLogoWide(false);
     setCollegeIsMou(false);
   };
@@ -221,9 +249,14 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
       const fd = new FormData();
       if (collegeLogoFile) fd.append("logo", collegeLogoFile);
       if (collegeWebsite.trim()) fd.append("website", collegeWebsite.trim());
+      if (collegeSummary.trim()) fd.append("collaboration_summary", collegeSummary.trim());
+      for (const item of collegeGalleryFiles) {
+        fd.append("gallery_photos[]", item.file);
+        fd.append("gallery_captions[]", item.caption.trim());
+      }
       fd.append("logo_wide", collegeLogoWide ? "1" : "0");
       fd.append("is_mou", collegeIsMou ? "1" : "0");
-      const res = await api.post<AdminPartnersResponse>(
+      const res = await api.postFormData<AdminPartnersResponse>(
         `/superadmin/campus-partners/colleges/${collegeLogoModal.id}/logo`,
         fd
       );
@@ -389,6 +422,11 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
                             Hidden
                           </span>
                         )}
+                        {(p.gallery_photos?.length ?? 0) > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                            <Camera className="h-2.5 w-2.5" /> {p.gallery_photos!.length} photo{p.gallery_photos!.length === 1 ? "" : "s"}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-2 text-2xs text-text-muted">
                         <span className="inline-flex items-center gap-1">
@@ -495,7 +533,7 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
                         className="inline-flex items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 py-1.5 text-2xs font-bold text-primary transition-colors hover:border-accent-primary hover:text-accent-primary"
                       >
                         <Upload className="h-3.5 w-3.5" />
-                        <span>Upload Logo / Site</span>
+                        <span>Upload Logo / Site &amp; Photos</span>
                       </button>
 
                       <button
@@ -590,6 +628,69 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
               />
             </div>
 
+            <div>
+              <label className="mb-1 block text-2xs font-bold text-text-secondary">Collaboration Highlights / Details (optional)</label>
+              <textarea
+                rows={2}
+                value={collegeSummary}
+                onChange={(e) => setCollegeSummary(e.target.value)}
+                placeholder="e.g. MoU signed for proctored campus drives, coding bootcamps & Launchpad 2026..."
+                className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-2xs font-bold text-text-secondary">
+                Team &amp; Campus Collaboration Photos (optional, auto-slides every 3s on /partners)
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 rounded-control border border-dashed border-border-strong bg-elevated/60 px-3 py-2.5 text-xs text-text-secondary hover:border-accent-primary hover:text-primary">
+                <Camera className="h-3.5 w-3.5" />
+                <span className="truncate">
+                  {collegeGalleryFiles.length > 0
+                    ? `${collegeGalleryFiles.length} photo(s) selected`
+                    : "Choose campus visit / team photos (PNG/JPG/WEBP)…"}
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files ?? []).map((file) => ({ file, caption: "" }));
+                    if (picked.length > 0) setCollegeGalleryFiles((prev) => [...prev, ...picked]);
+                  }}
+                />
+              </label>
+              {collegeGalleryFiles.length > 0 && (
+                <div className="mt-2 space-y-1.5 max-h-32 overflow-y-auto">
+                  {collegeGalleryFiles.map((item, idx) => (
+                    <div key={`${item.file.name}-${idx}`} className="flex items-center gap-2 rounded-control border border-border-subtle bg-elevated/40 px-2.5 py-1.5 text-2xs">
+                      <span className="max-w-[130px] truncate font-semibold text-primary">{item.file.name}</span>
+                      <input
+                        type="text"
+                        value={item.caption}
+                        onChange={(e) =>
+                          setCollegeGalleryFiles((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, caption: e.target.value } : row))
+                          )
+                        }
+                        placeholder="Photo caption (e.g. MoU Signing)"
+                        className="min-w-0 flex-1 rounded border border-border-subtle bg-surface px-2 py-1 text-3xs text-primary outline-none focus:border-accent-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setCollegeGalleryFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-text-muted hover:text-status-danger"
+                        aria-label="Remove queued photo"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap gap-4 text-xs">
               <label className="inline-flex items-center gap-2 font-semibold text-primary">
                 <input
@@ -619,7 +720,7 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
               </button>
               <button
                 type="submit"
-                disabled={savingCollegeLogo || (!collegeLogoFile && !collegeWebsite.trim())}
+                disabled={savingCollegeLogo || (!collegeLogoFile && !collegeWebsite.trim() && !collegeSummary.trim() && collegeGalleryFiles.length === 0)}
                 className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-subtle hover:bg-accent-primary-hover disabled:opacity-50"
               >
                 {savingCollegeLogo && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -709,6 +810,17 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
               </div>
 
               <div className="sm:col-span-2">
+                <label className="mb-1 block text-2xs font-bold text-text-secondary">Collaboration Highlights / Details</label>
+                <textarea
+                  rows={2}
+                  value={form.collaboration_summary}
+                  onChange={(e) => setForm((f) => ({ ...f, collaboration_summary: e.target.value }))}
+                  placeholder="e.g. Official MoU campus partner for coding assessments, Launchpad 2026 & placement drives."
+                  className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="mb-1 block text-2xs font-bold text-text-secondary">Official College Website URL</label>
                 <input
                   type="url"
@@ -751,6 +863,90 @@ export function CampusPartnersAdminPanel({ triggerToast }: { triggerToast: Toast
                   placeholder="/images/partners/..."
                   className="w-full rounded-control border border-border-subtle bg-elevated px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
                 />
+              </div>
+
+              <div className="sm:col-span-2 rounded-xl border border-border-subtle bg-elevated/35 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-2xs font-bold text-primary">
+                      <Camera className="h-3.5 w-3.5 text-accent-primary" />
+                      <span>College-Wise Team &amp; Collaboration Photos ({retainedPhotos.length + newGalleryFiles.length})</span>
+                    </p>
+                    <p className="text-[10px] text-text-muted">
+                      Photos uploaded here automatically slide every ~2.8 seconds on that college&apos;s card on /partners.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-accent-primary/40 bg-accent-primary/10 px-3 py-1.5 text-2xs font-bold text-accent-primary hover:bg-accent-primary/20">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Photos</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const picked = Array.from(e.target.files ?? []).map((file) => ({ file, caption: "" }));
+                        if (picked.length > 0) setNewGalleryFiles((prev) => [...prev, ...picked]);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {(retainedPhotos.length > 0 || newGalleryFiles.length > 0) && (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {retainedPhotos.map((photo, idx) => (
+                      <div key={`${photo.url}-${idx}`} className="flex items-center gap-2 rounded-control border border-border-subtle bg-surface px-2.5 py-1.5 text-2xs">
+                        {resolvePartnerLogoSrc(photo.url) && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={resolvePartnerLogoSrc(photo.url)!} alt="" className="h-7 w-10 rounded object-cover shrink-0 border border-border-subtle" />
+                        )}
+                        <input
+                          type="text"
+                          value={photo.caption ?? ""}
+                          onChange={(e) =>
+                            setRetainedPhotos((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, caption: e.target.value } : row))
+                            )
+                          }
+                          placeholder="Photo caption (e.g. AptRun Team Campus Visit)"
+                          className="min-w-0 flex-1 rounded border border-border-subtle bg-elevated px-2 py-1 text-3xs text-primary outline-none focus:border-accent-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRetainedPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-text-muted hover:text-status-danger"
+                          aria-label="Remove existing photo"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    {newGalleryFiles.map((item, idx) => (
+                      <div key={`${item.file.name}-${idx}`} className="flex items-center gap-2 rounded-control border border-indigo-500/30 bg-indigo-500/[0.06] px-2.5 py-1.5 text-2xs">
+                        <span className="max-w-[120px] truncate font-bold text-indigo-700 dark:text-indigo-300">New: {item.file.name}</span>
+                        <input
+                          type="text"
+                          value={item.caption}
+                          onChange={(e) =>
+                            setNewGalleryFiles((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, caption: e.target.value } : row))
+                            )
+                          }
+                          placeholder="Photo caption (optional)"
+                          className="min-w-0 flex-1 rounded border border-border-subtle bg-surface px-2 py-1 text-3xs text-primary outline-none focus:border-accent-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setNewGalleryFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-text-muted hover:text-status-danger"
+                          aria-label="Remove new photo"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

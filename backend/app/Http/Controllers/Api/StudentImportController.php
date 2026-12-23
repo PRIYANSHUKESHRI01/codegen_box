@@ -24,6 +24,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -333,6 +334,7 @@ class StudentImportController extends Controller
                 SUM(CASE WHEN u.must_change_password = 1 THEN 1 ELSE 0 END) as pending_activation,
                 SUM(CASE WHEN u.must_change_password = 1 AND u.credentials_email_sent_at IS NOT NULL THEN 1 ELSE 0 END) as sent_pending,
                 SUM(CASE WHEN u.must_change_password = 1 AND u.credentials_email_sent_at IS NULL THEN 1 ELSE 0 END) as not_received,
+                MAX(u.credentials_email_sent_at) as latest_credentials_sent_at,
                 {$failedSelect}
             ")
             ->get()
@@ -354,9 +356,23 @@ class StudentImportController extends Controller
             });
         }
 
-        $colleges = $collegeQuery->get(['id', 'name', 'short_code', 'city', 'state'])->map(function (College $college) use ($statsByCollege, $latestImports) {
+        $hasPushCols = Schema::hasColumn('colleges', 'last_credentials_push_at');
+        $collegeSelect = ['id', 'name', 'short_code', 'city', 'state'];
+        if ($hasPushCols) {
+            array_push(
+                $collegeSelect,
+                'last_credentials_push_at',
+                'last_credentials_push_mode',
+                'last_credentials_push_count'
+            );
+        }
+
+        $colleges = $collegeQuery->get($collegeSelect)->map(function (College $college) use ($statsByCollege, $latestImports) {
             $st = $statsByCollege->get($college->id);
             $imp = $latestImports->get($college->id);
+            $fallbackSentAt = $st?->latest_credentials_sent_at
+                ? \Illuminate\Support\Carbon::parse($st->latest_credentials_sent_at)->toIso8601String()
+                : null;
 
             return [
                 'college_id' => $college->id,
@@ -372,6 +388,11 @@ class StudentImportController extends Controller
                 'failed' => (int) ($st->failed ?? 0),
                 'import_count' => (int) ($imp->import_count ?? 0),
                 'latest_import_at' => $imp?->latest_import_at ? (string) $imp->latest_import_at : null,
+                'last_push_mail_at' => $college->last_credentials_push_at?->toIso8601String() ?? $fallbackSentAt,
+                'last_push_mail_mode' => $college->last_credentials_push_mode ?? null,
+                'last_push_mail_count' => $college->last_credentials_push_count !== null
+                    ? (int) $college->last_credentials_push_count
+                    : null,
             ];
         });
 
@@ -500,6 +521,10 @@ class StudentImportController extends Controller
         $plain = $this->prepareCredentialPassword($student, $request->user());
         $emailed = SingleMail::now(new SendAccountCredentialsEmail($student->id, $plain));
 
+        if ($emailed) {
+            $this->recordCollegePushMail($college, 'single', 1);
+        }
+
         $fresh = $student->fresh();
         if (! $emailed && User::hasImportTrackingColumns() && $fresh && $fresh->credentials_email_error === null) {
             $fresh->forceFill([
@@ -586,6 +611,7 @@ class StudentImportController extends Controller
             $student = User::findOrFail($targetIds[0]);
             $plain = CredentialPasswordPreparer::prepare($student, $request->user());
             $sent = SingleMail::now(new SendAccountCredentialsEmail($student->id, $plain));
+            $this->recordCollegePushMail($college, $targetMode ?: 'single', 1);
             ActivityLog::record($request->user(), 'Re-sent student login credentials (single)', 'College', $college->name, [
                 'college_id' => $college->id,
                 'user_id' => $student->id,
@@ -635,6 +661,8 @@ class StudentImportController extends Controller
             }
         }
         $batchId = $batchIds[0] ?? null;
+
+        $this->recordCollegePushMail($college, $targetMode ?: 'bulk', count($jobs));
 
         ActivityLog::record($request->user(), 'Bulk pushed student password setup emails', 'College', $college->name, [
             'college_id' => $college->id,
@@ -710,6 +738,7 @@ class StudentImportController extends Controller
             SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NOT NULL THEN 1 ELSE 0 END) as sent_pending,
             SUM(CASE WHEN must_change_password = 1 AND credentials_email_sent_at IS NULL THEN 1 ELSE 0 END) as not_received,
             SUM(CASE WHEN must_change_password = 0 THEN 1 ELSE 0 END) as activated,
+            MAX(credentials_email_sent_at) as latest_credentials_sent_at,
             {$errorSelect}
         ")->first();
 
@@ -720,6 +749,9 @@ class StudentImportController extends Controller
         $notReceived = (int) ($row->not_received ?? 0);
         $activated = (int) ($row->activated ?? 0);
         $failed = (int) ($row->failed ?? 0);
+        $fallbackPushAt = $row?->latest_credentials_sent_at
+            ? \Illuminate\Support\Carbon::parse($row->latest_credentials_sent_at)->toIso8601String()
+            : null;
 
         return [
             'total_students' => $total,
@@ -729,7 +761,25 @@ class StudentImportController extends Controller
             'not_received' => $notReceived,
             'failed' => $failed,
             'activated' => $activated,
+            'last_push_mail_at' => $college->last_credentials_push_at?->toIso8601String() ?? $fallbackPushAt,
+            'last_push_mail_mode' => $college->last_credentials_push_mode ?? null,
+            'last_push_mail_count' => $college->last_credentials_push_count !== null
+                ? (int) $college->last_credentials_push_count
+                : null,
         ];
+    }
+
+    private function recordCollegePushMail(College $college, string $mode, int $count): void
+    {
+        if (! Schema::hasColumn('colleges', 'last_credentials_push_at')) {
+            return;
+        }
+
+        $college->forceFill([
+            'last_credentials_push_at' => now(),
+            'last_credentials_push_mode' => $mode,
+            'last_credentials_push_count' => $count,
+        ])->save();
     }
 
     /** @param  \Illuminate\Support\Collection<int, StudentImport>  $imports */

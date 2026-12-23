@@ -68,6 +68,25 @@ class PublicCampusPartnersService
                         continue;
                     }
 
+                    $photos = collect(is_array($row->gallery_photos) ? $row->gallery_photos : [])
+                        ->map(function ($item) {
+                            if (is_string($item)) {
+                                $u = trim($item);
+                                return $u !== '' ? ['url' => $u, 'caption' => null] : null;
+                            }
+                            if (is_array($item) && ! empty($item['url'])) {
+                                $cap = isset($item['caption']) ? trim((string) $item['caption']) : '';
+                                return [
+                                    'url' => trim((string) $item['url']),
+                                    'caption' => $cap !== '' ? $cap : null,
+                                ];
+                            }
+                            return null;
+                        })
+                        ->filter()
+                        ->values()
+                        ->all();
+
                     $studentsCount = $matchedCollege ? (int) $matchedCollege->students_count : 0;
                     $partners[] = [
                         'id' => $row->id,
@@ -77,10 +96,12 @@ class PublicCampusPartnersService
                         'city' => $row->city,
                         'state' => $row->state,
                         'address' => $row->address ?: implode(', ', array_filter([$row->city, $row->state])) ?: 'India',
+                        'collaboration_summary' => $row->collaboration_summary ? trim((string) $row->collaboration_summary) : null,
                         'website' => $row->website,
                         'domain' => $this->extractDomain($row->website),
                         'logo_src' => $row->logo_url,
                         'logo_wide' => (bool) $row->logo_wide,
+                        'photos' => $photos,
                         'is_mou' => (bool) $row->is_mou,
                         'is_active_campus' => $studentsCount > 0,
                         'show_on_landing' => (bool) $row->show_on_landing,
@@ -114,10 +135,12 @@ class PublicCampusPartnersService
                     'city' => $c->city ? trim((string) $c->city) : null,
                     'state' => $c->state ? trim((string) $c->state) : null,
                     'address' => $locationParts !== [] ? implode(', ', $locationParts) . ', India' : 'Verified AptRun Partner Campus',
+                    'collaboration_summary' => null,
                     'website' => null,
                     'domain' => null,
                     'logo_src' => null,
                     'logo_wide' => false,
+                    'photos' => [],
                     'is_mou' => false,
                     'is_active_campus' => true,
                     'show_on_landing' => true,

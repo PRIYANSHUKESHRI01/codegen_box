@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -563,6 +564,13 @@ class LaunchpadProgramService
             $totalNotified += $written > 0 ? $written : count($dueIds);
         }
 
+        if ($totalNotified > 0 && Schema::hasColumn('launchpad_programs', 'last_reminded_at')) {
+            $program->forceFill([
+                'last_reminded_at' => now(),
+                'last_reminded_count' => $totalNotified,
+            ])->save();
+        }
+
         return $totalNotified;
     }
 
@@ -675,6 +683,15 @@ class LaunchpadProgramService
         }
 
         $mailMode = count($targetUserIds) === 1 && $mode === 'selected' ? 'single' : $mode;
+        $pushedAt = now();
+
+        if (Schema::hasColumn('launchpad_programs', 'last_push_mail_at')) {
+            $program->forceFill([
+                'last_push_mail_at' => $pushedAt,
+                'last_push_mail_mode' => $mailMode,
+                'last_push_mail_count' => count($targetUserIds),
+            ])->save();
+        }
 
         if (count($targetUserIds) === 1) {
             $uid = $targetUserIds[0];
@@ -692,6 +709,9 @@ class LaunchpadProgramService
                 'queued' => 1,
                 'sent_immediately' => $sent ? 1 : 0,
                 'mode' => $mailMode,
+                'last_push_mail_at' => $pushedAt->toIso8601String(),
+                'last_push_mail_mode' => $mailMode,
+                'last_push_mail_count' => 1,
                 'message' => $sent
                     ? "Push email & dashboard alert sent to {$studentEmail}."
                     : "Queued push email retry & dashboard alert for {$studentEmail}.",
@@ -732,6 +752,9 @@ class LaunchpadProgramService
             'sent_immediately' => 0,
             'mode' => $mailMode,
             'batch_id' => $batchIds[0] ?? null,
+            'last_push_mail_at' => $pushedAt->toIso8601String(),
+            'last_push_mail_mode' => $mailMode,
+            'last_push_mail_count' => $count,
             'message' => "Queued push emails & dashboard alerts for {$count} student(s).",
         ];
     }
@@ -913,6 +936,7 @@ class LaunchpadProgramService
                 'enrollment_id' => $enr->id,
                 'status' => $enr->status,
                 'rotation_offset' => $enr->rotation_offset,
+                'last_reminded_at' => $enr->last_reminded_at?->toIso8601String(),
                 'assessments_completed' => $completedCount,
                 'program_avg_score' => $avgAssessmentScore,
                 'readiness_score' => $readinessPct,

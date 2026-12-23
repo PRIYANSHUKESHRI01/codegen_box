@@ -161,7 +161,9 @@ function dedupedGet<T>(path: string): Promise<T> {
 export const api = {
   get: <T>(path: string) => dedupedGet<T>(path),
   post: <T>(path: string, body?: unknown, init?: RequestInit) =>
-    request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined, ...init }),
+    body instanceof FormData
+      ? requestFormData<T>(path, body)
+      : request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined, ...init }),
   put: <T>(path: string, body?: unknown, init?: RequestInit) =>
     request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined, ...init }),
   patch: <T>(path: string, body?: unknown, init?: RequestInit) =>

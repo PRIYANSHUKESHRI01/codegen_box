@@ -67,6 +67,7 @@ use App\Http\Controllers\Api\InternalCustomerController;
 use App\Http\Controllers\Api\JudgeResultController;
 use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\LearningCentreController;
+use App\Http\Controllers\Api\LearningStudioController;
 use App\Http\Controllers\Api\ListeningLabController;
 use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingContactRequestController;
@@ -2052,6 +2053,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/articles/topics/{articleTopic}', [ArticleController::class, 'topicShow'])->middleware('capability:learning_centre');
             Route::get('/articles/{article}', [ArticleController::class, 'show'])->middleware('capability:learning_centre');
             Route::post('/articles/{article}/read', [ArticleController::class, 'markRead'])->middleware('capability:learning_centre');
+            Route::post('/articles/{article}/ai-companion', [ArticleController::class, 'aiCompanion'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
 
             // Learning Centre — the Articles nav item's new home (Reading Hub
             // links back to /articles/* above unchanged) plus three practice
@@ -2079,12 +2082,24 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/core/sessions/{session}/proctoring/violations', [CoreTestProctoringController::class, 'reportViolation'])->middleware('throttle:proctoring-event');
 
             Route::get('/learning-centre/overview', [LearningCentreController::class, 'overview'])->middleware('capability:learning_centre');
+            Route::get('/learning-centre/coach', [LearningCentreController::class, 'coach'])->middleware('capability:learning_centre');
+
+            // Google AI Studio-inspired Study Studio
+            Route::get('/learning-centre/studio', [LearningStudioController::class, 'index'])->middleware('capability:learning_centre');
+            Route::post('/learning-centre/studio/threads', [LearningStudioController::class, 'createThread'])->middleware('capability:learning_centre');
+            Route::get('/learning-centre/studio/threads/{thread}', [LearningStudioController::class, 'showThread'])->middleware('capability:learning_centre');
+            Route::patch('/learning-centre/studio/threads/{thread}', [LearningStudioController::class, 'updateThread'])->middleware('capability:learning_centre');
+            Route::delete('/learning-centre/studio/threads/{thread}', [LearningStudioController::class, 'deleteThread'])->middleware('capability:learning_centre');
+            Route::post('/learning-centre/studio/threads/{thread}/messages', [LearningStudioController::class, 'sendMessage'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
 
             Route::get('/learning-centre/speaking/prompts', [SpeakingPracticeController::class, 'index'])->middleware('capability:learning_centre');
             Route::post('/learning-centre/speaking/prompts/generate', [SpeakingPracticeController::class, 'generate'])->middleware('capability:learning_centre')
                 ->middleware('throttle:ai-generation');
             Route::get('/learning-centre/speaking/prompts/{speakingPrompt}', [SpeakingPracticeController::class, 'show'])->middleware('capability:learning_centre');
             Route::post('/learning-centre/speaking/prompts/{speakingPrompt}/attempts', [SpeakingPracticeController::class, 'submit'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
+            Route::post('/learning-centre/speaking/prompts/{speakingPrompt}/attempts/{speakingAttempt}/coach', [SpeakingPracticeController::class, 'coachRewrite'])->middleware('capability:learning_centre')
                 ->middleware('throttle:ai-generation');
 
             Route::get('/learning-centre/listening/lessons', [ListeningLabController::class, 'index'])->middleware('capability:learning_centre');
@@ -2093,6 +2108,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 ->middleware('throttle:ai-generation');
             Route::get('/learning-centre/listening/lessons/{listeningLesson}', [ListeningLabController::class, 'show'])->middleware('capability:learning_centre');
             Route::post('/learning-centre/listening/lessons/{listeningLesson}/attempts', [ListeningLabController::class, 'submit'])->middleware('capability:learning_centre');
+            Route::post('/learning-centre/listening/lessons/{listeningLesson}/takeaways', [ListeningLabController::class, 'takeaways'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
 
             // Vocabulary Sprint: a curated word bank with spaced repetition. Sessions
             // (daily / deck / weak words) are built from the bank with no Gemini call;
@@ -2106,6 +2123,10 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::post('/learning-centre/vocabulary/attempts/{vocabularyAttempt}/answer', [VocabularyController::class, 'answer'])->middleware('capability:learning_centre')
                 ->middleware('throttle:240,1');
             Route::post('/learning-centre/vocabulary/generate', [VocabularyController::class, 'generate'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
+            Route::post('/learning-centre/vocabulary/words/{vocabularyWord}/deep-dive', [VocabularyController::class, 'deepDive'])->middleware('capability:learning_centre')
+                ->middleware('throttle:ai-generation');
+            Route::post('/learning-centre/vocabulary/words/{vocabularyWord}/coach-sentence', [VocabularyController::class, 'coachSentence'])->middleware('capability:learning_centre')
                 ->middleware('throttle:ai-generation');
             // Original all-at-once grading, kept for a frontend deployed before the upgrade.
             Route::post('/learning-centre/vocabulary/attempts/{vocabularyAttempt}/submit', [VocabularyController::class, 'submit'])->middleware('capability:learning_centre');

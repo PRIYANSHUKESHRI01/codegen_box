@@ -214,7 +214,7 @@ describe("<AptBotWidget />", () => {
     });
   });
 
-  it("renders when user is unauthenticated on /login and hides for staff/admin users", () => {
+  it("renders when user is unauthenticated on /login, stays visible on / for logged-in staff, and hides on staff consoles", () => {
     mockUser = null;
     mockPathname = "/login";
     const { container, rerender } = render(<AptBotWidget />);
@@ -222,6 +222,10 @@ describe("<AptBotWidget />", () => {
     expect(screen.getByText(/^Ask$/i)).toBeTruthy();
 
     mockUser = { id: 1, name: "Superadmin", email: "sa@aptrun.com", role: "superadmin" };
+    mockPathname = "/";
+    rerender(<AptBotWidget />);
+    expect(container.firstChild).not.toBeNull();
+
     mockPathname = "/superadmin";
     rerender(<AptBotWidget />);
     expect(container.firstChild).toBeNull();

@@ -187,6 +187,8 @@ class DatabaseSeeder extends Seeder
         $this->call(ListeningLessonSeeder::class);
         // Vocabulary Sprint's word library — the spaced-repetition decks.
         $this->call(VocabularyWordSeeder::class);
+        // Google AI Studio-inspired Study Studio presets.
+        $this->call(LearningStudioTemplateSeeder::class);
         // Soft Skills — the question bank, then the default published
         // general assessment built from it (requires priya@mellow.ai,
         // already seeded above).
@@ -295,5 +297,6 @@ class DatabaseSeeder extends Seeder
         $this->call(SqlProblemsBatch3Seeder::class);
         $this->call(SqlProblemsBatch4Seeder::class);
         $this->call(ContestReportBackfillSeeder::class);
+        $this->call(CampusPartnerSeeder::class);
     }
 }

@@ -11,9 +11,9 @@ export const FORMAT_ICON: Record<ListeningFormat, LucideIcon> = {
 };
 
 export const DIFFICULTY_BADGE: Record<Difficulty, string> = {
-  beginner: "bg-status-success/10 text-status-success",
-  intermediate: "bg-status-warning/10 text-status-warning",
-  advanced: "bg-status-danger/10 text-status-danger",
+  beginner: "border border-status-success/25 bg-status-success/10 text-status-success",
+  intermediate: "border border-status-warning/25 bg-status-warning/10 text-status-warning",
+  advanced: "border border-status-danger/25 bg-status-danger/10 text-status-danger",
 };
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
@@ -41,7 +41,7 @@ export function FormatChip({ format, className }: { format: ListeningFormat; cla
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-3xs font-bold uppercase tracking-wide text-sky-500",
+        "inline-flex items-center gap-1 rounded-full border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-3xs font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300",
         className
       )}
     >
@@ -51,7 +51,7 @@ export function FormatChip({ format, className }: { format: ListeningFormat; cla
   );
 }
 
-/** A pill-style toggle button, matching the Speaking Practice filters. */
+/** A pill-style toggle button, matching Speaking Practice and Vocabulary filters. */
 export function Pill({
   active,
   onClick,
@@ -73,9 +73,9 @@ export function Pill({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        "px-2.5 py-1 rounded-control text-2xs font-bold transition-colors border disabled:opacity-40 disabled:cursor-not-allowed",
+        "px-3 py-1.5 rounded-full text-2xs font-bold transition-all border disabled:opacity-40 disabled:cursor-not-allowed",
         active
-          ? "bg-accent-primary text-white border-transparent"
+          ? "bg-accent-primary text-white border-transparent shadow-subtle"
           : "bg-elevated border-border-subtle text-text-secondary hover:text-primary hover:border-accent-primary/40"
       )}
     >

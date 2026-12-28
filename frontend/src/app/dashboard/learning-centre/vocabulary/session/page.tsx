@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ChevronLeft, Info } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Info } from "lucide-react";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { MeetWords } from "@/components/vocabulary/MeetWords";
@@ -38,6 +38,14 @@ const STARTABLE: VocabularyKind[] = ["daily", "deck", "weak"];
  * from the next unanswered question.
  */
 export default function VocabularySessionPage() {
+  return (
+    <Suspense fallback={<SessionLoader />}>
+      <VocabularySessionPageContent />
+    </Suspense>
+  );
+}
+
+function VocabularySessionPageContent() {
   const { status } = useAuthGuard(["user"]);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -228,17 +236,6 @@ export default function VocabularySessionPage() {
       back={{ href: HOME, label: "Vocabulary Sprint" }}
     >
       <div ref={topRef} className="mx-auto max-w-2xl space-y-4">
-        {phase === "meet" && (
-          <div>
-            <Link
-              href={HOME}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-primary transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Exit to Vocabulary
-            </Link>
-          </div>
-        )}
         {state.error && (
           <div role="alert" className="flex items-start gap-2 rounded-control border border-status-danger/25 bg-status-danger/10 p-3 text-xs font-semibold text-status-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

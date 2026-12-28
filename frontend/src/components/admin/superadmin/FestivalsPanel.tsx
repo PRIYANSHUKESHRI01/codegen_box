@@ -301,7 +301,22 @@ export function FestivalsPanel({ triggerToast }: { triggerToast: ToastTrigger })
         {festivals.map((festival) => {
           const Icon = FESTIVAL_ICON[festival.key] ?? Sparkles;
           const isSaving = savingKey === festival.key;
-          const isChristmas = festival.key === "christmas";
+          const supportsLayerControls = festival.key === "christmas" || festival.key === "new_year";
+          const layerSwitches =
+            festival.key === "new_year"
+              ? [
+                  {
+                    key: "snow_enabled" as const,
+                    label: "Improved Snowfall & Fireworks",
+                    detail: "Multi-layer parallax snowfall, champagne stardust & soft upper-sky firecracker blooms.",
+                  },
+                  {
+                    key: "banner_garland" as const,
+                    label: "Celebration Header Hairline",
+                    detail: "Ultra-slim champagne-gold & indigo spark pins along the top of the navbar.",
+                  },
+                ]
+              : CHRISTMAS_LAYER_SWITCHES;
 
           return (
             <section
@@ -369,8 +384,8 @@ export function FestivalsPanel({ triggerToast }: { triggerToast: ToastTrigger })
                   </div>
                 </div>
 
-                {/* Christmas Layer & Intensity Customizer */}
-                {isChristmas && (
+                {/* Seasonal Layer & Intensity Customizer */}
+                {supportsLayerControls && (
                   <div className="mt-5 space-y-4 rounded-xl border border-border-subtle bg-elevated/55 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -389,7 +404,7 @@ export function FestivalsPanel({ triggerToast }: { triggerToast: ToastTrigger })
                                 void updateFestival(
                                   festival,
                                   { config: { intensity: opt.value } },
-                                  `Christmas intensity set to ${opt.label}.`
+                                  `${festival.name} intensity set to ${opt.label}.`
                                 )
                               }
                               className={cn(
@@ -408,7 +423,7 @@ export function FestivalsPanel({ triggerToast }: { triggerToast: ToastTrigger })
                     </div>
 
                     <div className="divide-y divide-border-subtle border-t border-border-subtle pt-1">
-                      {CHRISTMAS_LAYER_SWITCHES.map((item) => {
+                      {layerSwitches.map((item) => {
                         const checked = festival.config[item.key] !== false;
                         return (
                           <div key={item.key} className="flex items-center justify-between gap-4 py-2.5 first:pt-2 last:pb-0">

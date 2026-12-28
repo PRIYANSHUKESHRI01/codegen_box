@@ -11,12 +11,6 @@ import { cn } from "@/lib/utils";
  *
  *  - aptrun-monogram.png  the blue "#" grid with the yellow roof/arrow chevron
  *  - aptrun-wordmark.png  the blue + yellow "aptRun" wordmark
- *
- * Both are transparent PNGs cut from the master artwork in the repo root
- * ("aptRun Monogram.png" / "aptRun Logo.png"). The blue and yellow hold their
- * contrast on light and dark surfaces alike, so there is a single file for
- * each and no theme swapping. The artwork is only 288px / 404px wide: if you
- * ever need it larger than that, re-export it from the master, don't stretch it.
  */
 const MARK = { src: "/brand/aptrun-monogram.png", width: 288, height: 288 };
 const WORDMARK = { src: "/brand/aptrun-wordmark.png", width: 404, height: 132 };
@@ -50,7 +44,7 @@ interface LogoBadgeProps {
   capTestId?: string | false;
 }
 
-/** Branded AptRun monogram badge with seasonal Santa cap support across all pages. */
+/** Branded AptRun monogram badge with seasonal Santa cap support for Christmas. */
 export function LogoBadge({ className, showSantaCap = true, capTestId }: LogoBadgeProps) {
   const isChristmasLogoActive = useChristmasLogoActive();
 

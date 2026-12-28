@@ -87,6 +87,7 @@ class ListeningLesson extends Model
         'questions',
         'speakers',
         'script',
+        'ai_takeaways',
         'is_active',
         'display_order',
     ];
@@ -97,6 +98,7 @@ class ListeningLesson extends Model
             'questions' => 'array',
             'speakers' => 'array',
             'script' => 'array',
+            'ai_takeaways' => 'array',
             'is_active' => 'boolean',
             'display_order' => 'integer',
         ];

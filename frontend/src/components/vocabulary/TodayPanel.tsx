@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Flame, Play, Target, Trophy } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { HpCard, hpBtn } from "@/components/portal/kit";
 import { sessionHref } from "@/lib/vocabulary/format";
 import { GoalRing } from "./vocabularyUi";
 import type { VocabularyOverview } from "@/types/learningCentre";
@@ -11,7 +11,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 function MiniStat({ icon: Icon, label, value, caption }: { icon: typeof Flame; label: string; value: string; caption: string }) {
   return (
-    <div className="rounded-control border border-border-subtle bg-surface/80 p-3">
+    <div className="rounded-xl border border-border-subtle bg-surface/85 p-3 shadow-subtle">
       <p className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wide text-text-secondary">
         <Icon className="h-3.5 w-3.5 shrink-0 text-accent-primary" aria-hidden="true" />
         {label}
@@ -22,12 +22,6 @@ function MiniStat({ icon: Icon, label, value, caption }: { icon: typeof Flame; l
   );
 }
 
-/**
- * The top of the Vocabulary Sprint page: today's goal, the one button that
- * starts today's sprint, and the habit numbers (streak, mastered words,
- * accuracy). What the button says follows where the student actually is — a
- * session in progress, a first visit, a sprint ready, or nothing left to do.
- */
 export function TodayPanel({ overview }: { overview: VocabularyOverview }) {
   const { today, next_sprint: sprint, resume, totals } = overview;
   const firstVisit = totals.new === totals.library_words && today.answered === 0 && totals.my_words === 0 && !resume;
@@ -63,11 +57,12 @@ export function TodayPanel({ overview }: { overview: VocabularyOverview }) {
   }
 
   return (
-    <section
-      className="relative overflow-hidden rounded-panel border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.10] via-surface to-accent-primary/[0.06] p-5 shadow-card sm:p-6"
+    <HpCard
+      featured
+      className="relative overflow-hidden bg-gradient-to-br from-amber-500/[0.11] via-surface to-indigo-500/[0.06] p-5 sm:p-6"
       aria-label="Today's practice"
     >
-      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-amber-500/10 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-amber-500/15 blur-3xl" />
 
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
         <GoalRing done={today.answered} goal={today.goal} />
@@ -79,13 +74,7 @@ export function TodayPanel({ overview }: { overview: VocabularyOverview }) {
           </div>
 
           {cta && (
-            <Link
-              href={cta.href}
-              className={cn(
-                "inline-flex items-center justify-center gap-2 rounded-control bg-accent-primary px-6 py-3 text-sm font-bold text-white shadow-subtle transition-colors hover:bg-accent-primary-hover",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-              )}
-            >
+            <Link href={cta.href} className={hpBtn("primary", "lg")}>
               <Play className="h-4 w-4" aria-hidden="true" />
               {cta.label}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -100,6 +89,6 @@ export function TodayPanel({ overview }: { overview: VocabularyOverview }) {
         <MiniStat icon={Target} label="Accuracy" value={today.accuracy_7d === null ? "—" : `${today.accuracy_7d}%`} caption="last 7 days" />
         <MiniStat icon={Play} label="Due today" value={String(totals.due_today)} caption={totals.due_today === 1 ? "word to review" : "words to review"} />
       </div>
-    </section>
+    </HpCard>
   );
 }

@@ -34,6 +34,8 @@ class VocabularyWord extends Model
         'distractors',
         'pair_word',
         'note',
+        'ai_mnemonic',
+        'ai_nuance_note',
         'sort_order',
         'is_active',
     ];
@@ -98,6 +100,8 @@ class VocabularyWord extends Model
             'example' => $this->example,
             'synonyms' => array_values($this->synonyms ?? []),
             'note' => $this->note,
+            'ai_mnemonic' => $this->ai_mnemonic,
+            'ai_nuance_note' => $this->ai_nuance_note,
             'pair_word' => $this->pair_word,
             'is_mine' => $this->source === self::SOURCE_AI,
         ];

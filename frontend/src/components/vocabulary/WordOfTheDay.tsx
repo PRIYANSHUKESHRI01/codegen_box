@@ -1,14 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Sparkles } from "lucide-react";
+import { HpCard } from "@/components/portal/kit";
 import { ExampleSentence, HearButton, StatusChip } from "./vocabularyUi";
+import { VocabularyWordAiCoach } from "./VocabularyWordAiCoach";
 import type { VocabularyOverview } from "@/types/learningCentre";
 
-/** A different word every day, the same for every student — something worth opening the page for even on a day with no time for a sprint. */
+/** A different word every day, the same for every student — now with optional Gemini Word Lab coaching. */
 export function WordOfTheDay({ word }: { word: NonNullable<VocabularyOverview["word_of_the_day"]> }) {
+  const [labOpen, setLabOpen] = useState(false);
+
   return (
-    <section className="flex h-full flex-col gap-3 rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle" aria-label="Word of the day">
+    <HpCard className="flex h-full flex-col gap-3 p-5" aria-label="Word of the day">
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wide text-accent-primary">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -28,12 +33,24 @@ export function WordOfTheDay({ word }: { word: NonNullable<VocabularyOverview["w
       <p className="text-sm font-semibold leading-snug text-primary">{word.meaning}</p>
       <ExampleSentence example={word.example} word={word.word} className="border-l-4 border-accent-primary/40 pl-3 text-xs leading-relaxed text-text-secondary" />
 
-      <Link
-        href={`/dashboard/learning-centre/vocabulary/words?q=${encodeURIComponent(word.word)}`}
-        className="mt-auto pt-1 text-2xs font-bold text-accent-primary hover:underline"
-      >
-        See it in the word bank
-      </Link>
-    </section>
+      {labOpen && <VocabularyWordAiCoach wordId={word.id} word={word.word} />}
+
+      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+        <Link
+          href={`/dashboard/learning-centre/vocabulary/words?q=${encodeURIComponent(word.word)}`}
+          className="text-2xs font-bold text-accent-primary hover:underline"
+        >
+          See in word bank
+        </Link>
+        <button
+          type="button"
+          onClick={() => setLabOpen((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-3xs font-bold text-accent-primary hover:bg-indigo-500/20 transition-colors"
+        >
+          <Sparkles className="h-3 w-3" />
+          {labOpen ? "Hide AI Lab" : "Practice with Gemini"}
+        </button>
+      </div>
+    </HpCard>
   );
 }

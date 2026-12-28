@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronLeft, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Loader2 } from "lucide-react";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AudioPlayer } from "@/components/listening/AudioPlayer";
@@ -38,6 +38,14 @@ const OPTION_LETTERS = ["A", "B", "C", "D"];
  * voices the student heard during the task.
  */
 export default function ListeningSessionPage() {
+  return (
+    <Suspense fallback={<SessionLoader />}>
+      <ListeningSessionPageContent />
+    </Suspense>
+  );
+}
+
+function ListeningSessionPageContent() {
   const { status } = useAuthGuard(["user"]);
   const searchParams = useSearchParams();
   const lessonId = searchParams.get("lessonId") ?? "";
@@ -160,18 +168,6 @@ export default function ListeningSessionPage() {
       back={{ href: "/dashboard/learning-centre/listening", label: "Listening Lab" }}
     >
       <div ref={topRef} className={cn("mx-auto space-y-4", stage === "task" || stage === "submitting" ? "max-w-5xl" : stage === "result" ? "max-w-3xl" : "max-w-2xl")}>
-        {stage === "brief" && (
-          <div>
-            <Link
-              href="/dashboard/learning-centre/listening"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-primary transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Back to Listening Lab
-            </Link>
-          </div>
-        )}
-
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-control border border-status-danger/25 bg-status-danger/10 p-3 text-xs text-status-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -216,11 +212,19 @@ export default function ListeningSessionPage() {
                 </div>
 
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-primary">Questions</h2>
-                    <span className="text-2xs font-bold text-text-secondary" aria-live="polite">
-                      {answeredCount} of {answers.length} answered
-                    </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-extrabold text-primary">Questions</h2>
+                      <span className="text-2xs font-bold tabular-nums text-text-secondary" aria-live="polite">
+                        {answeredCount} of {answers.length} answered
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
+                      <div
+                        className="h-full rounded-full bg-accent-primary transition-[width] duration-300"
+                        style={{ width: `${answers.length > 0 ? Math.round((answeredCount / answers.length) * 100) : 0}%` }}
+                      />
+                    </div>
                   </div>
 
                   {lesson.questions.map((q, qi) => (

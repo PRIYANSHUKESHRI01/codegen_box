@@ -27,7 +27,7 @@ return [
             'accent_color' => '#E11D48',
             'secondary_color' => '#059669',
             'implemented' => true,
-            'default_active' => true,
+            'default_active' => false,
             'default_config' => [
                 'intensity' => 'balanced', // subtle | balanced | festive
                 'snow_enabled' => true,
@@ -39,15 +39,17 @@ return [
         'new_year' => [
             'name' => 'New Year',
             'tagline' => 'Midnight Sparkle & Fresh Starts',
-            'description' => 'Minimal champagne-gold stardust particles and a crisp New Year greeting badge.',
-            'season_window' => 'Dec 31 – Jan 4',
+            'description' => 'Multi-layer parallax snowfall, drifting champagne-gold stardust, subtle ambient sky starbursts, and a celebratory gold spark accent on the AptRun logo.',
+            'season_window' => 'Dec 28 – Jan 7',
             'accent_color' => '#D97706',
             'secondary_color' => '#4F46E5',
-            'implemented' => false,
-            'default_active' => false,
+            'implemented' => true,
+            'default_active' => true,
             'default_config' => [
                 'intensity' => 'balanced',
-                'show_greeting' => true,
+                'snow_enabled' => true,
+                'logo_accent' => false,
+                'banner_garland' => true,
             ],
         ],
 

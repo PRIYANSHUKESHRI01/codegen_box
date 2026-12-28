@@ -5,7 +5,7 @@ import { HeroStage } from "./HeroStage";
 
 export function Hero() {
   return (
-    <section aria-label="AptRun" className="relative isolate w-full overflow-hidden pb-20 pt-2 sm:pb-28">
+    <section aria-label="AptRun" className="relative isolate w-full overflow-x-clip pb-14 pt-1 sm:pb-20">
       <HeroBackground />
       <Container size="xl">
         <HeroContent />

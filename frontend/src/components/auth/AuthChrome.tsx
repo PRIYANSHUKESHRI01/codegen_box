@@ -2,12 +2,13 @@
 
 import { ReactNode } from "react";
 import Link from "next/link";
-import { ThemeToggle } from "@/components/navigation/ThemeToggle";
+import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { AuthBackground } from "./AuthBackground";
 import { LogoBadge, Wordmark } from "@/components/brand/Logo";
 import { useFestivalExperience } from "@/lib/useFestivalExperience";
 import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
+import { NewYearHeaderGarland } from "@/components/festivals/new-year/NewYearHeaderGarland";
 
 interface AuthChromeProps {
   /** e.g. "Create Account" on the login page, "Sign In Instead" on signup. */
@@ -34,12 +35,13 @@ const FOOTER_LINKS = [
  * so the two pages can't silently diverge again.
  */
 export function AuthChrome({ altLabel, altLabelShort, altHref, children }: AuthChromeProps) {
-  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
+  const { isChristmas, isNewYear, config, isMotionPaused } = useFestivalExperience();
 
   return (
     <div className="min-h-screen bg-background text-primary flex flex-col justify-between selection:bg-accent-primary/20 selection:text-accent-primary relative overflow-hidden">
       <AuthBackground />
       {isChristmas && config.banner_garland !== false && <ChristmasHeaderLights paused={isMotionPaused} />}
+      {isNewYear && config.banner_garland !== false && <NewYearHeaderGarland paused={isMotionPaused} />}
       <FestivalOverlay />
 
       <header className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
@@ -49,10 +51,7 @@ export function AuthChrome({ altLabel, altLabelShort, altHref, children }: AuthC
         </Link>
 
         <div className="flex items-center gap-1.5 min-[360px]:gap-2 sm:gap-3 shrink-0">
-          {/* Two instances, one visible per breakpoint (ThemeToggle keys its animation per instance, so this is safe):
-              the compact switch keeps the header on one line on a 360px phone. */}
-          <ThemeToggle compact className="sm:hidden" />
-          <ThemeToggle className="hidden sm:inline-flex" />
+          <ThemeSwitch />
           <Link
             href={altHref}
             className="px-2.5 min-[360px]:px-3.5 py-1.5 rounded-btn bg-surface border border-border-subtle hover:border-border-strong text-xs font-semibold text-text-secondary hover:text-primary whitespace-nowrap transition-all duration-200 shadow-subtle hover:shadow-card active:scale-[0.98]"

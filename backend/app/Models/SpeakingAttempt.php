@@ -31,6 +31,7 @@ class SpeakingAttempt extends Model
         'feedback',
         'improvement_tips',
         'word_feedback',
+        'ai_ideal_rewrite',
         'passed',
         'scored_with_audio',
         'scored_at',

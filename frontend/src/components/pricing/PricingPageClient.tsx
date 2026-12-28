@@ -18,10 +18,12 @@ import { useFestivalExperience } from "@/lib/useFestivalExperience";
 import { FestivalOverlay } from "@/components/festivals/FestivalOverlay";
 import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
 import { ChristmasHeroAurora } from "@/components/festivals/christmas/ChristmasHeroAurora";
+import { NewYearHeaderGarland } from "@/components/festivals/new-year/NewYearHeaderGarland";
+import { NewYearHeroAurora } from "@/components/festivals/new-year/NewYearHeroAurora";
 
 export function PricingPageClient() {
   const { user, status } = useAuth();
-  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
+  const { isChristmas, isNewYear, config, isMotionPaused } = useFestivalExperience();
   const [audience, setAudience] = useState<PricingAudience>("individual");
   const [coverage, setCoverage] = useState<SubscriptionCoverage | null>(null);
   const [checkout, setCheckout] = useState<CheckoutInfo | null>(null);
@@ -58,6 +60,7 @@ export function PricingPageClient() {
   return (
     <div className="relative min-h-screen bg-background text-primary selection:bg-accent-primary/20 selection:text-accent-primary overflow-hidden">
       {isChristmas && config.banner_garland !== false && <ChristmasHeaderLights paused={isMotionPaused} />}
+      {isNewYear && config.banner_garland !== false && <NewYearHeaderGarland paused={isMotionPaused} />}
       <FestivalOverlay />
       {/* Ambient backdrop — subtle, not a marketing hero */}
       <div className="absolute inset-0 bg-dot-pattern opacity-30 pointer-events-none" aria-hidden="true" />
@@ -70,6 +73,7 @@ export function PricingPageClient() {
         aria-hidden="true"
       />
       {isChristmas && <ChristmasHeroAurora paused={isMotionPaused} />}
+      {isNewYear && <NewYearHeroAurora paused={isMotionPaused} />}
 
       {/* Close — back to the landing page */}
       <Link

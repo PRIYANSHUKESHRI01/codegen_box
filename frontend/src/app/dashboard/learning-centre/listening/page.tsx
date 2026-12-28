@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, Ear, Headphones, Loader2, PartyPopper, Sparkles, Target } from "lucide-react";
+import { ArrowRight, Ear, Headphones, PartyPopper, Search, Sparkles, Target, X } from "lucide-react";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { FreeTrialBanner } from "@/components/billing/FreeTrialBanner";
+import { LearningCentreNav } from "@/components/learningCentre/LearningCentreNav";
+import { LearningCentreError, LearningCentreSkeleton } from "@/components/learningCentre/LearningCentreUi";
+import { HpCard, hpBtn } from "@/components/portal/kit";
 import { ReadinessRing } from "@/components/dashboard/student/ReadinessRing";
 import { GenerateLessonForm } from "@/components/listening/GenerateLessonForm";
 import { LessonCard } from "@/components/listening/LessonCard";
@@ -47,11 +50,13 @@ export default function ListeningLabListPage() {
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState<LevelFilter>("all");
   const [format, setFormat] = useState<FormatFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       setData(await api.get<ListeningIndexResponse>("/learning-centre/listening/lessons"));
+      setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load listening lessons.");
     } finally {
@@ -63,13 +68,21 @@ export default function ListeningLabListPage() {
     if (status === "ready") load();
   }, [status, load]);
 
+  const queryNorm = searchQuery.trim().toLowerCase();
   const library = useMemo(
-    () => (data?.lessons ?? []).filter((l) => (level === "all" || l.difficulty === level) && (format === "all" || l.format === format)),
-    [data, level, format]
+    () =>
+      (data?.lessons ?? []).filter(
+        (l) =>
+          (level === "all" || l.difficulty === level) &&
+          (format === "all" || l.format === format) &&
+          (!queryNorm || l.title.toLowerCase().includes(queryNorm) || l.category.toLowerCase().includes(queryNorm))
+      ),
+    [data, level, format, queryNorm]
   );
 
   if (status !== "ready") return <SessionLoader />;
 
+  const hasFilters = level !== "all" || format !== "all" || queryNorm !== "";
   const summary = data?.summary;
   const started = (summary?.attempts_total ?? 0) > 0;
   const passedPct = summary && summary.lessons_total > 0 ? Math.round((100 * summary.lessons_passed) / summary.lessons_total) : 0;
@@ -83,17 +96,16 @@ export default function ListeningLabListPage() {
       subtitle="Train your ear for interviews, calls and placement tests — passages, real conversations and dictation, with a skill-by-skill picture of how you listen."
       back={{ href: "/dashboard/learning-centre", label: "Learning Centre" }}
     >
-      <FreeTrialBanner feature="listening" />
+      <div className="space-y-6">
+        <LearningCentreNav />
+        <FreeTrialBanner feature="listening" />
 
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-panel border border-border-subtle bg-surface p-16 text-xs text-text-muted">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading lessons...
-        </div>
-      ) : error || !data || !summary ? (
-        <div className="rounded-panel border border-border-subtle bg-surface p-10 text-center text-xs text-status-danger">{error ?? "Failed to load listening lessons."}</div>
-      ) : (
-        <div className="space-y-8">
+        {loading ? (
+          <LearningCentreSkeleton variant="cards" />
+        ) : error || !data || !summary ? (
+          <LearningCentreError message={error ?? "Failed to load listening lessons."} onRetry={load} />
+        ) : (
+          <div className="space-y-8">
           {/* ── Progress + up next ───────────────────────────────────────── */}
           <div className={cn("grid gap-4", summary.skills.length > 0 ? "lg:grid-cols-5" : "lg:grid-cols-1")}>
             <section
@@ -175,8 +187,8 @@ export default function ListeningLabListPage() {
             </section>
 
             {summary.skills.length > 0 && (
-              <section className="rounded-panel border border-border-subtle bg-surface p-5 shadow-subtle lg:col-span-2" aria-label="Your listening skills">
-                <h2 className="mb-1 flex items-center gap-1.5 text-sm font-bold text-primary">
+              <HpCard className="p-5 lg:col-span-2" aria-label="Your listening skills">
+                <h2 className="mb-1 flex items-center gap-1.5 text-sm font-extrabold text-primary">
                   <Target className="h-4 w-4 text-accent-primary" aria-hidden="true" />
                   How you listen
                 </h2>
@@ -186,7 +198,7 @@ export default function ListeningLabListPage() {
                     : "Accuracy by skill, across all your attempts."}
                 </p>
                 <SkillBars skills={summary.skills} weakest={summary.weakest_skill} />
-              </section>
+              </HpCard>
             )}
           </div>
 
@@ -196,7 +208,7 @@ export default function ListeningLabListPage() {
           {/* ── Made for you ─────────────────────────────────────────────── */}
           {data.my_lessons.length > 0 && (
             <section className="space-y-3" aria-label="Lessons made for you">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-primary">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-primary">
                 <Sparkles className="h-4 w-4 text-accent-primary" aria-hidden="true" />
                 Made for you
               </h2>
@@ -209,8 +221,36 @@ export default function ListeningLabListPage() {
           )}
 
           {/* ── Library ──────────────────────────────────────────────────── */}
-          <section className="space-y-3" aria-label="Lesson library">
-            <h2 className="text-sm font-bold text-primary">Lesson library</h2>
+          <section className="space-y-4" aria-label="Lesson library">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-extrabold text-primary">Lesson library</h2>
+                <p className="text-2xs text-text-muted">
+                  Showing {library.length} of {data.lessons.length} lessons
+                </p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search lessons or categories..."
+                  aria-label="Search listening lessons"
+                  className="w-full rounded-xl border border-border-subtle bg-elevated py-2 pl-8 pr-8 text-xs font-medium text-primary placeholder:text-text-muted focus:border-accent-primary focus:bg-surface focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted hover:text-primary"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by level">
@@ -236,10 +276,23 @@ export default function ListeningLabListPage() {
             </div>
 
             {library.length === 0 ? (
-              <div className="space-y-2 rounded-panel border border-border-subtle bg-surface p-16 text-center">
+              <HpCard spotlight={false} className="space-y-3 p-12 text-center">
                 <Headphones className="mx-auto h-8 w-8 text-text-muted" />
-                <p className="text-xs text-text-muted">No lessons match these filters yet — try another one.</p>
-              </div>
+                <p className="text-xs font-semibold text-text-secondary">No lessons match these filters yet.</p>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLevel("all");
+                      setFormat("all");
+                      setSearchQuery("");
+                    }}
+                    className={hpBtn("secondary", "sm")}
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </HpCard>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {library.map((lesson) => (
@@ -249,7 +302,8 @@ export default function ListeningLabListPage() {
             )}
           </section>
         </div>
-      )}
+        )}
+      </div>
     </DashboardShell>
   );
 }

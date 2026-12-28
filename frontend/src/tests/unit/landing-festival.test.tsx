@@ -65,8 +65,11 @@ beforeAll(() => {
     clearRect: vi.fn(),
     setTransform: vi.fn(),
     beginPath: vi.fn(),
+    closePath: vi.fn(),
+    quadraticCurveTo: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
+    fillRect: vi.fn(),
     stroke: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
@@ -298,5 +301,35 @@ describe("landing page seasonal festival animations", () => {
     await waitFor(() => expect(screen.getByTestId("christmas-header-lights")).toBeTruthy());
     expect(screen.getByTestId("christmas-hero-aurora")).toBeTruthy();
     expect(screen.getByTestId("christmas-snow-canvas")).toBeTruthy();
+  });
+
+  it("renders New Year canvas (improved snowfall + stardust), gold logo spark, header garland, and hero aurora when active", async () => {
+    mockPathname.mockReturnValue("/");
+    get.mockImplementation(
+      answers(
+        landing({
+          festival: {
+            key: "new_year",
+            name: "New Year",
+            tagline: "Midnight Sparkle & Fresh Starts",
+            config: {
+              intensity: "balanced",
+              snow_enabled: true,
+              logo_accent: true,
+              banner_garland: true,
+            },
+          },
+        })
+      )
+    );
+
+    render(<Home />);
+
+    await waitFor(() => expect(screen.getByTestId("new-year-canvas")).toBeTruthy());
+    expect(screen.getByTestId("new-year-header-garland")).toBeTruthy();
+    expect(screen.getByTestId("new-year-hero-aurora")).toBeTruthy();
+    expect(screen.queryByTestId("new-year-logo-badge")).toBeNull();
+    expect(screen.queryByTestId("christmas-logo-cap")).toBeNull();
+    expect(screen.queryByTestId("christmas-snow-canvas")).toBeNull();
   });
 });

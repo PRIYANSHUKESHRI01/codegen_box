@@ -46,7 +46,7 @@ import {
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { NotificationPreferences } from "@/components/notifications/NotificationPreferences";
-import { ThemeToggle } from "@/components/navigation/ThemeToggle";
+import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { STUDENT_PROFILE } from "@/data/mockDashboardData";
 import { RatingBadge } from "@/components/dashboard/student/RatingBadge";
 import { ProfileCompletionBar } from "@/components/settings/ProfileCompletionBar";
@@ -1363,7 +1363,7 @@ export default function SettingsPage() {
               <div className="text-xs font-bold text-primary">Appearance</div>
               <p className="text-2xs text-text-muted mt-0.5">Applies instantly across every dashboard.</p>
             </div>
-            <ThemeToggle showLabels />
+            <ThemeSwitch />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

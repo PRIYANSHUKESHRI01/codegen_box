@@ -11,12 +11,13 @@ import { MobileMenu } from "@/components/navigation/MobileMenu";
 import { GlobalSearchModal } from "@/components/navigation/GlobalSearchModal";
 import { useFestivalExperience } from "@/lib/useFestivalExperience";
 import { ChristmasHeaderLights } from "@/components/festivals/christmas/ChristmasHeaderLights";
+import { NewYearHeaderGarland } from "@/components/festivals/new-year/NewYearHeaderGarland";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const { isChristmas, config, isMotionPaused } = useFestivalExperience();
+  const { isChristmas, isNewYear, config, isMotionPaused } = useFestivalExperience();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -47,9 +48,11 @@ export function Navbar() {
           scrolled ? "border-border-strong shadow-[0_4px_20px_-8px_rgba(0,0,0,0.12)]" : "border-border-subtle"
         )}
       >
-        {/* Top subtle gradient hairline (upgraded to minimal festive jewel lights when Christmas is live) */}
+        {/* Top subtle gradient hairline (upgraded to minimal festive jewel lights when Christmas or New Year is live) */}
         {isChristmas && config.banner_garland !== false ? (
           <ChristmasHeaderLights paused={isMotionPaused} />
+        ) : isNewYear && config.banner_garland !== false ? (
+          <NewYearHeaderGarland paused={isMotionPaused} />
         ) : (
           <div className="absolute top-0 inset-x-0 h-px gradient-hairline opacity-75" />
         )}

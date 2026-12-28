@@ -56,16 +56,16 @@ describe("SignupPage", () => {
     expect(passwordInput.type).toBe("password");
   });
 
-  it("submits registration with graduation_year and credentials", async () => {
+  it("submits registration with graduation_year and credentials without requiring coder handle", async () => {
     post.mockResolvedValueOnce({
       user: { id: 10, name: "Apt Student", email: "student@example.com", role: "user" },
       token: "test-token",
     });
 
     const { container } = render(<SignupPage />);
+    expect(screen.queryByPlaceholderText("alex_coder")).toBeNull();
     fireEvent.change(screen.getByPlaceholderText("e.g. Alex Chen"), { target: { value: "Apt Student" } });
     fireEvent.change(screen.getByPlaceholderText("alex@example.com"), { target: { value: "student@example.com" } });
-    fireEvent.change(screen.getByPlaceholderText("alex_coder"), { target: { value: "apt_student" } });
     fireEvent.change(screen.getByPlaceholderText("Create a strong password"), { target: { value: "SecretPass123!" } });
 
     const gradSelect = container.querySelector("select") as HTMLSelectElement;
@@ -74,14 +74,13 @@ describe("SignupPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create Account/i }));
 
     await waitFor(() => {
-      expect(post).toHaveBeenCalledWith("/register", expect.objectContaining({
+      expect(post).toHaveBeenCalledWith("/register", {
         name: "Apt Student",
         email: "student@example.com",
-        handle: "apt_student",
         password: "SecretPass123!",
         password_confirmation: "SecretPass123!",
         graduation_year: 2018,
-      }));
+      });
     });
   });
 });

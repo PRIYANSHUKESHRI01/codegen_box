@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\EnforcesLearningCentreAiLimit;
 use App\Http\Controllers\Controller;
 use App\Models\VocabularyAttempt;
 use App\Models\VocabularyWord;
+use App\Services\GeminiModuleCoachService;
 use App\Services\GeminiVocabularyQuizService;
 use App\Services\PlanGate;
 use App\Services\VocabularyAnswerService;
@@ -175,6 +176,43 @@ class VocabularyController extends Controller
             ],
             'results' => $results,
         ]);
+    }
+
+    public function deepDive(Request $request, VocabularyWord $vocabularyWord, GeminiModuleCoachService $coach)
+    {
+        abort_unless($vocabularyWord->is_active && ($vocabularyWord->user_id === null || $vocabularyWord->user_id === $request->user()->id), 404);
+
+        try {
+            $data = $coach->vocabularyDeepDive($vocabularyWord);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if ($data['ai_mnemonic'] !== '' || $data['ai_nuance_note'] !== '') {
+            $vocabularyWord->update([
+                'ai_mnemonic' => $data['ai_mnemonic'] ?: $vocabularyWord->ai_mnemonic,
+                'ai_nuance_note' => $data['ai_nuance_note'] ?: $vocabularyWord->ai_nuance_note,
+            ]);
+        }
+
+        return response()->json($data);
+    }
+
+    public function coachSentence(Request $request, VocabularyWord $vocabularyWord, GeminiModuleCoachService $coach)
+    {
+        abort_unless($vocabularyWord->is_active && ($vocabularyWord->user_id === null || $vocabularyWord->user_id === $request->user()->id), 404);
+
+        $validated = $request->validate([
+            'sentence' => ['required', 'string', 'min:6', 'max:320'],
+        ]);
+
+        try {
+            return response()->json(
+                $coach->vocabularySentenceCoach($vocabularyWord->word, $vocabularyWord->meaning, $validated['sentence'])
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 
     /** Words from the student's last few AI quizzes and their own saved words — so a new quiz brings new words. */

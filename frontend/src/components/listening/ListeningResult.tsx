@@ -1,10 +1,25 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, ChevronRight, Lock, Medal, RotateCcw, Trophy, Volume2, XCircle } from "lucide-react";
+import {
+  ArrowRight,
+  BrainCircuit,
+  CheckCircle2,
+  ChevronRight,
+  Loader2,
+  Lock,
+  Medal,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  Volume2,
+  XCircle,
+} from "lucide-react";
 import { ReadinessRing } from "@/components/dashboard/student/ReadinessRing";
+import { HpCard, hpBtn } from "@/components/portal/kit";
+import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { SkillBars } from "./SkillBars";
 import { TranscriptReview } from "./TranscriptReview";
@@ -18,12 +33,12 @@ import {
   type ListeningQuestionResult,
   type ListeningSkillRow,
   type ListeningSubmitResponse,
+  type ListeningTakeawaysResult,
   type SpeakingWordResult,
 } from "@/types/learningCentre";
 
 const OPTION_LETTERS = ["A", "B", "C", "D"];
 
-/** The sentence as it was spoken, each word coloured by how the student's version compared. */
 function WordDiff({ words }: { words: SpeakingWordResult[] }) {
   return (
     <p className="text-sm leading-relaxed">
@@ -52,7 +67,7 @@ function HearButton({ label, onClick, disabled }: { label: string; onClick: () =
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex shrink-0 items-center gap-1 rounded-control border border-sky-500/25 bg-sky-500/10 px-2 py-1 text-2xs font-bold text-sky-500 transition-colors hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-500/25 bg-sky-500/10 px-2.5 py-1 text-2xs font-bold text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
       {label}
@@ -76,6 +91,10 @@ export function ListeningResult({
   const questionResults = (isDictation ? [] : response.results) as ListeningQuestionResult[];
   const dictationResults = (isDictation ? response.results : []) as ListeningDictationResult[];
 
+  const [takeaways, setTakeaways] = useState<ListeningTakeawaysResult | null>(null);
+  const [loadingTakeaways, setLoadingTakeaways] = useState(false);
+  const [takeawaysError, setTakeawaysError] = useState<string | null>(null);
+
   const skillRows = useMemo<ListeningSkillRow[]>(
     () =>
       breakdown.map((b) => ({
@@ -88,7 +107,6 @@ export function ListeningResult({
     [breakdown]
   );
 
-  // sentence index -> question numbers whose answer lives there (for the transcript highlights)
   const evidence = useMemo(() => {
     const map = new Map<number, number[]>();
     questionResults.forEach((r, i) => {
@@ -99,10 +117,24 @@ export function ListeningResult({
 
   const missed = questionResults.filter((r) => !r.is_correct).length;
 
+  const fetchTakeaways = async () => {
+    if (loadingTakeaways) return;
+    setLoadingTakeaways(true);
+    setTakeawaysError(null);
+    try {
+      const res = await api.post<ListeningTakeawaysResult>(`/learning-centre/listening/lessons/${lesson.id}/takeaways`, {});
+      setTakeaways(res);
+    } catch (err) {
+      setTakeawaysError(err instanceof ApiError ? err.message : "Could not generate AI takeaways right now.");
+    } finally {
+      setLoadingTakeaways(false);
+    }
+  };
+
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       {/* Score */}
-      <section className="rounded-panel border border-border-subtle bg-surface p-5 shadow-card sm:p-6">
+      <HpCard featured className="p-5 sm:p-6">
         <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
           <ReadinessRing value={attempt.score} label={attempt.passed ? "Passed" : "Keep going"} />
           <div className="flex-1 space-y-2">
@@ -155,7 +187,72 @@ export function ListeningResult({
             <SkillBars skills={skillRows} />
           </div>
         )}
-      </section>
+      </HpCard>
+
+      {/* Gemini AI Takeaways & Key Phrases */}
+      <HpCard className="p-5 space-y-3">
+        {!takeaways ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Sparkles className="h-5 w-5 text-accent-primary shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-extrabold text-primary">Gemini AI Debrief &amp; Key Phrases</h3>
+                <p className="text-xs text-text-secondary">Extract the key spoken takeaways, useful idioms/phrases, and signal words from this audio.</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" onClick={fetchTakeaways} disabled={loadingTakeaways} className={hpBtn("primary", "sm")}>
+                {loadingTakeaways ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {loadingTakeaways ? "Analyzing…" : "Extract Takeaways"}
+              </button>
+              <Link
+                href={`/dashboard/learning-centre/studio?template=flashcard-quiz-forge&contextType=listening&contextId=${lesson.id}`}
+                className={hpBtn("soft", "sm")}
+              >
+                <BrainCircuit className="h-3.5 w-3.5" />
+                Build Study Pack
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-2xs font-extrabold uppercase tracking-wider text-accent-primary">
+                <Sparkles className="h-3.5 w-3.5" />
+                Gemini Listening Debrief
+              </span>
+              <Link
+                href={`/dashboard/learning-centre/studio?template=flashcard-quiz-forge&contextType=listening&contextId=${lesson.id}`}
+                className="text-2xs font-bold text-accent-primary hover:underline"
+              >
+                Forge flashcards from transcript →
+              </Link>
+            </div>
+            <ul className="space-y-1.5">
+              {takeaways.takeaways.map((t, i) => (
+                <li key={i} className="flex items-start gap-2 text-xs font-medium text-primary">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ul>
+            {takeaways.key_phrases.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {takeaways.key_phrases.map((kp, i) => (
+                  <div key={i} className="rounded-xl border border-border-subtle bg-elevated/70 p-3 space-y-1">
+                    <p className="text-xs font-extrabold text-primary">&ldquo;{kp.phrase}&rdquo;</p>
+                    <p className="text-2xs text-text-secondary">{kp.meaning}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="rounded-xl bg-sky-500/10 border border-sky-500/20 px-3 py-2 text-2xs font-semibold text-sky-700 dark:text-sky-300">
+              Pro Tip: {takeaways.listening_tip}
+            </p>
+          </motion.div>
+        )}
+        {takeawaysError && <p className="text-2xs font-semibold text-status-danger">{takeawaysError}</p>}
+      </HpCard>
 
       {/* Multiple choice review */}
       {!isDictation && (
@@ -165,7 +262,7 @@ export function ListeningResult({
             <div
               key={i}
               className={cn(
-                "space-y-2 rounded-panel border p-4 text-xs",
+                "space-y-2 rounded-2xl border p-4 text-xs",
                 r.is_correct ? "border-status-success/20 bg-status-success/5" : "border-status-danger/20 bg-status-danger/5"
               )}
             >
@@ -230,7 +327,7 @@ export function ListeningResult({
           {dictationResults.map((d) => (
             <div
               key={d.index}
-              className={cn("space-y-2 rounded-panel border p-4", d.is_correct ? "border-status-success/20 bg-status-success/5" : "border-status-danger/20 bg-status-danger/5")}
+              className={cn("space-y-2 rounded-2xl border p-4", d.is_correct ? "border-status-success/20 bg-status-success/5" : "border-status-danger/20 bg-status-danger/5")}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-2">
@@ -255,7 +352,7 @@ export function ListeningResult({
       )}
 
       {/* What next */}
-      <section className="space-y-3 rounded-panel border border-accent-primary/25 bg-accent-primary/[0.04] p-5">
+      <HpCard className="space-y-3 border-accent-primary/25 bg-accent-primary/[0.04] p-5">
         {next && (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
@@ -263,36 +360,23 @@ export function ListeningResult({
               <p className="mt-0.5 truncate text-sm font-bold text-primary">{next.title}</p>
               <p className="text-xs text-text-secondary">{next.reason}</p>
             </div>
-            <Link
-              href={`/dashboard/learning-centre/listening/session?lessonId=${next.lesson_id}`}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent-primary px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-accent-primary-hover"
-            >
+            <Link href={`/dashboard/learning-centre/listening/session?lessonId=${next.lesson_id}`} className={hpBtn("primary", "md", "shrink-0")}>
               Start next lesson
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={onRetry}
-            className={cn(
-              "flex flex-1 items-center justify-center gap-1.5 rounded-control py-2.5 text-xs font-bold transition-colors",
-              !attempt.passed && !next ? "bg-accent-primary text-white hover:bg-accent-primary-hover" : "border border-border-subtle bg-elevated text-primary hover:border-accent-primary/40"
-            )}
-          >
+          <button type="button" onClick={onRetry} className={hpBtn(!attempt.passed && !next ? "primary" : "secondary", "md", "flex-1")}>
             <RotateCcw className="h-3.5 w-3.5" />
             {attempt.passed ? "Try for a better score" : "Try this lesson again"}
           </button>
-          <Link
-            href="/dashboard/learning-centre/listening"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-control border border-border-subtle bg-elevated py-2.5 text-xs font-bold text-primary transition-colors hover:border-accent-primary/40"
-          >
+          <Link href="/dashboard/learning-centre/listening" className={hpBtn("secondary", "md", "flex-1")}>
             All lessons
             <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-      </section>
+      </HpCard>
     </motion.div>
   );
 }

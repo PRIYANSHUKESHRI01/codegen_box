@@ -1,390 +1,1565 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useEffect, useId, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  type LucideIcon,
   ArrowRight,
+  Award,
   BarChart3,
-  BookOpenCheck,
-  Brain,
+  BookOpen,
   Briefcase,
   Building2,
   Calculator,
+  CheckCircle2,
   Code2,
   Cpu,
   FileSpreadsheet,
-  Gauge,
+  Flame,
   GraduationCap,
   Landmark,
-  LockOpen,
+  Lock,
   Mic,
   ShieldCheck,
   SlidersHorizontal,
-  Swords,
+  Terminal,
   Trophy,
+  Users,
 } from "lucide-react";
-import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
-import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
-import { SpotlightCard } from "@/components/ui/SpotlightCard";
-import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
-import { TONES, type Tone } from "@/components/ui/tones";
+import { Container } from "@/components/layout/Container";
 import { Reveal } from "@/components/landing/Reveal";
-import { cn } from "@/lib/utils";
+import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
+import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { landingFacts, useLandingData } from "@/lib/useLandingData";
 import type { LandingDepartment, LandingDepth } from "@/types/landing";
 
 type Audience = "colleges" | "students";
-type Icon = LucideIcon;
 
-interface Point {
-  icon: Icon;
-  title: string;
-  body: string;
-}
+type Icon = typeof Cpu;
 
-const TABS: { id: Audience; label: string; short: string; icon: Icon }[] = [
-  { id: "colleges", label: "For placement cells", short: "Placement cells", icon: Building2 },
-  { id: "students", label: "For students", short: "Students", icon: GraduationCap },
-];
+export const DEPARTMENT_ICONS: Record<string, Icon> = {
+  cpu: Cpu,
+  briefcase: Briefcase,
+  calculator: Calculator,
+  landmark: Landmark,
+};
 
-const COLLEGE_POINTS: Point[] = [
-  { icon: FileSpreadsheet, title: "Onboard a batch in minutes", body: "Upload one CSV and every student gets a login by email, automatically." },
-  { icon: SlidersHorizontal, title: "Drives with real eligibility", body: "Map recruiters and set CGPA, backlog and branch rules for each drive." },
-  { icon: ShieldCheck, title: "Proctored, defensible scores", body: "Fullscreen, tab-switch detection and automatic lockouts on every mock." },
-  { icon: BarChart3, title: "Readiness, by branch and year", body: "One score per student, rolled up for your cell and exportable as a report." },
-];
-
-export const DEPARTMENT_ICONS: Record<string, Icon> = { cpu: Cpu, briefcase: Briefcase, calculator: Calculator, landmark: Landmark };
-
-/** Only shown when the backend cannot be reached at all: the four departments the platform ships with, in plain words. */
 export const FALLBACK_DEPARTMENTS: LandingDepartment[] = [
-  { code: "engineering", name: "Engineering & Technology", short: "Engineering", description: "CSE, IT, ECE, EEE, Mechanical, Civil and more.", accent: "indigo", icon: "cpu", disciplines: 0 },
-  { code: "management", name: "Management", short: "Management", description: "BBA, MBA and allied programmes.", accent: "violet", icon: "briefcase", disciplines: 0 },
-  { code: "commerce", name: "Commerce", short: "Commerce", description: "B.Com, M.Com and accounting programmes.", accent: "emerald", icon: "calculator", disciplines: 0 },
-  { code: "arts", name: "Arts & Humanities", short: "Arts & Humanities", description: "Humanities and social-science programmes.", accent: "rose", icon: "landmark", disciplines: 0 },
+  {
+    code: "engineering",
+    name: "Engineering & Technology",
+    short: "Engineering",
+    description: "CSE, IT, ECE, EEE, Mechanical, Civil and more.",
+    accent: "indigo",
+    icon: "cpu",
+    disciplines: 0,
+  },
+  {
+    code: "management",
+    name: "Management",
+    short: "Management",
+    description: "BBA, MBA and allied programmes.",
+    accent: "violet",
+    icon: "briefcase",
+    disciplines: 0,
+  },
+  {
+    code: "commerce",
+    name: "Commerce",
+    short: "Commerce",
+    description: "B.Com, M.Com and accounting programmes.",
+    accent: "emerald",
+    icon: "calculator",
+    disciplines: 0,
+  },
+  {
+    code: "arts",
+    name: "Arts & Humanities",
+    short: "Arts & Humanities",
+    description: "Humanities and social-science programmes.",
+    accent: "rose",
+    icon: "landmark",
+    disciplines: 0,
+  },
 ];
 
-export const toneOf = (accent: string): Tone => (accent in TONES ? (accent as Tone) : "indigo");
+type Tone = "indigo" | "violet" | "emerald" | "rose";
 
-/**
- * "Two doors" in one block, instead of four sections: the placement cell's story and the student's, switched by a tab. Each side is the
- * same shape (a promise, four short points, one call to action) with a visual built from real backend numbers: the departments a campus
- * can run on one side, and what a student gets to practise on the other.
- *
- * The tabs are real anchors for #colleges and #students, so a link from another page (or the footer) opens the right side.
- */
+const TONES: Record<
+  Tone,
+  {
+    iconGrad: string;
+    iconSoft: string;
+    cardActive: string;
+    cardHover: string;
+    pill: string;
+    bar: string;
+    dot: string;
+  }
+> = {
+  indigo: {
+    iconGrad:
+      "bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-sm shadow-indigo-500/25",
+    iconSoft: "bg-indigo-50 border-indigo-200/80 text-indigo-600",
+    cardActive:
+      "border-indigo-300/90 bg-gradient-to-br from-indigo-50/75 via-white to-blue-50/40 shadow-[0_12px_28px_-16px_rgba(79,70,229,0.35)]",
+    cardHover: "hover:border-indigo-200 hover:bg-indigo-50/30",
+    pill: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+    bar: "bg-gradient-to-r from-indigo-500 to-blue-500",
+    dot: "bg-indigo-500",
+  },
+  violet: {
+    iconGrad:
+      "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm shadow-violet-500/25",
+    iconSoft: "bg-violet-50 border-violet-200/80 text-violet-600",
+    cardActive:
+      "border-violet-300/90 bg-gradient-to-br from-violet-50/75 via-white to-purple-50/40 shadow-[0_12px_28px_-16px_rgba(124,58,237,0.35)]",
+    cardHover: "hover:border-violet-200 hover:bg-violet-50/30",
+    pill: "bg-violet-50 text-violet-700 border-violet-200/80",
+    bar: "bg-gradient-to-r from-violet-500 to-purple-500",
+    dot: "bg-violet-500",
+  },
+  emerald: {
+    iconGrad:
+      "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25",
+    iconSoft: "bg-emerald-50 border-emerald-200/80 text-emerald-600",
+    cardActive:
+      "border-emerald-300/90 bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/40 shadow-[0_12px_28px_-16px_rgba(16,185,129,0.35)]",
+    cardHover: "hover:border-emerald-200 hover:bg-emerald-50/30",
+    pill: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+    bar: "bg-gradient-to-r from-emerald-500 to-teal-500",
+    dot: "bg-emerald-500",
+  },
+  rose: {
+    iconGrad:
+      "bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm shadow-rose-500/25",
+    iconSoft: "bg-rose-50 border-rose-200/80 text-rose-600",
+    cardActive:
+      "border-rose-300/90 bg-gradient-to-br from-rose-50/75 via-white to-pink-50/40 shadow-[0_12px_28px_-16px_rgba(244,63,94,0.35)]",
+    cardHover: "hover:border-rose-200 hover:bg-rose-50/30",
+    pill: "bg-rose-50 text-rose-700 border-rose-200/80",
+    bar: "bg-gradient-to-r from-rose-500 to-pink-500",
+    dot: "bg-rose-500",
+  },
+};
+
+export const toneOf = (accent: string): Tone =>
+  accent in TONES ? (accent as Tone) : "indigo";
+
+const STEP_ACCENTS = [
+  {
+    activeIcon:
+      "bg-gradient-to-br from-indigo-600 to-blue-600 text-white border-transparent shadow-md shadow-indigo-500/25",
+    idleIcon: "bg-indigo-50 border-indigo-200/70 text-indigo-600",
+    activeCard:
+      "border-indigo-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(79,70,229,0.28)]",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200/70",
+    stepText: "text-indigo-600",
+  },
+  {
+    activeIcon:
+      "bg-gradient-to-br from-violet-600 to-purple-600 text-white border-transparent shadow-md shadow-violet-500/25",
+    idleIcon: "bg-violet-50 border-violet-200/70 text-violet-600",
+    activeCard:
+      "border-violet-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(124,58,237,0.28)]",
+    badge: "bg-violet-50 text-violet-700 border-violet-200/70",
+    stepText: "text-violet-600",
+  },
+  {
+    activeIcon:
+      "bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-transparent shadow-md shadow-emerald-500/25",
+    idleIcon: "bg-emerald-50 border-emerald-200/70 text-emerald-600",
+    activeCard:
+      "border-emerald-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(16,185,129,0.28)]",
+    badge: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+    stepText: "text-emerald-600",
+  },
+  {
+    activeIcon:
+      "bg-gradient-to-br from-amber-500 to-orange-600 text-white border-transparent shadow-md shadow-amber-500/25",
+    idleIcon: "bg-amber-50 border-amber-200/70 text-amber-600",
+    activeCard:
+      "border-amber-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(245,158,11,0.28)]",
+    badge: "bg-amber-50 text-amber-700 border-amber-200/70",
+    stepText: "text-amber-600",
+  },
+] as const;
+
+const TPO_POINTS = [
+  {
+    step: "01",
+    id: "batch",
+    route: "tpo.aptrun.in / batch-onboarding",
+    badge: "CSV Auto-Sync",
+    title: "Onboard a batch in minutes",
+    body: "Upload one CSV and every student gets a login by email, automatically.",
+    icon: FileSpreadsheet,
+  },
+  {
+    step: "02",
+    id: "eligibility",
+    route: "tpo.aptrun.in / drive-eligibility",
+    badge: "Rule Engine",
+    title: "Drives with real eligibility",
+    body: "Map recruiters and set CGPA, backlog and branch rules for each drive.",
+    icon: SlidersHorizontal,
+  },
+  {
+    step: "03",
+    id: "proctor",
+    route: "tpo.aptrun.in / proctor-guard",
+    badge: "3-Strike Lock",
+    title: "Proctored, defensible scores",
+    body: "Fullscreen, tab-switch detection and automatic lockouts on every mock.",
+    icon: ShieldCheck,
+  },
+  {
+    step: "04",
+    id: "readiness",
+    route: "tpo.aptrun.in / readiness-matrix",
+    badge: "Exportable",
+    title: "Readiness, by branch and year",
+    body: "One score per student, rolled up for your cell and exportable as a report.",
+    icon: BarChart3,
+  },
+] as const;
+
+const STUDENT_POINTS = [
+  {
+    step: "01",
+    id: "centre",
+    route: "app.aptrun.in / learning-centre",
+    badge: "Guided Track",
+    title: "A personal learning centre",
+    body: "DSA, aptitude, core subjects and AI voice mocks — mapped to your branch.",
+    icon: BookOpen,
+  },
+  {
+    step: "02",
+    id: "score",
+    route: "app.aptrun.in / readiness-index",
+    badge: "Live Benchmark",
+    title: "One readiness score",
+    body: "Updated after every quiz, coding problem and mock interview you finish.",
+    icon: Flame,
+  },
+  {
+    step: "03",
+    id: "vault",
+    route: "app.aptrun.in / mellow-vault",
+    badge: "Daily 9:30 PM",
+    title: "Something to play for",
+    body: "Daily 15-minute challenges that unlock weekly drops in the Mellow Vault.",
+    icon: Trophy,
+  },
+  {
+    step: "04",
+    id: "employers",
+    route: "app.aptrun.in / skill-passport",
+    badge: "Verified",
+    title: "A path to employers",
+    body: "Consistent performers are surfaced to recruiters directly through your cell.",
+    icon: Award,
+  },
+] as const;
+
+const ELIGIBILITY_RULES = [
+  { id: "cgpa", label: "CGPA ≥ 7.0", reduction: 54 },
+  { id: "backlogs", label: "0 Active Backlogs", reduction: 32 },
+  { id: "attendance", label: "Readiness ≥ 65%", reduction: 26 },
+] as const;
+
 export function AudienceShowcase() {
-  const reduce = useReducedMotion();
-  const [tab, setTab] = useState<Audience>("colleges");
+  const [audience, setAudience] = useState<Audience>("colleges");
   const [demoOpen, setDemoOpen] = useState(false);
+  const [activeTpo, setActiveTpo] = useState(0);
+  const [activeStudent, setActiveStudent] = useState(0);
+  const [selectedDept, setSelectedDept] = useState<string>("engineering");
+  const [activeRules, setActiveRules] = useState<Record<string, boolean>>({
+    cgpa: true,
+    backlogs: true,
+    attendance: false,
+  });
 
-  // Open the side a link asks for: /#students lands on the students' tab, and so does a hash change on the page.
+  const baseId = useId();
+  const { data } = useLandingData();
+  const facts = landingFacts(data);
+  const departments =
+    data?.departments && data.departments.length > 0
+      ? data.departments
+      : FALLBACK_DEPARTMENTS;
+
+  const totalDepartments = data?.stats?.depth?.departments ?? departments.length;
+  const totalBranches =
+    data?.stats?.depth?.branches ??
+    departments.reduce(
+      (sum: number, d: LandingDepartment) => sum + (d.disciplines ?? 0),
+      0
+    );
+
+  // Sync with /#colleges or /#students hash links from nav/footer.
   useEffect(() => {
-    const fromHash = () => {
-      const h = window.location.hash.replace("#", "");
-      if (h === "students" || h === "colleges") setTab(h);
+    const syncHash = () => {
+      const h = window.location.hash;
+      if (h === "#students") setAudience("students");
+      else if (h === "#colleges") setAudience("colleges");
     };
-    fromHash();
-    window.addEventListener("hashchange", fromHash);
-    return () => window.removeEventListener("hashchange", fromHash);
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
   }, []);
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
-    e.preventDefault();
-    const next: Audience = e.key === "ArrowLeft" || e.key === "Home" ? "colleges" : "students";
-    setTab(next);
-    document.getElementById(next)?.focus();
+  const switchTab = (next: Audience) => {
+    setAudience(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.hash = next;
+      window.history.replaceState(null, "", url.toString());
+    }
   };
 
+  const onTabKeyDown = (e: React.KeyboardEvent, current: Audience) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      switchTab(current === "colleges" ? "students" : "colleges");
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      switchTab("colleges");
+    } else if (e.key === "End") {
+      e.preventDefault();
+      switchTab("students");
+    }
+  };
+
+  const toggleRule = (id: string) => {
+    setActiveRules((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const totalCohort = 420;
+  const eligibleCount = ELIGIBILITY_RULES.reduce(
+    (acc, rule) => (activeRules[rule.id] ? acc - rule.reduction : acc),
+    totalCohort
+  );
+  const activeTpoPoint = TPO_POINTS[activeTpo];
+  const activeStudentPoint = STUDENT_POINTS[activeStudent];
+
   return (
-    <section id="platform" aria-labelledby="platform-heading" className="scroll-mt-16 py-16 sm:py-24">
-      <Container size="xl">
-        <Reveal className="mx-auto mb-10 max-w-3xl text-center sm:mb-12">
-          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-accent-primary/25 bg-accent-primary/10 px-3 py-1 text-2xs font-mono font-bold uppercase tracking-wider text-accent-primary">
-            The platform
-          </span>
-          <h2 id="platform-heading" className="text-balance text-[1.75rem] font-bold leading-[1.12] tracking-[-0.03em] text-primary sm:text-4xl lg:text-[2.6rem]">
-            One platform for your campus{" "}
-            <span className="bg-gradient-to-r from-accent-primary via-indigo-400 to-accent-secondary bg-clip-text text-transparent">and every student in it</span>
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-balance text-base font-medium leading-relaxed text-text-secondary sm:text-[1.0625rem]">
-            Your placement cell runs the season. Each student gets a personal learning centre, weekly rewards and a way to be found by employers.
-          </p>
+    <section
+      id="platform"
+      aria-labelledby="audience-heading"
+      className="relative overflow-hidden border-t border-slate-200/60 bg-gradient-to-b from-white via-slate-50/50 to-white pt-12 pb-20 sm:pt-14 sm:pb-24"
+    >
+      {/* Invisible scroll targets for /#colleges and /#students links */}
+      <span id="colleges" className="sr-only" aria-hidden="true" />
+      <span id="students" className="sr-only" aria-hidden="true" />
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-6 h-80 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.08),transparent_70%)]"
+      />
+
+      <Container className="relative">
+        <Reveal>
+          <div className="mx-auto max-w-2xl text-center">
+            <h2
+              id="audience-heading"
+              className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[42px] lg:leading-[1.12]"
+            >
+              One platform for your campus
+              <span className="block bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 bg-clip-text text-transparent">
+                and every student in it
+              </span>
+            </h2>
+            <p className="mx-auto mt-3.5 max-w-xl text-base leading-relaxed text-slate-600">
+              Your placement cell runs the season. Each student gets a personal
+              learning centre, weekly rewards and a way to be found by
+              employers.
+            </p>
+
+            {/* Animated Segmented Audience Switcher */}
+            <div className="mt-7 inline-flex rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_10px_32px_-14px_rgba(15,23,42,0.16)] backdrop-blur-sm">
+              <div
+                role="tablist"
+                aria-label="Choose your view"
+                className="flex flex-wrap items-center gap-1"
+              >
+                {(
+                  [
+                    {
+                      id: "colleges",
+                      label: "For placement cells",
+                      icon: Building2,
+                    },
+                    {
+                      id: "students",
+                      label: "For students",
+                      icon: GraduationCap,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = audience === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`${baseId}-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls="audience-panel"
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => switchTab(tab.id)}
+                      onKeyDown={(e) => onTabKeyDown(e, tab.id)}
+                      className={`relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        active
+                          ? "text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId={`${baseId}-audience-pill`}
+                          transition={{
+                            type: "spring",
+                            stiffness: 420,
+                            damping: 32,
+                          }}
+                          className={`absolute inset-0 rounded-xl shadow-md ${
+                            tab.id === "students"
+                              ? "bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 shadow-emerald-600/25"
+                              : "bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 shadow-indigo-600/25"
+                          }`}
+                        />
+                      )}
+                      <Icon className="relative z-10 h-4 w-4" />
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </Reveal>
 
-        <div className="mb-8 flex justify-center sm:mb-10">
-          <div role="tablist" aria-label="Choose your side" className="relative grid w-full max-w-md grid-cols-2 rounded-2xl border border-border-strong bg-surface p-1 shadow-subtle">
-            {TABS.map(({ id, label, short, icon: TabIcon }) => {
-              const selected = tab === id;
-              return (
-                <button
-                  key={id}
-                  id={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls="audience-panel"
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setTab(id)}
-                  onKeyDown={onKeyDown}
-                  className={cn(
-                    "relative z-10 flex scroll-mt-28 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
-                    selected ? "text-white" : "text-text-secondary hover:text-primary"
-                  )}
-                >
-                  {selected && (
-                    <motion.span
-                      layoutId="audience-pill"
-                      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-r from-accent-primary to-indigo-500 shadow-[0_10px_24px_-10px_rgb(var(--accent-primary-rgb)/0.8)]"
-                    />
-                  )}
-                  <TabIcon className="h-4 w-4" aria-hidden="true" />
-                  <span className="truncate sm:hidden">{short}</span>
-                  <span className="hidden truncate sm:inline">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Active Panel with Smooth Motion Transition */}
+        <div
+          id="audience-panel"
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-${audience}`}
+          className="mt-12"
+        >
+          <AnimatePresence initial={false}>
+            {audience === "colleges" ? (
+              <motion.div
+                key="panel-colleges"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10"
+              >
+                {/* Left Column: Interactive TPO Workflow Selector */}
+                <div className="lg:col-span-5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-indigo-700">
+                    Built for the TPO
+                  </span>
+                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                    Run the whole placement season from one dashboard
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+                    Everything a TPO manages, from the first recruiter to the
+                    last offer letter — click a workflow to inspect it live.
+                  </p>
 
-        <div id="audience-panel" role="tabpanel" aria-labelledby={tab}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={tab}
-              initial={reduce ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.28, ease: "easeOut" }}
-            >
-              {tab === "colleges" ? <CollegePanel onDemo={() => setDemoOpen(true)} /> : <StudentPanel />}
-            </motion.div>
+                  <ul className="mt-6 space-y-2.5">
+                    {TPO_POINTS.map((p, idx) => {
+                      const Icon = p.icon;
+                      const isActive = activeTpo === idx;
+                      const accent = STEP_ACCENTS[idx];
+                      return (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTpo(idx)}
+                            onMouseEnter={() => setActiveTpo(idx)}
+                            aria-pressed={isActive}
+                            className={`group relative flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
+                              isActive
+                                ? accent.activeCard
+                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75"
+                            }`}
+                          >
+                            {isActive && (
+                              <motion.span
+                                layoutId={`${baseId}-tpo-indicator`}
+                                transition={{
+                                  type: "spring",
+                                  stiffness: 420,
+                                  damping: 34,
+                                }}
+                                className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-indigo-600 to-violet-600"
+                              />
+                            )}
+                            <div
+                              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 ${
+                                isActive
+                                  ? `${accent.activeIcon} scale-[1.04]`
+                                  : `${accent.idleIcon} group-hover:scale-[1.03]`
+                              }`}
+                            >
+                              <Icon className="h-[18px] w-[18px]" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-2">
+                                  <span
+                                    className={`font-mono text-[10px] font-bold ${
+                                      isActive
+                                        ? accent.stepText
+                                        : "text-slate-400"
+                                    }`}
+                                  >
+                                    {p.step}
+                                  </span>
+                                  <span className="text-sm font-semibold text-slate-900">
+                                    {p.title}
+                                  </span>
+                                </span>
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                    isActive
+                                      ? accent.badge
+                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500"
+                                  }`}
+                                >
+                                  {p.badge}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                                {p.body}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="mt-7 flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={() => setDemoOpen(true)}
+                      rightIcon={
+                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      }
+                      className="group rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-indigo-600/30"
+                    >
+                      Book a demo
+                    </Button>
+                    <ButtonLink
+                      href="/colleges"
+                      variant="secondary"
+                      size="lg"
+                      rightIcon={
+                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-indigo-600" />
+                      }
+                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-indigo-200 hover:bg-indigo-50/40 hover:text-indigo-700"
+                    >
+                      Explore for colleges
+                    </ButtonLink>
+                  </div>
+                </div>
+
+                {/* Right Column: Gradient-Bordered Interactive TPO Command Console */}
+                <div className="lg:col-span-7">
+                  <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/80 via-slate-200/75 to-violet-200/80 p-[1px] shadow-[0_26px_72px_-24px_rgba(79,70,229,0.22)]">
+                    <div className="overflow-hidden rounded-[28px] bg-white">
+                      {/* Console Top Chrome */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-indigo-50/35 to-slate-50/90 px-5 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex items-center gap-1.5"
+                            aria-hidden="true"
+                          >
+                            <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                          </span>
+                          <span className="ml-1 rounded-lg border border-slate-200/90 bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 shadow-2xs">
+                            {activeTpoPoint.route}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="hidden items-center gap-1 rounded-lg border border-slate-200/80 bg-white p-0.5 sm:inline-flex">
+                            {TPO_POINTS.map((pt, idx) => (
+                              <button
+                                key={pt.id}
+                                type="button"
+                                onClick={() => setActiveTpo(idx)}
+                                aria-label={`Step ${pt.step}`}
+                                className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                                  activeTpo === idx
+                                    ? "bg-indigo-600 text-white"
+                                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                                }`}
+                              >
+                                {pt.step}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            {activeTpoPoint.badge}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Animated Interactive Module Viewport — fixed desktop height across all 4 tabs */}
+                      <div className="p-5 sm:p-6">
+                        <div className="sm:h-[268px] sm:flex sm:flex-col sm:justify-center">
+                        <motion.div
+                          key={`tpo-view-${activeTpo}`}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.24,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                        >
+                          {activeTpo === 0 && (
+                            <div className="space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/85 via-blue-50/60 to-violet-50/60 p-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-sm shadow-indigo-500/30">
+                                    <FileSpreadsheet className="h-5 w-5" />
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-900">
+                                      2026_final_year_cohort.csv
+                                    </p>
+                                    <p className="text-xs text-slate-600">
+                                      Auto-mapped · Roll No, Branch, CGPA, Email
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                  0 duplicates · Ready
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                                {[
+                                  {
+                                    branch: "CSE & IT",
+                                    count: "184",
+                                    state: "Invited",
+                                    box: "border-indigo-200/75 bg-gradient-to-br from-indigo-50/65 to-white",
+                                    text: "text-indigo-700",
+                                  },
+                                  {
+                                    branch: "ECE / EEE",
+                                    count: "128",
+                                    state: "Invited",
+                                    box: "border-violet-200/75 bg-gradient-to-br from-violet-50/65 to-white",
+                                    text: "text-violet-700",
+                                  },
+                                  {
+                                    branch: "MBA / BBA",
+                                    count: "96",
+                                    state: "Invited",
+                                    box: "border-emerald-200/75 bg-gradient-to-br from-emerald-50/65 to-white",
+                                    text: "text-emerald-700",
+                                  },
+                                  {
+                                    branch: "B.Com",
+                                    count: "112",
+                                    state: "Queued",
+                                    box: "border-amber-200/75 bg-gradient-to-br from-amber-50/65 to-white",
+                                    text: "text-amber-700",
+                                  },
+                                ].map((row) => (
+                                  <div
+                                    key={row.branch}
+                                    className={`rounded-xl border p-3 ${row.box}`}
+                                  >
+                                    <p className="text-[11px] font-semibold text-slate-500">
+                                      {row.branch}
+                                    </p>
+                                    <p className="mt-1 font-mono text-lg font-bold text-slate-900">
+                                      {row.count}
+                                    </p>
+                                    <span
+                                      className={`mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold ${row.text}`}
+                                    >
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      {row.state}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                                <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                                  <span>Credential dispatch progress</span>
+                                  <span className="font-mono font-semibold text-indigo-700">
+                                    520 / 520 logins issued
+                                  </span>
+                                </div>
+                                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                                  <motion.div
+                                    initial={{ width: "35%" }}
+                                    animate={{ width: "100%" }}
+                                    transition={{
+                                      duration: 0.7,
+                                      ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                    className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {activeTpo === 1 && (
+                            <div className="space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-violet-600">
+                                    Interactive Eligibility Builder
+                                  </p>
+                                  <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                                    Toggle drive filters to preview eligible
+                                    shortlist
+                                  </p>
+                                </div>
+                                <div className="rounded-xl border border-violet-200/90 bg-gradient-to-br from-violet-50 to-indigo-50/70 px-3.5 py-2 text-right shadow-2xs">
+                                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                                    Eligible Cohort
+                                  </span>
+                                  <span className="font-mono text-lg font-bold text-slate-900">
+                                    {eligibleCount}
+                                    <span className="text-xs font-normal text-slate-500">
+                                      {" "}
+                                      / {totalCohort}
+                                    </span>
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap gap-2">
+                                {ELIGIBILITY_RULES.map((rule) => {
+                                  const on = !!activeRules[rule.id];
+                                  return (
+                                    <button
+                                      key={rule.id}
+                                      type="button"
+                                      onClick={() => toggleRule(rule.id)}
+                                      className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all duration-200 ${
+                                        on
+                                          ? "border-transparent bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25"
+                                          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900"
+                                      }`}
+                                    >
+                                      <CheckCircle2
+                                        className={`h-3.5 w-3.5 ${
+                                          on ? "text-white" : "text-slate-300"
+                                        }`}
+                                      />
+                                      {rule.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                {[
+                                  {
+                                    abbr: "CT",
+                                    company: "Campus Tech Drive",
+                                    role: "SDE Intern · 8.5 LPA",
+                                    status: "Auto-notified",
+                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-white",
+                                    avatar:
+                                      "bg-gradient-to-br from-indigo-500 to-blue-600 text-white",
+                                    badge:
+                                      "bg-indigo-100/80 text-indigo-700",
+                                  },
+                                  {
+                                    abbr: "FA",
+                                    company: "FinServe Analytics",
+                                    role: "Analyst · 6.8 LPA",
+                                    status: "Shortlist locked",
+                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 via-white to-white",
+                                    avatar:
+                                      "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
+                                    badge:
+                                      "bg-violet-100/80 text-violet-700",
+                                  },
+                                  {
+                                    abbr: "CS",
+                                    company: "Core Systems",
+                                    role: "GET · 5.5 LPA",
+                                    status: "Round 1 live",
+                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 via-white to-white",
+                                    avatar:
+                                      "bg-gradient-to-br from-emerald-500 to-teal-600 text-white",
+                                    badge:
+                                      "bg-emerald-100/80 text-emerald-700",
+                                  },
+                                ].map((drive) => (
+                                  <div
+                                    key={drive.company}
+                                    className={`rounded-xl border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${drive.card}`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold shadow-2xs ${drive.avatar}`}
+                                      >
+                                        {drive.abbr}
+                                      </span>
+                                      <p className="truncate text-xs font-semibold text-slate-900">
+                                        {drive.company}
+                                      </p>
+                                    </div>
+                                    <p className="mt-2 text-[11px] font-medium text-slate-600">
+                                      {drive.role}
+                                    </p>
+                                    <span
+                                      className={`mt-2 inline-block rounded-md px-2 py-0.5 text-[10px] font-semibold ${drive.badge}`}
+                                    >
+                                      {drive.status}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeTpo === 2 && (
+                            <div className="space-y-4">
+                              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                                {[
+                                  {
+                                    label: "Fullscreen",
+                                    value: "Locked",
+                                    icon: Lock,
+                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 to-white",
+                                    iconBox:
+                                      "bg-emerald-600 text-white",
+                                    pill: "text-emerald-700 bg-emerald-100/70",
+                                  },
+                                  {
+                                    label: "Tab Switches",
+                                    value: "0 / 3",
+                                    icon: ShieldCheck,
+                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 to-white",
+                                    iconBox:
+                                      "bg-indigo-600 text-white",
+                                    pill: "text-indigo-700 bg-indigo-100/70",
+                                  },
+                                  {
+                                    label: "Clipboard",
+                                    value: "Blocked",
+                                    icon: Terminal,
+                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 to-white",
+                                    iconBox:
+                                      "bg-violet-600 text-white",
+                                    pill: "text-violet-700 bg-violet-100/70",
+                                  },
+                                  {
+                                    label: "Invigilation",
+                                    value: "184 Live",
+                                    icon: Users,
+                                    card: "border-sky-200/80 bg-gradient-to-br from-sky-50/60 to-white",
+                                    iconBox: "bg-sky-600 text-white",
+                                    pill: "text-sky-700 bg-sky-100/70",
+                                  },
+                                ].map((item) => {
+                                  const Icon = item.icon;
+                                  return (
+                                    <div
+                                      key={item.label}
+                                      className={`rounded-xl border p-3 ${item.card}`}
+                                    >
+                                      <div className="flex items-center justify-between gap-1">
+                                        <span className="text-[11px] font-medium text-slate-600">
+                                          {item.label}
+                                        </span>
+                                        <span
+                                          className={`flex h-5 w-5 items-center justify-center rounded-md ${item.iconBox}`}
+                                        >
+                                          <Icon className="h-3 w-3" />
+                                        </span>
+                                      </div>
+                                      <span
+                                        className={`mt-2 inline-block rounded-md px-2 py-0.5 font-mono text-xs font-bold ${item.pill}`}
+                                      >
+                                        {item.value}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 font-mono text-[11px] leading-relaxed text-slate-300 shadow-inner">
+                                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2 text-[10px] text-slate-400">
+                                  <span>PROCTOR TELEMETRY STREAM</span>
+                                  <span className="text-emerald-400">
+                                    ● INTEGRITY VERIFIED
+                                  </span>
+                                </div>
+                                <p>
+                                  <span className="text-slate-500">
+                                    10:14:02
+                                  </span>{" "}
+                                  <span className="text-emerald-400">
+                                    [OK]
+                                  </span>{" "}
+                                  Session #CS-409 fullscreen handshake locked
+                                </p>
+                                <p>
+                                  <span className="text-slate-500">
+                                    10:18:45
+                                  </span>{" "}
+                                  <span className="text-amber-400">
+                                    [WARN]
+                                  </span>{" "}
+                                  Focus blur detected on #EC-112 · Strike 1/3
+                                  logged
+                                </p>
+                                <p>
+                                  <span className="text-slate-500">
+                                    10:22:19
+                                  </span>{" "}
+                                  <span className="text-indigo-400">
+                                    [SIGNED]
+                                  </span>{" "}
+                                  Submission SHA-256 score committed for TPO
+                                  export
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          {activeTpo === 3 && (
+                            <div className="space-y-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-600">
+                                    Branch Readiness Matrix
+                                  </p>
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    Live cohort index across departments
+                                  </p>
+                                </div>
+                                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800">
+                                  Export .XLSX / .PDF
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                {departments.map(
+                                  (d: LandingDepartment, i: number) => {
+                                    const tone = TONES[toneOf(d.accent)];
+                                    const pct = [82, 76, 71, 68][i % 4];
+                                    return (
+                                      <div
+                                        key={d.code}
+                                        className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3.5"
+                                      >
+                                        <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                                          <span className="flex items-center gap-2">
+                                            <span
+                                              className={`h-2 w-2 rounded-full ${tone.dot}`}
+                                            />
+                                            {d.short}
+                                          </span>
+                                          <span className="font-mono text-slate-700">
+                                            {pct}% ready
+                                          </span>
+                                        </div>
+                                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                                          <motion.div
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${pct}%` }}
+                                            transition={{
+                                              duration: 0.55,
+                                              delay: i * 0.05,
+                                              ease: [0.22, 1, 0.36, 1],
+                                            }}
+                                            className={`h-full rounded-full ${tone.bar}`}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between rounded-xl border border-amber-200/70 bg-amber-50/45 px-3.5 py-2 text-xs">
+                                <span className="font-medium text-slate-600">
+                                  Weighted campus readiness index
+                                </span>
+                                <span className="font-mono font-bold text-amber-800">
+                                  74.3% · Ready for Day-1 drives
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </motion.div>
+                        </div>
+
+                        {/* Always-visible Department Coverage Dock */}
+                        <div className="mt-5 border-t border-slate-100 pt-5">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <div>
+                              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+                                Every department, one setup
+                              </p>
+                              <p className="mt-0.5 font-display text-base font-bold text-slate-900">
+                                Not just engineering
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-slate-600">
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
+                                {totalDepartments} departments
+                              </span>
+                              {totalBranches > 0 && (
+                                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200/70">
+                                  {totalBranches} branches
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            {departments.map((d: LandingDepartment) => {
+                              const Icon = DEPARTMENT_ICONS[d.icon] ?? Cpu;
+                              const t = TONES[toneOf(d.accent)];
+                              const isSelected = selectedDept === d.code;
+                              return (
+                                <button
+                                  key={d.code}
+                                  type="button"
+                                  onClick={() => setSelectedDept(d.code)}
+                                  className={`group flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
+                                    isSelected
+                                      ? t.cardActive
+                                      : `border-slate-200/80 bg-white ${t.cardHover}`
+                                  }`}
+                                >
+                                  <div
+                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${t.iconGrad}`}
+                                  >
+                                    <Icon className="h-[18px] w-[18px]" />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <h4 className="font-display text-sm font-semibold text-slate-900">
+                                        {d.short}
+                                      </h4>
+                                      {isSelected && (
+                                        <span
+                                          className={`h-2 w-2 shrink-0 rounded-full ${t.dot}`}
+                                        />
+                                      )}
+                                    </div>
+                                    <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500">
+                                      {d.description}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="panel-students"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10"
+              >
+                {/* Left Column: Interactive Student Journey Selector */}
+                <div className="lg:col-span-5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                    Built for students
+                  </span>
+                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                    Practise daily. Compete weekly. Get found.
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+                    No clutter, no guesswork — structured sheets, live AI voice
+                    feedback and weekly challenges.
+                  </p>
+
+                  <ul className="mt-6 space-y-2.5">
+                    {STUDENT_POINTS.map((p, idx) => {
+                      const Icon = p.icon;
+                      const isActive = activeStudent === idx;
+                      const accent = STEP_ACCENTS[idx];
+                      return (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveStudent(idx)}
+                            onMouseEnter={() => setActiveStudent(idx)}
+                            aria-pressed={isActive}
+                            className={`group relative flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
+                              isActive
+                                ? accent.activeCard
+                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75"
+                            }`}
+                          >
+                            {isActive && (
+                              <motion.span
+                                layoutId={`${baseId}-student-indicator`}
+                                transition={{
+                                  type: "spring",
+                                  stiffness: 420,
+                                  damping: 34,
+                                }}
+                                className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-500 to-teal-600"
+                              />
+                            )}
+                            <div
+                              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 ${
+                                isActive
+                                  ? `${accent.activeIcon} scale-[1.04]`
+                                  : `${accent.idleIcon} group-hover:scale-[1.03]`
+                              }`}
+                            >
+                              <Icon className="h-[18px] w-[18px]" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-2">
+                                  <span
+                                    className={`font-mono text-[10px] font-bold ${
+                                      isActive
+                                        ? accent.stepText
+                                        : "text-slate-400"
+                                    }`}
+                                  >
+                                    {p.step}
+                                  </span>
+                                  <span className="text-sm font-semibold text-slate-900">
+                                    {p.title}
+                                  </span>
+                                </span>
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                    isActive
+                                      ? accent.badge
+                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500"
+                                  }`}
+                                >
+                                  {p.badge}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                                {p.body}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="mt-7 flex flex-wrap items-center gap-3">
+                    <ButtonLink
+                      href="/signup"
+                      size="lg"
+                      rightIcon={
+                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      }
+                      className="group rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 shadow-md shadow-emerald-600/20 hover:shadow-lg hover:shadow-emerald-600/30"
+                    >
+                      Create student account
+                    </ButtonLink>
+                    <ButtonLink
+                      href="/mellow-vault"
+                      variant="secondary"
+                      size="lg"
+                      rightIcon={
+                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-emerald-700" />
+                      }
+                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-700"
+                    >
+                      How Mellow Vault works
+                    </ButtonLink>
+                  </div>
+                </div>
+
+                {/* Right Column: Interactive Student Workspace Strip + Live LearningGrid */}
+                <div className="space-y-4 lg:col-span-7">
+                  <div className="rounded-2xl bg-gradient-to-br from-emerald-200/75 via-slate-200/70 to-indigo-200/75 p-[1px] shadow-[0_14px_40px_-20px_rgba(16,185,129,0.20)]">
+                    <div className="overflow-hidden rounded-[15px] bg-white">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-emerald-50/40 to-slate-50/90 px-4 py-2.5">
+                        <span className="font-mono text-[11px] font-medium text-slate-600">
+                          {activeStudentPoint.route}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          {activeStudentPoint.badge}
+                        </span>
+                      </div>
+
+                      <div className="p-4">
+                        <div className="sm:h-[88px] sm:flex sm:flex-col sm:justify-center">
+                        <motion.div
+                          key={`student-view-${activeStudent}`}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.22,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                        >
+                          {activeStudent === 0 && (
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                              {[
+                                {
+                                  label: "DSA Sheet",
+                                  meta: "19 languages",
+                                  box: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 to-white",
+                                  dot: "bg-indigo-500",
+                                },
+                                {
+                                  label: "AI Voice Mock",
+                                  meta: "Live rubric",
+                                  box: "border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-white",
+                                  dot: "bg-violet-500",
+                                },
+                                {
+                                  label: "Core CS",
+                                  meta: "OS · DBMS · CN",
+                                  box: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 to-white",
+                                  dot: "bg-emerald-500",
+                                },
+                                {
+                                  label: "Company Packs",
+                                  meta: "OA -> HR",
+                                  box: "border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white",
+                                  dot: "bg-amber-500",
+                                },
+                              ].map((track) => (
+                                <div
+                                  key={track.label}
+                                  className={`rounded-xl border p-2.5 ${track.box}`}
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`h-1.5 w-1.5 rounded-full ${track.dot}`}
+                                    />
+                                    <p className="text-xs font-semibold text-slate-900">
+                                      {track.label}
+                                    </p>
+                                  </div>
+                                  <p className="mt-1 text-[11px] text-slate-500">
+                                    {track.meta}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {activeStudent === 1 && (
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                              {[
+                                {
+                                  label: "Coding",
+                                  score: "84",
+                                  box: "border-indigo-200/80 bg-indigo-50/50",
+                                },
+                                {
+                                  label: "Aptitude",
+                                  score: "78",
+                                  box: "border-violet-200/80 bg-violet-50/50",
+                                },
+                                {
+                                  label: "Voice AI",
+                                  score: "81",
+                                  box: "border-sky-200/80 bg-sky-50/50",
+                                },
+                                {
+                                  label: "Readiness",
+                                  score: "81/100",
+                                  box: "border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50/70",
+                                },
+                              ].map((m) => (
+                                <div
+                                  key={m.label}
+                                  className={`rounded-xl border p-2.5 ${m.box}`}
+                                >
+                                  <p className="text-[11px] font-medium text-slate-600">
+                                    {m.label}
+                                  </p>
+                                  <p className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                                    {m.score}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {activeStudent === 2 && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-orange-50/40 to-white p-3">
+                              <div>
+                                <p className="text-xs font-semibold text-slate-900">
+                                  Tonight&apos;s Daily Challenge ·{" "}
+                                  {facts.dailyTime}
+                                </p>
+                                <p className="text-[11px] text-slate-600">
+                                  Complete 15-min sprint to advance your Mellow
+                                  Vault streak
+                                </p>
+                              </div>
+                              <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-amber-700 ring-1 ring-amber-200">
+                                {facts.vaultBar}% unlocked
+                              </span>
+                            </div>
+                          )}
+
+                          {activeStudent === 3 && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/70 via-violet-50/40 to-white p-3">
+                              <div>
+                                <p className="text-xs font-semibold text-slate-900">
+                                  Verified Skill Passport
+                                </p>
+                                <p className="text-[11px] text-slate-600">
+                                  Proctored scores shared directly with visiting
+                                  campus recruiters
+                                </p>
+                              </div>
+                              <span className="rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs">
+                                Recruiter visible
+                              </span>
+                            </div>
+                          )}
+                        </motion.div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <LearningGrid depth={data?.stats?.depth} facts={facts} />
+                </div>
+              </motion.div>
+            )}
           </AnimatePresence>
         </div>
       </Container>
 
-      <TalkToTeamModal key={demoOpen ? "open" : "closed"} open={demoOpen} onClose={() => setDemoOpen(false)} defaultAudience="institution" />
+      <TalkToTeamModal open={demoOpen} onClose={() => setDemoOpen(false)} />
     </section>
   );
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-
-function PointList({ points, tone }: { points: Point[]; tone: Tone }) {
-  const t = TONES[tone];
-
-  return (
-    <ul className="space-y-1">
-      {points.map(({ icon: PointIcon, title, body }, i) => (
-        <motion.li
-          key={title}
-          initial={{ opacity: 0, x: -10 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.4, delay: 0.08 + i * 0.07, ease: "easeOut" }}
-          className="group flex items-start gap-4 rounded-2xl p-3 transition-colors duration-200 hover:bg-surface"
-        >
-          <span className={cn("mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-300 group-hover:scale-105", t.icon, t.iconHover)}>
-            <PointIcon className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span>
-            <span className="block text-15 font-bold leading-snug text-primary">{title}</span>
-            <span className="mt-0.5 block text-sm font-medium leading-relaxed text-text-secondary">{body}</span>
-          </span>
-        </motion.li>
-      ))}
-    </ul>
-  );
-}
-
-function PanelShell({ tone, eyebrow, title, lead, points, actions, visual }: { tone: Tone; eyebrow: string; title: string; lead: string; points: Point[]; actions: React.ReactNode; visual: React.ReactNode }) {
-  const t = TONES[tone];
+export function LearningGrid({
+  depth,
+  facts,
+}: {
+  depth: LandingDepth | undefined;
+  facts: ReturnType<typeof landingFacts>;
+}) {
+  const problems = depth?.problems ?? 0;
+  const languages = depth?.languages ?? 0;
+  const testCases = depth?.test_cases ?? 0;
+  const interviewQ = depth?.interview_questions ?? 0;
+  const interviewDomains = depth?.interview_domains ?? 0;
+  const techStacks = depth?.interview_stacks ?? 0;
+  const assessmentQ = depth?.assessment_questions ?? 0;
+  const deptCount = depth?.departments ?? 0;
+  const branches = depth?.branches ?? 0;
+  const companyPackQ = depth?.company_questions ?? 0;
+  const companyPacks = depth?.company_packs ?? 0;
 
   return (
-    <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
-      <div className="lg:col-span-5">
-        <span className={cn("mb-4 inline-flex rounded-full border px-2.5 py-1 text-2xs font-mono font-bold uppercase tracking-wider", t.pill)}>{eyebrow}</span>
-        <h3 className="text-balance text-2xl font-bold leading-tight tracking-[-0.02em] text-primary sm:text-[1.9rem]">{title}</h3>
-        <p className="mt-3 text-base font-medium leading-relaxed text-text-secondary">{lead}</p>
-        <div className="mt-6">
-          <PointList points={points} tone={tone} />
+    <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/70 via-slate-200/70 to-emerald-200/70 p-[1px] shadow-[0_24px_70px_-24px_rgba(15,23,42,0.14)]">
+      <div className="rounded-[28px] bg-white p-6 sm:p-7">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+              Inside your learning centre
+            </p>
+            <p className="mt-1 font-display text-lg font-bold text-slate-900">
+              Every track in one workspace
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Live bank
+          </span>
         </div>
-        <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">{actions}</div>
-      </div>
 
-      <div className="lg:col-span-7">
-        <SpotlightCard
-          className={cn(
-            "lp-gborder relative overflow-hidden rounded-[28px] border border-border-subtle bg-surface p-4 shadow-[0_30px_70px_-34px_rgba(79,70,229,0.5)] sm:p-6",
-            t.shadow
-          )}
-        >
-          <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b to-transparent", t.wash)} />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-30 [mask-image:radial-gradient(ellipse_70%_60%_at_100%_0%,black,transparent)]" />
-          <div className="relative">{visual}</div>
-        </SpotlightCard>
-      </div>
-    </div>
-  );
-}
-
-/* --------------------------------------- colleges --------------------------------------------- */
-
-function CollegePanel({ onDemo }: { onDemo: () => void }) {
-  const { data, status } = useLandingData();
-  const departments = data?.departments.length ? data.departments : status === "error" ? FALLBACK_DEPARTMENTS : [];
-  const depth = data?.stats?.depth;
-
-  return (
-    <PanelShell
-      tone="indigo"
-      eyebrow="Built for the TPO"
-      title="Run the whole placement season from one dashboard"
-      lead="Everything a TPO manages, from the first recruiter to the last offer letter, without five spreadsheets."
-      points={COLLEGE_POINTS}
-      actions={
-        <>
-          <Button variant="primary" size="lg" className="hp-btn-sheen" rightIcon={<ArrowRight className="h-4 w-4" />} onClick={onDemo}>
-            Book a demo
-          </Button>
-          <Link href="/colleges" className="inline-flex items-center justify-center gap-1 text-sm font-bold text-accent-primary underline-offset-4 hover:underline">
-            Explore for colleges <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </>
-      }
-      visual={
-        <div>
-          <div className="mb-4 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-3xs font-bold uppercase tracking-wider text-text-muted">Every department, one setup</p>
-              <p className="mt-0.5 text-lg font-bold tracking-tight text-primary">Not just engineering</p>
+        <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="group rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-sm shadow-indigo-500/25">
+                <Code2 className="h-[18px] w-[18px]" />
+              </span>
+              <span className="rounded-md border border-indigo-200/70 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
+                Arena
+              </span>
             </div>
-            {depth && (
-              <p className="text-right text-2xs font-semibold text-text-secondary">
-                {depth.departments} departments
-                <br />
-                {depth.branches} branches
-              </p>
-            )}
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+              {problems > 0 ? <AnimatedCounter target={problems} group /> : "—"}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+              Coding problems
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              {languages > 0 && testCases > 0
+                ? `Across ${languages} languages, judged on ${testCases.toLocaleString()} test cases.`
+                : "Multi-language problems judged against real test cases."}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1 border-t border-indigo-100/70 pt-2.5">
+              {["C++", "Py", "Java", "JS"].map((lang) => (
+                <span
+                  key={lang}
+                  className="rounded border border-slate-200/80 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600"
+                >
+                  {lang}
+                </span>
+              ))}
+            </div>
           </div>
 
-          <ul className="grid grid-cols-2 gap-3">
-            {departments.length === 0
-              ? Array.from({ length: 4 }, (_, i) => <li key={i} aria-hidden="true" className="h-32 animate-pulse rounded-2xl border border-border-subtle bg-elevated/60" />)
-              : departments.map((d, i) => {
-                  const tone = TONES[toneOf(d.accent)];
-                  const DeptIcon = DEPARTMENT_ICONS[d.icon] ?? Building2;
-                  return (
-                    <motion.li
-                      key={d.code}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.45, delay: 0.1 + i * 0.08, ease: "easeOut" }}
-                      className={cn("group rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-subtle transition-all duration-300 hover:-translate-y-1 hover:border-border-strong sm:p-4", tone.shadow)}
-                    >
-                      <span className={cn("mb-3 flex h-10 w-10 items-center justify-center rounded-xl border transition-all duration-300", tone.icon, tone.iconHover)}>
-                        <DeptIcon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <p className="text-sm font-bold text-primary">{d.short}</p>
-                      <p className="mt-1 line-clamp-3 text-2xs font-medium leading-snug text-text-secondary sm:line-clamp-2">{d.description}</p>
-                    </motion.li>
-                  );
-                })}
-          </ul>
-        </div>
-      }
-    />
-  );
-}
-
-/* --------------------------------------- students --------------------------------------------- */
-
-function StudentPanel() {
-  const { data } = useLandingData();
-  const facts = landingFacts(data);
-  const depth = data?.stats?.depth;
-
-  const points: Point[] = [
-    { icon: BookOpenCheck, title: "A personal learning centre", body: "Coding, aptitude, soft skills, company prep and AI mock interviews in one place." },
-    { icon: Gauge, title: "One readiness score", body: "Everything you do rolls up into a single score, so you always know what to do next." },
-    { icon: Trophy, title: "Something to play for", body: "A rated contest every night, and weekly vouchers for the top of the board." },
-    { icon: LockOpen, title: "A path to employers", body: `Cross ${facts.vaultBar}% and Mellow Vault opens, where employers are already hiring.` },
-  ];
-
-  return (
-    <PanelShell
-      tone="cyan"
-      eyebrow="For students"
-      title="Practise daily. Compete weekly. Get found."
-      lead="A place to prepare for the exact companies visiting campus, with something to play for every week."
-      points={points}
-      actions={
-        <>
-          <ButtonLink href="/signup" variant="primary" size="lg" className="hp-btn-sheen" rightIcon={<ArrowRight className="h-4 w-4" />}>
-            Create student account
-          </ButtonLink>
-          <Link href="/students" className="inline-flex items-center justify-center gap-1 text-sm font-bold text-cyan-700 underline-offset-4 hover:underline dark:text-cyan-400">
-            Explore for students <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </>
-      }
-      visual={<LearningGrid depth={depth} facts={facts} />}
-    />
-  );
-}
-
-interface LearnTile {
-  icon: Icon;
-  label: string;
-  /** A count (counted up) or a short phrase. */
-  value: number | string | null;
-  note: string;
-  tone: Tone;
-}
-
-export function LearningGrid({ depth, facts }: { depth: LandingDepth | undefined; facts: ReturnType<typeof landingFacts> }) {
-  const tiles: LearnTile[] = [
-    { icon: Code2, label: "Practice Arena", value: depth?.problems ?? null, note: depth ? `coding problems · ${depth.languages} languages` : "coding problems", tone: "indigo" },
-    { icon: Mic, label: "AI mock interviews", value: depth?.interview_questions ?? null, note: depth ? `questions · ${depth.interview_stacks} tech stacks` : "questions", tone: "violet" },
-    { icon: BookOpenCheck, label: "Company prep", value: depth?.company_packs ?? null, note: "company packs with real past questions", tone: "amber" },
-    { icon: Brain, label: "Soft skills and core", value: depth?.assessment_questions ?? null, note: "assessment questions", tone: "cyan" },
-    { icon: Swords, label: "Daily Challenge", value: facts.dailyTime, note: `rated, ${facts.dailyProblems} problems, every night`, tone: "rose" },
-    { icon: LockOpen, label: "Mellow Vault", value: `${facts.vaultBar}%`, note: "readiness opens the door to employers", tone: "emerald" },
-  ];
-
-  return (
-    <div>
-      <div className="mb-4">
-        <p className="text-3xs font-bold uppercase tracking-wider text-text-muted">Your learning centre</p>
-        <p className="mt-0.5 text-lg font-bold tracking-tight text-primary">Everything you need to prepare</p>
-      </div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {tiles.map((t, i) => {
-          const tone = TONES[t.tone];
-          return (
-            <motion.li
-              key={t.label}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.08 + i * 0.06, ease: "easeOut" }}
-              className={cn("group rounded-2xl border border-border-subtle bg-surface p-4 shadow-subtle transition-all duration-300 hover:-translate-y-1 hover:border-border-strong", tone.shadow)}
-            >
-              <span className={cn("mb-3 flex h-9 w-9 items-center justify-center rounded-xl border transition-all duration-300", tone.icon, tone.iconHover)}>
-                <t.icon className="h-[18px] w-[18px]" aria-hidden="true" />
+          <div className="group rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md hover:shadow-violet-500/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm shadow-violet-500/25">
+                <Mic className="h-[18px] w-[18px]" />
               </span>
-              <p className="text-3xs font-bold uppercase tracking-wider text-text-muted">{t.label}</p>
-              <p className="mt-1 font-mono text-xl font-black tabular-nums tracking-tight text-primary sm:text-2xl">
-                {typeof t.value === "number" ? <AnimatedCounter target={t.value} group /> : t.value ?? <span className="inline-block h-6 w-16 animate-pulse rounded bg-elevated align-middle" aria-hidden="true" />}
-              </p>
-              <p className="mt-0.5 text-2xs font-medium leading-snug text-text-secondary">{t.note}</p>
-            </motion.li>
-          );
-        })}
-      </ul>
+              <span className="rounded-md border border-violet-200/70 bg-violet-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                Voice AI
+              </span>
+            </div>
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+              {interviewQ > 0 ? (
+                <AnimatedCounter target={interviewQ} group />
+              ) : (
+                "—"
+              )}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+              AI voice interview prompts
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              {interviewDomains > 0 && techStacks > 0
+                ? `Spoken mock interviews across ${interviewDomains} domains and ${techStacks} tech stacks.`
+                : "Spoken mock interviews with rubric scoring and feedback."}
+            </p>
+            <div className="mt-3 flex items-center justify-between border-t border-violet-100/70 pt-2.5">
+              <span className="flex items-end gap-0.5" aria-hidden="true">
+                {[3, 6, 4, 8, 5, 7, 4].map((h, i) => (
+                  <span
+                    key={i}
+                    className="w-1 rounded-full bg-violet-500/80"
+                    style={{ height: `${h * 1.8}px` }}
+                  />
+                ))}
+              </span>
+              <span className="font-mono text-[10px] font-semibold text-violet-700">
+                Scored + feedback
+              </span>
+            </div>
+          </div>
+
+          <div className="group rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-500/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25">
+                <BookOpen className="h-[18px] w-[18px]" />
+              </span>
+              <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                Core &amp; Soft
+              </span>
+            </div>
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+              {assessmentQ > 0 ? (
+                <AnimatedCounter target={assessmentQ} group />
+              ) : (
+                "—"
+              )}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+              Assessment &amp; soft-skill questions
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              {deptCount > 0 && branches > 0
+                ? `Aptitude, core and domain drills across ${deptCount} departments and ${branches} branches.`
+                : "Aptitude, core and soft-skill drills mapped to your branch."}
+            </p>
+            <div className="mt-3 flex gap-1 border-t border-emerald-100/70 pt-3">
+              <span className="h-1 flex-1 rounded-full bg-indigo-500" />
+              <span className="h-1 flex-1 rounded-full bg-emerald-500" />
+              <span className="h-1 flex-1 rounded-full bg-sky-500" />
+              <span className="h-1 flex-1 rounded-full bg-amber-500" />
+            </div>
+          </div>
+
+          <div className="group rounded-2xl border border-amber-200/70 bg-gradient-to-br from-amber-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md hover:shadow-amber-500/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm shadow-amber-500/25">
+                <Briefcase className="h-[18px] w-[18px]" />
+              </span>
+              <span className="rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+                Recruiters
+              </span>
+            </div>
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+              {companyPackQ > 0 ? (
+                <AnimatedCounter target={companyPackQ} group />
+              ) : companyPacks > 0 ? (
+                <AnimatedCounter target={companyPacks} group />
+              ) : (
+                "—"
+              )}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+              {companyPackQ > 0
+                ? "Company prep questions"
+                : "Company prep packs"}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              {companyPacks > 0
+                ? `Role-specific practice across ${companyPacks} company packs, plus a ${facts.vaultBar}% Mellow Vault track.`
+                : `Role-specific practice packs, plus a ${facts.vaultBar}% Mellow Vault track.`}
+            </p>
+            <div className="mt-3 flex items-center gap-1.5 border-t border-amber-100/70 pt-2.5 font-mono text-[10px] font-semibold text-slate-600">
+              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5">
+                OA
+              </span>
+              <span>→</span>
+              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5">
+                Tech
+              </span>
+              <span>→</span>
+              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                HR
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500">
+          <span>
+            Daily challenges run at{" "}
+            <strong className="font-semibold text-slate-800">
+              {facts.dailyTime}
+            </strong>
+          </span>
+          <span className="font-medium text-indigo-700">
+            {facts.vaultBar}% to your next Vault unlock
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -262,6 +262,7 @@ html.dark {
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 84px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -271,7 +272,7 @@ body {
   color: var(--text-primary);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Focus styles for keyboard accessibility */
@@ -978,4 +979,43 @@ html.dark {
 @media (prefers-reduced-motion: reduce) {
   .va-wave, .va-drift, .va-rise, .va-pop, .va-ping, .va-twinkle, .xmas-bulb-twinkle { animation: none; }
   .va-sheen::after { animation: none; display: none; }
+}
+
+/* ── Learning Centre AI Studio Surface System ─────────────────────────────── */
+.lc-studio-grid {
+  background-image: radial-gradient(circle, rgb(var(--accent-primary-rgb) / 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.lc-aurora-hero {
+  background:
+    radial-gradient(65% 120% at 0% 0%, rgba(99, 102, 241, 0.16), transparent 58%),
+    radial-gradient(55% 110% at 100% 0%, rgba(14, 165, 233, 0.15), transparent 58%),
+    radial-gradient(45% 90% at 50% 100%, rgba(168, 85, 247, 0.10), transparent 65%),
+    rgb(var(--bg-surface-rgb));
+}
+
+.lc-card-hover {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.24s ease;
+}
+
+.lc-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: rgb(var(--accent-primary-rgb) / 0.38);
+  box-shadow: var(--hp-edge), 0 18px 40px -14px rgb(var(--accent-primary-rgb) / 0.24);
+}
+
+@keyframes lc-gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.lc-gemini-pill {
+  background: linear-gradient(120deg, #4f46e5, #0ea5e9, #8b5cf6, #4f46e5);
+  background-size: 220% 220%;
+  animation: lc-gradient-shift 6s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-gemini-pill { animation: none; }
 }

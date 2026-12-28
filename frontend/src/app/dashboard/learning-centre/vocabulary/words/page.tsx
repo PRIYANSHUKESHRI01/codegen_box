@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, Loader2, Search, X } from "lucide-react";
+import { ChevronDown, Loader2, Search, Wrench, X } from "lucide-react";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { LearningCentreError } from "@/components/learningCentre/LearningCentreUi";
 import { Pill } from "@/components/listening/listeningUi";
+import { HpCard, HpSkeletonRows, hpBtn } from "@/components/portal/kit";
 import { StatusChip, StrengthPips } from "@/components/vocabulary/vocabularyUi";
 import { WordCardView } from "@/components/vocabulary/WordCardView";
+import { VocabularyWordAiCoach } from "@/components/vocabulary/VocabularyWordAiCoach";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
+import { sessionHref } from "@/lib/vocabulary/format";
 import { cn } from "@/lib/utils";
 import { VOCABULARY_STATUS_LABELS, type VocabularyWordRow, type VocabularyWordsResponse, type WordStatus } from "@/types/learningCentre";
 
@@ -40,8 +44,13 @@ const DECK_OPTIONS = [
 
 function WordRow({ word, open, onToggle }: { word: VocabularyWordRow; open: boolean; onToggle: () => void }) {
   return (
-    <li className="rounded-control border border-border-subtle bg-surface transition-colors hover:border-border-strong">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+    <li
+      className={cn(
+        "rounded-2xl border bg-surface transition-all",
+        open ? "border-accent-primary/35 shadow-card ring-1 ring-accent-primary/15" : "border-border-subtle hover:border-border-strong shadow-subtle"
+      )}
+    >
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-extrabold text-primary">
             {word.word}
@@ -62,6 +71,7 @@ function WordRow({ word, open, onToggle }: { word: VocabularyWordRow; open: bool
       {open && (
         <div className="space-y-3 border-t border-border-subtle px-4 py-4">
           <WordCardView card={word} size="compact" />
+          <VocabularyWordAiCoach wordId={word.id} word={word.word} />
           <dl className="grid grid-cols-2 gap-3 text-2xs sm:grid-cols-4">
             <div>
               <dt className="font-bold uppercase tracking-wide text-text-secondary">Deck</dt>
@@ -89,6 +99,14 @@ function WordRow({ word, open, onToggle }: { word: VocabularyWordRow; open: bool
 }
 
 export default function VocabularyWordBankPage() {
+  return (
+    <Suspense fallback={<SessionLoader />}>
+      <VocabularyWordBankPageContent />
+    </Suspense>
+  );
+}
+
+function VocabularyWordBankPageContent() {
   const { status } = useAuthGuard(["user"]);
   const searchParams = useSearchParams();
 
@@ -160,6 +178,7 @@ export default function VocabularyWordBankPage() {
   if (status !== "ready") return <SessionLoader />;
 
   const counts = data?.counts;
+  const hasFilters = statusFilter !== "all" || deck !== "" || debounced !== "";
 
   return (
     <DashboardShell
@@ -169,7 +188,7 @@ export default function VocabularyWordBankPage() {
       back={{ href: "/dashboard/learning-centre/vocabulary", label: "Vocabulary Sprint" }}
     >
       <div className="mx-auto max-w-3xl space-y-5">
-        <div className="space-y-3">
+        <HpCard spotlight={false} className="p-4 space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" aria-hidden="true" />
@@ -179,7 +198,7 @@ export default function VocabularyWordBankPage() {
                 onChange={(e) => setQuery(e.target.value.slice(0, 60))}
                 placeholder="Search a word or a meaning"
                 aria-label="Search words"
-                className="w-full rounded-control border border-border-subtle bg-elevated py-2.5 pl-9 pr-9 text-sm font-medium text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                className="w-full rounded-xl border border-border-subtle bg-elevated py-2.5 pl-9 pr-9 text-sm font-medium text-primary placeholder:text-text-muted focus:border-accent-primary focus:bg-surface focus:outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               {query && (
                 <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-secondary hover:text-primary">
@@ -187,44 +206,82 @@ export default function VocabularyWordBankPage() {
                 </button>
               )}
             </div>
-            <select
-              value={deck}
-              onChange={(e) => setDeck(e.target.value)}
-              aria-label="Filter by deck"
-              className="rounded-control border border-border-subtle bg-elevated px-3 py-2.5 text-sm font-semibold text-primary focus:border-accent-primary focus:outline-none"
-            >
-              {DECK_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                value={deck}
+                onChange={(e) => setDeck(e.target.value)}
+                aria-label="Filter by deck"
+                className="w-full appearance-none rounded-xl border border-border-subtle bg-elevated py-2.5 pl-3.5 pr-9 text-sm font-semibold text-primary focus:border-accent-primary focus:bg-surface focus:outline-none sm:w-56"
+              >
+                {DECK_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
-            {STATUS_FILTERS.map(({ key, label }) => (
-              <Pill key={key} active={statusFilter === key} onClick={() => setStatusFilter(key)}>
-                {label}
-                {counts && <span className="ml-1 tabular-nums opacity-80">{key === "all" ? counts.all : counts[key]}</span>}
-              </Pill>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+              {STATUS_FILTERS.map(({ key, label }) => (
+                <Pill key={key} active={statusFilter === key} onClick={() => setStatusFilter(key)}>
+                  {label}
+                  {counts && <span className="ml-1 tabular-nums opacity-80">{key === "all" ? counts.all : counts[key]}</span>}
+                </Pill>
+              ))}
+            </div>
+
+            {counts && counts.weak > 0 && (
+              <Link
+                href={sessionHref({ kind: "weak" })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-status-warning/35 bg-status-warning/10 px-3 py-1.5 text-2xs font-bold text-status-warning hover:bg-status-warning/15 transition-colors"
+              >
+                <Wrench className="h-3 w-3" aria-hidden="true" />
+                Fix {counts.weak} weak
+              </Link>
+            )}
           </div>
-        </div>
+        </HpCard>
 
         {loading ? (
-          <div className="flex items-center justify-center gap-2 rounded-panel border border-border-subtle bg-surface p-14 text-xs font-semibold text-text-secondary">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading words...
-          </div>
+          <HpSkeletonRows rows={6} />
         ) : error && words.length === 0 ? (
-          <div className="rounded-panel border border-border-subtle bg-surface p-10 text-center text-sm font-semibold text-status-danger">{error}</div>
+          <LearningCentreError
+            message={error}
+            onRetry={() => {
+              setLoading(true);
+              fetchPage(1)
+                .then((res) => {
+                  setData(res);
+                  setWords(res.words);
+                  setError(null);
+                })
+                .catch((err) => setError(err instanceof ApiError ? err.message : "We couldn't load the word bank."))
+                .finally(() => setLoading(false));
+            }}
+          />
         ) : words.length === 0 ? (
-          <div className="space-y-2 rounded-panel border border-border-subtle bg-surface p-14 text-center">
+          <HpCard spotlight={false} className="space-y-3 p-12 text-center">
             <p className="text-sm font-bold text-primary">No words match</p>
             <p className="text-xs font-medium text-text-secondary">
               {deck === "mine" ? "Words you miss in a quick quiz are saved here for review." : "Try a different filter or search."}
             </p>
-          </div>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setDeck("");
+                  setQuery("");
+                }}
+                className={hpBtn("secondary", "sm")}
+              >
+                Reset filters
+              </button>
+            )}
+          </HpCard>
         ) : (
           <>
             <p className="text-2xs font-bold text-text-secondary" aria-live="polite">

@@ -63,6 +63,7 @@ export const ROUTE_TREE: Record<string, RouteNode> = {
   "/dashboard/interviews/view": { title: "Interview", parent: "/dashboard/interviews" },
   "/dashboard/leaderboard": { title: "Leaderboard", parent: "/dashboard" },
   "/dashboard/learning-centre": { title: "Learning Centre", parent: "/dashboard" },
+  "/dashboard/learning-centre/studio": { title: "Study Lab", parent: "/dashboard/learning-centre" },
   "/dashboard/learning-centre/listening": { title: "Listening", parent: "/dashboard/learning-centre" },
   "/dashboard/learning-centre/listening/session": { title: "Listening lesson", parent: "/dashboard/learning-centre/listening" },
   "/dashboard/learning-centre/speaking": { title: "Speaking", parent: "/dashboard/learning-centre" },

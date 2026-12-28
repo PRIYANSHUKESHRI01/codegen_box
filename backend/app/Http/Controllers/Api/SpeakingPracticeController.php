@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\EnforcesLearningCentreAiLimit;
 use App\Http\Controllers\Controller;
 use App\Models\SpeakingAttempt;
 use App\Models\SpeakingPrompt;
+use App\Services\GeminiModuleCoachService;
 use App\Services\GeminiSpeakingPassageService;
 use App\Services\GeminiSpeakingScoringService;
 use App\Services\NoSpeechDetectedException;
@@ -201,6 +202,32 @@ class SpeakingPracticeController extends Controller
         return response()->json(['attempt' => $this->attemptPayload($attempt->fresh())]);
     }
 
+    public function coachRewrite(
+        Request $request,
+        SpeakingPrompt $speakingPrompt,
+        SpeakingAttempt $speakingAttempt,
+        GeminiModuleCoachService $coach,
+    ) {
+        abort_unless($speakingPrompt->is_active && $speakingPrompt->isVisibleTo($request->user()->id), 404);
+        abort_unless($speakingAttempt->user_id === $request->user()->id && $speakingAttempt->speaking_prompt_id === $speakingPrompt->id, 404);
+
+        try {
+            $data = $coach->speakingRewrite(
+                $speakingPrompt->passage_text,
+                (string) ($speakingAttempt->heard_transcript ?? $speakingAttempt->transcript_text ?? ''),
+                $speakingAttempt->feedback
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if ($data['ideal_rewrite'] !== '') {
+            $speakingAttempt->update(['ai_ideal_rewrite' => $data['ideal_rewrite']]);
+        }
+
+        return response()->json($data);
+    }
+
     /** The browser reports what the container looks like; Gemini wants an audio-ish type it recognises. */
     private function geminiMimeType(string $detected): string
     {
@@ -254,6 +281,7 @@ class SpeakingPracticeController extends Controller
             'pronunciation' => $feedback['pronunciation'] ?? [],
             'accuracy_note' => $feedback['accuracy_note'] ?? null,
             'long_pauses' => $feedback['long_pauses'] ?? null,
+            'ai_ideal_rewrite' => $attempt->ai_ideal_rewrite,
             'passed' => $attempt->passed,
             'scoring_failed' => $attempt->scoringFailed(),
             'created_at' => $attempt->created_at,

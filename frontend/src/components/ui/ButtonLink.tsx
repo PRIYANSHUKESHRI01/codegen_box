@@ -22,7 +22,7 @@ export function ButtonLink({ href, variant, size, leftIcon, rightIcon, fullWidth
   return (
     <Link href={href} className={buttonStyles({ variant, size, fullWidth, className })}>
       {leftIcon && <span className="inline-flex shrink-0">{leftIcon}</span>}
-      <span>{children}</span>
+      <span className="inline-flex items-center gap-2">{children}</span>
       {rightIcon && <span className="inline-flex shrink-0">{rightIcon}</span>}
     </Link>
   );

@@ -527,9 +527,9 @@ export function AptBotWidget() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen]);
 
-  // Show AptBot on the landing page and all pre-login/public pages, plus student dashboard pages after login.
-  // Hide it for staff/admin users, on admin/staff consoles, on proctored assessments/coding workbenches,
-  // and on /dashboard* routes while signed out.
+  // Show AptBot on the landing page and all pre-login/public pages (even when previewing while signed in as staff),
+  // plus student dashboard pages after login. Hide it on admin/staff consoles, proctored assessments/coding
+  // workbenches, and on /dashboard* routes while signed out or accessed by non-student roles.
   const p = pathname ?? "";
   const isStaffOrAdminUser = Boolean(user && user.role !== "user");
   const isHiddenRoute =
@@ -545,9 +545,9 @@ export function AptBotWidget() {
     p.startsWith("/dashboard/contests/problem") ||
     p.startsWith("/dashboard/contests/view") ||
     p.startsWith("/dashboard/projects/workspace") ||
-    (p.startsWith("/dashboard") && !user);
+    (p.startsWith("/dashboard") && (!user || isStaffOrAdminUser));
 
-  if (isStaffOrAdminUser || isHiddenRoute) {
+  if (isHiddenRoute) {
     return null;
   }
 
@@ -746,7 +746,7 @@ export function AptBotWidget() {
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             className={cn(
-              "fixed z-40 flex items-center gap-2.5",
+              "fixed z-[60] flex items-center gap-2.5",
               isPublicPage ? "bottom-6 right-5" : "bottom-7 right-0"
             )}
           >
@@ -829,7 +829,7 @@ export function AptBotWidget() {
             exit={{ opacity: 0, x: 84, scale: 0.78 }}
             transition={{ type: "spring", damping: 26, stiffness: 340 }}
             style={{ transformOrigin: "bottom right" }}
-            className="fixed bottom-6 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[430px] max-h-[82vh] h-[640px] bg-white dark:bg-[#0E1117] border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl shadow-indigo-950/25 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100 antialiased font-sans"
+            className="fixed bottom-6 right-4 sm:right-6 z-[70] w-[calc(100vw-2rem)] sm:w-[430px] max-h-[82vh] h-[640px] bg-white dark:bg-[#0E1117] border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl shadow-indigo-950/25 flex flex-col overflow-hidden text-slate-800 dark:text-slate-100 antialiased font-sans"
           >
             {/* ── Sleek Modern Header ── */}
             <div className="px-4 py-3 bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#312E81] text-white flex items-center justify-between shrink-0 border-b border-white/10 shadow-sm">

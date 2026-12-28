@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -46,16 +47,20 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'handle' => ['required', 'string', 'max:64', 'alpha_dash', 'unique:users,handle'],
+            'handle' => ['nullable', 'string', 'max:64', 'alpha_dash', 'unique:users,handle'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'phone' => ['nullable', 'string', 'max:20'],
             'graduation_year' => ['nullable', 'integer', 'min:2000', 'max:2040'],
         ]);
 
+        $handle = isset($validated['handle']) && trim((string) $validated['handle']) !== ''
+            ? trim((string) $validated['handle'])
+            : $this->generateUniqueHandle($validated['name']);
+
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'handle' => $validated['handle'],
+            'handle' => $handle,
             'password' => Hash::make($validated['password']),
             'phone' => $validated['phone'] ?? null,
             'graduation_year' => $validated['graduation_year'] ?? null,
@@ -83,6 +88,18 @@ class AuthController extends Controller
             'user' => $user->load(['college.collegeDepartments', 'company']),
             'token' => $token,
         ], 201);
+    }
+
+    private function generateUniqueHandle(string $name): string
+    {
+        $base = Str::slug($name, '_') ?: 'coder';
+        $base = Str::limit($base, 54, '');
+
+        do {
+            $candidate = $base.'_'.Str::lower(Str::random(4));
+        } while (User::where('handle', $candidate)->exists());
+
+        return $candidate;
     }
 
     public function login(Request $request)

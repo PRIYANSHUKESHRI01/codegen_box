@@ -10,6 +10,7 @@ import { ReadingProgressBar } from "@/components/dashboard/articles/ReadingProgr
 import { PrevNextArticleNav } from "@/components/dashboard/articles/PrevNextArticleNav";
 import { TopicSidebarNav } from "@/components/dashboard/articles/TopicSidebarNav";
 import { TopicIcon } from "@/components/dashboard/articles/topicIcons";
+import { ArticleAiCompanion } from "@/components/dashboard/articles/ArticleAiCompanion";
 import { TOPIC_COLORS } from "@/types/article";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api, ApiError } from "@/lib/api";
@@ -24,15 +25,6 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 }
 
-/**
- * The reader. fullBleed only to skip the generic page heading (the
- * article's own styled title/byline replaces it) — otherwise this is a
- * normal, naturally-scrolling page: DashboardSidebar is independently
- * `fixed`-positioned, so letting the page grow taller than the viewport and
- * scroll normally (rather than fighting for an internal fixed-height scroll
- * pane the way the Monaco-editor/exam-mode pages do) is both simpler and
- * correct here — see ReadingProgressBar's own docblock.
- */
 export default function ArticleReaderPage() {
   return (
     <Suspense fallback={<SessionLoader />}>
@@ -92,7 +84,7 @@ function ArticleReaderPageContent() {
     if (markedReadRef.current || !article) return;
     markedReadRef.current = true;
     api.post(`/articles/${article.slug}/read`, {}).catch(() => {
-      markedReadRef.current = false; // allow a retry on the next threshold crossing if the request failed
+      markedReadRef.current = false;
     });
   }, [article]);
 
@@ -125,7 +117,7 @@ function ArticleReaderPageContent() {
     >
       {loading ? (
         <div className="flex-1 flex items-center justify-center gap-2 text-xs text-text-muted">
-          <Loader2 className="w-4 h-4 animate-spin" />
+          <Loader2 className="w-4 h-4 animate-spin text-accent-primary" />
           Loading article...
         </div>
       ) : error || !article ? (
@@ -137,7 +129,7 @@ function ArticleReaderPageContent() {
       ) : (
         <>
           <ReadingProgressBar />
-          <div className="max-w-[720px] mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
+          <div className="max-w-[780px] mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
             {(() => {
               const target = resolveContextualBack(
                 "/dashboard/articles/view",
@@ -167,11 +159,11 @@ function ArticleReaderPageContent() {
             <div className="space-y-3">
               <div
                 className={cn(
-                  "inline-flex w-9 h-9 rounded-control items-center justify-center border",
+                  "inline-flex w-10 h-10 rounded-xl items-center justify-center border",
                   TOPIC_COLORS[article.article_topic.color ?? "indigo"]
                 )}
               >
-                <TopicIcon name={article.icon ?? article.article_topic.icon} className="w-4.5 h-4.5" />
+                <TopicIcon name={article.icon ?? article.article_topic.icon} className="w-5 h-5" />
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-primary leading-tight">{article.title}</h1>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-text-muted">
@@ -194,6 +186,8 @@ function ArticleReaderPageContent() {
                 )}
               </div>
             </div>
+
+            <ArticleAiCompanion articleId={article.id} slug={article.slug} title={article.title} />
 
             <div className="h-px bg-border-subtle" />
 

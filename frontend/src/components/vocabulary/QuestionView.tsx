@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { motion } from "framer-motion";
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, CornerDownLeft, Loader2, RotateCcw, Trophy, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { letterCountLabel } from "@/lib/vocabulary/format";
@@ -233,7 +234,10 @@ export function QuestionView({
 
       {/* ── Feedback ────────────────────────────────────────────────────── */}
       {answered && (
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
           className={cn(
             "space-y-4 rounded-panel border-2 p-5 sm:p-6",
             result.is_correct ? "border-status-success/40 bg-status-success/5" : result.close ? "border-status-warning/40 bg-status-warning/5" : "border-status-danger/30 bg-status-danger/5"
@@ -282,7 +286,7 @@ export function QuestionView({
               {isLast ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : <CornerDownLeft className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
-        </div>
+        </motion.div>
       )}
     </article>
   );

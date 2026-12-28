@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ListeningAttempt;
 use App\Models\ListeningLesson;
 use App\Services\GeminiListeningLessonService;
+use App\Services\GeminiModuleCoachService;
 use App\Services\GeminiSpeakingPassageService;
 use App\Services\ListeningProgressService;
 use App\Services\PlanGate;
@@ -209,6 +210,25 @@ class ListeningLabController extends Controller
             // The honest next step, computed after this attempt so it already reflects it.
             'next' => $this->progress->summary($userId, $listeningLesson->id)['recommended'],
         ]);
+    }
+
+    public function takeaways(Request $request, ListeningLesson $listeningLesson, GeminiModuleCoachService $coach)
+    {
+        abort_unless($listeningLesson->is_active && $listeningLesson->isVisibleTo($request->user()->id), 404);
+
+        if (is_array($listeningLesson->ai_takeaways) && ! empty($listeningLesson->ai_takeaways['takeaways'])) {
+            return response()->json($listeningLesson->ai_takeaways);
+        }
+
+        try {
+            $data = $coach->listeningTakeaways($listeningLesson->title, $listeningLesson->passage_text);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $listeningLesson->update(['ai_takeaways' => $data]);
+
+        return response()->json($data);
     }
 
     /** Comprehension / conversation: exact-match multiple choice against the lesson's own answer key. */

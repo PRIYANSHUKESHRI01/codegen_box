@@ -9,18 +9,17 @@ import {
   Mail,
   User,
   GraduationCap,
-  Zap,
   Check,
-  AtSign,
   Calendar,
-  Briefcase,
-  Trophy,
   ArrowUpRight,
-  Info,
+  Building2,
   Eye,
   EyeOff,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { AuthChrome } from "@/components/auth/AuthChrome";
+import { SignupShowcase } from "@/components/auth/SignupShowcase";
 import { FormField, authInputClass } from "@/components/auth/FormField";
 import { AuthSubmitButton } from "@/components/auth/AuthSubmitButton";
 import { TalkToTeamModal } from "@/components/marketing-site/TalkToTeamModal";
@@ -30,33 +29,22 @@ import { AuthUser, readRedirectParam, resolvePostLoginRoute } from "@/lib/auth";
 import { useAuth } from "@/lib/AuthContext";
 import { usePublicStats } from "@/lib/usePublicPlatformData";
 
-// This page only ever creates STUDENT accounts. `/register` (AuthController)
-// hardcodes the new user's role server-side and never accepts a role or
-// college_id from the caller, so a self-service "College TPO" option here
-// could never have worked beyond the picker UI — it used to exist, show
-// TPO-shaped fields, and then just error on submit. College/employer
-// workspaces are staff-provisioned as part of onboarding a paying
-// institution (AdminController::storeCollege creates the College record and
-// its first admin_tpo user together, credentials emailed directly) — the
-// same reasoning that already keeps Mellow Staff accounts off this page.
-// Anyone who isn't a student is routed to TalkToTeamModal instead of a form
-// that was always going to dead-end.
 const fieldVariants = {
-  hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" as const } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" as const } },
 };
 
 const staggerContainer = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.05, delayChildren: 0.1 } },
+  show: { transition: { staggerChildren: 0.04, delayChildren: 0.06 } },
 };
 
 const STRENGTH_META = [
-  { label: "Enter a password", color: "bg-elevated" },
-  { label: "Weak password", color: "bg-status-danger" },
-  { label: "Fair password", color: "bg-status-warning" },
-  { label: "Good password", color: "bg-accent-primary" },
-  { label: "Strong password", color: "bg-status-success" },
+  { label: "Enter a password", tone: "text-text-muted", bar: "bg-elevated" },
+  { label: "Weak", tone: "text-status-danger", bar: "bg-status-danger" },
+  { label: "Fair", tone: "text-status-warning", bar: "bg-status-warning" },
+  { label: "Good", tone: "text-accent-primary", bar: "bg-accent-primary" },
+  { label: "Strong", tone: "text-status-success", bar: "bg-status-success" },
 ];
 
 const GRAD_YEAR_OPTIONS = Array.from({ length: 15 }, (_, i) => 2018 + i);
@@ -66,30 +54,23 @@ export default function SignupPage() {
   const { login } = useAuth();
   const publicStats = usePublicStats();
 
-  // Form states
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [handle, setHandle] = useState("");
   const [gradYear, setGradYear] = useState("2026");
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
 
-  // Compute password strength
-  const getPasswordStrength = () => {
-    if (!password) return 0;
-    let score = 0;
-    if (password.length >= 8) score += 1;
-    if (/[A-Z]/.test(password)) score += 1;
-    if (/[0-9]/.test(password)) score += 1;
-    if (/[^A-Za-z0-9]/.test(password)) score += 1;
-    return score;
+  const checks = {
+    length: password.length >= 8,
+    upper: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password),
+    symbol: /[^A-Za-z0-9]/.test(password),
   };
-
-  const strength = getPasswordStrength();
+  const strength = password ? Object.values(checks).filter(Boolean).length : 0;
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +83,6 @@ export default function SignupPage() {
       const { user, token } = await api.post<{ user: AuthUser; token: string }>("/register", {
         name,
         email,
-        handle,
         password,
         password_confirmation: password,
         graduation_year: gradYear ? Number(gradYear) : undefined,
@@ -120,126 +100,46 @@ export default function SignupPage() {
 
   return (
     <AuthChrome altLabel="Sign In Instead" altLabelShort="Sign in" altHref={loginAltHref}>
-      <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left Column: value props — 5/7 split and max-w-xl card below,
-            matching /login exactly instead of drifting to a narrower 4/8 +
-            max-w-md layout that made the two auth pages feel unrelated. */}
-        <motion.div
-          initial={{ opacity: 0, x: -16 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
-          className="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-6 pr-4"
-        >
-          <div className="space-y-4">
-            {/* "No approval needed" rather than "Free for Students" — the
-                page right below it already explains students sign up
-                instantly while everyone else talks to the team, so the
-                badge now names the thing that's actually distinctive about
-                this path instead of repeating the headline's point. */}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent-primary/10 text-accent-primary border border-accent-primary/25">
-              <Zap className="w-3.5 h-3.5 animate-pulse-subtle" />
-              <span>Instant Access, No Approval Needed</span>
-            </span>
+      <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 xl:gap-12 items-center">
+        {/* Left Column: executive product showcase (6 cols) */}
+        <div className="hidden lg:block lg:col-span-6 pr-2">
+          <SignupShowcase stats={publicStats} />
+        </div>
 
-            <h1 className="text-3xl font-extrabold tracking-tight text-primary leading-tight">
-              Start Preparing in{" "}
-              <span className="bg-gradient-to-r from-accent-primary to-accent-secondary bg-clip-text text-transparent">
-                Minutes
-              </span>
-              .
-            </h1>
-
-            <p className="text-base font-medium text-text-secondary leading-relaxed text-pretty">
-              Create your account to unlock company-specific interview prep, a real practice arena, and
-              a live countdown to every drive your campus maps.
-            </p>
-          </div>
-
-          <motion.div variants={staggerContainer} initial="hidden" animate="show" className="space-y-3">
-            {[
-              { icon: Trophy, text: "Company-specific prep packs, not generic tips" },
-              { icon: Briefcase, text: "See every drive your placement cell opens up" },
-              { icon: GraduationCap, text: "A real coding arena to sharpen before interviews" },
-            ].map((item) => (
-              <motion.div
-                key={item.text}
-                variants={fieldVariants}
-                className="flex items-center gap-3 p-3 rounded-control bg-surface/70 backdrop-blur-md border border-border-subtle shadow-subtle hover:border-border-strong hover:-translate-y-0.5 transition-all duration-200"
-              >
-                <div className="w-8 h-8 rounded-control bg-accent-primary/10 border border-accent-primary/20 flex items-center justify-center text-accent-primary shrink-0">
-                  <item.icon className="w-4 h-4" />
-                </div>
-                <span className="text-sm font-medium text-text-secondary">{item.text}</span>
-              </motion.div>
-            ))}
-          </motion.div>
-
-          <div className="grid grid-cols-2 gap-2 pt-3 border-t border-border-subtle text-xs">
-            <div>
-              <strong className="block text-primary font-mono text-xl">{publicStats ? publicStats.problems_total : "—"}</strong>
-              <span className="text-xs font-medium text-text-muted">Practice Problems</span>
-            </div>
-            <div>
-              <strong className="block text-primary font-mono text-xl">{publicStats ? publicStats.topics_total : "—"}</strong>
-              <span className="text-xs font-medium text-text-muted">DSA Topics</span>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Right Column: Signup Card (7 cols) */}
-        <div className="lg:col-span-7">
+        {/* Right Column: sleek, well-proportioned signup card (6 cols) */}
+        <div className="lg:col-span-6">
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.98 }}
+            initial={{ opacity: 0, y: 18, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.45, ease: "easeOut" }}
-            className="relative w-full max-w-xl mx-auto"
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full max-w-[492px] mx-auto"
           >
-            <div className="absolute -inset-0.5 rounded-panel bg-gradient-to-r from-accent-primary/20 via-indigo-400/10 to-accent-secondary/20 blur-lg opacity-60 pointer-events-none" />
+            {/* Ambient card halo */}
+            <div className="absolute -inset-0.5 rounded-[26px] bg-gradient-to-br from-emerald-400/25 via-indigo-400/15 to-accent-secondary/25 blur-lg opacity-65 pointer-events-none" />
 
-            <div className="relative p-6 sm:p-8 rounded-panel bg-surface/90 backdrop-blur-xl border border-border-strong shadow-card space-y-6 overflow-hidden">
-              {/* Brand-gradient cap along the top edge, matching /login and the
-                  marketing navbar/footer cards. */}
+            <div className="relative rounded-[24px] bg-surface/95 backdrop-blur-xl border border-border-strong shadow-card p-6 sm:p-7 space-y-5 overflow-hidden">
               <div className="absolute top-0 inset-x-0 h-px gradient-hairline opacity-80 pointer-events-none" />
 
-              {/* Headline — icon chip + title row, matching /login's
-                  "Welcome back" header exactly instead of a bare text block.
-                  Emerald ties back to the "Student" accent /login uses for
-                  this same role. */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-control bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
-                    <GraduationCap className="w-4.5 h-4.5" />
+              {/* Card Header */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5">
+                    <span className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.7)] ring-1 ring-inset ring-white/25">
+                      <GraduationCap className="h-4.5 w-4.5" />
+                    </span>
+                    <h1 className="text-xl sm:text-2xl font-extrabold text-primary tracking-tight">
+                      Create student account
+                    </h1>
                   </div>
-                  <h1 className="text-2xl font-bold text-primary tracking-tight">
-                    Create your student account
-                  </h1>
+                  <p className="text-xs sm:text-13 font-medium text-text-secondary">
+                    Free instant access — practice coding, AI interviews &amp; drives.
+                  </p>
                 </div>
-                <p className="text-sm font-medium leading-relaxed text-text-secondary">
-                  Free, instant access — practice, prep, and track every drive.
-                </p>
-              </div>
 
-              {/* Not a student? — a slim single-line notice rather than a
-                  boxed callout, so it reads as a secondary aside instead of
-                  competing with the form for attention. Routes to the same
-                  lead-capture flow the marketing site already uses, instead
-                  of a form that was always going to dead-end on submit. */}
-              <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-control bg-indigo-500/[0.07] border border-indigo-500/25">
-                <span className="flex items-center gap-2.5 text-xs font-medium text-text-secondary leading-snug">
-                  <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                  <span>
-                    <span className="font-bold text-primary">Not a student?</span> College & hiring-partner
-                    access is set up by our team.
-                  </span>
+                <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-3xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <Sparkles className="h-3 w-3" />
+                  Free
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setContactOpen(true)}
-                  className="shrink-0 inline-flex items-center gap-0.5 text-xs font-bold text-indigo-700 dark:text-indigo-400 hover:underline"
-                >
-                  Talk to us
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
               </div>
 
               {/* Form */}
@@ -248,54 +148,30 @@ export default function SignupPage() {
                 initial="hidden"
                 animate="show"
                 onSubmit={handleSignupSubmit}
-                className="space-y-4 text-sm"
+                className="space-y-3.5 text-sm"
               >
-                {/* Name and email each get their own row rather than a 2-up
-                    grid — keeps a real email address from ever clipping,
-                    regardless of card width. */}
-                <motion.div variants={fieldVariants}>
-                  <FormField label="Full Name *" icon={User}>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Alex Chen"
-                      className={cn(authInputClass, "pl-9 pr-3")}
-                    />
-                  </FormField>
-                </motion.div>
-
-                <motion.div variants={fieldVariants}>
-                  <FormField label="Email Address *" icon={Mail}>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="alex@example.com"
-                      className={cn(authInputClass, "pl-9 pr-3")}
-                    />
-                  </FormField>
-                </motion.div>
-
-                <motion.div variants={fieldVariants} className="space-y-2">
-                  <div className="grid grid-cols-2 gap-3">
-                    <FormField label="Coder Handle *" icon={AtSign}>
+                {/* Row 1: Full Name + Graduation Year */}
+                <motion.div variants={fieldVariants} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-8">
+                    <FormField label="Full Name *" icon={User}>
                       <input
                         type="text"
                         required
-                        value={handle}
-                        onChange={(e) => setHandle(e.target.value)}
-                        placeholder="alex_coder"
-                        className={cn(authInputClass, "pl-9 pr-3 font-mono")}
+                        autoComplete="name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Alex Chen"
+                        className={cn(authInputClass, "pl-9 pr-3")}
                       />
                     </FormField>
+                  </div>
+                  <div className="sm:col-span-4">
                     <FormField label="Grad. Year" icon={Calendar}>
                       <select
                         value={gradYear}
                         onChange={(e) => setGradYear(e.target.value)}
-                        className={cn(authInputClass, "pl-9 pr-3")}
+                        aria-label="Graduation Year"
+                        className={cn(authInputClass, "pl-9 pr-2.5")}
                       >
                         {GRAD_YEAR_OPTIONS.map((yr) => (
                           <option key={yr} value={yr}>
@@ -305,28 +181,42 @@ export default function SignupPage() {
                       </select>
                     </FormField>
                   </div>
+                </motion.div>
 
-                  {/* No college field here on purpose — self-signup can never
-                      attach a real college (only a TPO's roster import or admin
-                      action can), so this path is always a personal/"Mellow
-                      Direct" account. Campus-affiliated students should never
-                      reach this form at all; they get credentials emailed to
-                      them directly once their TPO adds them. Plain helper
-                      text rather than a boxed callout — this is useful
-                      context, not a warning, so it shouldn't carry the same
-                      visual weight as one. */}
-                  <p className="text-xs font-medium text-text-secondary leading-snug flex items-start gap-2">
-                    <GraduationCap className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 -mt-px" />
-                    <span>
-                      No college required. Already on a partner campus? Your TPO emails you official
-                      login credentials directly — no need to sign up here.
-                    </span>
+                {/* Row 2: Email Address */}
+                <motion.div variants={fieldVariants} className="space-y-1.5">
+                  <FormField label="Email Address *" icon={Mail}>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="alex@example.com"
+                      className={cn(authInputClass, "pl-9 pr-3")}
+                    />
+                  </FormField>
+                  <p className="text-2xs font-medium text-text-muted leading-snug">
+                    Campus-onboarded students receive login credentials from their TPO. You can set a custom handle later in Profile Settings.
                   </p>
                 </motion.div>
 
-                {/* Password with Strength Meter */}
+                {/* Row 3: Password + Segmented Strength Meter */}
                 <motion.div variants={fieldVariants}>
-                  <FormField label="Password *" icon={Lock}>
+                  <FormField
+                    label="Password *"
+                    icon={Lock}
+                    hint={
+                      password ? (
+                        <span className={cn("text-2xs font-bold", STRENGTH_META[strength].tone)}>
+                          {STRENGTH_META[strength].label}
+                        </span>
+                      ) : null
+                    }
+                  >
                     <input
                       type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
@@ -360,7 +250,6 @@ export default function SignupPage() {
                     </button>
                   </FormField>
 
-                  {/* Strength Bar */}
                   <AnimatePresence>
                     {password && (
                       <motion.div
@@ -369,26 +258,47 @@ export default function SignupPage() {
                         exit={{ opacity: 0, height: 0 }}
                         className="overflow-hidden"
                       >
-                        <div className="mt-2 space-y-1.5">
-                          <div className="h-1.5 rounded-full bg-elevated overflow-hidden">
-                            <motion.div
-                              className={cn("h-full rounded-full", STRENGTH_META[strength].color)}
-                              initial={false}
-                              animate={{ width: `${(strength / 4) * 100}%` }}
-                              transition={{ duration: 0.3, ease: "easeOut" }}
-                            />
+                        <div className="mt-2 space-y-2">
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {[1, 2, 3, 4].map((step) => (
+                              <div
+                                key={step}
+                                className={cn(
+                                  "h-1.5 rounded-full transition-colors duration-200",
+                                  strength >= step ? STRENGTH_META[strength].bar : "bg-elevated"
+                                )}
+                              />
+                            ))}
                           </div>
-                          <div className="text-xs font-semibold text-text-secondary">{STRENGTH_META[strength].label}</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { ok: checks.length, text: "8+ chars" },
+                              { ok: checks.upper, text: "Uppercase" },
+                              { ok: checks.number, text: "Number" },
+                              { ok: checks.symbol, text: "Symbol" },
+                            ].map((rule) => (
+                              <span
+                                key={rule.text}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-semibold border transition-colors",
+                                  rule.ok
+                                    ? "border-status-success/30 bg-status-success/10 text-status-success"
+                                    : "border-border-subtle bg-elevated text-text-muted"
+                                )}
+                              >
+                                <Check className="h-2.5 w-2.5" strokeWidth={2.75} />
+                                {rule.text}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
                 </motion.div>
 
-                {/* Terms Agreement — a custom animated checkbox (same button +
-                    AnimatePresence language as the role tabs / remember-me
-                    switch on /login) instead of a bare native checkbox. */}
-                <motion.div variants={fieldVariants} className="pt-1">
+                {/* Terms Agreement */}
+                <motion.div variants={fieldVariants} className="pt-0.5">
                   <label className="flex items-start gap-2.5 cursor-pointer select-none">
                     <button
                       type="button"
@@ -396,7 +306,7 @@ export default function SignupPage() {
                       aria-checked={agreeTerms}
                       onClick={() => setAgreeTerms((v) => !v)}
                       className={cn(
-                        "mt-0.5 flex items-center justify-center w-4 h-4 rounded-[5px] border shrink-0 transition-colors duration-150",
+                        "mt-0.5 flex items-center justify-center w-4 h-4 rounded-[5px] border shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
                         agreeTerms ? "bg-accent-primary border-accent-primary" : "bg-elevated border-border-subtle"
                       )}
                     >
@@ -414,17 +324,17 @@ export default function SignupPage() {
                         )}
                       </AnimatePresence>
                     </button>
-                    <span className="text-text-secondary text-sm font-medium leading-snug">
+                    <span className="text-text-secondary text-xs font-medium leading-relaxed">
                       I agree to the AptRun{" "}
-                      <Link href="/#" className="text-accent-primary hover:underline">
+                      <Link href="/terms" className="text-accent-primary font-semibold hover:underline">
                         Terms of Service
                       </Link>
                       ,{" "}
-                      <Link href="/#" className="text-accent-primary hover:underline">
-                        Contest Honor Code
+                      <Link href="/terms#honor-code" className="text-accent-primary font-semibold hover:underline">
+                        Honor Code
                       </Link>
                       , and{" "}
-                      <Link href="/#" className="text-accent-primary hover:underline">
+                      <Link href="/privacy" className="text-accent-primary font-semibold hover:underline">
                         Privacy Policy
                       </Link>
                       .
@@ -432,7 +342,7 @@ export default function SignupPage() {
                   </label>
                 </motion.div>
 
-                {/* Signup Error / Notice Banner */}
+                {/* Error Banner */}
                 <AnimatePresence>
                   {error && (
                     <motion.div
@@ -441,7 +351,10 @@ export default function SignupPage() {
                       exit={{ opacity: 0, height: 0 }}
                       className="overflow-hidden"
                     >
-                      <div className="p-3 rounded-control bg-status-danger/10 border border-status-danger/30 text-xs font-semibold text-status-danger leading-relaxed">
+                      <div
+                        role="alert"
+                        className="p-3 rounded-control bg-status-danger/10 border border-status-danger/30 text-xs font-semibold text-status-danger leading-relaxed"
+                      >
                         {error}
                       </div>
                     </motion.div>
@@ -449,19 +362,42 @@ export default function SignupPage() {
                 </AnimatePresence>
 
                 {/* Submit */}
-                <motion.div variants={fieldVariants}>
+                <motion.div variants={fieldVariants} className="pt-0.5">
                   <AuthSubmitButton loading={loading} disabled={!agreeTerms}>
-                    Create Account & Continue
+                    Create Account &amp; Continue
                   </AuthSubmitButton>
                 </motion.div>
               </motion.form>
 
-              {/* Already have an account */}
-              <div className="text-center text-sm font-medium text-text-secondary pt-3 border-t border-border-subtle">
-                Already registered?{" "}
-                <Link href="/login" className="text-accent-primary font-bold hover:underline">
-                  Sign in to your dashboard &rarr;
-                </Link>
+              {/* Footer links inside card: Sign In + Institutional Access */}
+              <div className="space-y-3 border-t border-border-subtle pt-4">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-text-secondary">
+                  <span>
+                    Already registered?{" "}
+                    <Link href={loginAltHref} className="text-accent-primary font-bold hover:underline">
+                      Sign in &rarr;
+                    </Link>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-3xs font-semibold text-status-success">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Encrypted
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-elevated/60 px-3 py-2 text-2xs">
+                  <span className="flex items-center gap-2 text-text-secondary font-medium">
+                    <Building2 className="h-3.5 w-3.5 text-accent-primary shrink-0" />
+                    <span>College TPO or Hiring Partner?</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setContactOpen(true)}
+                    className="inline-flex items-center gap-0.5 font-bold text-accent-primary hover:underline shrink-0"
+                  >
+                    Talk to team
+                    <ArrowUpRight className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>

@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\ArticleRead;
 use App\Models\ArticleTopic;
+use App\Services\GeminiModuleCoachService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use RuntimeException;
 
 /**
  * Student-facing (role: user) — read-only access to whatever Mellow Ops has
@@ -109,5 +112,28 @@ class ArticleController extends Controller
         );
 
         return response()->json(['message' => 'Marked as read.']);
+    }
+
+    public function aiCompanion(Request $request, Article $article, GeminiModuleCoachService $coach)
+    {
+        abort_unless($article->isPublished(), 404);
+
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['summary', 'eli5', 'quiz', 'ask'])],
+            'question' => ['required_if:action,ask', 'nullable', 'string', 'min:3', 'max:300'],
+        ]);
+
+        try {
+            return response()->json(
+                $coach->articleCompanion(
+                    $article->title,
+                    (string) $article->content,
+                    $validated['action'],
+                    $validated['question'] ?? null,
+                )
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 }

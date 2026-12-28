@@ -2,11 +2,11 @@
 export type ModuleColor = "indigo" | "emerald" | "amber" | "sky" | "rose";
 
 export const MODULE_COLORS: Record<ModuleColor, string> = {
-  indigo: "bg-accent-primary/10 text-accent-primary border-accent-primary/25",
-  emerald: "bg-emerald-500/10 text-emerald-500 border-emerald-500/25",
-  amber: "bg-amber-500/10 text-amber-500 border-amber-500/25",
-  sky: "bg-sky-500/10 text-sky-400 border-sky-500/25",
-  rose: "bg-rose-500/10 text-rose-400 border-rose-500/25",
+  indigo: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
+  emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+  amber: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+  sky: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25",
+  rose: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25",
 };
 
 export const MODULE_GRADIENTS: Record<ModuleColor, string> = {
@@ -31,6 +31,138 @@ export interface LearningCentreOverview {
   /** Library lessons only; absent from an older API. */
   listening_lessons_total?: number;
   listening_lessons_passed?: number;
+  studio_threads_count?: number;
+  studio_turns_count?: number;
+  articles_read_count?: number;
+  articles_total_count?: number;
+  recent_activity?: number[];
+}
+
+// ---- Learning Centre AI Coach & Study Studio (Google AI Studio-inspired) ----
+
+export interface LearningCoachBrief {
+  headline: string;
+  focus_module: "studio" | "speaking" | "listening" | "vocabulary" | "reading";
+  reason: string;
+  action_steps: string[];
+  encouragement: string;
+}
+
+export type StudioMode = "socratic" | "deep_dive" | "roleplay" | "flashcards" | "reviewer";
+export type StudioThinkingLevel = "low" | "medium" | "high";
+export type StudioResponseStyle = "guided" | "concise" | "eli5" | "exam_ready";
+
+export interface StudioTemplate {
+  id: number;
+  slug: string;
+  title: string;
+  tagline: string;
+  category: string;
+  mode: StudioMode;
+  icon: string;
+  color_tone: ModuleColor | "violet";
+  system_instruction: string;
+  starter_prompt: string | null;
+  suggested_prompts: string[];
+  default_model: string;
+  default_temperature: number;
+  default_thinking_level: StudioThinkingLevel;
+  is_featured: boolean;
+}
+
+export interface StudioModelOption {
+  id: string;
+  label: string;
+  badge: string;
+  description: string;
+}
+
+export interface StudioFlashcard {
+  front: string;
+  back: string;
+  hint: string | null;
+}
+
+export interface StudioQuizItem {
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+}
+
+export interface StudioStructuredPayload {
+  key_takeaways?: string[];
+  flashcards?: StudioFlashcard[];
+  quiz?: StudioQuizItem[];
+  follow_ups?: string[];
+}
+
+export interface StudioMessage {
+  id: number;
+  thread_id: number;
+  role: "user" | "model";
+  content: string;
+  structured_payload: StudioStructuredPayload | null;
+  model_used: string | null;
+  thinking_summary: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface StudioThread {
+  id: number;
+  template_slug: string | null;
+  title: string;
+  mode: StudioMode;
+  model: string;
+  thinking_level: StudioThinkingLevel;
+  temperature: number;
+  response_style: StudioResponseStyle;
+  system_instruction?: string | null;
+  context_type: "article" | "speaking" | "listening" | "vocabulary" | "custom" | null;
+  context_ref_id?: number | null;
+  context_title: string | null;
+  context_excerpt?: string | null;
+  pinned: boolean;
+  messages_count: number;
+  last_message_at: string | null;
+  messages?: StudioMessage[];
+}
+
+export interface SpeakingCoachResult {
+  ideal_rewrite: string;
+  delivery_cues: string[];
+  drill_words: { word: string; phonetic_tip: string; sample_phrase: string }[];
+}
+
+export interface ListeningTakeawaysResult {
+  takeaways: string[];
+  key_phrases: { phrase: string; meaning: string }[];
+  listening_tip: string;
+}
+
+export interface VocabDeepDiveResult {
+  ai_mnemonic: string;
+  ai_nuance_note: string;
+  interview_examples: string[];
+}
+
+export interface VocabSentenceCoachResult {
+  score: number;
+  used_correctly: boolean;
+  grammar_ok: boolean;
+  feedback: string;
+  polished_sentence: string;
+}
+
+export interface ArticleCompanionResult {
+  action: "summary" | "eli5" | "quiz" | "ask";
+  answer_markdown: string;
+  bullets: string[];
+  key_terms: string[];
+  quiz: StudioQuizItem[];
 }
 
 // ---- Speaking Practice ----
@@ -96,6 +228,7 @@ export interface SpeakingAttemptResult {
   /** One deterministic sentence about what was skipped or changed. */
   accuracy_note: string | null;
   long_pauses: number | null;
+  ai_ideal_rewrite?: string | null;
   passed: boolean;
   scoring_failed: boolean;
   created_at: string;
@@ -353,6 +486,8 @@ export interface VocabularyWordRow {
   example: string;
   synonyms: string[];
   note: string | null;
+  ai_mnemonic?: string | null;
+  ai_nuance_note?: string | null;
   pair_word: string | null;
   is_mine: boolean;
   status: WordStatus;

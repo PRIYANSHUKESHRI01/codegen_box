@@ -6,6 +6,23 @@
 
 import type { ProblemDetail } from "./problem";
 
+export type ContestFormat = "coding" | "sql" | "coding_sql" | "soft_skills";
+
+export interface ContestSoftSkillSummary {
+  id: number;
+  slug: string;
+  duration_minutes: number;
+  pass_percentage: number | null;
+  max_attempts: number | null;
+  question_count: number;
+  in_progress_session_id?: number | null;
+  completed_session_ids?: number[];
+  attempts_taken?: number;
+  best_score_percent?: number | null;
+  passed?: boolean;
+  can_attempt?: boolean;
+}
+
 export interface ContestSummary {
   id: number;
   title: string;
@@ -21,6 +38,8 @@ export interface ContestSummary {
   problem_count: number;
   total_points: number;
   contest_type: "general" | "daily" | "company" | "tpo_mock" | "college_assessment";
+  contest_format?: ContestFormat;
+  soft_skill_assessment?: ContestSoftSkillSummary | null;
   is_placement_drive?: boolean;
   dual_camera_required?: boolean;
   /** Daily Challenge editions only: when sign-up opens (15 h before) and closes (1 min before); null for every other contest. */

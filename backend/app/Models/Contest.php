@@ -64,6 +64,33 @@ class Contest extends Model
         self::CONTEST_TYPE_COLLEGE_ASSESSMENT,
     ];
 
+    public const FORMAT_CODING = 'coding';
+
+    public const FORMAT_SQL = 'sql';
+
+    public const FORMAT_CODING_SQL = 'coding_sql';
+
+    public const FORMAT_SOFT_SKILLS = 'soft_skills';
+
+    public const CONTEST_FORMATS = [
+        self::FORMAT_CODING,
+        self::FORMAT_SQL,
+        self::FORMAT_CODING_SQL,
+        self::FORMAT_SOFT_SKILLS,
+    ];
+
+    public const QUESTION_SOURCE_APTRUN = 'aptrun_bank';
+
+    public const QUESTION_SOURCE_CUSTOM_UPLOAD = 'custom_upload';
+
+    public const QUESTION_SOURCE_MIXED = 'mixed';
+
+    public const QUESTION_SOURCES = [
+        self::QUESTION_SOURCE_APTRUN,
+        self::QUESTION_SOURCE_CUSTOM_UPLOAD,
+        self::QUESTION_SOURCE_MIXED,
+    ];
+
     public const AUDIENCE_SCOPE_ALL = 'all';
 
     public const AUDIENCE_SCOPE_COLLEGE = 'college';
@@ -88,10 +115,14 @@ class Contest extends Model
         'last_report_exported_at',
         'created_by',
         'contest_type',
+        'contest_format',
+        'question_source',
+        'upload_batch_id',
         'daily_key',
         'is_auto_generated',
         'company_id',
         'placement_drive_id',
+        'soft_skill_assessment_id',
         'owning_college_id',
         'owning_company_id',
         'audience_scope',
@@ -194,6 +225,52 @@ class Contest extends Model
     public function placementDrive(): BelongsTo
     {
         return $this->belongsTo(PlacementDrive::class);
+    }
+
+    public function softSkillAssessment(): BelongsTo
+    {
+        return $this->belongsTo(SoftSkillAssessment::class, 'soft_skill_assessment_id');
+    }
+
+    public function uploadBatch(): BelongsTo
+    {
+        return $this->belongsTo(QuestionUploadBatch::class, 'upload_batch_id');
+    }
+
+    public function isSoftSkillsFormat(): bool
+    {
+        return $this->contest_format === self::FORMAT_SOFT_SKILLS;
+    }
+
+    /** Recomputes `contest_format` from currently attached problems for non-soft-skill contests. */
+    public function syncProblemFormat(): void
+    {
+        if ($this->isSoftSkillsFormat()) {
+            return;
+        }
+
+        $types = $this->contestProblems()
+            ->join('problems', 'problems.id', '=', 'contest_problems.problem_id')
+            ->selectRaw("DISTINCT COALESCE(NULLIF(problems.problem_type, ''), 'coding') as problem_type")
+            ->pluck('problem_type')
+            ->all();
+
+        if ($types === []) {
+            return;
+        }
+
+        $hasSql = in_array('sql', $types, true);
+        $hasCoding = in_array('coding', $types, true);
+
+        $format = match (true) {
+            $hasSql && $hasCoding => self::FORMAT_CODING_SQL,
+            $hasSql => self::FORMAT_SQL,
+            default => self::FORMAT_CODING,
+        };
+
+        if ($this->contest_format !== $format) {
+            $this->update(['contest_format' => $format]);
+        }
     }
 
     public function owningCollege(): BelongsTo

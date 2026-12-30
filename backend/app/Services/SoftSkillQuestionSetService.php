@@ -38,18 +38,38 @@ class SoftSkillQuestionSetService
      * One page of the library for a scheduler.
      *
      * @param  Closure(Builder): mixed  $ownTests  narrows SoftSkillAssessment to the tests this caller may see usage of
-     * @param  array{q?: ?string, usage?: ?string, page?: mixed, per_page?: mixed}  $filters
-     * @return array{sets: list<array<string, mixed>>, meta: array<string, mixed>, counts: array{all: int, used: int, unused: int}}
+     * @param  array{q?: ?string, usage?: ?string, set_category?: ?string, page?: mixed, per_page?: mixed}  $filters
+     * @return array{sets: list<array<string, mixed>>, meta: array<string, mixed>, counts: array{all: int, used: int, unused: int}, category_counts: array<string, int>}
      */
     public function catalogue(Closure $ownTests, array $filters = []): array
     {
         $usage = in_array($filters['usage'] ?? null, ['used', 'unused'], true) ? $filters['usage'] : 'all';
+        $setCategory = in_array($filters['set_category'] ?? null, SoftSkillAssessment::SET_CATEGORIES, true)
+            ? $filters['set_category']
+            : 'all';
         $search = trim((string) ($filters['q'] ?? ''));
 
         $usedConstraint = fn (Builder $q) => $q->whereHas('usages', fn (Builder $u) => $u->whereHas('assessment', $ownTests));
 
         $query = SoftSkillAssessment::questionSets()
             ->where('status', SoftSkillAssessment::STATUS_PUBLISHED);
+
+        $rawCatCounts = (clone $query)
+            ->selectRaw("COALESCE(NULLIF(set_category, ''), 'combined') as cat, COUNT(*) as cnt")
+            ->groupBy('cat')
+            ->pluck('cnt', 'cat')
+            ->all();
+
+        $categoryCounts = ['all' => array_sum(array_map('intval', $rawCatCounts))];
+        foreach (SoftSkillAssessment::SET_CATEGORIES as $cat) {
+            $categoryCounts[$cat] = (int) ($rawCatCounts[$cat] ?? 0);
+        }
+
+        if ($setCategory === SoftSkillAssessment::SET_CATEGORY_COMBINED) {
+            $query->where(fn (Builder $q) => $q->where('set_category', SoftSkillAssessment::SET_CATEGORY_COMBINED)->orWhereNull('set_category')->orWhere('set_category', ''));
+        } elseif ($setCategory !== 'all') {
+            $query->where('set_category', $setCategory);
+        }
 
         $counts = [
             'all' => (clone $query)->count(),
@@ -67,7 +87,11 @@ class SoftSkillQuestionSetService
             $this->search($query, $search);
         }
 
-        $query->orderByRaw('question_set_number is null')->orderBy('question_set_number')->orderBy('id');
+        $query
+            ->orderByRaw("CASE WHEN COALESCE(NULLIF(set_category, ''), 'combined') = 'combined' THEN 0 ELSE 1 END")
+            ->orderByRaw('question_set_number is null')
+            ->orderBy('question_set_number')
+            ->orderBy('id');
 
         [$page, $perPage, $showAll] = $this->paging($filters['page'] ?? 1, $filters['per_page'] ?? self::DEFAULT_PER_PAGE);
 
@@ -81,6 +105,7 @@ class SoftSkillQuestionSetService
             'sets' => $rows->map(fn (SoftSkillAssessment $set) => $this->present($set, $composition[$set->id] ?? [], $usages->get($set->id, collect())))->values()->all(),
             'meta' => $meta,
             'counts' => $counts,
+            'category_counts' => $categoryCounts,
         ];
     }
 
@@ -272,6 +297,7 @@ class SoftSkillQuestionSetService
             'title' => $set->title,
             'label' => $set->setLabel(),
             'set_number' => $set->question_set_number,
+            'set_category' => $set->set_category ?? SoftSkillAssessment::SET_CATEGORY_COMBINED,
             'description' => $set->description,
             'duration_minutes' => $set->duration_minutes,
             'pass_percentage' => $set->pass_percentage,

@@ -552,6 +552,17 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 // staff — never auto-generated, same as companies/drives above.
                 Route::get('/contests', [AdminContestController::class, 'index']);
                 Route::get('/contests/target-colleges', [AdminContestController::class, 'targetColleges']);
+                Route::get('/contests/soft-skill-question-sets', [AdminContestController::class, 'softSkillQuestionSets']);
+                Route::get('/contests/soft-skill-question-bank', [AdminContestController::class, 'softSkillQuestionBank']);
+                Route::post('/contests/soft-skill-question-bank', [AdminContestController::class, 'storeSoftSkillBankQuestion']);
+                Route::post('/contests/soft-skill-question-bank/generate', [AdminContestController::class, 'generateSoftSkillBankQuestions'])
+                    ->middleware('throttle:ai-generation');
+                Route::get('/contests/question-uploads/templates', [AdminContestController::class, 'questionUploadTemplates']);
+                Route::get('/contests/question-uploads/template', [AdminContestController::class, 'downloadQuestionUploadTemplate']);
+                Route::get('/contests/question-uploads/batches', [AdminContestController::class, 'questionUploadBatches']);
+                Route::get('/contests/question-uploads/batches/{batch}', [AdminContestController::class, 'showQuestionUploadBatch']);
+                Route::post('/contests/question-uploads/preview', [AdminContestController::class, 'previewQuestionUpload'])->middleware('throttle:20,1');
+                Route::post('/contests/question-uploads/commit', [AdminContestController::class, 'commitQuestionUpload'])->middleware('throttle:20,1');
                 Route::post('/contests', [AdminContestController::class, 'store']);
                 Route::post('/contests/{contest}', [AdminContestController::class, 'update']);
                 Route::delete('/contests/{contest}', [AdminContestController::class, 'destroy']);
@@ -559,6 +570,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::get('/contests/{contest}/problems', [AdminContestController::class, 'problems']);
                 Route::post('/contests/{contest}/problems', [AdminContestController::class, 'storeProblem']);
                 Route::delete('/contests/{contest}/problems/{contestProblem}', [AdminContestController::class, 'destroyProblem']);
+                Route::get('/contests/{contest}/soft-skills/questions', [AdminContestController::class, 'softSkillQuestions']);
+                Route::post('/contests/{contest}/soft-skills/questions', [AdminContestController::class, 'storeSoftSkillQuestion']);
+                Route::delete('/contests/{contest}/soft-skills/questions/{assessmentQuestion}', [AdminContestController::class, 'destroySoftSkillQuestion']);
+                Route::post('/contests/{contest}/soft-skills/questions/auto-fill', [AdminContestController::class, 'autoFillSoftSkillQuestions']);
+                Route::post('/contests/{contest}/soft-skills/question-sets', [AdminContestController::class, 'attachSoftSkillQuestionSet']);
                 Route::post('/contests/{contest}/colleges', [AdminContestController::class, 'updateColleges']);
                 Route::post('/contests/{contest}/finalize', [AdminContestController::class, 'finalize']);
 
@@ -1477,6 +1493,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/soft-skill-question-sets', [TpoSoftSkillController::class, 'questionSets']);
             Route::post('/soft-skills/{softSkillAssessment}/question-sets', [TpoSoftSkillController::class, 'attachQuestionSet']);
             Route::get('/soft-skill-question-bank', [AdminSoftSkillQuestionBankController::class, 'index']);
+            Route::post('/soft-skill-question-bank', [AdminSoftSkillQuestionBankController::class, 'store']);
             Route::post('/soft-skill-question-bank/generate', [AdminSoftSkillQuestionBankController::class, 'generate'])
                 ->middleware('throttle:ai-generation');
 
@@ -1513,6 +1530,17 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             // rated, never visible to any other college.
             Route::get('/contests', [TpoContestController::class, 'index']);
             Route::get('/contests/reports/overview', [TpoContestController::class, 'reportsOverview']);
+            Route::get('/contests/soft-skill-question-sets', [TpoContestController::class, 'softSkillQuestionSets']);
+            Route::get('/contests/soft-skill-question-bank', [TpoContestController::class, 'softSkillQuestionBank']);
+            Route::post('/contests/soft-skill-question-bank', [TpoContestController::class, 'storeSoftSkillBankQuestion']);
+            Route::post('/contests/soft-skill-question-bank/generate', [TpoContestController::class, 'generateSoftSkillBankQuestions'])
+                ->middleware('throttle:ai-generation');
+            Route::get('/contests/question-uploads/templates', [TpoContestController::class, 'questionUploadTemplates']);
+            Route::get('/contests/question-uploads/template', [TpoContestController::class, 'downloadQuestionUploadTemplate']);
+            Route::get('/contests/question-uploads/batches', [TpoContestController::class, 'questionUploadBatches']);
+            Route::get('/contests/question-uploads/batches/{batch}', [TpoContestController::class, 'showQuestionUploadBatch']);
+            Route::post('/contests/question-uploads/preview', [TpoContestController::class, 'previewQuestionUpload'])->middleware('throttle:20,1');
+            Route::post('/contests/question-uploads/commit', [TpoContestController::class, 'commitQuestionUpload'])->middleware('throttle:20,1');
             Route::post('/contests', [TpoContestController::class, 'store']);
             Route::post('/contests/{contest}', [TpoContestController::class, 'update']);
             Route::delete('/contests/{contest}', [TpoContestController::class, 'destroy']);
@@ -1521,6 +1549,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/contests/{contest}/problems', [TpoContestController::class, 'problems']);
             Route::post('/contests/{contest}/problems', [TpoContestController::class, 'storeProblem']);
             Route::delete('/contests/{contest}/problems/{contestProblem}', [TpoContestController::class, 'destroyProblem']);
+            Route::get('/contests/{contest}/soft-skills/questions', [TpoContestController::class, 'softSkillQuestions']);
+            Route::post('/contests/{contest}/soft-skills/questions', [TpoContestController::class, 'storeSoftSkillQuestion']);
+            Route::delete('/contests/{contest}/soft-skills/questions/{assessmentQuestion}', [TpoContestController::class, 'destroySoftSkillQuestion']);
+            Route::post('/contests/{contest}/soft-skills/questions/auto-fill', [TpoContestController::class, 'autoFillSoftSkillQuestions']);
+            Route::post('/contests/{contest}/soft-skills/question-sets', [TpoContestController::class, 'attachSoftSkillQuestionSet']);
             Route::post('/contests/{contest}/finalize', [TpoContestController::class, 'finalize']);
 
             // TPO's accessible problem catalog (public bank + own college-private problems) and custom SQL/Coding authoring.
@@ -1707,6 +1740,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             Route::get('/soft-skill-question-sets', [CompanySoftSkillController::class, 'questionSets']);
             Route::post('/soft-skills/{softSkillAssessment}/question-sets', [CompanySoftSkillController::class, 'attachQuestionSet']);
             Route::get('/soft-skill-question-bank', [AdminSoftSkillQuestionBankController::class, 'index']);
+            Route::post('/soft-skill-question-bank', [AdminSoftSkillQuestionBankController::class, 'store']);
             Route::post('/soft-skill-question-bank/generate', [AdminSoftSkillQuestionBankController::class, 'generate'])
                 ->middleware('throttle:ai-generation');
 

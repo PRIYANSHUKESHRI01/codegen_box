@@ -2,11 +2,25 @@
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket, Pencil, Copy, Ban, FileSpreadsheet } from "lucide-react";
+import Link from "next/link";
+import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket, Pencil, Copy, Ban, FileSpreadsheet, Brain, Code2, Upload } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
 import { DriveVisibilityPanel } from "@/components/admin/contests/DriveVisibilityPanel";
 import { SimpleQuestionBankPicker } from "@/components/admin/contests/SimpleQuestionBankPicker";
+import {
+  ContestQuestionSourceToggle,
+  ContestSourceEntryGate,
+  ContestSourceStepBanner,
+} from "@/components/admin/contests/ContestQuestionSourceToggle";
+import {
+  ContestSoftSkillBuilder,
+  countSoftSkillSelections,
+  createInitialSoftSkillBuilderState,
+  presetCompositionForTrack,
+  type SoftSkillBuilderState,
+} from "@/components/admin/contests/ContestSoftSkillBuilder";
+import { ManageSoftSkillQuestionsModal } from "@/components/dashboard/softSkills/ManageSoftSkillQuestionsModal";
 import { ContestProblemCreatorModal } from "@/components/admin/problems/ContestProblemCreatorModal";
 import { ContestParticipantsModal } from "@/components/dashboard/ContestParticipantsModal";
 import { useAuthGuard } from "@/lib/useAuthGuard";
@@ -25,12 +39,28 @@ import {
   validateScheduleRange,
 } from "@/lib/contestBuilder";
 import type { TpoContestDetailedReport } from "@/types/contestReport";
+import type { ContestFormat } from "@/types/liveContest";
 import type { ProblemSummary } from "@/types/problem";
+import type { ContestQuestionSource, QuestionUploadBatch } from "@/types/questionUpload";
+import type { AppliedQuestionSet, QuestionSetCategoryFilter } from "@/types/softSkill";
 import { Modal } from "@/components/ui/Modal";
 import { AudienceChip, audienceForRequest, BranchAudienceField, EVERYONE, type BranchAudience } from "@/components/branches/BranchAudienceField";
 import { useToast, type ToastTrigger } from "@/lib/toast";
 
 type ContestType = "general" | "daily" | "company" | "tpo_mock";
+
+interface AdminContestSoftSkillAssessment {
+  id: number;
+  slug: string;
+  title: string;
+  status: string;
+  duration_minutes: number;
+  pass_percentage: number;
+  max_attempts: number | null;
+  assessment_questions_count: number;
+  sessions_count: number;
+  applied_sets?: AppliedQuestionSet[];
+}
 
 interface AdminContest {
   id: number;
@@ -41,6 +71,10 @@ interface AdminContest {
   end_at: string;
   is_rated: boolean;
   status: "draft" | "published" | "cancelled";
+  contest_format?: ContestFormat;
+  contest_problems_count?: number;
+  soft_skill_assessment_id?: number | null;
+  soft_skill_assessment?: AdminContestSoftSkillAssessment | null;
   finalized_at: string | null;
   participants_count: number;
   contest_type: ContestType;
@@ -55,6 +89,13 @@ interface AdminContest {
   college_ids: number[] | null;
   colleges?: { id: number; name: string; short_code: string }[];
 }
+
+const FORMAT_BADGE_META: Record<ContestFormat, { label: string; className: string }> = {
+  coding: { label: "Coding (DSA)", className: "bg-indigo-500/15 text-indigo-400" },
+  sql: { label: "SQL", className: "bg-sky-500/15 text-sky-400" },
+  coding_sql: { label: "Coding + SQL", className: "bg-teal-500/15 text-teal-400" },
+  soft_skills: { label: "Soft Skills", className: "bg-violet-500/15 text-violet-400" },
+};
 
 interface TargetCollegeOption {
   id: number;
@@ -104,11 +145,18 @@ export default function AdminContestsPage() {
   const [contests, setContests] = useState<AdminContest[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [createPreset, setCreatePreset] = useState<{
+    format?: ContestFormat;
+    track?: QuestionSetCategoryFilter;
+    source?: ContestQuestionSource;
+    batchId?: number;
+  } | null>(null);
   const [editingContest, setEditingContest] = useState<AdminContest | null>(null);
   const [managingContest, setManagingContest] = useState<AdminContest | null>(null);
   const [viewingParticipantsOf, setViewingParticipantsOf] = useState<AdminContest | null>(null);
   const [visibilityContest, setVisibilityContest] = useState<AdminContest | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | ContestType>("all");
+  const [formatFilter, setFormatFilter] = useState<"all" | ContestFormat>("all");
   const [search, setSearch] = useState("");
   const [busySlug, setBusySlug] = useState<string | null>(null);
 
@@ -130,10 +178,31 @@ export default function AdminContestsPage() {
     if (status === "ready" && hasAccess) loadContests();
   }, [status, hasAccess, loadContests]);
 
+  useEffect(() => {
+    if (status !== "ready" || !hasAccess || !canEdit || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("create") === "1") {
+      const fmt = params.get("format") as ContestFormat | null;
+      const trk = params.get("track") as QuestionSetCategoryFilter | null;
+      const src = params.get("source") as ContestQuestionSource | null;
+      const batchIdRaw = Number(params.get("batch_id") ?? "0");
+      setCreatePreset({
+        format: fmt && ["coding", "sql", "coding_sql", "soft_skills"].includes(fmt) ? fmt : undefined,
+        track: trk ?? undefined,
+        source: src === "custom_upload" ? "custom_upload" : "aptrun_bank",
+        batchId: Number.isFinite(batchIdRaw) && batchIdRaw > 0 ? batchIdRaw : undefined,
+      });
+      setShowCreate(true);
+    }
+  }, [status, hasAccess, canEdit]);
+
+  const formatOf = (c: AdminContest): ContestFormat => c.contest_format ?? "coding";
+
   const filteredContests = useMemo(() => {
     const q = search.trim().toLowerCase();
     return contests.filter((c) => {
       if (typeFilter !== "all" && c.contest_type !== typeFilter) return false;
+      if (formatFilter !== "all" && formatOf(c) !== formatFilter) return false;
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
@@ -143,7 +212,7 @@ export default function AdminContestsPage() {
         (c.company?.name ?? "").toLowerCase().includes(q)
       );
     });
-  }, [contests, typeFilter, search]);
+  }, [contests, typeFilter, formatFilter, search]);
 
   if (status !== "ready") {
     return (
@@ -299,16 +368,53 @@ export default function AdminContestsPage() {
                 </button>
               ))}
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search title, college, company..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-control bg-surface border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              {canEdit && (
+                <Link
+                  href="/admin/contests/upload-questions"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-surface border border-border-subtle text-xs font-bold text-primary hover:bg-surface-hover transition-colors whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 text-indigo-500" />
+                  Upload Questions
+                </Link>
+              )}
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search title, college, company..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-control bg-surface border border-border-subtle text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              </div>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["all", "All Formats", contests.length],
+                ["coding", "Coding (DSA)", contests.filter((c) => formatOf(c) === "coding").length],
+                ["sql", "SQL", contests.filter((c) => formatOf(c) === "sql").length],
+                ["coding_sql", "Coding + SQL", contests.filter((c) => formatOf(c) === "coding_sql").length],
+                ["soft_skills", "Soft Skills", contests.filter((c) => formatOf(c) === "soft_skills").length],
+              ] as const
+            ).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFormatFilter(id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-2xs font-bold border transition-colors",
+                  formatFilter === id
+                    ? "bg-indigo-500 text-white border-transparent"
+                    : "bg-surface text-text-secondary border-border-subtle hover:text-primary"
+                )}
+              >
+                {label} ({count})
+              </button>
+            ))}
           </div>
 
           {filteredContests.length === 0 ? (
@@ -321,11 +427,17 @@ export default function AdminContestsPage() {
                 const hasEnded = new Date(contest.end_at) < new Date();
                 const canMutate = canEdit && (contest.contest_type !== "tpo_mock" || isSuperAdmin);
                 const isBusy = busySlug === contest.slug;
+                const format = formatOf(contest);
+                const isSoftSkills = format === "soft_skills";
+                const ss = contest.soft_skill_assessment;
+                const formatBadge = FORMAT_BADGE_META[format] ?? FORMAT_BADGE_META.coding;
+                const needsQuestions = isSoftSkills && (ss?.assessment_questions_count ?? 0) === 0;
+                const FormatIcon = isSoftSkills ? Brain : format === "sql" ? Database : Swords;
                 return (
                   <div key={contest.id} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex items-center justify-between gap-4 flex-wrap">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
-                        <Swords className="w-5 h-5" />
+                        <FormatIcon className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -333,6 +445,9 @@ export default function AdminContestsPage() {
                           <AudienceChip audience={contest.branch_audience} />
                           <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded", CONTEST_TYPE_BADGE_COLOR[contest.contest_type])}>
                             {CONTEST_TYPE_LABEL[contest.contest_type]}
+                          </span>
+                          <span className={cn("px-1.5 py-0.5 text-3xs font-bold uppercase rounded", formatBadge.className)}>
+                            {formatBadge.label}
                           </span>
                           <span
                             className={cn(
@@ -392,6 +507,11 @@ export default function AdminContestsPage() {
                           {" – "}
                           {new Date(contest.end_at).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit" })} ·{" "}
                           {contest.participants_count} registered
+                          {isSoftSkills && ss ? (
+                            <> · {ss.assessment_questions_count} MCQs · {ss.duration_minutes}m · Pass {ss.pass_percentage}%</>
+                          ) : typeof contest.contest_problems_count === "number" ? (
+                            <> · {contest.contest_problems_count} problem{contest.contest_problems_count === 1 ? "" : "s"}</>
+                          ) : null}
                           {contest.company && <> · {contest.company.name}</>}
                           {contest.owning_college && <> · {contest.owning_college.name} ({contest.owning_college.short_code})</>}
                         </div>
@@ -402,7 +522,7 @@ export default function AdminContestsPage() {
                       <button
                         type="button"
                         onClick={() => setViewingParticipantsOf(contest)}
-                        disabled={contest.participants_count === 0}
+                        disabled={contest.participants_count === 0 && (ss?.sessions_count ?? 0) === 0}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors disabled:opacity-50 disabled:hover:bg-elevated disabled:hover:text-text-secondary"
                       >
                         <Trophy className="w-3.5 h-3.5" />
@@ -443,7 +563,7 @@ export default function AdminContestsPage() {
                             onClick={() => setManagingContest(contest)}
                             className="px-3 py-1.5 rounded-control bg-elevated hover:bg-surface-hover border border-border-subtle text-2xs font-bold text-text-secondary hover:text-primary transition-colors"
                           >
-                            Problems
+                            {isSoftSkills ? "Questions" : "Problems"}
                           </button>
                           <button
                             type="button"
@@ -467,7 +587,9 @@ export default function AdminContestsPage() {
                             <button
                               type="button"
                               onClick={() => handlePublish(contest)}
-                              className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors"
+                              disabled={needsQuestions}
+                              title={needsQuestions ? "Attach at least one Soft Skills question first" : undefined}
+                              className="px-3 py-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-2xs font-bold transition-colors disabled:opacity-50"
                             >
                               Publish
                             </button>
@@ -517,9 +639,14 @@ export default function AdminContestsPage() {
       {showCreate && (
         <CreateContestModal
           isSuperAdmin={isSuperAdmin}
-          onClose={() => setShowCreate(false)}
+          initialPreset={createPreset}
+          onClose={() => {
+            setShowCreate(false);
+            setCreatePreset(null);
+          }}
           onCreated={(created, meta) => {
             setShowCreate(false);
+            setCreatePreset(null);
             loadContests();
             if (!created) return;
             if (meta.published) {
@@ -548,17 +675,40 @@ export default function AdminContestsPage() {
         />
       )}
 
-      {managingContest && (
-        <ManageProblemsModal
-          contest={managingContest}
-          onClose={() => setManagingContest(null)}
-          onPublished={() => {
-            setManagingContest(null);
-            loadContests();
-          }}
-          onToast={triggerToast}
-        />
-      )}
+      {managingContest &&
+        (managingContest.contest_format === "soft_skills" && managingContest.soft_skill_assessment ? (
+          <ManageSoftSkillQuestionsModal
+            basePath="/admin/soft-skills"
+            bankBasePath="/admin/contests/soft-skill-question-bank"
+            setsPath="/admin/contests/soft-skill-question-sets"
+            assessmentUrl={`/admin/contests/${managingContest.slug}/soft-skills`}
+            assessmentSlug={managingContest.soft_skill_assessment.slug}
+            assessmentTitle={managingContest.title}
+            appliedSets={managingContest.soft_skill_assessment.applied_sets ?? []}
+            lockedReason={
+              managingContest.status === "cancelled"
+                ? "This test is cancelled — questions can no longer be added to it."
+                : managingContest.soft_skill_assessment.sessions_count > 0
+                  ? "Candidates have already taken this test, so its questions can no longer change."
+                  : null
+            }
+            onClose={() => {
+              setManagingContest(null);
+              loadContests();
+            }}
+            onToast={triggerToast}
+          />
+        ) : (
+          <ManageProblemsModal
+            contest={managingContest}
+            onClose={() => setManagingContest(null)}
+            onPublished={() => {
+              setManagingContest(null);
+              loadContests();
+            }}
+            onToast={triggerToast}
+          />
+        ))}
 
       {viewingParticipantsOf && (
         <ContestParticipantsModal
@@ -768,24 +918,41 @@ function ManageVisibilityModal({
 
 function CreateContestModal({
   isSuperAdmin,
+  initialPreset = null,
   onClose,
   onCreated,
   onToast,
 }: {
   isSuperAdmin: boolean;
+  initialPreset?: {
+    format?: ContestFormat;
+    track?: QuestionSetCategoryFilter;
+    source?: ContestQuestionSource;
+    batchId?: number;
+  } | null;
   onClose: () => void;
   onCreated: (contest: AdminContest | undefined, meta: { addedCount: number; published: boolean }) => void;
   onToast: ToastTrigger;
 }) {
   const initialSchedule = useMemo(() => defaultContestSchedule(90), []);
+  const hasPreset = Boolean(initialPreset?.source || initialPreset?.batchId || initialPreset?.format);
+  const initialFormat: ContestFormat = initialPreset?.format ?? "coding";
+  const [modalStep, setModalStep] = useState<"source_choice" | "configure">(
+    hasPreset ? "configure" : "source_choice"
+  );
   const [contestType, setContestType] = useState<"general" | "company" | "tpo_mock">("general");
+  const [contestFormat, setContestFormat] = useState<ContestFormat>(initialFormat);
+  const [questionSource, setQuestionSource] = useState<ContestQuestionSource>(
+    initialFormat === "coding" ? "aptrun_bank" : (initialPreset?.source ?? "aptrun_bank")
+  );
+  const [selectedUploadBatch, setSelectedUploadBatch] = useState<QuestionUploadBatch | null>(null);
   const [audienceScope, setAudienceScope] = useState<"all" | "college" | "direct">("all");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState(initialSchedule.startAt);
   const [endAt, setEndAt] = useState(initialSchedule.endAt);
   const [activeDuration, setActiveDuration] = useState<number | null>(90);
-  const [isRated, setIsRated] = useState(true);
+  const [isRated, setIsRated] = useState(initialFormat !== "soft_skills");
   const [audience, setAudience] = useState<BranchAudience>(EVERYONE);
   const [pointsPerQuestion, setPointsPerQuestion] = useState("100");
   const [catalog, setCatalog] = useState<ProblemSummary[]>([]);
@@ -793,8 +960,14 @@ function CreateContestModal({
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [companyTaggedSlugs, setCompanyTaggedSlugs] = useState<Set<string> | null>(null);
   const [selectedProblemIds, setSelectedProblemIds] = useState<number[]>([]);
+  const [softSkillTrack, setSoftSkillTrack] = useState<QuestionSetCategoryFilter>(initialPreset?.track ?? "all");
+  const [softSkillState, setSoftSkillState] = useState<SoftSkillBuilderState>(() =>
+    createInitialSoftSkillBuilderState(45, "")
+  );
   const [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const isSoftSkills = contestFormat === "soft_skills";
 
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [drives, setDrives] = useState<DriveOption[]>([]);
@@ -888,11 +1061,66 @@ function CreateContestModal({
     setSelectedProblemIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const handleFormatChange = (nextFormat: ContestFormat) => {
+    setContestFormat(nextFormat);
+    setError(null);
+    if (nextFormat === "soft_skills") {
+      setIsRated(false);
+      if (selectedUploadBatch && selectedUploadBatch.contest_format !== "soft_skills") {
+        setSelectedUploadBatch(null);
+      }
+    } else if (nextFormat === "coding") {
+      setQuestionSource("aptrun_bank");
+      setSelectedUploadBatch(null);
+      setSelectedProblemIds((prev) =>
+        prev.filter((id) => (catalog.find((p) => p.id === id)?.problem_type ?? "coding") === "coding")
+      );
+    } else if (nextFormat === "sql") {
+      if (selectedUploadBatch && selectedUploadBatch.contest_format !== "sql") {
+        setSelectedUploadBatch(null);
+      }
+      setSelectedProblemIds((prev) =>
+        prev.filter((id) => catalog.find((p) => p.id === id)?.problem_type === "sql")
+      );
+    } else if (selectedUploadBatch && selectedUploadBatch.contest_format !== "sql") {
+      setSelectedUploadBatch(null);
+    }
+  };
+
+  const handleTrackPreset = (track: QuestionSetCategoryFilter) => {
+    setContestFormat("soft_skills");
+    setIsRated(false);
+    setSoftSkillTrack(track);
+    setError(null);
+    if (selectedUploadBatch && selectedUploadBatch.contest_format !== "soft_skills") {
+      setSelectedUploadBatch(null);
+    }
+    setSoftSkillState((prev) => ({
+      ...prev,
+      selectedSet: null,
+      composition: presetCompositionForTrack(track),
+    }));
+  };
+
   const availableCatalog = useMemo(() => {
-    if (contestType !== "company") return catalog;
-    if (!selectedCompanyId || !companyTaggedSlugs) return [];
-    return catalog.filter((p) => companyTaggedSlugs.has(p.slug));
-  }, [catalog, contestType, selectedCompanyId, companyTaggedSlugs]);
+    const base =
+      contestType !== "company"
+        ? catalog
+        : !selectedCompanyId || !companyTaggedSlugs
+          ? []
+          : catalog.filter((p) => companyTaggedSlugs.has(p.slug));
+    if (contestFormat === "coding") return base.filter((p) => (p.problem_type ?? "coding") === "coding");
+    if (contestFormat === "sql") return base.filter((p) => p.problem_type === "sql");
+    return base;
+  }, [catalog, contestType, contestFormat, selectedCompanyId, companyTaggedSlugs]);
+
+  const useCustomUpload = contestFormat !== "coding" && questionSource === "custom_upload";
+  const softSkillSelectedCount = useCustomUpload
+    ? (selectedUploadBatch?.saved_count ?? 0)
+    : countSoftSkillSelections(softSkillState);
+  const selectedCount = isSoftSkills
+    ? softSkillSelectedCount
+    : (useCustomUpload ? (selectedUploadBatch?.saved_count ?? 0) : 0) + selectedProblemIds.length;
 
   const windowMs = startAt && endAt ? new Date(endAt).getTime() - new Date(startAt).getTime() : NaN;
   const saving = savingMode !== null;
@@ -919,21 +1147,32 @@ function CreateContestModal({
       setError("Please select the college for this mock contest.");
       return;
     }
-    if (publishNow && selectedProblemIds.length === 0) {
-      setError("Select at least 1 question before publishing.");
+    if (publishNow && selectedCount === 0) {
+      setError(
+        useCustomUpload
+          ? "Select a saved upload batch (or upload questions first) before publishing."
+          : isSoftSkills
+            ? "Select a question set, auto-fill categories, or pick MCQs before publishing."
+            : "Select at least 1 question before publishing."
+      );
       return;
     }
 
     setSavingMode(publishNow ? "publish" : "draft");
     setError(null);
     try {
-      const res = await api.post<{ contest?: AdminContest }>("/admin/contests", {
+      const pts = Math.max(1, Number(pointsPerQuestion) || 100);
+      const basePayload: Record<string, unknown> = {
         title: title.trim(),
         description: description.trim() || undefined,
         start_at: localDatetimeInputToUtcIso(startAt),
         end_at: localDatetimeInputToUtcIso(endAt),
-        is_rated: contestType === "tpo_mock" ? false : isRated,
+        is_rated: contestType === "tpo_mock" || isSoftSkills ? false : isRated,
         contest_type: contestType,
+        contest_format: contestFormat,
+        question_source: useCustomUpload ? (selectedProblemIds.length > 0 && !isSoftSkills ? "mixed" : "custom_upload") : "aptrun_bank",
+        upload_batch_id: useCustomUpload && selectedUploadBatch ? selectedUploadBatch.id : undefined,
+        points_per_problem: pts,
         audience_scope: contestType === "general" ? audienceScope : undefined,
         placement_drive_id: contestType === "company" ? Number(selectedDriveId) : undefined,
         owning_college_id: contestType === "tpo_mock" ? Number(owningCollegeId) : undefined,
@@ -942,22 +1181,48 @@ function CreateContestModal({
             ? selectedCollegeIds
             : undefined,
         branch_audience: audienceForRequest(audience),
-      });
+      };
+
+      if (isSoftSkills) {
+        basePayload.duration_minutes = softSkillState.durationMinutes;
+        basePayload.pass_percentage = softSkillState.passPercentage;
+        basePayload.max_attempts = softSkillState.maxAttempts.trim() === "" ? null : Number(softSkillState.maxAttempts);
+        basePayload.publish = publishNow;
+        if (!useCustomUpload) {
+          if (softSkillState.mode === "set" && softSkillState.selectedSet) {
+            basePayload.question_set_id = softSkillState.selectedSet.id;
+          } else if (softSkillState.mode === "auto_fill" && softSkillSelectedCount > 0) {
+            basePayload.auto_fill_composition = softSkillState.composition;
+            if (softSkillState.autoFillDifficulty && softSkillState.autoFillDifficulty !== "all") {
+              basePayload.auto_fill_difficulty = softSkillState.autoFillDifficulty;
+            }
+          } else if (softSkillState.mode === "manual" && softSkillState.selectedQuestionIds.length > 0) {
+            basePayload.soft_skill_question_ids = softSkillState.selectedQuestionIds;
+          }
+        }
+
+        const res = await api.post<{ contest?: AdminContest }>("/admin/contests", basePayload);
+        const created = res?.contest;
+        const addedCount = created?.soft_skill_assessment?.assessment_questions_count ?? softSkillSelectedCount;
+        onCreated(created, { addedCount, published: Boolean(created && publishNow) });
+        return;
+      }
+
+      const res = await api.post<{ contest?: AdminContest }>("/admin/contests", basePayload);
 
       const created = res?.contest;
-      let addedCount = 0;
+      let addedCount = useCustomUpload && selectedUploadBatch ? selectedUploadBatch.saved_count : 0;
       if (created && selectedProblemIds.length > 0) {
-        const pts = Math.max(1, Number(pointsPerQuestion) || 100);
         await Promise.all(
           selectedProblemIds.map((problemId, index) =>
             api.post(`/admin/contests/${created.slug}/problems`, {
               problem_id: problemId,
               points: pts,
-              display_order: index,
+              display_order: addedCount + index,
             })
           )
         );
-        addedCount = selectedProblemIds.length;
+        addedCount += selectedProblemIds.length;
       }
 
       if (created && publishNow) {
@@ -972,51 +1237,83 @@ function CreateContestModal({
     }
   };
 
+  const handleChooseEntrySource = (nextSource: ContestQuestionSource) => {
+    setQuestionSource(nextSource);
+    setError(null);
+    if (nextSource === "custom_upload") {
+      if (contestFormat === "coding") {
+        setContestFormat("soft_skills");
+        setIsRated(false);
+        setSelectedProblemIds([]);
+      }
+    } else {
+      setSelectedUploadBatch(null);
+    }
+    setModalStep("configure");
+  };
+
   return (
     <Modal
       onClose={onClose}
       closeOnBackdrop={false}
       title="New Contest"
-      icon={Swords}
+      icon={isSoftSkills ? Brain : contestFormat === "sql" ? Database : Swords}
       iconClassName="bg-accent-primary/10 text-accent-primary"
-      size="2xl"
+      size="3xl"
       footer={
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="text-2xs text-text-muted">
-            {selectedProblemIds.length > 0 ? `${selectedProblemIds.length} question(s) selected` : "Select questions above or add later"}
-          </span>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors">
+        modalStep === "source_choice" ? (
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-2xs text-text-muted">
+              Step 1 of 2 — Select a question source above to continue
+            </span>
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors">
               Cancel
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void submitContest(false)}
-              className={cn(
-                "px-4 py-2 rounded-control font-bold transition-colors disabled:opacity-60",
-                selectedProblemIds.length > 0
-                  ? "border border-border-subtle bg-elevated text-primary hover:bg-surface-hover"
-                  : "bg-accent-primary hover:bg-accent-primary-hover text-white"
-              )}
-            >
-              {savingMode === "draft" ? "Saving..." : selectedProblemIds.length > 0 ? "Save Draft" : "Create Draft"}
-            </button>
-            {selectedProblemIds.length > 0 && (
+          </div>
+        ) : (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <span className="text-2xs text-text-muted">
+              {selectedCount > 0 ? `${selectedCount} question(s) selected` : "Select questions above or add later"}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary transition-colors">
+                Cancel
+              </button>
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => void submitContest(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold transition-colors disabled:opacity-60"
+                onClick={() => void submitContest(false)}
+                className={cn(
+                  "px-4 py-2 rounded-control font-bold transition-colors disabled:opacity-60",
+                  selectedCount > 0
+                    ? "border border-border-subtle bg-elevated text-primary hover:bg-surface-hover"
+                    : "bg-accent-primary hover:bg-accent-primary-hover text-white"
+                )}
               >
-                {savingMode === "publish" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
-                {savingMode === "publish" ? "Publishing..." : "Create & Publish"}
+                {savingMode === "draft" ? "Saving..." : selectedCount > 0 ? "Save Draft" : "Create Draft"}
               </button>
-            )}
+              {selectedCount > 0 && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void submitContest(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold transition-colors disabled:opacity-60"
+                >
+                  {savingMode === "publish" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
+                  {savingMode === "publish" ? "Publishing..." : "Create & Publish"}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )
       }
     >
+      {modalStep === "source_choice" ? (
+        <ContestSourceEntryGate
+          uploadPageHref="/admin/contests/upload-questions"
+          onChooseSource={handleChooseEntrySource}
+        />
+      ) : (
       <form
         id="create-contest-form"
         onSubmit={(e) => {
@@ -1025,6 +1322,95 @@ function CreateContestModal({
         }}
         className="space-y-3.5"
       >
+        <ContestSourceStepBanner
+          source={questionSource}
+          onChangeStep={() => {
+            setError(null);
+            setModalStep("source_choice");
+          }}
+        />
+
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Contest Format *</label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(
+              [
+                { id: "coding", title: "Coding (DSA)", desc: "Algorithms & DSA", icon: Code2 },
+                { id: "sql", title: "SQL", desc: "Database queries", icon: Database },
+                { id: "coding_sql", title: "Coding + SQL", desc: "Mixed technical", icon: Swords },
+                { id: "soft_skills", title: "Soft Skills", desc: "Aptitude & Verbal", icon: Brain },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = contestFormat === opt.id;
+              const lockedByUpload = opt.id === "coding" && questionSource === "custom_upload";
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={lockedByUpload}
+                  title={lockedByUpload ? "Coding (DSA) requires AptRun Question Bank — click Change Source to use AptRun Bank" : undefined}
+                  onClick={() => !lockedByUpload && handleFormatChange(opt.id)}
+                  className={cn(
+                    "flex items-start gap-2 rounded-control border p-2.5 text-left transition-all",
+                    lockedByUpload
+                      ? "cursor-not-allowed border-border-subtle bg-elevated/30 opacity-50"
+                      : active
+                        ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/30"
+                        : "border-border-subtle bg-elevated/40 hover:bg-elevated/70"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-control border",
+                      active
+                        ? "border-accent-primary bg-accent-primary text-white"
+                        : "border-border-subtle bg-surface text-text-secondary"
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-2xs font-bold text-primary">{opt.title}</span>
+                    <span className="block text-3xs text-text-muted">
+                      {lockedByUpload ? "AptRun Bank only" : opt.desc}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-3xs font-semibold text-text-muted">Non-technical tracks:</span>
+            {(
+              [
+                { id: "combined", label: "Combined Paper" },
+                { id: "aptitude", label: "Aptitude Only" },
+                { id: "reasoning", label: "Logical Reasoning" },
+                { id: "english", label: "Verbal / English" },
+                { id: "situational", label: "Situational Judgment" },
+              ] as const
+            ).map((preset) => {
+              const active = isSoftSkills && softSkillTrack === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleTrackPreset(preset.id)}
+                  className={cn(
+                    "rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-colors",
+                    active
+                      ? "border-accent-primary bg-accent-primary text-white"
+                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:text-primary"
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div>
           <label className="block font-semibold text-text-secondary mb-1">Type *</label>
           <div className="flex flex-wrap gap-1.5 p-1 rounded-control bg-elevated border border-border-subtle w-fit">
@@ -1201,7 +1587,7 @@ function CreateContestModal({
           )}
         </div>
 
-        {contestType !== "tpo_mock" && (
+        {contestType !== "tpo_mock" && !isSoftSkills && (
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} className="rounded border-border-subtle" />
             <span className="text-text-secondary">Rated — affects participants&apos; ratings when finalized</span>
@@ -1247,47 +1633,136 @@ function CreateContestModal({
 
         <BranchAudienceField value={audience} onChange={setAudience} />
 
-        <div className="space-y-2 border-t border-border-subtle pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-bold text-primary">Select Questions from Question Bank</p>
-              <p className="text-3xs text-text-muted">
-                {contestType === "company"
-                  ? "Select a company above to pick from its recommended problems, or add/create after saving."
-                  : "Check the Coding or SQL questions you want in this contest."}
-              </p>
-            </div>
-            <label className="flex items-center gap-1.5 text-3xs text-text-secondary">
-              <span>Points each</span>
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                value={pointsPerQuestion}
-                onChange={(e) => setPointsPerQuestion(e.target.value)}
-                className="w-16 px-2 py-1 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
-              />
-            </label>
-          </div>
+        <ContestQuestionSourceToggle
+          apiBasePath="/admin/contests"
+          uploadPageHref="/admin/contests/upload-questions"
+          contestFormat={contestFormat}
+          softSkillTrack={softSkillTrack}
+          source={questionSource}
+          onSourceChange={(next) => {
+            setQuestionSource(next);
+            if (next === "aptrun_bank") setSelectedUploadBatch(null);
+          }}
+          selectedBatch={selectedUploadBatch}
+          onSelectBatch={setSelectedUploadBatch}
+          initialBatchId={initialPreset?.batchId ?? null}
+        />
 
-          <SimpleQuestionBankPicker
-            problems={availableCatalog}
-            selectedIds={selectedProblemIds}
-            onToggle={toggleProblem}
-            onClearSelection={() => setSelectedProblemIds([])}
-            loading={catalogLoading}
-            error={catalogError}
-            onRetry={loadCatalog}
-            emptyHint={
-              contestType === "company" && !selectedCompanyId
-                ? "Select a company first to see its tagged questions."
-                : "No questions available."
-            }
-          />
-        </div>
+        {isSoftSkills ? (
+          useCustomUpload ? (
+            <div className="grid grid-cols-1 gap-3 rounded-control border border-border-subtle bg-elevated/40 p-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-2xs font-bold text-text-secondary">Duration (minutes)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={240}
+                  value={softSkillState.durationMinutes}
+                  onChange={(e) =>
+                    setSoftSkillState({
+                      ...softSkillState,
+                      durationMinutes: Math.max(5, Math.min(240, Number(e.target.value) || 45)),
+                    })
+                  }
+                  className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-2xs font-bold text-text-secondary">Pass Percentage (%)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={softSkillState.passPercentage}
+                  onChange={(e) =>
+                    setSoftSkillState({
+                      ...softSkillState,
+                      passPercentage: Math.max(1, Math.min(100, Number(e.target.value) || 60)),
+                    })
+                  }
+                  className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-2xs font-bold text-text-secondary">Max Attempts (blank = unlimited)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  placeholder="Unlimited"
+                  value={softSkillState.maxAttempts}
+                  onChange={(e) => setSoftSkillState({ ...softSkillState, maxAttempts: e.target.value })}
+                  className="w-full rounded-control border border-border-subtle bg-surface px-3 py-2 text-xs text-primary outline-none focus:border-accent-primary"
+                />
+              </div>
+            </div>
+          ) : (
+            <ContestSoftSkillBuilder
+              setsPath="/admin/contests/soft-skill-question-sets"
+              bankPath="/admin/contests/soft-skill-question-bank"
+              presetTrack={softSkillTrack}
+              value={softSkillState}
+              onChange={setSoftSkillState}
+            />
+          )
+        ) : (!useCustomUpload || contestFormat === "coding_sql") ? (
+          <div className="space-y-2 border-t border-border-subtle pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-primary">
+                  Select {contestFormat === "sql" ? "SQL" : contestFormat === "coding" ? "Coding (DSA)" : contestFormat === "coding_sql" && useCustomUpload ? "Coding (DSA) from AptRun Bank" : "Coding or SQL"} Questions
+                </p>
+                <p className="text-3xs text-text-muted">
+                  {contestType === "company"
+                    ? "Select a company above to pick from its recommended problems, or add/create after saving."
+                    : "Check the questions you want in this contest (filtered by selected format)."}
+                </p>
+              </div>
+              <label className="flex items-center gap-1.5 text-3xs text-text-secondary">
+                <span>Points each</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={pointsPerQuestion}
+                  onChange={(e) => setPointsPerQuestion(e.target.value)}
+                  className="w-16 px-2 py-1 rounded-control bg-elevated border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
+                />
+              </label>
+            </div>
+
+            <SimpleQuestionBankPicker
+              problems={contestFormat === "coding_sql" && useCustomUpload ? availableCatalog.filter((p) => (p.problem_type ?? "coding") === "coding") : availableCatalog}
+              selectedIds={selectedProblemIds}
+              onToggle={toggleProblem}
+              onClearSelection={() => setSelectedProblemIds([])}
+              loading={catalogLoading}
+              error={catalogError}
+              onRetry={loadCatalog}
+              emptyHint={
+                contestType === "company" && !selectedCompanyId
+                  ? "Select a company first to see its tagged questions."
+                  : "No questions available."
+              }
+            />
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-control border border-border-subtle bg-elevated/40 p-3">
+            <span className="text-2xs text-text-secondary">Points assigned per uploaded SQL question</span>
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={pointsPerQuestion}
+              onChange={(e) => setPointsPerQuestion(e.target.value)}
+              className="w-20 px-2 py-1 rounded-control bg-surface border border-border-subtle text-primary text-xs outline-none focus:border-accent-primary"
+            />
+          </div>
+        )}
 
         {error && <p className="text-2xs text-status-danger">{error}</p>}
       </form>
+      )}
     </Modal>
   );
 }
@@ -1598,12 +2073,20 @@ function EditAdminContestModal({
   onSaved: () => void;
   onToast: ToastTrigger;
 }) {
+  const isSoftSkills = contest.contest_format === "soft_skills";
   const [title, setTitle] = useState(contest.title);
   const [description, setDescription] = useState(contest.description ?? "");
   const [startAt, setStartAt] = useState(utcIsoToLocalDatetimeInput(contest.start_at));
   const [endAt, setEndAt] = useState(utcIsoToLocalDatetimeInput(contest.end_at));
   const [status, setStatus] = useState<"draft" | "published" | "cancelled">(contest.status);
   const [isRated, setIsRated] = useState(contest.is_rated);
+  const [durationMinutes, setDurationMinutes] = useState(contest.soft_skill_assessment?.duration_minutes ?? 45);
+  const [passPercentage, setPassPercentage] = useState(contest.soft_skill_assessment?.pass_percentage ?? 60);
+  const [maxAttempts, setMaxAttempts] = useState(
+    contest.soft_skill_assessment?.max_attempts !== null && contest.soft_skill_assessment?.max_attempts !== undefined
+      ? String(contest.soft_skill_assessment.max_attempts)
+      : ""
+  );
   const [audience, setAudience] = useState<BranchAudience>({
     disciplines: contest.branch_audience?.disciplines ?? [],
     branches: contest.branch_audience?.branches ?? [],
@@ -1632,7 +2115,14 @@ function EditAdminContestModal({
         start_at: localDatetimeInputToUtcIso(startAt),
         end_at: localDatetimeInputToUtcIso(endAt),
         status,
-        ...(contest.contest_type !== "tpo_mock" && isSuperAdmin ? { is_rated: isRated } : {}),
+        ...(contest.contest_type !== "tpo_mock" && !isSoftSkills && isSuperAdmin ? { is_rated: isRated } : {}),
+        ...(isSoftSkills
+          ? {
+              duration_minutes: durationMinutes,
+              pass_percentage: passPercentage,
+              max_attempts: maxAttempts.trim() === "" ? null : Number(maxAttempts),
+            }
+          : {}),
         branch_audience: audienceForRequest(audience),
       });
       onToast(`"${title.trim()}" updated.`);
@@ -1724,11 +2214,49 @@ function EditAdminContestModal({
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
-        {contest.contest_type !== "tpo_mock" && isSuperAdmin && (
+        {contest.contest_type !== "tpo_mock" && !isSoftSkills && isSuperAdmin && (
           <label className="flex items-center gap-2 cursor-pointer text-xs text-text-secondary">
             <input type="checkbox" checked={isRated} onChange={(e) => setIsRated(e.target.checked)} />
             Rated contest
           </label>
+        )}
+        {isSoftSkills && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Duration (min)</label>
+              <input
+                type="number"
+                min={5}
+                max={240}
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Pass %</label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={passPercentage}
+                onChange={(e) => setPassPercentage(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-text-secondary mb-1">Max Attempts</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                placeholder="Unlimited"
+                value={maxAttempts}
+                onChange={(e) => setMaxAttempts(e.target.value)}
+                className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+          </div>
         )}
         <BranchAudienceField value={audience} onChange={setAudience} />
         {error && <p className="text-2xs text-status-danger">{error}</p>}

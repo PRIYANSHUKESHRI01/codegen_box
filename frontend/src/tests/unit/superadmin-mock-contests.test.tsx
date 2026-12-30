@@ -18,6 +18,7 @@ vi.mock("@/lib/useAuthGuard", () => ({
 
 vi.mock("@/lib/auth", () => ({
   userHasPermission: () => true,
+  userCanEdit: () => true,
 }));
 
 vi.mock("@/lib/api", () => ({

@@ -63,6 +63,15 @@ interface ShowResponse {
   /** Absent from older API — treated as "not required". */
   proctoring_required?: boolean;
   dual_camera_required?: boolean;
+  linked_contest?: {
+    id: number;
+    slug: string;
+    title: string;
+    start_at: string | null;
+    end_at: string | null;
+    has_started: boolean;
+    has_ended: boolean;
+  } | null;
 }
 
 interface AdvanceResponse {
@@ -94,6 +103,7 @@ function SoftSkillSessionContent() {
   const searchParams = useSearchParams();
   const slug = searchParams.get("slug") ?? "";
   const assessmentSlug = searchParams.get("assessment") ?? "";
+  const contestSlugParam = searchParams.get("contest") ?? "";
   const campusDriveSlug = searchParams.get("campus_drive") ?? "";
   const driveRoundNumber = searchParams.get("round") ?? "";
 
@@ -103,12 +113,16 @@ function SoftSkillSessionContent() {
     ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
     : isCampusDriveFlow
       ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDriveSlug)}`
-      : "/dashboard/soft-skills";
+      : contestSlugParam
+        ? `/dashboard/contests/view?slug=${encodeURIComponent(contestSlugParam)}`
+        : "/dashboard/soft-skills";
   const backLabel = isCampusFlow
     ? "Back to Campus Assessment"
     : isCampusDriveFlow
       ? "Back to Placement Drive"
-      : "Back to Soft Skills Library";
+      : contestSlugParam
+        ? "Back to Contest"
+        : "Back to Soft Skills Library";
 
   const [stage, setStage] = useState<Stage>("loading");
   const [overview, setOverview] = useState<ShowResponse | null>(null);
@@ -139,18 +153,23 @@ function SoftSkillSessionContent() {
   const isCampusDriveFlowResolved = Boolean(
     campusDriveSlug || overview?.assessment?.is_campus_drive || active?.assessment?.is_campus_drive
   );
+  const resolvedContestSlug = contestSlugParam || overview?.linked_contest?.slug || "";
   const resolvedBackHref = isCampusFlow
     ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
     : campusDriveSlug
       ? `/dashboard/drives?campusDrive=${encodeURIComponent(campusDriveSlug)}`
       : isCampusDriveFlowResolved
         ? "/dashboard/drives"
-        : "/dashboard/soft-skills";
+        : resolvedContestSlug
+          ? `/dashboard/contests/view?slug=${encodeURIComponent(resolvedContestSlug)}`
+          : "/dashboard/soft-skills";
   const resolvedBackLabel = isCampusFlow
     ? "Back to Campus Assessment"
     : isCampusDriveFlowResolved
       ? "Back to Placement Drive"
-      : "Back to Soft Skills Library";
+      : resolvedContestSlug
+        ? "Back to Contest"
+        : "Back to Soft Skills Library";
 
   const proctoring = useInterviewProctoring({
     basePath: `/soft-skills/sessions/${proctoredSessionId ?? 0}`,
@@ -523,14 +542,16 @@ function SoftSkillSessionContent() {
         setStage("submitted");
         return;
       }
-      router.push(`/dashboard/soft-skills/view?sessionId=${active.session.id}`);
+      router.push(
+        `/dashboard/soft-skills/view?sessionId=${active.session.id}${resolvedContestSlug ? `&contest=${encodeURIComponent(resolvedContestSlug)}` : ""}`
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't submit your assessment. Please try again.");
       setStage("taking");
       submittingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, answers, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, dualCamEnabled, dualCam, isCampusFlow, isCampusDriveFlowResolved, campusDriveSlug, assessmentSlug, resolvedBackHref]);
+  }, [active, answers, router, proctoredSessionId, proctoring.endSession, proctoring.handOffSession, dualCamEnabled, dualCam, isCampusFlow, isCampusDriveFlowResolved, campusDriveSlug, assessmentSlug, resolvedBackHref, resolvedContestSlug]);
 
   const enterTaking = (res: SoftSkillActiveSession) => {
     setActive(res);
@@ -713,7 +734,7 @@ function SoftSkillSessionContent() {
   const fullBleed = stage === "taking" || stage === "proctoring" || stage === "submitting" || stage === "submitted" || isLocked;
   const lockedSessionId = active?.session.id ?? proctoredSessionId;
   const resultHref = lockedSessionId !== null && !isCampusDriveFlowResolved
-    ? `/dashboard/soft-skills/view?sessionId=${lockedSessionId}${isCampusFlow ? `&assessment=${encodeURIComponent(assessmentSlug)}` : ""}`
+    ? `/dashboard/soft-skills/view?sessionId=${lockedSessionId}${isCampusFlow ? `&assessment=${encodeURIComponent(assessmentSlug)}` : resolvedContestSlug ? `&contest=${encodeURIComponent(resolvedContestSlug)}` : ""}`
     : undefined;
 
   return (
@@ -748,7 +769,7 @@ function SoftSkillSessionContent() {
               </Link>
               {completed_session_ids.length > 0 && !isCampusFlow && !isCampusDriveFlowResolved && (
                 <Link
-                  href={`/dashboard/soft-skills/view?sessionId=${completed_session_ids[0]}`}
+                  href={`/dashboard/soft-skills/view?sessionId=${completed_session_ids[0]}${resolvedContestSlug ? `&contest=${encodeURIComponent(resolvedContestSlug)}` : ""}`}
                   className="text-2xs font-bold text-accent-primary hover:underline flex items-center gap-1"
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -908,7 +929,25 @@ function SoftSkillSessionContent() {
               </div>
 
               <div className="pt-4 border-t border-border-subtle">
-                {!assessment.can_attempt ? (
+                {overview.linked_contest && !overview.linked_contest.has_started && !in_progress_session_id ? (
+                  <div className="p-4 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-center space-y-2">
+                    <p className="text-xs font-bold text-primary">
+                      This scheduled contest ({overview.linked_contest.title}) has not started yet.
+                    </p>
+                    <Link href={resolvedBackHref} className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-primary hover:underline">
+                      <ArrowLeft className="w-3.5 h-3.5" /> {resolvedBackLabel}
+                    </Link>
+                  </div>
+                ) : overview.linked_contest && overview.linked_contest.has_ended && !in_progress_session_id ? (
+                  <div className="p-4 rounded-xl bg-status-warning/10 border border-status-warning/25 text-center space-y-2">
+                    <p className="text-xs font-bold text-status-warning">
+                      This scheduled contest has already ended.
+                    </p>
+                    <Link href={resolvedBackHref} className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-primary hover:underline">
+                      <ArrowLeft className="w-3.5 h-3.5" /> {resolvedBackLabel}
+                    </Link>
+                  </div>
+                ) : !assessment.can_attempt ? (
                   <div className="p-4 rounded-xl bg-status-warning/10 border border-status-warning/25 text-center space-y-2">
                     <p className="text-xs font-bold text-status-warning">
                       You&apos;ve used all {assessment.max_attempts} attempt(s) for this assessment.

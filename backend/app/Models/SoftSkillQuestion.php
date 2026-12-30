@@ -31,6 +31,14 @@ class SoftSkillQuestion extends Model
 
     public const DIFFICULTIES = [self::DIFFICULTY_EASY, self::DIFFICULTY_MEDIUM, self::DIFFICULTY_HARD];
 
+    public const SOURCE_BANK = 'bank';
+
+    public const SOURCE_TEMPLATE_UPLOAD = 'template_upload';
+
+    public const SOURCE_AI_GENERATED = 'ai_generated';
+
+    public const SOURCE_MANUAL = 'manual';
+
     protected $fillable = [
         'category',
         'difficulty',
@@ -39,7 +47,10 @@ class SoftSkillQuestion extends Model
         'correct_index',
         'explanation',
         'is_active',
+        'source_origin',
+        'upload_batch_id',
         'created_by',
+        'created_by_college_id',
     ];
 
     protected function casts(): array
@@ -48,12 +59,24 @@ class SoftSkillQuestion extends Model
             'options' => 'array',
             'correct_index' => 'integer',
             'is_active' => 'boolean',
+            'upload_batch_id' => 'integer',
+            'created_by_college_id' => 'integer',
         ];
     }
 
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function uploadBatch(): BelongsTo
+    {
+        return $this->belongsTo(QuestionUploadBatch::class, 'upload_batch_id');
+    }
+
+    public function createdByCollege(): BelongsTo
+    {
+        return $this->belongsTo(College::class, 'created_by_college_id');
     }
 
     public function assessmentQuestions(): HasMany

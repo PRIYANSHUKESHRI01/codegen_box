@@ -26,14 +26,23 @@ function SoftSkillResultContent() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("sessionId") ?? "";
   const assessmentSlug = searchParams.get("assessment") ?? "";
-  const backHref = assessmentSlug
-    ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
-    : "/dashboard/soft-skills";
-  const backLabel = assessmentSlug ? "Back to Campus Assessment" : "Back to Soft Skills";
+  const contestSlugParam = searchParams.get("contest") ?? "";
 
   const [result, setResult] = useState<SoftSkillResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const resolvedContestSlug = contestSlugParam || result?.linked_contest_slug || "";
+  const backHref = assessmentSlug
+    ? `/dashboard/assessments/view?slug=${encodeURIComponent(assessmentSlug)}`
+    : resolvedContestSlug
+      ? `/dashboard/contests/view?slug=${encodeURIComponent(resolvedContestSlug)}`
+      : "/dashboard/soft-skills";
+  const backLabel = assessmentSlug
+    ? "Back to Campus Assessment"
+    : resolvedContestSlug
+      ? "Back to Contest"
+      : "Back to Soft Skills";
 
   const load = useCallback(async () => {
     if (!sessionId) {
@@ -187,7 +196,7 @@ function SoftSkillResultContent() {
 
           {!result.passed && !assessmentSlug && (
             <Link
-              href={`/dashboard/soft-skills/session?slug=${result.assessment_slug}`}
+              href={`/dashboard/soft-skills/session?slug=${result.assessment_slug}${resolvedContestSlug ? `&contest=${encodeURIComponent(resolvedContestSlug)}` : ""}`}
               className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />

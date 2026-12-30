@@ -5,7 +5,17 @@ import { AlertTriangle, CheckCircle2, CircleDot, Clock, Library, ListChecks, Sea
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DEFAULT_PER_PAGE, describeUsage, shortDate, type PerPage } from "@/lib/softSkillSets";
-import { CATEGORY_LABELS, CATEGORY_ORDER, type QuestionSetCatalogue, type QuestionSetItem, type QuestionSetUsageFilter } from "@/types/softSkill";
+import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+  SET_CATEGORY_LABELS,
+  SET_CATEGORY_SHORT_LABELS,
+  type QuestionSetCatalogue,
+  type QuestionSetCategory,
+  type QuestionSetCategoryFilter,
+  type QuestionSetItem,
+  type QuestionSetUsageFilter,
+} from "@/types/softSkill";
 import { ListPagination } from "./ListPagination";
 
 interface QuestionSetPickerProps {
@@ -22,6 +32,8 @@ interface QuestionSetPickerProps {
   browseOnly?: boolean;
   /** Max height of the scrolling list. */
   listClassName?: string;
+  /** Optional initial / controlled track preset (e.g. from Aptitude Only format button). */
+  defaultTrack?: QuestionSetCategoryFilter;
 }
 
 const FILTERS: { id: QuestionSetUsageFilter; label: string }[] = [
@@ -36,8 +48,9 @@ const FILTERS: { id: QuestionSetUsageFilter; label: string }[] = [
  * already built a test from — so the next test can start from a fresh one. The markers come from the
  * caller's own endpoint, so one organisation never sees another's history.
  */
-export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledIds = [], disabledReason = "Already in this test", browseOnly = false, listClassName }: QuestionSetPickerProps) {
+export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledIds = [], disabledReason = "Already in this test", browseOnly = false, listClassName, defaultTrack }: QuestionSetPickerProps) {
   const [filter, setFilter] = useState<QuestionSetUsageFilter>("all");
+  const [track, setTrack] = useState<QuestionSetCategoryFilter>(defaultTrack ?? "all");
   const [searchText, setSearchText] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -47,6 +60,13 @@ export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledId
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
   const listTop = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (defaultTrack !== undefined) {
+      setTrack(defaultTrack);
+      setPage(1);
+    }
+  }, [defaultTrack]);
 
   useEffect(() => {
     if (searchText.trim() === query.trim()) return;
@@ -64,6 +84,7 @@ export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledId
     const params = new URLSearchParams({ per_page: String(perPage), page: String(perPage === "all" ? 1 : page) });
     if (query.trim()) params.set("q", query.trim());
     if (filter !== "all") params.set("usage", filter);
+    if (track !== "all") params.set("set_category", track);
     try {
       const res = await api.get<QuestionSetCatalogue>(`${catalogueUrl}?${params.toString()}`);
       if (id !== requestId.current) return;
@@ -75,7 +96,7 @@ export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledId
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [catalogueUrl, filter, page, perPage, query]);
+  }, [catalogueUrl, filter, track, page, perPage, query]);
 
   useEffect(() => {
     load();
@@ -84,10 +105,52 @@ export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledId
   const sets = data?.sets ?? [];
   const selectedId = selected?.id ?? null;
   const selectedUsage = selected && selected.usage.state !== "unused" ? describeUsage(selected.usage) : "";
-  const filtersActive = query.trim() !== "" || filter !== "all";
+  const filtersActive = query.trim() !== "" || filter !== "all" || track !== "all";
+  const catCounts = data?.category_counts;
+  const trackOptions: { id: QuestionSetCategoryFilter; label: string }[] = [
+    { id: "all", label: "All Tracks" },
+    { id: "combined", label: SET_CATEGORY_LABELS.combined },
+    { id: "aptitude", label: SET_CATEGORY_LABELS.aptitude },
+    { id: "reasoning", label: SET_CATEGORY_LABELS.reasoning },
+    { id: "english", label: SET_CATEGORY_LABELS.english },
+    { id: "situational", label: SET_CATEGORY_LABELS.situational },
+  ];
 
   return (
     <div className="space-y-3">
+      {/* Track pills */}
+      <div role="tablist" aria-label="Filter sets by track" className="flex flex-wrap items-center gap-1.5">
+        {trackOptions.map((opt) => {
+          const cnt = catCounts ? catCounts[opt.id] : undefined;
+          const active = track === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setTrack(opt.id);
+                setPage(1);
+              }}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-2xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+                active
+                  ? "border-indigo-500 bg-indigo-500 text-white"
+                  : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+              )}
+            >
+              <span>{opt.label}</span>
+              {typeof cnt === "number" && (
+                <span className={cn("tabular rounded-full px-1.5 py-px text-3xs font-bold", active ? "bg-white/20 text-white" : "bg-elevated text-text-muted")}>
+                  {cnt}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filters */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div role="group" aria-label="Filter sets by whether you have used them" className="flex flex-wrap items-center gap-1.5">
@@ -158,6 +221,7 @@ export function QuestionSetPicker({ catalogueUrl, selected, onSelect, disabledId
               type="button"
               onClick={() => {
                 setFilter("all");
+                setTrack("all");
                 setSearchText("");
                 setQuery("");
                 setPage(1);
@@ -231,6 +295,11 @@ function SetRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-bold text-primary">{set.label}</span>
+          {set.set_category && set.set_category !== "combined" && (
+            <span className="rounded-full bg-indigo-500/10 px-2 py-px text-3xs font-bold text-indigo-600 dark:text-indigo-300">
+              {SET_CATEGORY_SHORT_LABELS[set.set_category as QuestionSetCategory] ?? set.set_category}
+            </span>
+          )}
           <span className="flex items-center gap-1 text-2xs text-text-muted">
             <ListChecks className="h-3 w-3" aria-hidden />
             {set.question_count} questions

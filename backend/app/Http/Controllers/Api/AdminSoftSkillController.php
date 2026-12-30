@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ManagesSoftSkillQuestions;
 use App\Http\Controllers\Controller;
 use App\Models\SoftSkillAssessment;
+use App\Models\SoftSkillAssessmentQuestion;
+use App\Models\SoftSkillQuestion;
 use App\Services\SoftSkillQuestionSetService;
 use App\Support\BranchAudience;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -31,12 +34,23 @@ class AdminSoftSkillController extends Controller
     public function index(Request $request)
     {
         $kind = $request->query('kind');
+        $setCategory = $request->query('set_category');
 
         $assessments = SoftSkillAssessment::withCount(['sessions', 'assessmentQuestions', 'usages'])
             ->with(['owningCollege:id,name,short_code', 'owningCompany:id,name,logo', 'appliedSets'])
             ->when($kind === 'tests', fn (Builder $q) => $q->notQuestionSets())
             ->when($kind === 'sets', fn (Builder $q) => $q->questionSets())
-            ->when($kind === 'sets', fn (Builder $q) => $q->orderBy('question_set_number'), fn (Builder $q) => $q->latest('created_at'))
+            ->when(
+                $kind === 'sets' && is_string($setCategory) && in_array($setCategory, SoftSkillAssessment::SET_CATEGORIES, true),
+                fn (Builder $q) => $q->where('set_category', $setCategory)
+            )
+            ->when(
+                $kind === 'sets',
+                fn (Builder $q) => $q
+                    ->orderByRaw("CASE WHEN COALESCE(NULLIF(set_category, ''), 'combined') = 'combined' THEN 0 ELSE 1 END")
+                    ->orderBy('question_set_number'),
+                fn (Builder $q) => $q->latest('created_at')
+            )
             ->get();
 
         return response()->json(['assessments' => $assessments]);
@@ -52,9 +66,75 @@ class AdminSoftSkillController extends Controller
             'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:20'],
             'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
+            'is_question_set' => ['sometimes', 'boolean'],
+            'set_category' => ['sometimes', Rule::in(SoftSkillAssessment::SET_CATEGORIES)],
+            'auto_fill_composition' => ['nullable', 'array'],
+            'auto_fill_composition.*' => ['integer', 'min:0', 'max:100'],
         ] + $this->questionSetCreationRules());
 
         $placementDriveId = isset($validated['placement_drive_id']) ? (int) $validated['placement_drive_id'] : null;
+        $isQuestionSet = (bool) ($validated['is_question_set'] ?? false);
+
+        if ($isQuestionSet && $placementDriveId !== null) {
+            throw ValidationException::withMessages(['is_question_set' => ['Placement drive assessments cannot be listed as practice library question sets.']]);
+        }
+
+        $autoFill = $validated['auto_fill_composition'] ?? [];
+        if ($isQuestionSet && is_array($autoFill) && array_sum(array_map('intval', $autoFill)) > 0) {
+            $assessment = DB::transaction(function () use ($request, $validated, $autoFill) {
+                $setNumber = app(SoftSkillQuestionSetService::class)->nextSetNumber();
+                $assessment = SoftSkillAssessment::create([
+                    'title' => $validated['title'],
+                    'slug' => SoftSkillAssessment::uniqueSlug($validated['title']),
+                    'description' => $validated['description'] ?? null,
+                    'status' => SoftSkillAssessment::STATUS_DRAFT,
+                    'assessment_type' => SoftSkillAssessment::TYPE_GENERAL,
+                    'is_question_set' => true,
+                    'question_set_number' => $setNumber,
+                    'set_category' => $validated['set_category'] ?? SoftSkillAssessment::SET_CATEGORY_COMBINED,
+                    'duration_minutes' => $validated['duration_minutes'] ?? 30,
+                    'pass_percentage' => $validated['pass_percentage'] ?? 60,
+                    'max_attempts' => null,
+                    'created_by' => $request->user()->id,
+                    'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
+                ]);
+
+                $order = 0;
+                foreach ($autoFill as $category => $requestedCount) {
+                    $requestedCount = (int) $requestedCount;
+                    if ($requestedCount <= 0 || ! in_array($category, SoftSkillQuestion::CATEGORIES, true)) {
+                        continue;
+                    }
+                    $picked = SoftSkillQuestion::where('category', $category)
+                        ->where('is_active', true)
+                        ->inRandomOrder()
+                        ->limit($requestedCount)
+                        ->get();
+                    foreach ($picked as $q) {
+                        SoftSkillAssessmentQuestion::create([
+                            'soft_skill_assessment_id' => $assessment->id,
+                            'soft_skill_question_id' => $q->id,
+                            'display_order' => $order++,
+                        ]);
+                    }
+                }
+
+                if (! isset($validated['set_category'])) {
+                    $assessment->update(['set_category' => $assessment->resolveSetCategoryFromQuestions()]);
+                }
+
+                if ((bool) ($validated['publish'] ?? false)) {
+                    if (! $assessment->assessmentQuestions()->exists()) {
+                        throw ValidationException::withMessages(['publish' => ['No active questions matched the requested composition.']]);
+                    }
+                    $assessment->update(['status' => SoftSkillAssessment::STATUS_PUBLISHED]);
+                }
+
+                return $assessment->fresh()->loadCount(['sessions', 'assessmentQuestions'])->load('appliedSets');
+            });
+
+            return response()->json(['assessment' => $assessment], 201);
+        }
 
         $assessment = $this->createAssessment($request, [
             'title' => $validated['title'],
@@ -62,6 +142,9 @@ class AdminSoftSkillController extends Controller
             'description' => $validated['description'] ?? null,
             'status' => SoftSkillAssessment::STATUS_DRAFT,
             'assessment_type' => SoftSkillAssessment::TYPE_GENERAL,
+            'is_question_set' => $isQuestionSet,
+            'question_set_number' => $isQuestionSet ? app(SoftSkillQuestionSetService::class)->nextSetNumber() : null,
+            'set_category' => $validated['set_category'] ?? SoftSkillAssessment::SET_CATEGORY_COMBINED,
             'placement_drive_id' => $placementDriveId,
             'duration_minutes' => $validated['duration_minutes'] ?? 45,
             'pass_percentage' => $validated['pass_percentage'] ?? 60,
@@ -90,6 +173,7 @@ class AdminSoftSkillController extends Controller
             'placement_drive_id' => ['nullable', 'integer', 'exists:placement_drives,id'],
             // Lists this (Mellow-written) test in the AptRun question-set library, or takes it out again.
             'is_question_set' => ['sometimes', 'boolean'],
+            'set_category' => ['sometimes', Rule::in(SoftSkillAssessment::SET_CATEGORIES)],
         ]);
 
         $this->assertCanPublish($softSkillAssessment, $validated);
@@ -101,7 +185,11 @@ class AdminSoftSkillController extends Controller
             if ((bool) $validated['is_question_set'] && $nextDriveId !== null) {
                 throw ValidationException::withMessages(['is_question_set' => ['Placement drive assessments cannot be listed as practice library question sets.']]);
             }
-            $validated += $this->libraryChange($softSkillAssessment, (bool) $validated['is_question_set']);
+            $validated += $this->libraryChange(
+                $softSkillAssessment,
+                (bool) $validated['is_question_set'],
+                $validated['set_category'] ?? null
+            );
         }
 
         if (array_key_exists('branch_audience', $validated)) {
@@ -142,7 +230,7 @@ class AdminSoftSkillController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function libraryChange(SoftSkillAssessment $assessment, bool $listed): array
+    private function libraryChange(SoftSkillAssessment $assessment, bool $listed, ?string $explicitCategory = null): array
     {
         if ($listed) {
             if ($assessment->assessment_type !== SoftSkillAssessment::TYPE_GENERAL) {
@@ -153,7 +241,10 @@ class AdminSoftSkillController extends Controller
                 throw ValidationException::withMessages(['is_question_set' => ['Add questions to this test before listing it as a question set.']]);
             }
 
-            return ['question_set_number' => $assessment->question_set_number ?? app(SoftSkillQuestionSetService::class)->nextSetNumber()];
+            return [
+                'question_set_number' => $assessment->question_set_number ?? app(SoftSkillQuestionSetService::class)->nextSetNumber(),
+                'set_category' => $explicitCategory ?? $assessment->resolveSetCategoryFromQuestions(),
+            ];
         }
 
         if ($assessment->usages()->exists()) {

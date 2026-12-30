@@ -1,8 +1,11 @@
+import type { ContestFormat } from "./liveContest";
+
 export interface TpoContestSummaryRow {
   id: number;
   title: string;
   slug: string;
   description: string | null;
+  contest_format?: ContestFormat;
   start_at: string | null;
   end_at: string | null;
   status: "draft" | "published" | "cancelled";
@@ -133,6 +136,7 @@ export interface TpoContestDetailedReport {
     title: string;
     slug: string;
     description: string | null;
+    contest_format?: ContestFormat;
     start_at: string | null;
     end_at: string | null;
     status: string;

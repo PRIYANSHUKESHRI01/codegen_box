@@ -168,6 +168,10 @@ export interface ContestParticipantRow {
   rank: number | null;
   rating_before: number | null;
   rating_after: number | null;
+  soft_skill_score_percent?: number | null;
+  soft_skill_passed?: boolean | null;
+  soft_skill_attempts?: number;
+  soft_skill_category_breakdown?: Record<string, { correct: number; total: number }> | null;
 }
 
 /**

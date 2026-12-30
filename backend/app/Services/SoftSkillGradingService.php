@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Contest;
+use App\Models\ContestParticipant;
 use App\Models\SoftSkillResponse;
 use App\Models\SoftSkillSession;
 use App\Services\Vault\VaultRefreshService;
@@ -92,6 +94,27 @@ class SoftSkillGradingService
         // Vault) — re-score after the HTTP response flushes in web requests so submitting
         // feels instantaneous in production, while console/test runs still execute inline.
         if ($justFinalized) {
+            // Sync score back to any linked Contest participant record (unified Soft Skills contests).
+            $linkedContest = Contest::where('soft_skill_assessment_id', $finalized->soft_skill_assessment_id)->first();
+            if ($linkedContest !== null) {
+                $score = (int) round((float) ($finalized->score_percent ?? 0));
+                $elapsedMinutes = $linkedContest->start_at
+                    ? max(0, (int) $linkedContest->start_at->diffInMinutes($finalized->completed_at ?? now(), false))
+                    : 0;
+
+                $participant = ContestParticipant::firstOrCreate(
+                    ['contest_id' => $linkedContest->id, 'user_id' => $finalized->user_id],
+                    ['registered_at' => $finalized->started_at ?? now(), 'score' => $score, 'penalty_minutes' => $elapsedMinutes]
+                );
+
+                if ($score >= (int) $participant->score) {
+                    $participant->update([
+                        'score' => $score,
+                        'penalty_minutes' => $elapsedMinutes,
+                    ]);
+                }
+            }
+
             $userId = (int) $finalized->user_id;
             if (app()->runningInConsole()) {
                 app(VaultRefreshService::class)->refreshQuietly([$userId]);

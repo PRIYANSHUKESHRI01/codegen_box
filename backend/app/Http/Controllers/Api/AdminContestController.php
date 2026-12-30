@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ManagesContestQuestionUploads;
+use App\Http\Controllers\Api\Concerns\ManagesContestSoftSkills;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\College;
@@ -12,10 +14,12 @@ use App\Models\ContestSubmission;
 use App\Models\DriveCollegeMapping;
 use App\Models\PlacementDrive;
 use App\Models\Problem;
+use App\Models\SoftSkillAssessment;
 use App\Models\User;
 use App\Services\ContestFinalizeService;
 use App\Services\ContestReportService;
 use App\Support\BranchAudience;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,6 +40,9 @@ use Illuminate\Validation\Rule;
  */
 class AdminContestController extends Controller
 {
+    use ManagesContestQuestionUploads;
+    use ManagesContestSoftSkills;
+
     public function targetColleges()
     {
         return response()->json([
@@ -47,8 +54,14 @@ class AdminContestController extends Controller
 
     public function index()
     {
-        $contests = Contest::withCount('participants')
-            ->with(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code'])
+        $contests = Contest::withCount(['participants', 'contestProblems'])
+            ->with([
+                'company:id,name,logo',
+                'placementDrive:id,title',
+                'owningCollege:id,name,short_code',
+                'colleges:id,name,short_code',
+                ...$this->softSkillRelationLoad(),
+            ])
             ->latest('start_at')
             ->get();
 
@@ -83,9 +96,13 @@ class AdminContestController extends Controller
             'owning_college_id' => ['required_if:contest_type,tpo_mock', 'nullable', 'integer', 'exists:colleges,id'],
             'college_ids' => ['required_if:audience_scope,college', 'array'],
             'college_ids.*' => ['integer'],
-        ]);
+        ] + $this->contestSoftSkillCreationRules());
 
         $contestType = $validated['contest_type'] ?? Contest::CONTEST_TYPE_GENERAL;
+        $contestFormat = $validated['contest_format'] ?? Contest::FORMAT_CODING;
+        $questionSource = $validated['question_source'] ?? Contest::QUESTION_SOURCE_APTRUN;
+        $uploadBatchId = isset($validated['upload_batch_id']) ? (int) $validated['upload_batch_id'] : null;
+        $this->assertQuestionSourceAllowed($contestFormat, $questionSource, $uploadBatchId);
         $audienceScope = $contestType === Contest::CONTEST_TYPE_GENERAL
             ? ($validated['audience_scope'] ?? Contest::AUDIENCE_SCOPE_ALL)
             : null;
@@ -110,25 +127,141 @@ class AdminContestController extends Controller
             }
         }
 
-        $contest = Contest::create([
-            'title' => $validated['title'],
-            'slug' => Contest::uniqueSlug($validated['title']),
-            'description' => $validated['description'] ?? null,
-            'start_at' => $validated['start_at'],
-            'end_at' => $validated['end_at'],
-            'is_rated' => $contestType === Contest::CONTEST_TYPE_TPO_MOCK ? false : ($validated['is_rated'] ?? true),
-            'status' => Contest::STATUS_DRAFT,
-            'contest_type' => $contestType,
-            'audience_scope' => $audienceScope,
-            'company_id' => $companyId,
-            'placement_drive_id' => $placementDriveId,
-            'owning_college_id' => $owningCollegeId,
-            'created_by' => $request->user()->id,
-            'branch_audience' => BranchAudience::normalize($validated['branch_audience'] ?? null),
-        ]);
+        $branchAudience = BranchAudience::normalize($validated['branch_audience'] ?? null);
+
+        if ($contestFormat === Contest::FORMAT_SOFT_SKILLS) {
+            $publishNow = (bool) ($validated['publish'] ?? false);
+            $assessmentType = match ($contestType) {
+                Contest::CONTEST_TYPE_TPO_MOCK => SoftSkillAssessment::TYPE_TPO_MOCK,
+                Contest::CONTEST_TYPE_COMPANY => SoftSkillAssessment::TYPE_COMPANY,
+                default => SoftSkillAssessment::TYPE_GENERAL,
+            };
+
+            [$contest, $shortfalls] = DB::transaction(function () use (
+                $request,
+                $validated,
+                $contestType,
+                $audienceScope,
+                $companyId,
+                $placementDriveId,
+                $owningCollegeId,
+                $collegeIds,
+                $branchAudience,
+                $publishNow,
+                $assessmentType
+            ) {
+                [$assessment, $shortfalls] = $this->createBackingSoftSkillAssessment($request, [
+                    'title' => $validated['title'],
+                    'slug' => SoftSkillAssessment::uniqueSlug($validated['title']),
+                    'description' => $validated['description'] ?? null,
+                    'assessment_type' => $assessmentType,
+                    'is_question_set' => false,
+                    'owning_college_id' => $owningCollegeId,
+                    'owning_company_id' => $companyId,
+                    'placement_drive_id' => $placementDriveId,
+                    'duration_minutes' => $this->resolveSoftSkillDurationMinutes($validated),
+                    'pass_percentage' => $validated['pass_percentage'] ?? 60,
+                    'max_attempts' => array_key_exists('max_attempts', $validated)
+                        ? $validated['max_attempts']
+                        : ($contestType === Contest::CONTEST_TYPE_COMPANY ? 1 : null),
+                    'created_by' => $request->user()->id,
+                    'branch_audience' => $branchAudience,
+                ], $validated);
+
+                $contest = Contest::create([
+                    'title' => $validated['title'],
+                    'slug' => Contest::uniqueSlug($validated['title']),
+                    'description' => $validated['description'] ?? null,
+                    'start_at' => $validated['start_at'],
+                    'end_at' => $validated['end_at'],
+                    'is_rated' => false,
+                    'status' => $publishNow ? Contest::STATUS_PUBLISHED : Contest::STATUS_DRAFT,
+                    'contest_type' => $contestType,
+                    'contest_format' => Contest::FORMAT_SOFT_SKILLS,
+                    ...$this->contestUploadSourceAttributes($validated),
+                    'audience_scope' => $audienceScope,
+                    'company_id' => $companyId,
+                    'placement_drive_id' => $placementDriveId,
+                    'soft_skill_assessment_id' => $assessment->id,
+                    'owning_college_id' => $owningCollegeId,
+                    'created_by' => $request->user()->id,
+                    'branch_audience' => $branchAudience,
+                ]);
+
+                if ($contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
+                    $contest->colleges()->sync($collegeIds);
+                }
+
+                return [$contest, $shortfalls];
+            });
+
+            $contest->load([
+                'company:id,name,logo',
+                'placementDrive:id,title',
+                'owningCollege:id,name,short_code',
+                'colleges:id,name,short_code',
+                ...$this->softSkillRelationLoad(),
+            ])->loadCount(['participants', 'contestProblems']);
+
+            return response()->json([
+                'contest' => [
+                    ...$contest->toArray(),
+                    'college_ids' => $contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE
+                        ? $contest->colleges->pluck('id')->values()
+                        : null,
+                ],
+                'shortfalls' => $shortfalls,
+            ], 201);
+        }
+
+        $contest = DB::transaction(function () use (
+            $request,
+            $validated,
+            $contestType,
+            $contestFormat,
+            $audienceScope,
+            $companyId,
+            $placementDriveId,
+            $owningCollegeId,
+            $collegeIds,
+            $uploadBatchId,
+            $branchAudience
+        ) {
+            $contest = Contest::create([
+                'title' => $validated['title'],
+                'slug' => Contest::uniqueSlug($validated['title']),
+                'description' => $validated['description'] ?? null,
+                'start_at' => $validated['start_at'],
+                'end_at' => $validated['end_at'],
+                'is_rated' => $contestType === Contest::CONTEST_TYPE_TPO_MOCK ? false : ($validated['is_rated'] ?? true),
+                'status' => Contest::STATUS_DRAFT,
+                'contest_type' => $contestType,
+                'contest_format' => $contestFormat,
+                ...$this->contestUploadSourceAttributes($validated),
+                'audience_scope' => $audienceScope,
+                'company_id' => $companyId,
+                'placement_drive_id' => $placementDriveId,
+                'owning_college_id' => $owningCollegeId,
+                'created_by' => $request->user()->id,
+                'branch_audience' => $branchAudience,
+            ]);
+
+            if ($contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
+                $contest->colleges()->sync($collegeIds);
+            }
+
+            if ($uploadBatchId !== null) {
+                $this->attachUploadedSqlBatchToContest($request, $contest, $uploadBatchId, (int) ($validated['points_per_problem'] ?? 100));
+            }
+
+            if ((bool) ($validated['publish'] ?? false) && $contest->contestProblems()->exists()) {
+                $contest->update(['status' => Contest::STATUS_PUBLISHED]);
+            }
+
+            return $contest;
+        });
 
         if ($contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE) {
-            $contest->colleges()->sync($collegeIds);
             $contest->load(['company:id,name,logo', 'colleges:id,name,short_code']);
         } elseif ($contestType === Contest::CONTEST_TYPE_TPO_MOCK) {
             $contest->load(['owningCollege:id,name,short_code']);
@@ -136,7 +269,7 @@ class AdminContestController extends Controller
 
         return response()->json([
             'contest' => [
-                ...$contest->toArray(),
+                ...$contest->loadCount(['participants', 'contestProblems'])->toArray(),
                 'college_ids' => $contestType === Contest::CONTEST_TYPE_COMPANY || $audienceScope === Contest::AUDIENCE_SCOPE_COLLEGE
                     ? $contest->colleges->pluck('id')->values()
                     : null,
@@ -203,9 +336,12 @@ class AdminContestController extends Controller
             'is_rated' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(Contest::STATUSES)],
             'owning_college_id' => ['sometimes', 'nullable', 'integer', 'exists:colleges,id'],
+            'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
+            'pass_percentage' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'max_attempts' => ['nullable', 'integer', 'min:1', 'max:20'],
         ]);
 
-        if ($contest->isTpoMock()) {
+        if ($contest->isTpoMock() || $contest->isSoftSkillsFormat()) {
             unset($validated['is_rated']);
         }
 
@@ -213,14 +349,26 @@ class AdminContestController extends Controller
             $validated['branch_audience'] = BranchAudience::normalize($validated['branch_audience']);
         }
 
-        $contest->update($validated);
+        DB::transaction(function () use ($contest, $validated): void {
+            $this->syncLinkedSoftSkillAssessment($contest, $validated);
+            $contestUpdates = collect($validated)->except(['duration_minutes', 'pass_percentage', 'max_attempts'])->all();
+            if ($contestUpdates !== []) {
+                $contest->update($contestUpdates);
+            }
+        });
 
         if ($contest->isTpoMock()) {
             ActivityLog::record($request->user(), 'Updated mock contest', 'Contest', $contest->title);
         }
 
         return response()->json([
-            'contest' => $contest->fresh(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code']),
+            'contest' => $contest->fresh([
+                'company:id,name,logo',
+                'placementDrive:id,title',
+                'owningCollege:id,name,short_code',
+                'colleges:id,name,short_code',
+                ...$this->softSkillRelationLoad(),
+            ]),
         ]);
     }
 
@@ -229,9 +377,13 @@ class AdminContestController extends Controller
         $this->guardNotTpoMock($request, $contest);
 
         $isSuperAdmin = (bool) $request->user()?->isSuperAdmin();
-        if (! $isSuperAdmin && $contest->status !== Contest::STATUS_DRAFT && $contest->participants()->exists()) {
+        $hasSoftSkillSessions = $contest->isSoftSkillsFormat()
+            && $contest->softSkillAssessment
+            && $contest->softSkillAssessment->sessions()->exists();
+
+        if (! $isSuperAdmin && ($hasSoftSkillSessions || ($contest->status !== Contest::STATUS_DRAFT && $contest->participants()->exists()))) {
             return response()->json([
-                'message' => 'Only draft contests (or contests with zero participants) can be deleted here.',
+                'message' => 'Only draft contests (or contests with zero participants/attempts) can be deleted here.',
             ], 422);
         }
 
@@ -239,11 +391,19 @@ class AdminContestController extends Controller
         $type = $contest->contest_type;
 
         DB::transaction(function () use ($contest): void {
+            $linkedAssessment = $contest->isSoftSkillsFormat() ? $contest->softSkillAssessment : null;
             $contest->contestSubmissions()->delete();
             $contest->participants()->delete();
             $contest->contestProblems()->delete();
             $contest->colleges()->detach();
             $contest->delete();
+            if ($linkedAssessment) {
+                if ($linkedAssessment->sessions()->exists()) {
+                    $linkedAssessment->update(['status' => SoftSkillAssessment::STATUS_CANCELLED]);
+                } else {
+                    $linkedAssessment->delete();
+                }
+            }
         });
 
         ActivityLog::record($request->user(), 'Deleted contest', 'Contest', $title, ['contest_type' => $type]);
@@ -256,40 +416,55 @@ class AdminContestController extends Controller
         $this->guardNotTpoMock($request, $contest);
 
         $title = $contest->title.' (Copy)';
-        $copy = Contest::create([
-            'title' => $title,
-            'slug' => Contest::uniqueSlug($title),
-            'description' => $contest->description,
-            'start_at' => now()->addDays(7)->setTime(10, 0),
-            'end_at' => now()->addDays(7)->setTime(12, 0),
-            'is_rated' => $contest->isTpoMock() ? false : $contest->is_rated,
-            'status' => Contest::STATUS_DRAFT,
-            'contest_type' => $contest->contest_type,
-            'audience_scope' => $contest->audience_scope,
-            'company_id' => $contest->company_id,
-            'placement_drive_id' => $contest->placement_drive_id,
-            'owning_college_id' => $contest->owning_college_id,
-            'created_by' => $request->user()->id,
-            'branch_audience' => $contest->branch_audience,
-        ]);
 
-        if ($contest->colleges()->exists()) {
-            $copy->colleges()->sync($contest->colleges()->pluck('colleges.id')->all());
-        }
+        $copy = DB::transaction(function () use ($request, $contest, $title) {
+            $copiedAssessment = $this->duplicateBackingSoftSkillAssessment($contest, $request->user()->id, $title);
 
-        foreach ($contest->contestProblems()->orderBy('display_order')->get() as $cp) {
-            ContestProblem::create([
-                'contest_id' => $copy->id,
-                'problem_id' => $cp->problem_id,
-                'points' => $cp->points,
-                'display_order' => $cp->display_order,
+            $copy = Contest::create([
+                'title' => $title,
+                'slug' => Contest::uniqueSlug($title),
+                'description' => $contest->description,
+                'start_at' => now()->addDays(7)->setTime(10, 0),
+                'end_at' => now()->addDays(7)->setTime(12, 0),
+                'is_rated' => ($contest->isTpoMock() || $contest->isSoftSkillsFormat()) ? false : $contest->is_rated,
+                'status' => Contest::STATUS_DRAFT,
+                'contest_type' => $contest->contest_type,
+                'contest_format' => $contest->contest_format ?? Contest::FORMAT_CODING,
+                'audience_scope' => $contest->audience_scope,
+                'company_id' => $contest->company_id,
+                'placement_drive_id' => $contest->placement_drive_id,
+                'soft_skill_assessment_id' => $copiedAssessment?->id,
+                'owning_college_id' => $contest->owning_college_id,
+                'created_by' => $request->user()->id,
+                'branch_audience' => $contest->branch_audience,
             ]);
-        }
+
+            if ($contest->colleges()->exists()) {
+                $copy->colleges()->sync($contest->colleges()->pluck('colleges.id')->all());
+            }
+
+            foreach ($contest->contestProblems()->orderBy('display_order')->get() as $cp) {
+                ContestProblem::create([
+                    'contest_id' => $copy->id,
+                    'problem_id' => $cp->problem_id,
+                    'points' => $cp->points,
+                    'display_order' => $cp->display_order,
+                ]);
+            }
+
+            return $copy;
+        });
 
         ActivityLog::record($request->user(), 'Duplicated contest', 'Contest', $copy->title);
 
         return response()->json([
-            'contest' => $copy->loadCount('participants')->load(['company:id,name,logo', 'placementDrive:id,title', 'owningCollege:id,name,short_code', 'colleges:id,name,short_code']),
+            'contest' => $copy->loadCount(['participants', 'contestProblems'])->load([
+                'company:id,name,logo',
+                'placementDrive:id,title',
+                'owningCollege:id,name,short_code',
+                'colleges:id,name,short_code',
+                ...$this->softSkillRelationLoad(),
+            ]),
         ], 201);
     }
 
@@ -330,6 +505,12 @@ class AdminContestController extends Controller
     {
         $this->guardNotTpoMock($request, $contest);
 
+        if ($contest->isSoftSkillsFormat()) {
+            return response()->json([
+                'message' => 'Soft Skills contests use Soft Skills questions, not coding/SQL problems.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'problem_id' => ['required', 'integer', 'exists:problems,id'],
             'points' => ['required', 'integer', 'min:1'],
@@ -360,6 +541,8 @@ class AdminContestController extends Controller
             'display_order' => $validated['display_order'] ?? $contest->contestProblems()->count(),
         ]);
 
+        $contest->syncProblemFormat();
+
         return response()->json([
             'contest_problem' => $contestProblem->load(Problem::contestSummaryRelation()),
         ], 201);
@@ -386,6 +569,7 @@ class AdminContestController extends Controller
         }
 
         $contestProblem->delete();
+        $contest->syncProblemFormat();
 
         return response()->json(['message' => 'Problem removed from contest.']);
     }
@@ -435,5 +619,15 @@ class AdminContestController extends Controller
     public function participantSubmissions(Contest $contest, User $student, ContestReportService $report)
     {
         return response()->json(['submissions' => $report->participantSubmissions($contest, $student)]);
+    }
+
+    protected function authorizeSoftSkillContestAccess(Request $request, Contest $contest): void
+    {
+        $this->guardNotTpoMock($request, $contest);
+    }
+
+    protected function scopeOwnSoftSkillTests(Request $request, Builder $tests): mixed
+    {
+        return $tests->where('assessment_type', SoftSkillAssessment::TYPE_GENERAL)->where('is_question_set', false);
     }
 }

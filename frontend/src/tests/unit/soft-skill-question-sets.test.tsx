@@ -322,6 +322,40 @@ describe("student Soft Skills page", () => {
     expect(within(screen.getByRole("link", { name: /Set 3/ })).getByText("Not attempted")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Set 1/ }).getAttribute("href")).toBe("/dashboard/soft-skills/session?slug=soft-skill-assessment-set-1");
   });
+
+  it("filters question sets by track (Aptitude Only, Logical Reasoning, Combined) without extra sidebar sections", async () => {
+    serve([], (q) => {
+      const cat = q.get("set_category");
+      if (cat === "aptitude") {
+        return {
+          ...libraryPage(1, 20, 1),
+          assessments: [
+            summary(71, {
+              slug: "aptitude-practice-set-1",
+              title: "Quantitative Aptitude - Set 1",
+              set_category: "aptitude",
+              question_count: 25,
+              duration_minutes: 30,
+              category_composition: { aptitude: 25 },
+            }),
+          ],
+          category_counts: { all: 47, combined: 45, aptitude: 1, reasoning: 1 },
+        };
+      }
+      return {
+        ...libraryPage(1, 20, 45),
+        category_counts: { all: 47, combined: 45, aptitude: 1, reasoning: 1 },
+      };
+    });
+    render(<SoftSkillsListPage />);
+    await screen.findByText("Set 1");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Aptitude Only/ }));
+
+    expect(await screen.findByText("Quantitative Aptitude - Set 1")).toBeTruthy();
+    expect(lastSetCall().get("set_category")).toBe("aptitude");
+    expect(window.location.search).toBe("?track=aptitude");
+  });
 });
 
 // ───────────────────────────── the scheduler's picker ─────────────────────────────
@@ -443,6 +477,35 @@ describe("QuestionSetPicker", () => {
     get.mockResolvedValueOnce(catalogue([]));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No question sets are available yet")).toBeTruthy();
+  });
+
+  it("filters by track (Aptitude Only / Logical Reasoning) and displays track badges", async () => {
+    get.mockImplementation(async (path: string) => {
+      const q = new URLSearchParams(path.split("?")[1] ?? "");
+      if (q.get("set_category") === "aptitude") {
+        return catalogue(
+          [
+            {
+              ...setItem(71),
+              title: "Quantitative Aptitude - Set 1",
+              label: "Quantitative Aptitude - Set 1",
+              set_category: "aptitude",
+              category_composition: { aptitude: 25 },
+            },
+          ],
+          { category_counts: { all: 46, combined: 45, aptitude: 1, reasoning: 0 } }
+        );
+      }
+      return catalogue([setItem(1)], { category_counts: { all: 46, combined: 45, aptitude: 1, reasoning: 0 } });
+    });
+
+    render(<QuestionSetPicker catalogueUrl="/tpo/soft-skill-question-sets" selected={null} onSelect={() => undefined} />);
+    await screen.findByText("Set 1");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Aptitude Only/ }));
+    await screen.findByText("Quantitative Aptitude - Set 1");
+    expect(String(get.mock.calls.at(-1)![0])).toContain("set_category=aptitude");
+    expect(screen.getAllByText("Aptitude Only").length).toBeGreaterThan(0);
   });
 });
 

@@ -7,6 +7,7 @@ use App\Models\Concerns\HasBranchAudience;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 /**
@@ -39,6 +40,24 @@ class SoftSkillAssessment extends Model
 
     public const TYPES = [self::TYPE_GENERAL, self::TYPE_TPO_MOCK, self::TYPE_COMPANY, self::TYPE_COLLEGE_ASSESSMENT];
 
+    public const SET_CATEGORY_COMBINED = 'combined';
+
+    public const SET_CATEGORY_APTITUDE = 'aptitude';
+
+    public const SET_CATEGORY_REASONING = 'reasoning';
+
+    public const SET_CATEGORY_ENGLISH = 'english';
+
+    public const SET_CATEGORY_SITUATIONAL = 'situational';
+
+    public const SET_CATEGORIES = [
+        self::SET_CATEGORY_COMBINED,
+        self::SET_CATEGORY_APTITUDE,
+        self::SET_CATEGORY_REASONING,
+        self::SET_CATEGORY_ENGLISH,
+        self::SET_CATEGORY_SITUATIONAL,
+    ];
+
     protected $fillable = [
         'title',
         'slug',
@@ -47,6 +66,7 @@ class SoftSkillAssessment extends Model
         'assessment_type',
         'is_question_set',
         'question_set_number',
+        'set_category',
         'owning_college_id',
         'owning_company_id',
         'placement_drive_id',
@@ -140,6 +160,11 @@ class SoftSkillAssessment extends Model
         return $this->belongsTo(PlacementDrive::class, 'placement_drive_id');
     }
 
+    public function contest(): HasOne
+    {
+        return $this->hasOne(Contest::class, 'soft_skill_assessment_id');
+    }
+
     /**
      * Whether this Soft Skills assessment belongs to a real Placement Drive
      * (CampusDrive Studio round, Staff/Employer PlacementDrive, or TPO drive-linked test)
@@ -193,10 +218,31 @@ class SoftSkillAssessment extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /** "Set 12" for a numbered library set, otherwise the plain title. */
+    /** "Set 12" for combined numbered library sets; full title for topic-only sets or standalone tests. */
     public function setLabel(): string
     {
-        return $this->question_set_number !== null ? "Set {$this->question_set_number}" : $this->title;
+        $category = $this->set_category ?? self::SET_CATEGORY_COMBINED;
+        if ($category === self::SET_CATEGORY_COMBINED && $this->question_set_number !== null) {
+            return "Set {$this->question_set_number}";
+        }
+
+        return $this->title;
+    }
+
+    /** Infers `set_category` from attached questions (single category => that track; mixed/empty => combined). */
+    public function resolveSetCategoryFromQuestions(): string
+    {
+        $categories = $this->assessmentQuestions()
+            ->join('soft_skill_questions', 'soft_skill_questions.id', '=', 'soft_skill_assessment_questions.soft_skill_question_id')
+            ->distinct()
+            ->pluck('soft_skill_questions.category')
+            ->all();
+
+        if (count($categories) === 1 && in_array($categories[0], SoftSkillQuestion::CATEGORIES, true)) {
+            return $categories[0];
+        }
+
+        return self::SET_CATEGORY_COMBINED;
     }
 
     public function isPublished(): bool
@@ -244,6 +290,14 @@ class SoftSkillAssessment extends Model
         // A TPO or Mellow can aim a test at certain branches (null = everyone).
         if (! $this->audienceIncludes($user)) {
             return false;
+        }
+
+        // If this Soft Skills assessment backs a scheduled Contest, follow the Contest's audience & college rules too.
+        if ($this->id !== null) {
+            $linkedContest = $this->relationLoaded('contest') ? $this->contest : $this->contest()->first();
+            if ($linkedContest !== null) {
+                return $linkedContest->isVisibleToUser($user);
+            }
         }
 
         return match ($this->assessment_type) {

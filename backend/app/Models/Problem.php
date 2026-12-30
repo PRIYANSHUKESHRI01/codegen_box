@@ -300,12 +300,20 @@ class Problem extends Model
         self::COMPARISON_FLOAT_TOLERANCE,
     ];
 
+    public const SOURCE_BANK = 'bank';
+
+    public const SOURCE_TEMPLATE_UPLOAD = 'template_upload';
+
+    public const SOURCE_MANUAL = 'manual';
+
     protected $fillable = [
         'slug',
         'title',
         'difficulty',
         'problem_type',
         'is_public',
+        'source_origin',
+        'upload_batch_id',
         'created_by_user_id',
         'created_by_college_id',
         'tags',

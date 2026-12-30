@@ -2,6 +2,26 @@ export type SoftSkillCategory = "aptitude" | "reasoning" | "english" | "situatio
 export type SoftSkillDifficulty = "easy" | "medium" | "hard";
 export type SoftSkillAssessmentType = "general" | "tpo_mock" | "company";
 export type SoftSkillAssessmentStatus = "draft" | "published" | "cancelled";
+export type QuestionSetCategory = "combined" | "aptitude" | "reasoning" | "english" | "situational";
+export type QuestionSetCategoryFilter = "all" | QuestionSetCategory;
+
+export const SET_CATEGORY_LABELS: Record<QuestionSetCategory, string> = {
+  combined: "Soft Skills Papers",
+  aptitude: "Aptitude Only",
+  reasoning: "Logical Reasoning",
+  english: "Verbal / English",
+  situational: "Situational Judgment",
+};
+
+export const SET_CATEGORY_SHORT_LABELS: Record<QuestionSetCategory, string> = {
+  combined: "Full Paper",
+  aptitude: "Aptitude Only",
+  reasoning: "Logical Only",
+  english: "Verbal Only",
+  situational: "Situational",
+};
+
+export const SET_CATEGORY_ORDER: QuestionSetCategory[] = ["combined", "aptitude", "reasoning", "english", "situational"];
 
 export const CATEGORY_LABELS: Record<SoftSkillCategory, string> = {
   aptitude: "Quantitative Aptitude",
@@ -35,6 +55,7 @@ export interface SoftSkillAssessmentSummary {
   /** true for a numbered AptRun library set ("Set 12"); false for a test somebody scheduled. */
   is_question_set: boolean;
   set_number: number | null;
+  set_category?: QuestionSetCategory;
   duration_minutes: number;
   pass_percentage: number | null;
   max_attempts: number | null;
@@ -70,6 +91,7 @@ export interface SoftSkillLibraryResponse {
   assessments: SoftSkillAssessmentSummary[];
   meta: ListMeta;
   counts: { sets: number; sets_completed: number; sets_in_progress: number; assigned: number };
+  category_counts?: Partial<Record<QuestionSetCategoryFilter, number>>;
 }
 
 export interface SoftSkillSessionQuestion {
@@ -108,6 +130,7 @@ export interface SoftSkillResult {
   id: number;
   assessment_title: string;
   assessment_slug: string;
+  linked_contest_slug?: string | null;
   attempt_number: number;
   hide_score?: boolean;
   score_percent: number;
@@ -150,6 +173,7 @@ export interface AdminSoftSkillAssessment {
   applied_sets?: AppliedQuestionSet[];
   is_question_set?: boolean;
   question_set_number?: number | null;
+  set_category?: QuestionSetCategory;
   /** Only on library sets: how many tests have been built from it. */
   usages_count?: number;
 }
@@ -181,6 +205,7 @@ export interface QuestionSetItem {
   title: string;
   label: string;
   set_number: number | null;
+  set_category?: QuestionSetCategory;
   description: string | null;
   duration_minutes: number;
   pass_percentage: number;
@@ -195,6 +220,7 @@ export interface QuestionSetCatalogue {
   sets: QuestionSetItem[];
   meta: ListMeta;
   counts: { all: number; used: number; unused: number };
+  category_counts?: Partial<Record<QuestionSetCategoryFilter, number>>;
 }
 
 export interface AdminSoftSkillQuestion {

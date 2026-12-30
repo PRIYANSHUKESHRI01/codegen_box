@@ -14,6 +14,8 @@ interface AddQuestionSetPanelProps {
   /** e.g. "/tpo/soft-skills" — the test's own endpoint. */
   basePath: string;
   assessmentSlug: string;
+  /** Optional explicit assessment URL prefix (e.g. "/tpo/contests/my-slug/soft-skills"). */
+  assessmentUrl?: string;
   /** Sets this test was already built from (shown as chips, and not offered again). */
   appliedSets: AppliedQuestionSet[];
   /** Why no more questions can be added (candidates have started, or the test is cancelled); null when open. */
@@ -27,18 +29,19 @@ interface AddQuestionSetPanelProps {
  * a set, or one that should combine two). Same library and same "already used" markers as the create flow; the
  * set's questions are copied in, skipping any the test already has.
  */
-export function AddQuestionSetPanel({ setsPath, basePath, assessmentSlug, appliedSets, lockedReason, onAdded, onToast }: AddQuestionSetPanelProps) {
+export function AddQuestionSetPanel({ setsPath, basePath, assessmentSlug, assessmentUrl, appliedSets, lockedReason, onAdded, onToast }: AddQuestionSetPanelProps) {
   const [open, setOpen] = useState(appliedSets.length === 0 && !lockedReason);
   const [chosen, setChosen] = useState<QuestionSetItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const targetPrefix = assessmentUrl ?? `${basePath}/${assessmentSlug}`;
 
   const add = async () => {
     if (!chosen) return;
     setAdding(true);
     setError(null);
     try {
-      const res = await api.post<{ added: number; skipped: number; applied_sets: AppliedQuestionSet[] }>(`${basePath}/${assessmentSlug}/question-sets`, { question_set_id: chosen.id });
+      const res = await api.post<{ added: number; skipped: number; applied_sets: AppliedQuestionSet[] }>(`${targetPrefix}/question-sets`, { question_set_id: chosen.id });
       onAdded({ added: res.added, skipped: res.skipped, setLabel: chosen.label, appliedSets: res.applied_sets });
       onToast(
         `Added ${res.added} question${res.added === 1 ? "" : "s"} from ${chosen.label}${res.skipped > 0 ? ` (${res.skipped} already in the test were skipped)` : ""}.`

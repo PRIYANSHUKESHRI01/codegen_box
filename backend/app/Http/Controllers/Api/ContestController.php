@@ -8,6 +8,7 @@ use App\Models\CampusDriveRoundAssignment;
 use App\Models\Contest;
 use App\Models\ContestParticipant;
 use App\Models\ContestSubmission;
+use App\Models\SoftSkillSession;
 use App\Services\CampusDriveService;
 use App\Services\DailyChallengeService;
 use App\Services\ProblemCodeGenerator\StarterCodeGenerator;
@@ -29,7 +30,11 @@ class ContestController extends Controller
         // as a query scope, and it keeps that rule defined in exactly one place.
         $contests = Contest::where('status', Contest::STATUS_PUBLISHED)
             ->where('contest_type', '!=', Contest::CONTEST_TYPE_COLLEGE_ASSESSMENT)
-            ->with(['company:id,name,logo', 'colleges:id'])
+            ->with([
+                'company:id,name,logo',
+                'colleges:id',
+                'softSkillAssessment' => fn ($q) => $q->select('id', 'slug', 'title', 'duration_minutes', 'pass_percentage', 'max_attempts')->withCount('assessmentQuestions'),
+            ])
             ->withCount('contestProblems')
             ->withSum('contestProblems', 'points')
             ->orderByDesc('start_at')
@@ -59,6 +64,35 @@ class ContestController extends Controller
         $isRegistered = $participant !== null;
 
         $payload = $this->contestSummary($contest, $isRegistered ? [$contest->id] : []);
+
+        if ($contest->isSoftSkillsFormat() && $contest->soft_skill_assessment_id !== null) {
+            $assessment = $contest->softSkillAssessment()->withCount('assessmentQuestions')->first();
+            if ($assessment) {
+                $mySessions = SoftSkillSession::where('soft_skill_assessment_id', $assessment->id)
+                    ->where('user_id', $request->user()->id)
+                    ->get();
+                $completed = $mySessions->where('status', SoftSkillSession::STATUS_COMPLETED);
+                $inProgress = $mySessions->firstWhere('status', SoftSkillSession::STATUS_IN_PROGRESS);
+                $bestScore = $completed->max('score_percent');
+
+                $payload['soft_skill_assessment'] = [
+                    'id' => $assessment->id,
+                    'slug' => $assessment->slug,
+                    'duration_minutes' => $assessment->duration_minutes,
+                    'pass_percentage' => $assessment->pass_percentage,
+                    'max_attempts' => $assessment->max_attempts,
+                    'question_count' => (int) ($assessment->assessment_questions_count ?? 0),
+                    'in_progress_session_id' => $inProgress?->id,
+                    'completed_session_ids' => $completed->pluck('id')->values(),
+                    'attempts_taken' => $completed->count(),
+                    'best_score_percent' => $bestScore !== null ? (float) $bestScore : null,
+                    'passed' => $completed->contains('passed', true),
+                    'can_attempt' => $assessment->max_attempts === null || $completed->count() < $assessment->max_attempts,
+                ];
+            }
+
+            return response()->json($payload);
+        }
 
         // Problem IDENTITIES (not just full statements) are hidden before
         // start — otherwise a student could go solve the exact attached
@@ -229,6 +263,23 @@ class ContestController extends Controller
                 ? (int) $contest->getAttribute('contest_problems_sum_points')
                 : (int) $contest->contestProblems()->sum('points'),
             'contest_type' => $contest->contest_type,
+            'contest_format' => $contest->contest_format ?? Contest::FORMAT_CODING,
+            'soft_skill_assessment' => $contest->isSoftSkillsFormat() && $contest->soft_skill_assessment_id !== null
+                ? (function () use ($contest) {
+                    $assessment = $contest->relationLoaded('softSkillAssessment')
+                        ? $contest->softSkillAssessment
+                        : $contest->softSkillAssessment()->withCount('assessmentQuestions')->first();
+
+                    return $assessment ? [
+                        'id' => $assessment->id,
+                        'slug' => $assessment->slug,
+                        'duration_minutes' => $assessment->duration_minutes,
+                        'pass_percentage' => $assessment->pass_percentage,
+                        'max_attempts' => $assessment->max_attempts,
+                        'question_count' => (int) ($assessment->assessment_questions_count ?? $assessment->assessmentQuestions()->count()),
+                    ] : null;
+                })()
+                : null,
             'is_placement_drive' => $contest->isPlacementDriveContest(),
             'dual_camera_required' => $contest->requiresDualCameraProctoring(),
             // Daily editions only: when registration opens/closes and whether it is open right now (null for every other contest).

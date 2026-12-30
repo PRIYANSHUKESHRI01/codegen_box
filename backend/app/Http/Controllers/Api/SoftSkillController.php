@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\CampusDriveRoundAssignment;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
+use App\Models\Contest;
 use App\Models\ContestParticipant;
+use App\Models\DriveApplication;
 use App\Models\SoftSkillAssessment;
 use App\Models\SoftSkillResponse;
 use App\Models\SoftSkillSession;
@@ -52,7 +54,7 @@ class SoftSkillController extends Controller
     {
         $user = $request->user();
 
-        if (! $request->hasAny(['scope', 'page', 'per_page', 'q', 'status'])) {
+        if (! $request->hasAny(['scope', 'page', 'per_page', 'q', 'status', 'set_category'])) {
             $assessments = $this->assignedAndLibrary($user);
 
             return response()->json(['assessments' => $this->summaries($assessments, $user, $sets)]);
@@ -62,12 +64,14 @@ class SoftSkillController extends Controller
             'scope' => ['nullable', Rule::in(['sets', 'assigned'])],
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(['all', 'not_attempted', 'in_progress', 'completed'])],
+            'set_category' => ['nullable', Rule::in(['all', ...SoftSkillAssessment::SET_CATEGORIES])],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'regex:/^(all|\d{1,3})$/i'],
         ]);
 
         $scope = $filters['scope'] ?? 'sets';
         $status = $filters['status'] ?? 'all';
+        $setCategory = $filters['set_category'] ?? 'all';
         $search = trim((string) ($filters['q'] ?? ''));
         [$page, $perPage, $showAll] = $sets->paging($filters['page'] ?? 1, $filters['per_page'] ?? SoftSkillQuestionSetService::DEFAULT_PER_PAGE);
 
@@ -81,8 +85,25 @@ class SoftSkillController extends Controller
             'assigned' => $assigned->count(),
         ];
 
+        $rawCatCounts = (clone $library)
+            ->selectRaw("COALESCE(NULLIF(set_category, ''), 'combined') as cat, COUNT(*) as cnt")
+            ->groupBy('cat')
+            ->pluck('cnt', 'cat')
+            ->all();
+
+        $categoryCounts = ['all' => $counts['sets']];
+        foreach (SoftSkillAssessment::SET_CATEGORIES as $cat) {
+            $categoryCounts[$cat] = (int) ($rawCatCounts[$cat] ?? 0);
+        }
+
         if ($scope === 'sets') {
             $query = (clone $library);
+
+            if ($setCategory === SoftSkillAssessment::SET_CATEGORY_COMBINED) {
+                $query->where(fn ($q) => $q->where('set_category', SoftSkillAssessment::SET_CATEGORY_COMBINED)->orWhereNull('set_category')->orWhere('set_category', ''));
+            } elseif ($setCategory !== 'all') {
+                $query->where('set_category', $setCategory);
+            }
 
             if ($search !== '') {
                 $sets->search($query, $search);
@@ -95,7 +116,11 @@ class SoftSkillController extends Controller
                 default => null,
             };
 
-            $query->orderByRaw('question_set_number is null')->orderBy('question_set_number')->orderBy('id');
+            $query
+                ->orderByRaw("CASE WHEN COALESCE(NULLIF(set_category, ''), 'combined') = 'combined' THEN 0 ELSE 1 END")
+                ->orderByRaw('question_set_number is null')
+                ->orderBy('question_set_number')
+                ->orderBy('id');
 
             $meta = $sets->meta((clone $query)->count(), $page, $perPage, $showAll);
             $rows = $query->forPage($meta['page'], $perPage)->get();
@@ -134,6 +159,7 @@ class SoftSkillController extends Controller
             'assessments' => $this->summaries($rows, $user, $sets),
             'meta' => $meta,
             'counts' => $counts,
+            'category_counts' => $categoryCounts,
         ]);
     }
 
@@ -189,6 +215,10 @@ class SoftSkillController extends Controller
 
         $isPlacementDrive = $softSkillAssessment->isPlacementDriveAssessment($request->user());
         $isCollegeAssessment = $softSkillAssessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
+        $linkedContest = $softSkillAssessment->contest()->first();
+        if ($linkedContest !== null) {
+            abort_unless($linkedContest->status === Contest::STATUS_PUBLISHED, 404);
+        }
 
         return response()->json([
             'assessment' => $this->summaries(collect([$softSkillAssessment]), $request->user(), $sets)[0],
@@ -198,6 +228,15 @@ class SoftSkillController extends Controller
             // practice Soft Skills follow config('proctoring.soft_skills_enabled') without dual phone camera.
             'proctoring_required' => $isPlacementDrive || $isCollegeAssessment || (bool) config('proctoring.soft_skills_enabled', true),
             'dual_camera_required' => $softSkillAssessment->requiresDualCameraProctoring($request->user()),
+            'linked_contest' => $linkedContest ? [
+                'id' => $linkedContest->id,
+                'slug' => $linkedContest->slug,
+                'title' => $linkedContest->title,
+                'start_at' => $linkedContest->start_at?->toIso8601String(),
+                'end_at' => $linkedContest->end_at?->toIso8601String(),
+                'has_started' => $linkedContest->hasStarted(),
+                'has_ended' => $linkedContest->hasEnded(),
+            ] : null,
         ]);
     }
 
@@ -222,6 +261,28 @@ class SoftSkillController extends Controller
 
         if ($existing) {
             return response()->json($this->sessionPayload($existing));
+        }
+
+        $linkedContest = $softSkillAssessment->contest()->first();
+        if ($linkedContest !== null) {
+            abort_unless($linkedContest->status === Contest::STATUS_PUBLISHED, 404);
+            if (! $linkedContest->hasStarted()) {
+                return response()->json(['message' => 'This scheduled contest has not started yet.'], 422);
+            }
+            if ($linkedContest->hasEnded()) {
+                return response()->json(['message' => 'This scheduled contest has already ended.'], 422);
+            }
+            if ($linkedContest->placement_drive_id !== null) {
+                $isRegisteredDrive = DriveApplication::where('placement_drive_id', $linkedContest->placement_drive_id)
+                    ->where('user_id', $request->user()->id)
+                    ->whereNotIn('stage', [DriveApplication::STAGE_REJECTED, DriveApplication::STAGE_WITHDRAWN])
+                    ->exists();
+                abort_unless($isRegisteredDrive, 403, 'You must register for this placement drive before participating in this assessment.');
+            }
+            ContestParticipant::firstOrCreate(
+                ['contest_id' => $linkedContest->id, 'user_id' => $request->user()->id],
+                ['registered_at' => now()]
+            );
         }
 
         $completedCount = SoftSkillSession::where('soft_skill_assessment_id', $softSkillAssessment->id)
@@ -638,6 +699,7 @@ class SoftSkillController extends Controller
                 'assessment_type' => $assessment->assessment_type,
                 'is_question_set' => (bool) $assessment->is_question_set,
                 'set_number' => $assessment->question_set_number,
+                'set_category' => $assessment->set_category ?? SoftSkillAssessment::SET_CATEGORY_COMBINED,
                 'duration_minutes' => $assessment->duration_minutes,
                 'pass_percentage' => $isCampusDrive ? null : $assessment->pass_percentage,
                 'max_attempts' => $assessment->max_attempts,
@@ -701,7 +763,7 @@ class SoftSkillController extends Controller
 
     private function resultPayload(SoftSkillSession $session): array
     {
-        $session->loadMissing('assessment', 'proctoringSession');
+        $session->loadMissing('assessment.contest:id,slug,soft_skill_assessment_id', 'proctoringSession');
 
         $perStudentOrder = $session->assessment->assessment_type === SoftSkillAssessment::TYPE_COLLEGE_ASSESSMENT;
         $responses = $session->responses()
@@ -714,6 +776,7 @@ class SoftSkillController extends Controller
             'id' => $session->id,
             'assessment_title' => $session->assessment->title,
             'assessment_slug' => $session->assessment->slug,
+            'linked_contest_slug' => $session->assessment->contest?->slug,
             'attempt_number' => $session->attempt_number,
             'score_percent' => (float) $session->score_percent,
             'pass_percentage' => $session->assessment->pass_percentage,

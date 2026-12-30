@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Swords, Trophy, CheckCircle2, ArrowRight, Loader2, Lock } from "lucide-react";
+import { Swords, Trophy, CheckCircle2, ArrowRight, Loader2, Lock, Brain, Database, Clock, Target, Eye } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
@@ -154,6 +154,15 @@ function ContestDetailPageContent() {
 
   const minutesFromNow = Math.round((new Date(contest.start_at).getTime() - Date.now()) / 60000);
   const minutesToEnd = Math.round((new Date(contest.end_at).getTime() - Date.now()) / 60000);
+  const isSoftSkills = contest.contest_format === "soft_skills";
+  const ss = contest.soft_skill_assessment;
+  const softSkillSessionHref = ss
+    ? `/dashboard/soft-skills/session?slug=${encodeURIComponent(ss.slug)}&contest=${encodeURIComponent(contest.slug)}`
+    : null;
+  const softSkillResultHref =
+    ss && ss.completed_session_ids && ss.completed_session_ids.length > 0
+      ? `/dashboard/soft-skills/view?sessionId=${ss.completed_session_ids[0]}&contest=${encodeURIComponent(contest.slug)}`
+      : null;
 
   return (
     <DashboardShell
@@ -169,7 +178,7 @@ function ContestDetailPageContent() {
             <DailyChallengeLogo size="md" className="ring-border-subtle" />
           ) : (
             <div className="w-12 h-12 rounded-panel bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
-              <Swords className="w-6 h-6" />
+              {isSoftSkills ? <Brain className="w-6 h-6" /> : contest.contest_format === "sql" ? <Database className="w-6 h-6" /> : <Swords className="w-6 h-6" />}
             </div>
           )}
           <div>
@@ -179,13 +188,30 @@ function ContestDetailPageContent() {
                   Daily
                 </span>
               )}
+              {isSoftSkills && (
+                <span className="px-2 py-0.5 text-3xs font-bold uppercase rounded-full bg-violet-500/10 text-violet-500 border border-violet-500/25">
+                  Soft Skills
+                </span>
+              )}
+              {contest.contest_format === "sql" && (
+                <span className="px-2 py-0.5 text-3xs font-bold uppercase rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/25">
+                  SQL
+                </span>
+              )}
+              {contest.contest_format === "coding_sql" && (
+                <span className="px-2 py-0.5 text-3xs font-bold uppercase rounded-full bg-teal-500/10 text-teal-500 border border-teal-500/25">
+                  Coding + SQL
+                </span>
+              )}
               {contest.is_rated && (
                 <span className="px-2 py-0.5 text-3xs font-bold uppercase rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/25">
                   Rated
                 </span>
               )}
               <span className="text-xs text-text-muted">
-                {contest.problem_count} problems · {contest.total_points} points
+                {isSoftSkills && ss
+                  ? `${ss.question_count} MCQs · ${ss.duration_minutes} min · Pass ${ss.pass_percentage ?? 60}%`
+                  : `${contest.problem_count} problems · ${contest.total_points} points`}
               </span>
             </div>
             <div className="text-xs text-text-muted">
@@ -206,7 +232,35 @@ function ContestDetailPageContent() {
             </div>
           )}
 
-          {contest.is_registered ? (
+          {isSoftSkills && ss && contest.has_started && !contest.has_ended ? (
+            contest.is_registered ? (
+              ss.can_attempt !== false && softSkillSessionHref ? (
+                <Link
+                  href={softSkillSessionHref}
+                  className="px-5 py-2.5 rounded-btn bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-all duration-150 shadow-subtle hover:shadow-glow flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>{ss.in_progress_session_id ? "Resume Soft Skills Test" : "Start Soft Skills Test"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              ) : softSkillResultHref ? (
+                <Link
+                  href={softSkillResultHref}
+                  className="px-4 py-2.5 rounded-btn bg-elevated hover:bg-surface-hover border border-border-strong text-xs font-bold text-primary flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>View Result</span>
+                </Link>
+              ) : null
+            ) : (
+              <button
+                onClick={handleRegister}
+                disabled={registering}
+                className="px-4 py-2.5 rounded-btn bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold transition-all shadow-subtle hover:shadow-glow disabled:opacity-60 flex items-center gap-1.5"
+              >
+                {registering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>Register</span>}
+              </button>
+            )
+          ) : contest.is_registered ? (
             contest.has_started && !contest.has_ended ? (
               // The one thing a registered student actually needs once the
               // contest goes live: a single obvious way in, instead of
@@ -295,13 +349,81 @@ function ContestDetailPageContent() {
               tab === t ? "bg-accent-primary text-white shadow-subtle" : "text-text-secondary hover:text-primary"
             )}
           >
-            {t}
+            {t === "problems" && isSoftSkills ? "Soft Skills Test" : t}
           </button>
         ))}
       </div>
 
       {tab === "problems" ? (
-        !contest.has_started ? (
+        isSoftSkills && ss ? (
+          <div className="rounded-panel bg-surface border border-border-subtle shadow-subtle p-6 space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-control bg-elevated border border-border-subtle">
+                <span className="text-3xs font-bold uppercase tracking-wider text-text-muted">Questions</span>
+                <p className="text-xl font-black text-primary mt-0.5">{ss.question_count} MCQs</p>
+              </div>
+              <div className="p-3.5 rounded-control bg-elevated border border-border-subtle">
+                <span className="text-3xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Duration
+                </span>
+                <p className="text-xl font-black text-primary mt-0.5">{ss.duration_minutes} min</p>
+              </div>
+              <div className="p-3.5 rounded-control bg-elevated border border-border-subtle">
+                <span className="text-3xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1">
+                  <Target className="w-3 h-3" /> Pass Target
+                </span>
+                <p className="text-xl font-black text-primary mt-0.5">{ss.pass_percentage ?? 60}%</p>
+              </div>
+              <div className="p-3.5 rounded-control bg-elevated border border-border-subtle">
+                <span className="text-3xs font-bold uppercase tracking-wider text-text-muted">Your Best Score</span>
+                <p className="text-xl font-black text-primary mt-0.5">
+                  {ss.best_score_percent !== null && ss.best_score_percent !== undefined ? `${Math.round(ss.best_score_percent)}%` : "—"}
+                </p>
+              </div>
+            </div>
+
+            {!contest.has_started ? (
+              <div className="p-6 rounded-control bg-elevated/60 border border-border-subtle text-center space-y-2">
+                <Lock className="w-5 h-5 text-text-muted mx-auto" />
+                <p className="text-xs text-text-secondary">
+                  The Soft Skills test opens automatically when this contest starts. Register now so you&apos;re ready.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border-subtle">
+                <div className="text-xs text-text-secondary">
+                  Attempts taken: <strong className="text-primary">{ss.attempts_taken ?? 0}</strong>
+                  {ss.max_attempts !== null && <> / {ss.max_attempts}</>}
+                  {ss.passed && (
+                    <span className="ml-2 inline-flex items-center gap-1 text-emerald-500 font-bold">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Passed
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {softSkillResultHref && (
+                    <Link
+                      href={softSkillResultHref}
+                      className="px-4 py-2 rounded-btn bg-elevated hover:bg-surface-hover border border-border-strong text-xs font-bold text-primary inline-flex items-center gap-1.5"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      View Latest Result
+                    </Link>
+                  )}
+                  {!contest.has_ended && contest.is_registered && ss.can_attempt !== false && softSkillSessionHref && (
+                    <Link
+                      href={softSkillSessionHref}
+                      className="px-5 py-2 rounded-btn bg-accent-primary hover:bg-accent-primary-hover text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-subtle"
+                    >
+                      <span>{ss.in_progress_session_id ? "Resume Soft Skills Test" : "Start Soft Skills Test"}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : !contest.has_started ? (
           <div className="p-10 rounded-panel bg-surface border border-border-subtle text-center space-y-2">
             <Lock className="w-6 h-6 text-text-muted mx-auto" />
             <p className="text-sm text-text-secondary">

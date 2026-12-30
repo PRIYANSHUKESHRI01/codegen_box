@@ -25,6 +25,8 @@ interface ManageSoftSkillQuestionsModalProps {
   bankBasePath: string;
   assessmentSlug: string;
   assessmentTitle: string;
+  /** Optional explicit assessment endpoint (e.g. "/tpo/contests/my-slug/soft-skills"). */
+  assessmentUrl?: string;
   /** The caller's own question-set library endpoint. */
   setsPath: string;
   /** Library sets this test was already built from. */
@@ -54,6 +56,7 @@ export function ManageSoftSkillQuestionsModal({
   bankBasePath,
   assessmentSlug,
   assessmentTitle,
+  assessmentUrl,
   setsPath,
   appliedSets: initialAppliedSets = [],
   lockedReason = null,
@@ -61,6 +64,7 @@ export function ManageSoftSkillQuestionsModal({
   onToast,
   variant = "default",
 }: ManageSoftSkillQuestionsModalProps) {
+  const targetPrefix = assessmentUrl ?? `${basePath}/${assessmentSlug}`;
   const [appliedSets, setAppliedSets] = useState<AppliedQuestionSet[]>(initialAppliedSets);
   const [attached, setAttached] = useState<AttachedAssessmentQuestion[]>([]);
   const [bankCounts, setBankCounts] = useState<Partial<Record<SoftSkillCategory, number>>>({});
@@ -71,6 +75,7 @@ export function ManageSoftSkillQuestionsModal({
     english: RECOMMENDED_COMPOSITION.english ?? 0,
     situational: 0,
   });
+  const [autoFillDifficulty, setAutoFillDifficulty] = useState<"all" | SoftSkillDifficulty>("all");
   const [autoFilling, setAutoFilling] = useState(false);
   const [genCategory, setGenCategory] = useState<SoftSkillCategory>("aptitude");
   const [genDifficulty, setGenDifficulty] = useState<SoftSkillDifficulty>("medium");
@@ -81,8 +86,10 @@ export function ManageSoftSkillQuestionsModal({
     setLoading(true);
     try {
       const [questionsRes, bankRes] = await Promise.all([
-        api.get<{ questions: AttachedAssessmentQuestion[] }>(`${basePath}/${assessmentSlug}/questions`),
-        api.get<{ counts: Partial<Record<SoftSkillCategory, number>> }>(bankBasePath),
+        api.get<{ questions: AttachedAssessmentQuestion[] }>(`${targetPrefix}/questions`),
+        api.get<{ counts: Partial<Record<SoftSkillCategory, number>> }>(
+          autoFillDifficulty === "all" ? bankBasePath : `${bankBasePath}?difficulty=${autoFillDifficulty}`
+        ),
       ]);
       setAttached(questionsRes.questions);
       setBankCounts(bankRes.counts);
@@ -91,12 +98,12 @@ export function ManageSoftSkillQuestionsModal({
     } finally {
       setLoading(false);
     }
-  }, [basePath, bankBasePath, assessmentSlug, onToast]);
+  }, [targetPrefix, bankBasePath, autoFillDifficulty, onToast]);
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [autoFillDifficulty]);
 
   const attachedByCategory = CATEGORY_ORDER.reduce((acc, cat) => {
     acc[cat] = attached.filter((a) => a.question.category === cat);
@@ -105,7 +112,7 @@ export function ManageSoftSkillQuestionsModal({
 
   const handleRemove = async (assessmentQuestionId: number) => {
     try {
-      await api.delete(`${basePath}/${assessmentSlug}/questions/${assessmentQuestionId}`);
+      await api.delete(`${targetPrefix}/questions/${assessmentQuestionId}`);
       setAttached((prev) => prev.filter((a) => a.id !== assessmentQuestionId));
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : "Failed to remove question.", "error");
@@ -116,8 +123,8 @@ export function ManageSoftSkillQuestionsModal({
     setAutoFilling(true);
     try {
       const res = await api.post<{ attached_count: number; shortfalls: Record<string, { requested: number; attached: number }> }>(
-        `${basePath}/${assessmentSlug}/questions/auto-fill`,
-        { composition }
+        `${targetPrefix}/questions/auto-fill`,
+        autoFillDifficulty === "all" ? { composition } : { composition, difficulty: autoFillDifficulty }
       );
       const shortfallEntries = Object.entries(res.shortfalls ?? {});
       if (shortfallEntries.length > 0) {
@@ -176,6 +183,7 @@ export function ManageSoftSkillQuestionsModal({
               setsPath={setsPath}
               basePath={basePath}
               assessmentSlug={assessmentSlug}
+              assessmentUrl={targetPrefix}
               appliedSets={appliedSets}
               lockedReason={lockedReason}
               onToast={onToast}
@@ -195,9 +203,26 @@ export function ManageSoftSkillQuestionsModal({
                     <p className="text-2xs text-text-muted">Choose how many of each category to pull from the shared bank.</p>
                   </div>
                 </div>
-                <HpPill tone="indigo" size="sm">
-                  <span className="tabular">{requestedTotal}</span> requested
-                </HpPill>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["all", "hard", "medium", "easy"] as const).map((diff) => (
+                    <button
+                      key={diff}
+                      type="button"
+                      onClick={() => setAutoFillDifficulty(diff)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-0.5 text-3xs font-bold capitalize transition-colors",
+                        autoFillDifficulty === diff
+                          ? "border-indigo-500 bg-indigo-500 text-white"
+                          : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+                      )}
+                    >
+                      {diff === "all" ? "All levels" : `${diff} only`}
+                    </button>
+                  ))}
+                  <HpPill tone="indigo" size="sm">
+                    <span className="tabular">{requestedTotal}</span> requested
+                  </HpPill>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {CATEGORY_ORDER.map((cat) => {
@@ -332,6 +357,7 @@ export function ManageSoftSkillQuestionsModal({
             setsPath={setsPath}
             basePath={basePath}
             assessmentSlug={assessmentSlug}
+            assessmentUrl={targetPrefix}
             appliedSets={appliedSets}
             lockedReason={lockedReason}
             onToast={onToast}

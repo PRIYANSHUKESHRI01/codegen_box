@@ -28,7 +28,8 @@ import { useAuthGuard } from "@/lib/useAuthGuard";
 import { userCanEdit, userHasPermission } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { ASSESSMENT_TYPE_LABELS, type AdminSoftSkillAssessment } from "@/types/softSkill";
+import { ASSESSMENT_TYPE_LABELS, SET_CATEGORY_LABELS, SET_CATEGORY_ORDER, SET_CATEGORY_SHORT_LABELS, type AdminSoftSkillAssessment, type QuestionSetCategory, type QuestionSetCategoryFilter } from "@/types/softSkill";
+import { Modal } from "@/components/ui/Modal";
 import type { DashboardRole } from "@/components/dashboard/DashboardSidebar";
 import { AudienceChip } from "@/components/branches/BranchAudienceField";
 import { audienceTouchesDepartment, useBranchCatalog } from "@/lib/branches";
@@ -118,6 +119,8 @@ export function SoftSkillAdminConsole({
   const [assessments, setAssessments] = useState<AdminSoftSkillAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showCreateSet, setShowCreateSet] = useState(false);
+  const [setCategoryFilter, setSetCategoryFilter] = useState<QuestionSetCategoryFilter>("all");
   const [managing, setManaging] = useState<AdminSoftSkillAssessment | null>(null);
   const [kind, setKind] = useState<"tests" | "sets">("tests");
   const setsPath = questionSetsPathFor(basePath);
@@ -420,35 +423,73 @@ export function SoftSkillAdminConsole({
     >
       {!canEdit && <ReadOnlyBanner section="Soft Skills" />}
       {libraryAdmin && (
-        <div role="tablist" aria-label="What to list" className="mb-4 inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
-          {(
-            [
-              ["tests", "Tests", Brain],
-              ["sets", "Question sets", Library],
-            ] as const
-          ).map(([id, label, Icon]) => (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" aria-label="What to list" className="inline-flex items-center gap-1 rounded-control border border-border-subtle bg-elevated p-1">
+            {(
+              [
+                ["tests", "Tests", Brain],
+                ["sets", "Question sets", Library],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={kind === id}
+                type="button"
+                onClick={() => setKind(id)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors",
+                  kind === id ? "bg-surface text-primary shadow-subtle" : "text-text-muted hover:text-primary"
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {kind === "sets" && canEdit && (
             <button
-              key={id}
-              role="tab"
-              aria-selected={kind === id}
               type="button"
-              onClick={() => setKind(id)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors",
-                kind === id ? "bg-surface text-primary shadow-subtle" : "text-text-muted hover:text-primary"
-              )}
+              onClick={() => setShowCreateSet(true)}
+              className="inline-flex items-center gap-1.5 rounded-control bg-accent-primary hover:bg-accent-primary-hover px-3.5 py-2 text-xs font-bold text-white transition-colors"
             >
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {label}
+              <Plus className="h-3.5 w-3.5" />
+              New Question Set
             </button>
-          ))}
+          )}
         </div>
       )}
 
       {libraryAdmin && kind === "sets" && (
-        <p className="mb-3 text-2xs text-text-muted">
-          AptRun&apos;s numbered question sets. Students attempt them directly, and TPOs, hiring partners and Mellow can build a test from one. Published sets are the ones offered.
-        </p>
+        <div className="mb-3 space-y-2.5">
+          <p className="text-2xs text-text-muted">
+            AptRun&apos;s numbered question sets (Combined, Aptitude Only, Logical Reasoning, Verbal &amp; Situational). Students attempt them directly, and TPOs/SuperAdmin can schedule contests from them.
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["all", ...SET_CATEGORY_ORDER] as QuestionSetCategoryFilter[]).map((cat) => {
+              const cnt =
+                cat === "all"
+                  ? assessments.length
+                  : assessments.filter((a) => (a.set_category ?? "combined") === cat).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSetCategoryFilter(cat)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-2xs font-bold transition-colors",
+                    setCategoryFilter === cat
+                      ? "border-accent-primary bg-accent-primary text-white"
+                      : "border-border-subtle bg-surface text-text-secondary hover:text-primary"
+                  )}
+                >
+                  {cat === "all" ? "All Tracks" : SET_CATEGORY_LABELS[cat]} ({cnt})
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {loading ? (
@@ -456,11 +497,17 @@ export function SoftSkillAdminConsole({
           <Loader2 className="w-4 h-4 animate-spin" />
           Loading…
         </div>
-      ) : assessments.length === 0 ? (
+      ) : (kind === "sets" && setCategoryFilter !== "all"
+          ? assessments.filter((a) => (a.set_category ?? "combined") === setCategoryFilter)
+          : assessments
+        ).length === 0 ? (
         <div className="p-10 text-center text-xs text-text-muted rounded-panel bg-surface border border-border-subtle">{emptyMessage}</div>
       ) : (
         <div className="space-y-3">
-          {assessments.map((assessment) => (
+          {(kind === "sets" && setCategoryFilter !== "all"
+            ? assessments.filter((a) => (a.set_category ?? "combined") === setCategoryFilter)
+            : assessments
+          ).map((assessment) => (
             <div key={assessment.id} className="p-4 rounded-panel bg-surface border border-border-subtle shadow-subtle flex items-center justify-between gap-4 flex-wrap">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-control bg-accent-primary/10 border border-accent-primary/25 flex items-center justify-center text-accent-primary shrink-0">
@@ -485,6 +532,11 @@ export function SoftSkillAdminConsole({
                     <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-accent-secondary/10 text-accent-secondary">
                       {ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
                     </span>
+                    {assessment.is_question_set && (
+                      <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-indigo-500/15 text-indigo-400">
+                        {SET_CATEGORY_SHORT_LABELS[(assessment.set_category ?? "combined") as QuestionSetCategory] ?? "Combined"}
+                      </span>
+                    )}
                   </div>
                   <div className="text-2xs text-text-muted mt-0.5">
                     {assessment.assessment_questions_count} questions · {assessment.duration_minutes} min · pass at {assessment.pass_percentage}% · {assessment.sessions_count} taken
@@ -554,6 +606,19 @@ export function SoftSkillAdminConsole({
         <CreateSoftSkillAssessmentModal allowAudience={shellRole !== "admin_company"} basePath={basePath} setsPath={setsPath} onClose={() => setShowCreate(false)} onCreated={handleCreated} />
       )}
 
+      {showCreateSet && (
+        <CreateLibrarySetModal
+          basePath={basePath}
+          onClose={() => setShowCreateSet(false)}
+          onCreated={(title) => {
+            setShowCreateSet(false);
+            setKind("sets");
+            load();
+            triggerToast(`Question set "${title}" created!`);
+          }}
+        />
+      )}
+
       {managing && (
         <ManageSoftSkillQuestionsModal
           basePath={basePath}
@@ -569,5 +634,210 @@ export function SoftSkillAdminConsole({
         />
       )}
     </DashboardShell>
+  );
+}
+
+function CreateLibrarySetModal({
+  basePath,
+  onClose,
+  onCreated,
+}: {
+  basePath: string;
+  onClose: () => void;
+  onCreated: (title: string) => void;
+}) {
+  const [setCategory, setSetCategory] = useState<QuestionSetCategory>("aptitude");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(30);
+  const [passPercentage, setPassPercentage] = useState(60);
+  const [questionCount, setQuestionCount] = useState(25);
+  const [saving, setSaving] = useState<"draft" | "publish" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const buildAutoFillComposition = (): Record<string, number> => {
+    if (setCategory === "combined") {
+      const apt = Math.round(questionCount * 0.35);
+      const rea = Math.round(questionCount * 0.3);
+      const eng = Math.round(questionCount * 0.2);
+      const sit = Math.max(0, questionCount - apt - rea - eng);
+      return { aptitude: apt, reasoning: rea, english: eng, situational: sit };
+    }
+    return { [setCategory]: questionCount };
+  };
+
+  const submit = async (publishNow: boolean) => {
+    if (!title.trim()) {
+      setError("Please enter a question set title.");
+      return;
+    }
+    setSaving(publishNow ? "publish" : "draft");
+    setError(null);
+    try {
+      await api.post(basePath, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        is_question_set: true,
+        set_category: setCategory,
+        duration_minutes: durationMinutes,
+        pass_percentage: passPercentage,
+        auto_fill_composition: questionCount > 0 ? buildAutoFillComposition() : undefined,
+        publish: publishNow,
+      });
+      onCreated(title.trim());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create question set.");
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <Modal
+      onClose={onClose}
+      title="New Library Question Set"
+      subtitle="Create a topic-focused (Aptitude Only, Logical Reasoning, Verbal) or Combined practice set"
+      icon={Library}
+      size="lg"
+      footer={
+        <div className="flex w-full items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving !== null}
+            className="px-4 py-2 rounded-control border border-border-subtle text-text-muted hover:text-primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => void submit(false)}
+            className="px-4 py-2 rounded-control border border-border-subtle bg-elevated text-primary font-bold hover:bg-surface-hover disabled:opacity-60"
+          >
+            {saving === "draft" ? "Saving..." : "Save Draft Set"}
+          </button>
+          <button
+            type="button"
+            disabled={saving !== null || questionCount <= 0}
+            onClick={() => void submit(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent-primary hover:bg-accent-primary-hover text-white font-bold disabled:opacity-60"
+          >
+            <Rocket className="h-3.5 w-3.5" />
+            {saving === "publish" ? "Publishing..." : "Auto-Fill & Publish"}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3.5 text-xs">
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Track / Section *</label>
+          <div className="flex flex-wrap gap-1.5">
+            {SET_CATEGORY_ORDER.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setSetCategory(cat);
+                  setDurationMinutes(cat === "combined" ? 45 : 30);
+                }}
+                className={cn(
+                  "rounded-control border px-3 py-1.5 text-2xs font-bold transition-colors",
+                  setCategory === cat
+                    ? "border-accent-primary bg-accent-primary text-white"
+                    : "border-border-subtle bg-elevated text-text-secondary hover:text-primary"
+                )}
+              >
+                {SET_CATEGORY_LABELS[cat]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Title *</label>
+          <input
+            required
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={
+              setCategory === "aptitude"
+                ? "e.g. Quantitative Aptitude - Set 6"
+                : setCategory === "reasoning"
+                  ? "e.g. Logical Reasoning - Set 6"
+                  : "e.g. Soft Skill Assessment - Set 71"
+            }
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+
+        <div>
+          <label className="block font-semibold text-text-secondary mb-1">Description</label>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Optional summary of topics covered..."
+            className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">Questions (Auto-Fill)</label>
+            <div className="flex items-center gap-1.5">
+              {[25, 30].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setQuestionCount(n)}
+                  className={cn(
+                    "rounded-control border px-2.5 py-1.5 text-2xs font-bold",
+                    questionCount === n
+                      ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
+                      : "border-border-subtle bg-elevated text-text-secondary"
+                  )}
+                >
+                  {n} Qs
+                </button>
+              ))}
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={questionCount}
+                onChange={(e) => setQuestionCount(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                className="w-16 px-2 py-1.5 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">Duration (min)</label>
+            <input
+              type="number"
+              min={5}
+              max={240}
+              value={durationMinutes}
+              onChange={(e) => setDurationMinutes(Math.max(5, Math.min(240, Number(e.target.value) || 30)))}
+              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-text-secondary mb-1">Pass %</label>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={passPercentage}
+              onChange={(e) => setPassPercentage(Math.max(1, Math.min(100, Number(e.target.value) || 60)))}
+              className="w-full px-3 py-2 rounded-control bg-elevated border border-border-subtle text-primary outline-none focus:border-accent-primary"
+            />
+          </div>
+        </div>
+
+        {error && <p className="text-2xs text-status-danger">{error}</p>}
+      </div>
+    </Modal>
   );
 }

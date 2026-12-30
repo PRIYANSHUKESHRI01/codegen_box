@@ -1,4 +1,4 @@
-import type { SoftSkillListStatus, SoftSkillSetUsageState } from "@/types/softSkill";
+import type { QuestionSetCategoryFilter, SoftSkillListStatus, SoftSkillSetUsageState } from "@/types/softSkill";
 
 /** How many sets / tests one page holds unless the user picks "Show all". */
 export const DEFAULT_PER_PAGE = 20;
@@ -30,6 +30,7 @@ export function pageNumbersWithEllipsis(current: number, total: number): (number
 export interface LibraryViewState {
   q: string;
   status: SoftSkillListStatus;
+  track?: QuestionSetCategoryFilter;
   page: number;
   perPage: PerPage;
 }
@@ -37,18 +38,24 @@ export interface LibraryViewState {
 export const DEFAULT_VIEW: LibraryViewState = { q: "", status: "all", page: 1, perPage: DEFAULT_PER_PAGE };
 
 const STATUSES: SoftSkillListStatus[] = ["all", "not_attempted", "in_progress", "completed"];
+const TRACKS: QuestionSetCategoryFilter[] = ["all", "combined", "aptitude", "reasoning", "english", "situational"];
 
 /** Reads a view out of a query string; anything unrecognised falls back to the default rather than breaking the page. */
 export function parseLibraryView(search: string): LibraryViewState {
   const params = new URLSearchParams(search);
   const status = params.get("status") as SoftSkillListStatus | null;
+  const track = params.get("track") as QuestionSetCategoryFilter | null;
   const page = Number.parseInt(params.get("page") ?? "1", 10);
-  return {
+  const state: LibraryViewState = {
     q: (params.get("q") ?? "").slice(0, 100),
     status: status && STATUSES.includes(status) ? status : "all",
     page: Number.isFinite(page) && page > 0 ? page : 1,
     perPage: params.get("per") === "all" ? "all" : DEFAULT_PER_PAGE,
   };
+  if (track && TRACKS.includes(track) && track !== "all") {
+    state.track = track;
+  }
+  return state;
 }
 
 /** The inverse — omits everything that is at its default, so the plain page keeps a clean URL. */
@@ -56,6 +63,7 @@ export function libraryViewToSearch(view: LibraryViewState): string {
   const params = new URLSearchParams();
   if (view.q.trim()) params.set("q", view.q.trim());
   if (view.status !== "all") params.set("status", view.status);
+  if (view.track && view.track !== "all") params.set("track", view.track);
   if (view.perPage === "all") params.set("per", "all");
   else if (view.page > 1) params.set("page", String(view.page));
   const text = params.toString();
@@ -67,6 +75,7 @@ export function libraryViewToApiQuery(scope: "sets" | "assigned", view: LibraryV
   const params = new URLSearchParams({ scope, per_page: String(view.perPage), page: String(view.perPage === "all" ? 1 : view.page) });
   if (view.q.trim()) params.set("q", view.q.trim());
   if (view.status !== "all") params.set("status", view.status);
+  if (view.track && view.track !== "all") params.set("set_category", view.track);
   return params.toString();
 }
 

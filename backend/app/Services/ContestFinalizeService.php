@@ -6,8 +6,10 @@ use App\Jobs\SendProctoringViolationReport;
 use App\Models\ActivityLog;
 use App\Models\Contest;
 use App\Models\ContestParticipant;
+use App\Models\ContestProblem;
 use App\Models\ContestSubmission;
 use App\Models\ProctoringSession;
+use App\Models\SoftSkillSession;
 use App\Services\Vault\VaultRefreshService;
 use Illuminate\Support\Facades\DB;
 
@@ -38,10 +40,36 @@ class ContestFinalizeService
         }
 
         $result = DB::transaction(function () use ($contest) {
-            $participatedIds = ContestSubmission::where('contest_id', $contest->id)
-                ->distinct()
-                ->pluck('user_id')
-                ->all();
+            if ($contest->isSoftSkillsFormat() && $contest->soft_skill_assessment_id !== null) {
+                $completedSessions = SoftSkillSession::where('soft_skill_assessment_id', $contest->soft_skill_assessment_id)
+                    ->where('status', SoftSkillSession::STATUS_COMPLETED)
+                    ->get()
+                    ->groupBy('user_id');
+
+                $participatedIds = $completedSessions->keys()->map(fn ($id) => (int) $id)->all();
+
+                foreach ($completedSessions as $userId => $userSessions) {
+                    $best = $userSessions->sortByDesc('score_percent')->first();
+                    $score = (int) round((float) ($best->score_percent ?? 0));
+                    $elapsedMinutes = $contest->start_at
+                        ? max(0, (int) $contest->start_at->diffInMinutes($best->completed_at ?? now(), false))
+                        : 0;
+
+                    ContestParticipant::updateOrCreate(
+                        ['contest_id' => $contest->id, 'user_id' => (int) $userId],
+                        [
+                            'registered_at' => $best->started_at ?? now(),
+                            'score' => $score,
+                            'penalty_minutes' => $elapsedMinutes,
+                        ]
+                    );
+                }
+            } else {
+                $participatedIds = ContestSubmission::where('contest_id', $contest->id)
+                    ->distinct()
+                    ->pluck('user_id')
+                    ->all();
+            }
 
             $ranked = $contest->participants()
                 ->with('user')
@@ -90,9 +118,15 @@ class ContestFinalizeService
         // the score and rank are durably written. Re-scoring now, rather than at
         // the next scheduled refresh, is what makes "I just finished a contest"
         // show up in the score straight away. It can never fail the finalize.
-        $this->vaultRefresh->refreshQuietly(
-            ContestSubmission::where('contest_id', $contest->id)->distinct()->pluck('user_id')->all()
-        );
+        $refreshUserIds = $contest->isSoftSkillsFormat() && $contest->soft_skill_assessment_id !== null
+            ? SoftSkillSession::where('soft_skill_assessment_id', $contest->soft_skill_assessment_id)
+                ->where('status', SoftSkillSession::STATUS_COMPLETED)
+                ->distinct()
+                ->pluck('user_id')
+                ->all()
+            : ContestSubmission::where('contest_id', $contest->id)->distinct()->pluck('user_id')->all();
+
+        $this->vaultRefresh->refreshQuietly($refreshUserIds);
 
         return $result;
     }

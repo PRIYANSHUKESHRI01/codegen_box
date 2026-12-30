@@ -44,6 +44,7 @@ trait ManagesSoftSkillQuestions
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'usage' => ['nullable', Rule::in(['all', 'used', 'unused'])],
+            'set_category' => ['nullable', Rule::in(['all', ...SoftSkillAssessment::SET_CATEGORIES])],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'regex:/^(all|\d{1,3})$/i'],
         ]);

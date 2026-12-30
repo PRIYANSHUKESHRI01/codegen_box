@@ -466,6 +466,17 @@ function TpoMockContestResultsContent() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-lg font-extrabold tracking-tight text-primary">{report.contest.title}</h2>
+                        {report.contest.contest_format && (
+                          <HpPill tone={report.contest.contest_format === "soft_skills" ? "violet" : report.contest.contest_format === "sql" ? "sky" : "indigo"} size="sm">
+                            {report.contest.contest_format === "soft_skills"
+                              ? "Soft Skills"
+                              : report.contest.contest_format === "sql"
+                                ? "SQL"
+                                : report.contest.contest_format === "coding_sql"
+                                  ? "Coding + SQL"
+                                  : "Coding (DSA)"}
+                          </HpPill>
+                        )}
                         <HpPill tone={PHASE_TONE[report.contest.phase] ?? "slate"} size="sm">
                           {report.contest.phase}
                         </HpPill>
@@ -562,7 +573,7 @@ function TpoMockContestResultsContent() {
                       onChange={setActiveTab}
                       tabs={[
                         { id: "students", label: "Student Results", count: filteredParticipants.length },
-                        { id: "problems", label: "Problem Analytics", count: report.problems.length },
+                        { id: "problems", label: report.contest.contest_format === "soft_skills" ? "Category Analytics" : "Problem Analytics", count: report.problems.length },
                         { id: "cohorts", label: "Branch & Section", count: report.branch_breakdown.length },
                         { id: "absent", label: "Not Appeared", count: filteredAbsent.length },
                       ]}
@@ -753,7 +764,7 @@ function TpoMockContestResultsContent() {
                                     leftIcon={<FileCode2 className="h-3.5 w-3.5" />}
                                     onClick={() => setInspectingStudent(p)}
                                   >
-                                    Inspect
+                                    {report.contest.contest_format === "soft_skills" ? "Breakdown" : "Inspect"}
                                   </HpButton>
                                 </td>
                               </tr>
@@ -886,6 +897,8 @@ function TpoMockContestResultsContent() {
         <StudentSubmissionsDrawer
           contestSlug={report.contest.slug}
           contestTitle={report.contest.title}
+          isSoftSkills={report.contest.contest_format === "soft_skills"}
+          problems={report.problems}
           student={inspectingStudent}
           onClose={() => setInspectingStudent(null)}
         />
@@ -956,11 +969,15 @@ function CohortBreakdownCard({
 function StudentSubmissionsDrawer({
   contestSlug,
   contestTitle,
+  isSoftSkills,
+  problems,
   student,
   onClose,
 }: {
   contestSlug: string;
   contestTitle: string;
+  isSoftSkills?: boolean;
+  problems: TpoContestDetailedReport["problems"];
   student: TpoContestReportParticipant;
   onClose: () => void;
 }) {
@@ -968,6 +985,7 @@ function StudentSubmissionsDrawer({
   const [viewingCode, setViewingCode] = useState<CodeViewData | null>(null);
 
   useEffect(() => {
+    if (isSoftSkills) return;
     setSubmissions("loading");
     api
       .get<{ submissions: ContestParticipantSubmission[] }>(
@@ -975,7 +993,7 @@ function StudentSubmissionsDrawer({
       )
       .then((res) => setSubmissions(res.submissions))
       .catch(() => setSubmissions("error"));
-  }, [contestSlug, student.user_id]);
+  }, [contestSlug, student.user_id, isSoftSkills]);
 
   const openCode = async (s: ContestParticipantSubmission) => {
     setViewingCode({
@@ -1022,7 +1040,30 @@ function StudentSubmissionsDrawer({
         </div>
       </div>
 
-      {submissions === "loading" ? (
+      {isSoftSkills ? (
+        <div className="space-y-2">
+          <h4 className="text-xs font-bold text-primary">Soft Skills Category Breakdown</h4>
+          {student.problem_results.length === 0 ? (
+            <p className="py-6 text-center text-xs text-text-muted">No category breakdown available.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {student.problem_results.map((pr) => {
+                const meta = problems.find((p) => p.contest_problem_id === pr.contest_problem_id);
+                return (
+                  <div key={pr.contest_problem_id} className="rounded-control border border-border-subtle bg-surface p-3 text-xs">
+                    <div className="text-3xs font-bold uppercase tracking-wide text-text-muted">
+                      {meta?.title ?? pr.label}
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-bold text-primary">
+                      {pr.status === "not_attempted" ? "Not attempted" : `${pr.points_awarded} / ${pr.max_points} correct`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : submissions === "loading" ? (
         <div className="flex items-center justify-center gap-2 py-8 text-xs text-text-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading submissions...

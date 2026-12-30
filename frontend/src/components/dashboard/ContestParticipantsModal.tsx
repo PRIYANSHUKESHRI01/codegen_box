@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Trophy, ArrowLeft, FileCode2, Medal } from "lucide-react";
+import { Loader2, Trophy, ArrowLeft, FileCode2, Medal, CheckCircle2, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, withMinDelay } from "@/lib/utils";
 import { CodeViewModal, type CodeViewData } from "./CodeViewModal";
 import type { ContestParticipantRow, ContestParticipantSubmission } from "@/types/studentReport";
+import { CATEGORY_LABELS, type SoftSkillCategory } from "@/types/softSkill";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/lib/toast";
 
@@ -95,10 +96,23 @@ export function ContestParticipantsModal({ basePath, contestSlug, contestTitle, 
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="font-mono text-xs font-bold text-primary">{p.score ?? 0} pts</div>
-                {p.penalty_minutes ? (
-                  <div className="text-3xs text-text-muted">+{p.penalty_minutes}m penalty</div>
-                ) : null}
+                {p.soft_skill_score_percent !== undefined ? (
+                  <>
+                    <div className="font-mono text-xs font-bold text-primary">
+                      {p.soft_skill_score_percent !== null ? `${Math.round(p.soft_skill_score_percent)}%` : "—"}
+                    </div>
+                    <div className={cn("text-3xs font-semibold", p.soft_skill_passed ? "text-emerald-500" : p.soft_skill_attempts ? "text-amber-500" : "text-text-muted")}>
+                      {p.soft_skill_passed ? "Passed" : p.soft_skill_attempts ? "Below Target" : "Not attempted"}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono text-xs font-bold text-primary">{p.score ?? 0} pts</div>
+                    {p.penalty_minutes ? (
+                      <div className="text-3xs text-text-muted">+{p.penalty_minutes}m penalty</div>
+                    ) : null}
+                  </>
+                )}
               </div>
             </button>
           ))}
@@ -131,13 +145,16 @@ function ParticipantSubmissions({
   // component never needs a second prop just to know its own role.
   const studentApiBase = basePath.replace(/\/contests$/, "");
 
+  const isSoftSkillParticipant = participant.soft_skill_score_percent !== undefined;
+
   useEffect(() => {
+    if (isSoftSkillParticipant) return;
     setSubmissions("loading");
     api
       .get<{ submissions: ContestParticipantSubmission[] }>(`${basePath}/${contestSlug}/participants/${participant.user_id}/submissions`)
       .then((res) => setSubmissions(res.submissions))
       .catch(() => setSubmissions("error"));
-  }, [basePath, contestSlug, participant.user_id]);
+  }, [basePath, contestSlug, participant.user_id, isSoftSkillParticipant]);
 
   // Opens instantly with everything this row already has (problem, verdict,
   // language, timestamp) and `code: undefined` — this list never carries
@@ -176,11 +193,40 @@ function ParticipantSubmissions({
       <div className="rounded-control border border-border-subtle bg-elevated/60 p-3">
         <div className="font-semibold text-primary">{participant.name}</div>
         <div className="mt-0.5 text-3xs text-text-muted">
-          {participant.roll_number ?? participant.email} · Rank {participant.rank ?? "—"} · {participant.score ?? 0} pts
+          {participant.roll_number ?? participant.email} · Rank {participant.rank ?? "—"} ·{" "}
+          {isSoftSkillParticipant
+            ? `${participant.soft_skill_score_percent !== null && participant.soft_skill_score_percent !== undefined ? `${Math.round(participant.soft_skill_score_percent)}%` : "Not attempted"} · ${participant.soft_skill_attempts ?? 0} attempt(s)`
+            : `${participant.score ?? 0} pts`}
         </div>
       </div>
 
-      {submissions === "loading" ? (
+      {isSoftSkillParticipant ? (
+        participant.soft_skill_category_breakdown && Object.keys(participant.soft_skill_category_breakdown).length > 0 ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-primary">
+              <span>Category Breakdown</span>
+              <span className={cn("inline-flex items-center gap-1 text-3xs", participant.soft_skill_passed ? "text-emerald-500" : "text-amber-500")}>
+                {participant.soft_skill_passed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+                {participant.soft_skill_passed ? "Passed" : "Below Target"}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(participant.soft_skill_category_breakdown).map(([cat, stats]) => (
+                <div key={cat} className="rounded-control border border-border-subtle bg-surface p-2.5 text-xs">
+                  <div className="text-3xs font-bold uppercase tracking-wide text-text-muted">
+                    {CATEGORY_LABELS[cat as SoftSkillCategory] ?? cat}
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold text-primary">
+                    {stats.correct} / {stats.total}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="py-4 text-center text-2xs text-text-muted">This participant has not completed the Soft Skills test yet.</p>
+        )
+      ) : submissions === "loading" ? (
         <div className="flex items-center gap-2 py-6 text-xs text-text-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading submissions...

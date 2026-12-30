@@ -3,7 +3,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Swords, CheckCircle2, Trophy, Radio, CalendarClock, History, ChevronDown, ChevronUp } from "lucide-react";
+import { Swords, CheckCircle2, Trophy, Radio, CalendarClock, History, ChevronDown, ChevronUp, Brain, Database } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CountdownTimer } from "@/components/dashboard/student/CountdownTimer";
 import { DailyChallengeHero, DailyChallengeLogo } from "@/components/contests/DailyChallenge";
@@ -151,12 +151,20 @@ function ContestSection({
                   {contest.contest_type === "daily" ? (
                     <DailyChallengeLogo size="sm" className="transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-110" />
                   ) : (
-                    <HpIconTile icon={Swords} tone={accent === "danger" ? "rose" : accent === "muted" ? "slate" : "indigo"} size="lg" className="transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-110" />
+                    <HpIconTile
+                      icon={contest.contest_format === "soft_skills" ? Brain : contest.contest_format === "sql" ? Database : Swords}
+                      tone={accent === "danger" ? "rose" : accent === "muted" ? "slate" : contest.contest_format === "soft_skills" ? "violet" : "indigo"}
+                      size="lg"
+                      className="transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-110"
+                    />
                   )}
                   <div className="flex flex-col items-end gap-1.5">
                     {contest.contest_type === "daily" && <HpPill tone="sky" size="sm">Daily</HpPill>}
                     {contest.company && <HpPill tone="violet" size="sm">{contest.company.name}</HpPill>}
                     {contest.contest_type === "tpo_mock" && <HpPill tone="teal" size="sm">Mock</HpPill>}
+                    {contest.contest_format === "soft_skills" && <HpPill tone="violet" size="sm">Soft Skills</HpPill>}
+                    {contest.contest_format === "sql" && <HpPill tone="sky" size="sm">SQL</HpPill>}
+                    {contest.contest_format === "coding_sql" && <HpPill tone="indigo" size="sm">Coding + SQL</HpPill>}
                     {contest.is_rated && <HpPill tone="amber" size="sm">Rated</HpPill>}
                     {contest.is_registered && (
                       <HpPill tone="emerald" size="sm" icon={CheckCircle2}>
@@ -171,7 +179,9 @@ function ContestSection({
 
                 <div className="mt-auto flex items-center justify-between border-t border-border-subtle pt-3 text-2xs text-text-muted">
                   <span>
-                    {contest.problem_count} problems · {contest.total_points} pts
+                    {contest.contest_format === "soft_skills" && contest.soft_skill_assessment
+                      ? `${contest.soft_skill_assessment.question_count} MCQs · ${contest.soft_skill_assessment.duration_minutes}m`
+                      : `${contest.problem_count} problems · ${contest.total_points} pts`}
                   </span>
                   {contest.has_ended ? (
                     <span className={cn("font-semibold", contest.is_finalized ? "text-emerald-600 dark:text-emerald-300" : "text-text-muted")}>

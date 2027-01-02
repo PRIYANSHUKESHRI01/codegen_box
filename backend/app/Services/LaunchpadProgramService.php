@@ -27,6 +27,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -270,6 +271,120 @@ class LaunchpadProgramService
 
             return $program->fresh(['slots.assessment']);
         });
+    }
+
+    /**
+     * Permanently deletes a Launchpad Program and all of its slots, enrollments,
+     * slot assessments, and dedicated child test sessions/submissions/responses,
+     * regardless of whether students have already started or completed it.
+     */
+    public function deleteProgram(LaunchpadProgram $program): void
+    {
+        $slots = $program->slots()->with('assessment')->get();
+        $slotAssessmentIds = $slots->pluck('college_assessment_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $collectUnsharedIds = function (string $column) use ($slots, $slotAssessmentIds): array {
+            $ids = $slots
+                ->map(fn (LaunchpadProgramSlot $slot) => $slot->assessment?->{$column})
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($ids === []) {
+                return [];
+            }
+
+            $sharedInCollegeAssessments = CollegeAssessment::query()
+                ->when($slotAssessmentIds !== [], fn ($q) => $q->whereNotIn('id', $slotAssessmentIds))
+                ->whereIn($column, $ids)
+                ->pluck($column)
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $sharedInDrives = Schema::hasTable('campus_drive_rounds')
+                ? DB::table('campus_drive_rounds')
+                    ->whereIn($column, $ids)
+                    ->pluck($column)
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+                : [];
+
+            $protected = array_flip(array_merge($sharedInCollegeAssessments, $sharedInDrives));
+
+            return array_values(array_filter($ids, fn (int $id) => ! isset($protected[$id])));
+        };
+
+        $softSkillIds = $collectUnsharedIds('soft_skill_assessment_id');
+        $contestIds = $collectUnsharedIds('contest_id');
+        $interviewIds = $collectUnsharedIds('interview_id');
+
+        $localFiles = [];
+        if ($interviewIds !== []) {
+            $sessionIdsQuery = DB::table('interview_sessions')
+                ->whereIn('interview_id', $interviewIds)
+                ->select('id');
+
+            $localFiles = array_merge(
+                DB::table('interview_responses')
+                    ->whereIn('interview_session_id', $sessionIdsQuery)
+                    ->whereNotNull('audio_path')
+                    ->pluck('audio_path')
+                    ->all(),
+                Schema::hasTable('interview_proctoring_sessions')
+                    ? DB::table('interview_proctoring_sessions')
+                        ->whereIn('interview_session_id', $sessionIdsQuery)
+                        ->whereNotNull('identity_photo_path')
+                        ->pluck('identity_photo_path')
+                        ->all()
+                    : []
+            );
+        }
+
+        DB::transaction(function () use ($program, $slotAssessmentIds, $softSkillIds, $contestIds, $interviewIds) {
+            // Cascades launchpad_program_slots and launchpad_program_enrollments.
+            $program->delete();
+
+            // Cascades college_assessment_assignments.
+            if ($slotAssessmentIds !== []) {
+                CollegeAssessment::whereIn('id', $slotAssessmentIds)->delete();
+            }
+
+            // Three FKs below are RESTRICT, so child rows must be removed before their parents.
+            if ($contestIds !== []) {
+                DB::table('contest_submissions')->whereIn('contest_id', $contestIds)->delete();
+                DB::table('contests')->whereIn('id', $contestIds)->delete();
+            }
+
+            if ($interviewIds !== []) {
+                DB::table('interview_responses')->whereIn(
+                    'interview_session_id',
+                    DB::table('interview_sessions')->whereIn('interview_id', $interviewIds)->select('id')
+                )->delete();
+                DB::table('interviews')->whereIn('id', $interviewIds)->delete();
+            }
+
+            if ($softSkillIds !== []) {
+                DB::table('soft_skill_responses')->whereIn(
+                    'soft_skill_assessment_question_id',
+                    DB::table('soft_skill_assessment_questions')
+                        ->whereIn('soft_skill_assessment_id', $softSkillIds)
+                        ->select('id')
+                )->delete();
+                DB::table('soft_skill_assessments')->whereIn('id', $softSkillIds)->delete();
+            }
+        });
+
+        $localFiles = array_values(array_unique(array_filter($localFiles)));
+        if ($localFiles !== []) {
+            Storage::disk('local')->delete($localFiles);
+        }
     }
 
     /**

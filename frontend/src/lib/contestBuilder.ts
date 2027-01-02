@@ -1,4 +1,5 @@
 import { utcIsoToLocalDatetimeInput } from "@/lib/datetime";
+import { matchesProblemSearch } from "@/lib/problemSearch";
 
 export const DURATION_PRESETS = [
   { minutes: 60, label: "1h" },
@@ -68,27 +69,35 @@ export interface FilterableCatalogProblem {
   id: number;
   slug: string;
   title: string;
+  serial_number?: number | null;
   difficulty: string;
   problem_type?: "coding" | "sql";
   tags?: string[];
+  companies?: string[] | null;
   is_custom?: boolean;
+  uploaded_by?: {
+    label: string;
+    college_name?: string | null;
+    college_short_code?: string | null;
+    user_name: string;
+  } | null;
 }
 
 export function filterCatalogProblems<T extends FilterableCatalogProblem>(
   catalog: T[],
-  { track, difficulty, search }: { track: TrackFilterId; difficulty: DifficultyFilterId; search: string }
+  {
+    track,
+    difficulty,
+    company = "all",
+    search,
+  }: { track: TrackFilterId; difficulty: DifficultyFilterId; company?: string; search: string }
 ): T[] {
-  const q = search.trim().toLowerCase();
   return catalog.filter((p) => {
     if (track === "sql" && p.problem_type !== "sql") return false;
     if (track === "coding" && p.problem_type === "sql") return false;
     if (track === "custom" && !p.is_custom) return false;
     if (difficulty !== "all" && p.difficulty.toLowerCase() !== difficulty) return false;
-    if (!q) return true;
-    return (
-      p.title.toLowerCase().includes(q) ||
-      p.difficulty.toLowerCase().includes(q) ||
-      p.tags?.some((t) => t.toLowerCase().includes(q))
-    );
+    if (company !== "all" && !(p.companies?.includes(company) ?? false)) return false;
+    return matchesProblemSearch(p, search);
   });
 }

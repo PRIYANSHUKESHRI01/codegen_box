@@ -84,7 +84,7 @@ export function ReadinessBreakdown({ components, nextSteps, compact = false, pro
             </div>
             {!compact && (
               <p className="text-3xs leading-relaxed text-text-muted">
-                {decay.per_day} {decay.per_day === 1 ? "point" : "points"} off for every day with no activity — it stops growing the day you practise, and each missed day drops out after {decay.window_days} days.
+                {decay.per_day} {decay.per_day === 1 ? "point" : "points"} off for every day with no activity — it stops growing the day you practice, and each missed day drops out after {decay.window_days} days.
               </p>
             )}
           </div>

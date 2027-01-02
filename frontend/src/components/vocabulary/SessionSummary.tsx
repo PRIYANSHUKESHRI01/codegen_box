@@ -130,7 +130,7 @@ export function SessionSummary({ summary, kind, retrying, onRetryMissed, onAnoth
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-control bg-accent-primary px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-primary-hover disabled:opacity-60 sm:flex-none"
           >
             {retrying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="h-4 w-4" aria-hidden="true" />}
-            Practise missed words
+            Practice missed words
           </button>
         )}
         <button

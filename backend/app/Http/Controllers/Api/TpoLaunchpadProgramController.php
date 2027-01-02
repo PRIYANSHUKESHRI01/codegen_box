@@ -25,11 +25,23 @@ class TpoLaunchpadProgramController extends Controller
         $collegeId = (int) $request->user()->college_id;
         abort_if($collegeId <= 0, 403, 'Your TPO account is not linked to a college.');
 
+        $activeOnly = $request->boolean('active_only');
+
         $programs = LaunchpadProgram::query()
             ->where('status', '!=', LaunchpadProgram::STATUS_DRAFT)
             ->latest('id')
             ->get()
-            ->filter(fn (LaunchpadProgram $p) => $this->programTargetsCollege($p, $collegeId))
+            ->filter(function (LaunchpadProgram $p) use ($collegeId, $activeOnly) {
+                if (! $this->programTargetsCollege($p, $collegeId)) {
+                    return false;
+                }
+
+                if ($activeOnly && ! $p->isOpenForTaking()) {
+                    return false;
+                }
+
+                return true;
+            })
             ->values();
 
         $payload = $programs->map(function (LaunchpadProgram $p) use ($collegeId) {
@@ -210,9 +222,9 @@ class TpoLaunchpadProgramController extends Controller
 
     private function programTargetsCollege(LaunchpadProgram $program, int $collegeId): bool
     {
-        $scopeIds = array_map('intval', $program->target_scope['college_ids'] ?? []);
-        if (in_array($collegeId, $scopeIds, true)) {
-            return true;
+        $scopeIds = array_values(array_unique(array_filter(array_map('intval', $program->target_scope['college_ids'] ?? []))));
+        if ($scopeIds !== []) {
+            return in_array($collegeId, $scopeIds, true);
         }
 
         return LaunchpadProgramEnrollment::query()

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BarChart3, BellOff, BellRing, Building2, Check, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileSpreadsheet, KeyRound, Loader2, LogIn, Mail, Search, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, BellOff, BellRing, Building2, Check, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileSpreadsheet, KeyRound, Loader2, LogIn, Mail, Radio, Search, Users } from "lucide-react";
 import { api, ApiError, triggerBlobDownload } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { AccountState, CollegeDetail as Detail, PeopleList, RecentItem } from "@/types/activity";
@@ -17,7 +17,7 @@ type DetailTab = "overview" | "usage" | "people" | "feed";
  * step (or "not yet"). Then its students' funnel, which screens its people open and how far down they read, the last month day by day,
  * and everything that happened lately. Click a person for their own visits.
  */
-export function CollegeDetail({ collegeId, onBack, onOpenPerson, readOnly = false }: { collegeId: number; onBack: () => void; onOpenPerson: (id: number) => void; readOnly?: boolean }) {
+export function CollegeDetail({ collegeId, onBack, onOpenPerson, readOnly = false, peopleRoleLock = null }: { collegeId: number; onBack: () => void; onOpenPerson: (id: number) => void; readOnly?: boolean; peopleRoleLock?: "user" | "college_staff" | null }) {
   const [who, setWho] = useState<Who>("all");
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Detail | null>(null);
@@ -48,12 +48,12 @@ export function CollegeDetail({ collegeId, onBack, onOpenPerson, readOnly = fals
 
       {error && !data && <ErrorBox message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading college…" />}
-      {data && <Content data={data} setData={setData} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} readOnly={readOnly} />}
+      {data && <Content data={data} setData={setData} who={who} setWho={setWho} days={days} setDays={setDays} collegeId={collegeId} onOpenPerson={onOpenPerson} readOnly={readOnly} peopleRoleLock={peopleRoleLock} />}
     </div>
   );
 }
 
-function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenPerson, readOnly }: { data: Detail; setData: React.Dispatch<React.SetStateAction<Detail | null>>; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void; readOnly: boolean }) {
+function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenPerson, readOnly, peopleRoleLock }: { data: Detail; setData: React.Dispatch<React.SetStateAction<Detail | null>>; who: Who; setWho: (w: Who) => void; days: number; setDays: (d: number) => void; collegeId: number; onOpenPerson: (id: number) => void; readOnly: boolean; peopleRoleLock?: "user" | "college_staff" | null }) {
   const { college, students } = data;
   const [tab, setTab] = useState<DetailTab>("overview");
   const [togglingPush, setTogglingPush] = useState(false);
@@ -398,7 +398,7 @@ function Content({ data, setData, who, setWho, days, setDays, collegeId, onOpenP
         </Card>
       )}
 
-      {tab === "people" && <People collegeId={collegeId} onOpenPerson={onOpenPerson} />}
+      {tab === "people" && <People collegeId={collegeId} onOpenPerson={onOpenPerson} peopleRoleLock={peopleRoleLock} />}
 
       {tab === "feed" && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -504,9 +504,9 @@ function RecentRow({ item, onOpenPerson }: { item: RecentItem; onOpenPerson: (id
   );
 }
 
-function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: (id: number) => void }) {
-  const [role, setRole] = useState<Who>("all");
-  const [stateFilter, setStateFilter] = useState<AccountState | "all">("all");
+function People({ collegeId, onOpenPerson, peopleRoleLock = null }: { collegeId: number; onOpenPerson: (id: number) => void; peopleRoleLock?: "user" | "college_staff" | null }) {
+  const [role, setRole] = useState<Who>(peopleRoleLock === "user" ? "user" : peopleRoleLock === "college_staff" ? "admin_tpo" : "all");
+  const [stateFilter, setStateFilter] = useState<AccountState | "online" | "all">("all");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
@@ -532,6 +532,12 @@ function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: 
   }, [collegeId, role, stateFilter, debounced, page]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.per_page)) : 1;
+  const roleOptions: { id: Who; label: string }[] =
+    peopleRoleLock === "college_staff"
+      ? [{ id: "admin_tpo", label: "TPOs" }, { id: "section_coordinator", label: "Coordinators" }]
+      : peopleRoleLock === "user"
+        ? [{ id: "user", label: "Students" }]
+        : [{ id: "all", label: "All" }, { id: "user", label: "Students" }, { id: "admin_tpo", label: "TPOs" }, { id: "section_coordinator", label: "Coordinators" }];
 
   return (
     <Card
@@ -546,7 +552,7 @@ function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: 
       }
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Segmented value={role} onChange={(v) => { setRole(v); setPage(1); }} label="Role" options={[{ id: "all", label: "All" }, { id: "user", label: "Students" }, { id: "admin_tpo", label: "TPOs" }, { id: "section_coordinator", label: "Coordinators" }]} />
+        <Segmented value={role} onChange={(v) => { setRole(v); setPage(1); }} label="Role" options={roleOptions} />
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Account status">
           <button
             type="button"
@@ -554,6 +560,13 @@ function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: 
             className={cn("rounded-full border px-2.5 py-1 text-2xs font-bold", stateFilter === "all" ? "border-accent-primary bg-accent-primary/10 text-accent-primary" : "border-border-subtle text-text-secondary")}
           >
             All states
+          </button>
+          <button
+            type="button"
+            onClick={() => { setStateFilter("online"); setPage(1); }}
+            className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-2xs font-bold", stateFilter === "online" ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "border-border-subtle text-text-secondary hover:text-emerald-600")}
+          >
+            <Radio className="h-3 w-3 text-emerald-500" /> Online now
           </button>
           {STATE_ORDER.filter(isAccountState).map((s) => (
             <button
@@ -606,9 +619,14 @@ function People({ collegeId, onOpenPerson }: { collegeId: number; onOpenPerson: 
                   <tr key={r.user.id} className="hover:bg-elevated/50">
                     <td className="py-2.5 pl-2 pr-3">
                       <button type="button" onClick={() => onOpenPerson(r.user.id)} className="text-left">
-                        <span className="flex items-center gap-1.5 font-bold text-primary hover:underline">
+                        <span className="flex flex-wrap items-center gap-1.5 font-bold text-primary hover:underline">
                           {r.user.name}
                           <RoleChip role={r.user.role} />
+                          {r.is_online && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-px text-3xs font-bold text-emerald-700 dark:text-emerald-300">
+                              <LiveDot /> {r.current_section ? `Live · ${r.current_section}` : "Live"}
+                            </span>
+                          )}
                         </span>
                         <span className="block text-2xs text-text-muted">{r.user.email}</span>
                         {r.user.phone && <span className="block text-3xs text-text-muted">{r.user.phone}</span>}

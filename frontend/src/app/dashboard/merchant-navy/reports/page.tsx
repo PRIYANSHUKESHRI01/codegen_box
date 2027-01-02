@@ -43,7 +43,7 @@ export default function MerchantNavyReportsPage() {
     <DashboardShell
       role="user"
       title="My Reports"
-      subtitle="Every set you have practised, with your score each time. Download the report of any sitting: your answers, the model answers and what to revise."
+      subtitle="Every set you have practiced, with your score each time. Download the report of any sitting: your answers, the model answers and what to revise."
       back={{ href: PATH, label: "Merchant Navy" }}
     >
       <div className="mt-4 space-y-8">
@@ -78,7 +78,7 @@ function Empty() {
     <div data-testid="reports-empty" className="rounded-3xl border border-dashed border-border-strong bg-surface p-10 text-center">
       <FileText className="mx-auto h-8 w-8 text-text-muted" aria-hidden />
       <h2 className="mt-3 text-lg font-extrabold text-primary">No sittings yet</h2>
-      <p className="mx-auto mt-1 max-w-md text-sm text-text-secondary">When you finish a set, its score is kept here and you can download a report of it. Practise a set to get started.</p>
+      <p className="mx-auto mt-1 max-w-md text-sm text-text-secondary">When you finish a set, its score is kept here and you can download a report of it. Practice a set to get started.</p>
       <Link href={PATH} className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent-primary px-6 py-3 text-sm font-bold text-white shadow-lg shadow-accent-primary/30 hover:bg-accent-primary-hover">
         Choose a set
         <ArrowRight className="h-4 w-4" aria-hidden />
@@ -91,9 +91,9 @@ function Totals({ totals }: { totals: StudyOverview["totals"] }) {
   const time = formatDuration(totals.seconds);
   const tiles = [
     { icon: ListChecks, label: "Sittings", value: String(totals.attempts) },
-    { icon: Layers, label: "Sets practised", value: String(totals.sets_practised) },
+    { icon: Layers, label: "Sets practiced", value: String(totals.sets_practised) },
     { icon: FileText, label: "Questions answered", value: String(totals.questions_answered) },
-    { icon: Clock, label: "Time practising", value: time ?? "-" },
+    { icon: Clock, label: "Time practicing", value: time ?? "-" },
   ];
 
   return (
@@ -119,7 +119,7 @@ function Exam({ exam }: { exam: StudyOverviewExam }) {
           </h2>
           <p className="mt-0.5 text-xs text-text-secondary">
             {exam.sets_practised}
-            {exam.sets_total ? ` of ${exam.sets_total}` : ""} {exam.sets_practised === 1 ? "set" : "sets"} practised
+            {exam.sets_total ? ` of ${exam.sets_total}` : ""} {exam.sets_practised === 1 ? "set" : "sets"} practiced
             {exam.average_latest !== null && (
               <>
                 {" · "}latest scores average <strong className="tabular-nums text-primary">{exam.average_latest}%</strong>
@@ -129,7 +129,7 @@ function Exam({ exam }: { exam: StudyOverviewExam }) {
           </p>
         </div>
         <Link href={`${PATH}?domain=merchant_navy&stack=${exam.stack_key}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-primary hover:underline">
-          Practise another set
+          Practice another set
           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>

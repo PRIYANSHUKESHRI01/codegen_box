@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\College;
 use App\Models\CollegeAssessment;
 use App\Models\CollegeAssessmentAssignment;
@@ -310,22 +311,27 @@ class SuperAdminLaunchpadProgramController extends Controller
         ]);
     }
 
-    public function destroy(LaunchpadProgram $launchpadProgram): JsonResponse
+    public function destroy(Request $request, LaunchpadProgram $launchpadProgram): JsonResponse
     {
-        $hasProgress = $launchpadProgram->enrollments()
-            ->where('status', '!=', LaunchpadProgramEnrollment::STATUS_ENROLLED)
-            ->exists();
+        $snapshot = [
+            'id' => $launchpadProgram->id,
+            'slug' => $launchpadProgram->slug,
+            'title' => $launchpadProgram->title,
+            'track' => $launchpadProgram->track,
+            'status' => $launchpadProgram->status,
+            'enrollments_count' => $launchpadProgram->enrollments()->count(),
+        ];
 
-        if ($hasProgress) {
-            return response()->json([
-                'message' => 'Students have already started this program. Close it instead of deleting.',
-            ], 422);
-        }
+        $this->service->deleteProgram($launchpadProgram);
 
-        $slotAssessments = $launchpadProgram->slots()->with('assessment')->get();
-        $launchpadProgram->delete();
-        foreach ($slotAssessments as $slot) {
-            $slot->assessment?->delete();
+        if ($request->user()) {
+            ActivityLog::record(
+                $request->user(),
+                'launchpad_program.deleted',
+                LaunchpadProgram::class,
+                "{$snapshot['title']} ({$snapshot['slug']})",
+                $snapshot
+            );
         }
 
         return response()->json(['message' => 'Launchpad program deleted.']);

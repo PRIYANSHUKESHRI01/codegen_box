@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { ListChecks, Loader2, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Building2, ListChecks, Loader2, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -323,6 +323,11 @@ export function ManageSoftSkillQuestionsModal({
                             <ScReveal key={a.id} index={i}>
                               <div className="group flex items-center gap-3 rounded-xl border border-border-subtle bg-[rgb(var(--bg-surface-rgb))] px-3 py-2 transition-all duration-200 hover:border-indigo-500/25 hover:bg-elevated/40">
                                 <span className="min-w-0 flex-1 truncate text-13 text-primary">{a.question.question_text}</span>
+                                {a.question.uploaded_by && (
+                                  <HpPill tone="teal" icon={Building2} size="sm" className="hidden max-w-[240px] truncate md:inline-flex">
+                                    {a.question.uploaded_by.label}
+                                  </HpPill>
+                                )}
                                 <HpPill tone={PREMIUM_DIFFICULTY_TONE[a.question.difficulty] ?? "slate"} size="sm" className="hidden capitalize sm:inline-flex">
                                   {a.question.difficulty}
                                 </HpPill>
@@ -463,7 +468,16 @@ export function ManageSoftSkillQuestionsModal({
                   <p className="text-3xs font-bold uppercase tracking-wide text-text-muted">{CATEGORY_LABELS[cat]} ({items.length})</p>
                   {items.map((a) => (
                     <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-control bg-elevated/60 border border-border-subtle">
-                      <span className="text-primary line-clamp-1">{a.question.question_text}</span>
+                      <span className="min-w-0 flex-1 text-primary line-clamp-1">{a.question.question_text}</span>
+                      {a.question.uploaded_by && (
+                        <span
+                          title={a.question.uploaded_by.label}
+                          className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300"
+                        >
+                          <Building2 className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{a.question.uploaded_by.label}</span>
+                        </span>
+                      )}
                       <button
                         onClick={() => handleRemove(a.id)}
                         title="Remove from this assessment"

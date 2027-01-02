@@ -38,7 +38,22 @@ class AdminSoftSkillQuestionBankController extends Controller
             $query->where('difficulty', $difficulty);
         }
 
-        $questions = $query->orderByDesc('created_at')->paginate(50);
+        $questions = $query
+            ->with([
+                'uploadBatch.college:id,name,short_code',
+                'uploadBatch.uploader:id,name,role',
+                'createdBy:id,name,role',
+                'createdByCollege:id,name,short_code',
+            ])
+            ->orderByDesc('created_at')
+            ->paginate(50);
+
+        $questions->through(function (SoftSkillQuestion $q) {
+            $data = $q->toArray();
+            $data['uploaded_by'] = $q->provenanceTag();
+
+            return $data;
+        });
 
         return response()->json([
             'questions' => $questions,

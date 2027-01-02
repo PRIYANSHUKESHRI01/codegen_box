@@ -13,6 +13,18 @@ import { cn } from "@/lib/utils";
  */
 export const solveHref = (slug: string, returnTo?: string | null) => withReturnTo(`/dashboard/practice/view?slug=${slug}`, returnTo);
 
+/** Opens the AptRun code editor in proctored practice mode (camera + fullscreen, no dual phone), optionally with a multi-problem pack switcher. */
+export function proctoredSolveHref(
+  slug: string,
+  returnTo?: string | null,
+  options?: { slugs?: string[]; company?: string }
+): string {
+  const params = new URLSearchParams({ slug, proctored: "1" });
+  if (options?.company) params.set("company", options.company);
+  if (options?.slugs && options.slugs.length > 0) params.set("slugs", options.slugs.join(","));
+  return withReturnTo(`/dashboard/practice/view?${params.toString()}`, returnTo);
+}
+
 interface SolveButtonProps {
   slug: string;
   /** In-app return address (`from=...`) so Back on the solve screen returns to the exact filtered list. */

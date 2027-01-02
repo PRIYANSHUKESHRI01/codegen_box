@@ -71,19 +71,61 @@ class SuperAdminBranchController extends Controller
             'discipline_code' => ['required', 'string', Rule::exists('disciplines', 'code')],
             'name' => ['required', 'string', 'max:120'],
             'short' => ['required', 'string', 'max:30'],
+            'aliases' => ['sometimes', 'array'],
+            'aliases.*' => ['string', 'max:150'],
             'capabilities' => ['sometimes', 'nullable', 'array'],
             'capabilities.*' => ['nullable', 'boolean'],
         ]);
 
+        $aliasLabels = collect(array_merge(
+            [$validated['name'], $validated['short']],
+            $validated['aliases'] ?? []
+        ))
+            ->map(fn ($v) => trim((string) $v))
+            ->filter(fn ($v) => $v !== '')
+            ->unique(fn ($v) => mb_strtolower($v))
+            ->values()
+            ->all();
+
         $validated['capabilities'] = $this->capabilities($validated['capabilities'] ?? []);
-        $branch = Branch::create($validated + ['sort' => (int) Branch::max('sort') + 1]);
-        $this->addAlias($branch->code, $branch->name, $request->user());
-        $this->addAlias($branch->code, $branch->short, $request->user());
+
+        [$branch, $createdAliases] = DB::transaction(function () use ($validated, $aliasLabels, $request) {
+            $branch = Branch::create([
+                'code' => $validated['code'],
+                'discipline_code' => $validated['discipline_code'],
+                'name' => $validated['name'],
+                'short' => $validated['short'],
+                'capabilities' => $validated['capabilities'],
+                'sort' => (int) Branch::max('sort') + 1,
+            ]);
+
+            $aliases = [];
+            foreach ($aliasLabels as $label) {
+                if (BranchNormalizer::key($label) === null) {
+                    continue;
+                }
+                $aliases[] = $this->addAlias($branch->code, $label, $request->user());
+            }
+
+            return [$branch, $aliases];
+        });
 
         $this->catalog->flush();
-        ActivityLog::record($request->user(), 'Added a branch', 'Branch', $branch->name, ['code' => $branch->code]);
 
-        return response()->json(['branch' => $branch], 201);
+        $studentsUpdated = 0;
+        foreach ($createdAliases as $alias) {
+            $studentsUpdated += $this->assignments->reresolve(null, $alias->alias_key);
+        }
+
+        ActivityLog::record($request->user(), 'Added a branch', 'Branch', $branch->name, [
+            'code' => $branch->code,
+            'students_updated' => $studentsUpdated,
+        ]);
+
+        return response()->json([
+            'branch' => $branch,
+            'students_updated' => $studentsUpdated,
+        ], 201);
     }
 
     public function updateBranch(Request $request, Branch $branch): JsonResponse

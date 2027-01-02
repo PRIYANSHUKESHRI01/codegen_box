@@ -59,7 +59,7 @@ export function InactivityNotice({ decay, score, baseScore, className }: Inactiv
               </>
             ) : (
               <>
-                Not active yet today — <Link href="/dashboard/practice" className="underline underline-offset-2 hover:text-primary">practise now</Link> to protect your score.
+                Not active yet today — <Link href="/dashboard/practice" className="underline underline-offset-2 hover:text-primary">practice now</Link> to protect your score.
               </>
             )}
           </p>

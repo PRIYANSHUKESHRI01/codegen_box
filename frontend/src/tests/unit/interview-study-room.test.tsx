@@ -243,7 +243,7 @@ describe("study mode in the live interview room", () => {
     const summary = await screen.findByTestId("study-summary");
     expect(within(summary).getByTestId("match-meter").getAttribute("data-band")).toBe("yellow");
     expect(screen.queryByText(/Scoring your interview with AI/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Practise this set again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Practice this set again" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Back to Merchant Navy" }));
     expect(nav.push).toHaveBeenCalledWith("/dashboard/merchant-navy");

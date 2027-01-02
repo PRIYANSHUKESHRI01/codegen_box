@@ -116,12 +116,12 @@ export function isExamOrProctorRoute(pathname: string | null | undefined): boole
 }
 
 export function detectGpcSignal(): boolean {
-  if (typeof navigator === "undefined") return false;
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 }
 
 export function detectDntSignal(): boolean {
-  if (typeof navigator === "undefined") return false;
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   return navigator.doNotTrack === "1" || (window as Window & { doNotTrack?: string }).doNotTrack === "1";
 }
 

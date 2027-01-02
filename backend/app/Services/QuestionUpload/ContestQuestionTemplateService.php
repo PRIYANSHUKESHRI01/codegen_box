@@ -3,8 +3,11 @@
 namespace App\Services\QuestionUpload;
 
 use App\Models\ActivityLog;
+use App\Models\College;
 use App\Models\Problem;
 use App\Models\QuestionUploadBatch;
+use App\Models\SoftSkillAssessment;
+use App\Models\SoftSkillAssessmentQuestion;
 use App\Models\SoftSkillQuestion;
 use App\Models\Submission;
 use App\Models\User;
@@ -297,8 +300,11 @@ class ContestQuestionTemplateService
         $hasProvenance = Schema::hasColumn('soft_skill_questions', 'source_origin')
             && Schema::hasColumn('soft_skill_questions', 'upload_batch_id');
         $hasCollegeCol = Schema::hasColumn('soft_skill_questions', 'created_by_college_id');
+        $hasSetBatchCol = Schema::hasColumn('soft_skill_assessments', 'upload_batch_id');
+        $college = $collegeId ? College::find($collegeId) : null;
+        $attribution = QuestionUploadBatch::formatAttribution($college, $actor, $actor->role);
 
-        [$batch, $savedQuestions] = DB::transaction(function () use ($actor, $collegeId, $file, $parsed, $cleanTitle, $hasProvenance, $hasCollegeCol) {
+        [$batch, $savedQuestions, $questionSet] = DB::transaction(function () use ($actor, $collegeId, $file, $parsed, $cleanTitle, $hasProvenance, $hasCollegeCol, $hasSetBatchCol, $attribution) {
             $batch = QuestionUploadBatch::create([
                 'title' => $cleanTitle,
                 'contest_format' => QuestionUploadBatch::FORMAT_SOFT_SKILLS,
@@ -348,11 +354,55 @@ class ContestQuestionTemplateService
                 'question_ids' => $savedIds,
             ]);
 
-            return [$batch->fresh(), $saved];
+            // Auto-publish a reusable Question Set in the shared AptRun library so
+            // TPO/staff uploads immediately grow the Question Sets catalog with
+            // clear "Uploaded by <College> · TPO: <Name>" attribution.
+            $setCategory = in_array($parsed['track'], SoftSkillAssessment::SET_CATEGORIES, true)
+                ? $parsed['track']
+                : SoftSkillAssessment::SET_CATEGORY_COMBINED;
+
+            $setAttrs = [
+                'title' => $cleanTitle,
+                'slug' => SoftSkillAssessment::uniqueSlug($cleanTitle),
+                'description' => $attribution['label'] ?? 'Uploaded via Question Upload Studio',
+                'status' => SoftSkillAssessment::STATUS_PUBLISHED,
+                'assessment_type' => SoftSkillAssessment::TYPE_GENERAL,
+                'is_question_set' => true,
+                'question_set_number' => null,
+                'set_category' => $setCategory,
+                'owning_college_id' => null,
+                'owning_company_id' => null,
+                'duration_minutes' => max(10, min(180, count($savedIds) * 2)),
+                'pass_percentage' => 60,
+                'max_attempts' => null,
+                'created_by' => $actor->id,
+            ];
+            if ($hasSetBatchCol) {
+                $setAttrs['upload_batch_id'] = $batch->id;
+            }
+
+            $questionSet = SoftSkillAssessment::create($setAttrs);
+            foreach ($savedIds as $idx => $qid) {
+                SoftSkillAssessmentQuestion::create([
+                    'soft_skill_assessment_id' => $questionSet->id,
+                    'soft_skill_question_id' => $qid,
+                    'display_order' => $idx,
+                ]);
+            }
+
+            if ($setCategory === SoftSkillAssessment::SET_CATEGORY_COMBINED) {
+                $resolvedCategory = $questionSet->resolveSetCategoryFromQuestions();
+                if ($resolvedCategory !== $setCategory) {
+                    $questionSet->update(['set_category' => $resolvedCategory]);
+                }
+            }
+
+            return [$batch->fresh(['college:id,name,short_code', 'uploader:id,name,role']), $saved, $questionSet->fresh()];
         });
 
         ActivityLog::record($actor, 'Uploaded Soft Skills questions via template', 'QuestionUploadBatch', $batch->title, [
             'batch_id' => $batch->id,
+            'question_set_id' => $questionSet->id,
             'track' => $batch->track,
             'saved_count' => $batch->saved_count,
             'duplicate_count' => $batch->duplicate_count,
@@ -361,6 +411,13 @@ class ContestQuestionTemplateService
 
         return [
             'batch' => $batch,
+            'question_set' => [
+                'id' => $questionSet->id,
+                'slug' => $questionSet->slug,
+                'title' => $questionSet->title,
+                'set_category' => $questionSet->set_category,
+                'uploaded_by' => $attribution,
+            ],
             'saved_count' => $batch->saved_count,
             'duplicate_count' => $batch->duplicate_count,
             'error_count' => $batch->error_count,
@@ -372,6 +429,7 @@ class ContestQuestionTemplateService
                 'question_text' => $q->question_text,
                 'options' => $q->options,
                 'correct_index' => $q->correct_index,
+                'uploaded_by' => $attribution,
             ])->values()->all(),
         ];
     }

@@ -79,7 +79,7 @@ export default function CoreResultPage() {
                     </li>
                   ))}
                 </ul>
-                <Link href="/dashboard/core/practice?mode=weak" className="mt-4 inline-block text-2xs font-bold text-accent-primary hover:underline">Practise your weak topics →</Link>
+                <Link href="/dashboard/core/practice?mode=weak" className="mt-4 inline-block text-2xs font-bold text-accent-primary hover:underline">Practice your weak topics →</Link>
               </section>
             )}
 
@@ -168,7 +168,7 @@ function ReviewCard({ item }: { item: CoreResultReview }) {
         ) : (
           <button onClick={() => setReporting(true)} className="inline-flex items-center gap-1 font-semibold text-text-muted hover:text-primary"><Flag className="h-3 w-3" /> Report a problem</button>
         )}
-        <Link href={`/dashboard/core/practice?mode=new`} className="ml-auto font-bold text-accent-primary hover:underline">Practise more like this</Link>
+        <Link href={`/dashboard/core/practice?mode=new`} className="ml-auto font-bold text-accent-primary hover:underline">Practice more like this</Link>
       </footer>
     </article>
   );

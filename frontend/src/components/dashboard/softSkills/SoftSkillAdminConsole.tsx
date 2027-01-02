@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Brain, Loader2, ListChecks, Plus, Trash2, Rocket, PenLine, Ban, Timer, Target, Users, SearchX, Library, type LucideIcon } from "lucide-react";
+import { Brain, Building2, Loader2, ListChecks, Plus, Trash2, Rocket, PenLine, Ban, Timer, Target, Users, SearchX, Library, type LucideIcon } from "lucide-react";
 import {
   HpButton,
   HpCard,
@@ -327,10 +327,15 @@ export function SoftSkillAdminConsole({
                                     {meta.label}
                                   </HpPill>
                                 </div>
-                                <div className="mt-1.5">
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                   <HpPill tone="indigo" size="sm">
                                     {ASSESSMENT_TYPE_LABELS[assessment.assessment_type]}
                                   </HpPill>
+                                  {assessment.uploaded_by && (
+                                    <HpPill tone="teal" icon={Building2} size="sm">
+                                      {assessment.uploaded_by.label}
+                                    </HpPill>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -535,6 +540,12 @@ export function SoftSkillAdminConsole({
                     {assessment.is_question_set && (
                       <span className="px-1.5 py-0.5 text-3xs font-bold uppercase rounded bg-indigo-500/15 text-indigo-400">
                         {SET_CATEGORY_SHORT_LABELS[(assessment.set_category ?? "combined") as QuestionSetCategory] ?? "Combined"}
+                      </span>
+                    )}
+                    {assessment.uploaded_by && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300">
+                        <Building2 className="h-3 w-3 shrink-0" />
+                        {assessment.uploaded_by.label}
                       </span>
                     )}
                   </div>

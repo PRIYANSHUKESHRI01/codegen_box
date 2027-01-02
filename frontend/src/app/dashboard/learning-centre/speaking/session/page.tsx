@@ -758,7 +758,7 @@ function SpeakingSessionPageContent() {
                     className={cn("flex-1", hpBtn("secondary", "md"))}
                   >
                     <BrainCircuit className="w-3.5 h-3.5 text-accent-primary" />
-                    Practise in AI Studio
+                    Practice in AI Studio
                   </Link>
                   <Link
                     href="/dashboard/learning-centre/speaking"
@@ -774,7 +774,7 @@ function SpeakingSessionPageContent() {
                     href="/dashboard/interviews"
                     className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle hover:border-accent-primary/40 bg-elevated px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors"
                   >
-                    <span>Ready for the real thing? Practise this answer in a mock AI interview.</span>
+                    <span>Ready for the real thing? Practice this answer in a mock AI interview.</span>
                     <ChevronRight className="w-3.5 h-3.5 text-accent-primary shrink-0" />
                   </Link>
                 )}

@@ -5,6 +5,7 @@ import { GitBranch, Loader2, Plus, RefreshCw, Trash2, TriangleAlert } from "luci
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { disciplineStyle, resetBranchCatalog, type DisciplineCode } from "@/lib/branches";
+import { AddBranchControls, deriveBranchShort, toBranchCode, type BranchCreatePayload } from "./AddBranchControls";
 import { type ToastTrigger } from "@/lib/toast";
 
 interface AdminDiscipline {
@@ -60,6 +61,7 @@ export function BranchesPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
   const [spelling, setSpelling] = useState("");
   const [busy, setBusy] = useState(false);
   const [mapTo, setMapTo] = useState<Record<string, string>>({});
+  const [promoteDiscipline, setPromoteDiscipline] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setError(null);
@@ -80,19 +82,35 @@ export function BranchesPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
     return map;
   }, [data]);
 
-  const run = async (action: () => Promise<{ students_updated?: number }>, done: (n: number) => string) => {
+  const run = async (action: () => Promise<{ students_updated?: number }>, done: (n: number) => string): Promise<boolean> => {
     setBusy(true);
     try {
       const res = await action();
       resetBranchCatalog();
       triggerToast(done(res.students_updated ?? 0));
       await load();
+      return true;
     } catch (err) {
-      triggerToast(err instanceof ApiError ? err.errors?.label?.[0] ?? err.message : "That didn't work.", "error");
+      triggerToast(
+        err instanceof ApiError
+          ? err.errors?.code?.[0] ?? err.errors?.name?.[0] ?? err.errors?.short?.[0] ?? err.errors?.label?.[0] ?? err.message
+          : "That didn't work.",
+        "error"
+      );
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  const addBranch = (payload: BranchCreatePayload) =>
+    run(
+      () => api.post<{ students_updated?: number }>("/superadmin/branches", payload),
+      (n) =>
+        n > 0
+          ? `Added ${payload.short} branch. ${n} student${n === 1 ? "" : "s"} updated.`
+          : `Added ${payload.short} branch.`
+    );
 
   const addSpelling = (branchCode: string, label: string) =>
     run(
@@ -171,6 +189,41 @@ export function BranchesPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
                 >
                   Map
                 </button>
+                <div className="flex items-center gap-1.5 border-l border-border-subtle pl-2.5">
+                  <select
+                    aria-label={`Discipline for new branch “${u.sample}”`}
+                    value={promoteDiscipline[u.branch_key] ?? data.disciplines[0]?.code ?? "cse"}
+                    onChange={(e) => setPromoteDiscipline((prev) => ({ ...prev, [u.branch_key]: e.target.value }))}
+                    className="rounded-control border border-border-subtle bg-elevated px-2 py-1.5 text-2xs text-primary"
+                  >
+                    {data.disciplines.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.short}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const disc = promoteDiscipline[u.branch_key] ?? data.disciplines[0]?.code ?? "cse";
+                      const short = deriveBranchShort(u.sample);
+                      const code = toBranchCode(u.sample);
+                      if (!short || !code) return;
+                      void addBranch({
+                        discipline_code: disc,
+                        name: u.sample,
+                        short,
+                        code,
+                        aliases: [u.sample],
+                      });
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-control border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 text-2xs font-bold text-indigo-700 transition-colors hover:bg-indigo-500/20 disabled:opacity-40"
+                    title={`Create “${u.sample}” as its own branch`}
+                  >
+                    <Plus className="h-3 w-3" /> New branch
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -180,12 +233,22 @@ export function BranchesPanel({ triggerToast }: { triggerToast: ToastTrigger }) 
       <div className="overflow-hidden rounded-panel border border-border-subtle bg-surface">
         {data.disciplines.map((d) => {
           const branches = data.branches.filter((b) => b.discipline_code === d.code);
-          if (branches.length === 0) return null;
           return (
             <div key={d.code} className="border-b border-border-subtle last:border-b-0">
-              <div className="flex items-center gap-2 bg-elevated/60 px-4 py-2">
-                <span className={cn("h-2 w-2 rounded-full", disciplineStyle(null, d.code).dot)} aria-hidden />
-                <span className="text-xs font-extrabold text-primary">{d.name}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-elevated/60 px-4 py-2">
+                <div className="flex items-center gap-2">
+                  <span className={cn("h-2 w-2 rounded-full", disciplineStyle(null, d.code).dot)} aria-hidden />
+                  <span className="text-xs font-extrabold text-primary">{d.name}</span>
+                </div>
+              </div>
+              <div className="border-t border-border-subtle bg-elevated/25 px-4 py-2.5">
+                <AddBranchControls
+                  disciplineCode={d.code}
+                  disciplineName={d.name}
+                  existingBranchCodes={data.branches.map((b) => b.code)}
+                  busy={busy}
+                  onCreateBranch={addBranch}
+                />
               </div>
               <ul>
                 {branches.map((b) => {

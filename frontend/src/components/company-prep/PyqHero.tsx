@@ -147,7 +147,7 @@ export function PyqHero({
               transition={{ duration: 0.55, ease: hpEase, delay: 0.12 }}
               className="mt-4 text-sm leading-relaxed text-text-secondary sm:text-[15px]"
             >
-              Prepare with verified questions asked in {describeYears(summary)}. Practise Communication Versant rounds, STAR-format Soft Skills interviews, coding
+              Prepare with verified questions asked in {describeYears(summary)}. Practice Communication Versant rounds, STAR-format Soft Skills interviews, coding
               challenges and technical pseudocode — company by company, round by round.
             </motion.p>
 

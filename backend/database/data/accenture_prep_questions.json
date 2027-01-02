@@ -1,59 +1,253 @@
 [
   {
     "asked_year": 2025,
-    "round_name": "Communication Assessment",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will be the output of the following pseudocode for input values a = 12 and b = 5?\n\n```text\nFunction calculate(Integer a, Integer b)\n    Integer c = a ^ b\n    Integer d = (a & b) << 1\n    Return c + d\nEnd Function\n```\nOptions: A) 12, B) 15, C) 17, D) 24",
+    "answer_notes": "Correct Answer: C) 17\n\nStep-by-step Execution:\n1. Binary representation:\n   • a = 12 = 1100 (in binary)\n   • b = 5  = 0101 (in binary)\n2. Bitwise XOR (`a ^ b`):\n   • 1100 ^ 0101 = 1001 (in binary) = 9 decimal.\n   • So, c = 9.\n3. Bitwise AND (`a & b`):\n   • 1100 & 0101 = 0100 (in binary) = 4 decimal.\n4. Left Shift (`d = (a & b) << 1`):\n   • 4 << 1 = 8 decimal.\n   • So, d = 8.\n5. Return `c + d`:\n   • 9 + 8 = 17.\n\nAlgorithmic Insight: This pseudocode implements the logic of a binary half-adder without using direct addition: `(a ^ b) + ((a & b) << 1) == a + b` (12 + 5 = 17).",
+    "display_order": 1,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Under the cloud computing Shared Responsibility Model, which layer is the client responsible for securing and configuring when utilizing an Infrastructure as a Service (IaaS) offering such as AWS EC2 or Azure Virtual Machines?\n\nA) Physical datacenter security\nB) Hypervisor and host virtualization\nC) Operating System patches, application runtime, and network firewall rules\nD) Server hardware maintenance and replacement",
+    "answer_notes": "Correct Answer: C) Operating System patches, application runtime, and network firewall rules\n\nExplanation:\n• In IaaS (Infrastructure as a Service), the cloud service provider (CSP) manages the physical infrastructure, power, cooling, hardware maintenance, and the hypervisor virtualization layer.\n• The customer retains full responsibility for the guest operating system (including security patches and user accounts), installed software runtimes, application code, data encryption, and virtual network firewall rules (Security Groups / Network ACLs).\n• In PaaS, the CSP manages the OS and runtime as well; in SaaS, the CSP manages everything up to the application layer.",
+    "display_order": 2,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Cognitive & Technical Assessment",
     "category": "Aptitude",
-    "question": "[Reading Section] Read the following passage aloud into your microphone with natural pacing, clear articulation, and accurate punctuation pauses: \"Modern enterprise consulting demands agile adaptability as cloud architectures, microservices, and automated continuous delivery pipelines replace monolithic software frameworks across distributed engineering teams.\"",
-    "answer_notes": "Evaluation criteria: Pronunciation, Fluency, and Punctuation Pauses.\n1. Pace: Speak at an even tempo (approx. 120-140 words per minute).\n2. Punctuation: Pause briefly (~0.2s) at commas and lower your voice pitch slightly at the concluding period.\n3. Stress & Articulation: Clearly articulate multi-syllable terms ('adaptability', 'architectures', 'monolithic') without clipping word endings.\n4. Golden Rule: Never backtrack, apologize, or repeat a word if you stumble; automated speech assessment algorithms penalize disfluencies heavily.",
-    "display_order": 1
+    "question": "[English Ability · Error Spotting] Identify the part of the sentence that contains a grammatical error:\n\n\"Neither of the two candidates who had applied for the industrial training program were eligible for final selection.\"\n\nA) Neither of the two candidates\nB) who had applied for\nC) the industrial training program\nD) were eligible for final selection",
+    "answer_notes": "Correct Answer: D) were eligible for final selection\n\nGrammar Rule:\n• When \"Neither of\" is followed by a plural noun phrase (\"the two candidates\"), the head pronoun \"Neither\" remains grammatically singular.\n• Therefore, it must take the singular verb \"was\", not the plural verb \"were\".\n• Corrected clause: \"...was eligible for final selection.\"",
+    "display_order": 3,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Communication Assessment",
+    "round_name": "Cognitive & Technical Assessment",
     "category": "Aptitude",
-    "question": "[Listening & Repeating] Listen carefully to the audio sentence and repeat it immediately after the tone with identical phrasing: \"The automated integration test suite verified the payment service before deploying to the staging server.\"",
-    "answer_notes": "Evaluation criteria: Aural Retention and Cadence Mimicry.\n1. Focus on syntactic chunks: [The automated integration test suite] + [verified the payment service] + [before deploying to the staging server].\n2. Begin speaking within 1 second after the beep.\n3. Maintain identical word stress on 'automated' and 'staging'.\n4. Avoid filler sounds like 'um', 'uh', or 'let me repeat'.",
-    "display_order": 2
+    "question": "[English Ability · Sentence Completion] Choose the most appropriate word to fill in the blank:\n\n\"Despite his rapid promotion and global recognition across consulting engagements, he remained remarkably ______ and mentored every new graduate patiently.\"\n\nA) arrogant\nB) humble\nC) indifferent\nD) impulsive",
+    "answer_notes": "Correct Answer: B) humble\n\nExplanation:\n• The conjunction \"Despite\" signals a semantic contrast between high status (\"rapid promotion and global recognition\") and personal demeanor.\n• Mentoring graduates patiently aligns directly with being \"humble\", whereas \"arrogant\", \"indifferent\", and \"impulsive\" contradict the second clause.",
+    "display_order": 4,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Communication Assessment",
+    "round_name": "Cognitive & Technical Assessment",
     "category": "Aptitude",
-    "question": "[Sentence Builds / Jumbled Phrases] Listen to the audio fragments and speak the complete, grammatically correct sentence: \"on the distributed cluster / the analytics pipeline / processed incoming telemetry data\"",
-    "answer_notes": "Correct Output: \"The analytics pipeline processed incoming telemetry data on the distributed cluster.\"\nAlternative accepted: \"On the distributed cluster, the analytics pipeline processed incoming telemetry data.\"\nCore Grammar: Subject ('The analytics pipeline') + Verb ('processed') + Direct Object ('incoming telemetry data') + Prepositional Phrase of Location ('on the distributed cluster'). Speak smoothly without mid-sentence hesitation.",
-    "display_order": 3
+    "question": "[Critical Reasoning · Syllogism] Consider the statements and select the conclusion(s) that logically follow:\n\nStatements:\n1. All REST APIs are microservices.\n2. Some microservices are stateless.\n\nConclusions:\nI. Some REST APIs are stateless.\nII. No REST API is stateless.\n\nA) Only Conclusion I follows\nB) Only Conclusion II follows\nC) Either Conclusion I or II follows\nD) Neither Conclusion I nor II follows",
+    "answer_notes": "Correct Answer: C) Either Conclusion I or II follows\n\nVenn Diagram Proof:\n• All REST APIs sit completely inside the Microservices set.\n• Since only \"Some microservices are stateless\" is guaranteed, the Stateless circle may overlap REST APIs (making I true and II false) OR sit purely inside the non-API portion of Microservices (making II true and I false).\n• Because Conclusions I and II form a complementary pair (Some + No over identical terms) and neither is independently guaranteed, Either I or II follows.",
+    "display_order": 5,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Communication Assessment",
+    "round_name": "Cognitive & Technical Assessment",
     "category": "Aptitude",
-    "question": "[Short Answer Question] Answer the question immediately in one or two clear words: \"Would a database administrator query a relational table using SQL or using a microscope?\"",
-    "answer_notes": "Correct Spoken Answer: \"SQL\" (or \"Using SQL\").\nTip: Respond within 2 seconds. Do not explain your answer or provide lengthy conversational filler; speed, voice clarity, and concise accuracy determine the score in this sub-section.",
-    "display_order": 4
+    "question": "[Critical Reasoning · Statement & Assumptions] Analyze the notice and choose which assumption(s) are implicit:\n\nNotice: \"Please register your biometric credentials at the security desk before entering the technology delivery block.\"\n\nAssumptions:\nI. Every visitor already possesses prior biometric clearance before arriving at the campus.\nII. Authorized entry to the technology delivery block requires biometric verification.\n\nA) Only Assumption I is implicit\nB) Only Assumption II is implicit\nC) Both I and II are implicit\nD) Neither I nor II is implicit",
+    "answer_notes": "Correct Answer: B) Only Assumption II is implicit\n\nLogical Breakdown:\n• Assumption II is implicit because mandating biometric registration specifically \"before entering\" assumes biometric verification is an entry requirement.\n• Assumption I is NOT implicit: the directive asks arrivals to register at the desk precisely because they have not registered beforehand.",
+    "display_order": 6,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Communication Assessment",
-    "category": "Behavioral",
-    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on the following topic: \"Should generative AI code assistants be embraced in enterprise software development, or do they undermine foundational problem-solving skills for junior engineers?\"",
-    "answer_notes": "Structured Model Response (3-part framework):\n1. Opening (10s): \"Generative AI assistants like GitHub Copilot are transformative productivity multipliers rather than replacements for foundational critical thinking.\"\n2. Supporting Argument (30s): \"In an enterprise environment like Accenture, AI tools handle boilerplate code, automate unit test generation, and speed up syntax lookups. However, junior developers must still understand core algorithmic complexity, system architecture, and security implications to audit AI suggestions and prevent vulnerabilities.\"\n3. Conclusion (10s): \"Therefore, pairing rigorous foundational training with AI assistance produces faster, higher-quality engineering outcomes.\"",
-    "display_order": 5
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Sequential Rotation] In an abstract diagram sequence, a compass arrow rotates 45 degrees clockwise on each step while its core node alternates between Filled and Blank:\n• Step 1: North (Filled)\n• Step 2: North-East (Blank)\n• Step 3: East (Filled)\n• Step 4: South-East (Blank)\n\nWhich state appears at Step 5?\n\nA) South (Blank)\nB) South (Filled)\nC) South-West (Filled)\nD) West (Blank)",
+    "answer_notes": "Correct Answer: B) South (Filled)\n\nPattern Rules:\n1. Direction (+45 deg clockwise per step): N -> NE -> E -> SE -> S (South).\n2. Fill State (alternating per step): Step 1 Filled -> Step 2 Blank -> Step 3 Filled -> Step 4 Blank -> Step 5 Filled.\nCombining both rules gives South (Filled).",
+    "display_order": 7,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Soft Skills & HR Round",
-    "category": "Behavioral",
-    "question": "Tell me about a situation in your final-year project or internship where a teammate was not delivering their assigned module on time. How did you resolve the situation without damaging team collaboration?",
-    "answer_notes": "STAR Framework Model Answer:\n• Situation: In our 4th-year IoT healthcare monitoring project, our teammate responsible for the Bluetooth sensor data ingestion module fell a week behind schedule, jeopardizing our milestone submission.\n• Task: As team lead, I needed to get the data ingestion pipeline operational while understanding why my teammate was struggling, without causing interpersonal friction.\n• Action: I scheduled a private, informal 1-on-1 sync. I discovered they were stuck debugging asynchronous socket connections in Python. Instead of taking over, we pair-programmed for two evenings to isolate the socket buffer overflow. I also restructured our Git backlog, breaking their module into smaller daily commits.\n• Result: We integrated the module two days before the submission deadline and achieved full sensor data throughput during the live faculty demo. It reinforced that proactive empathy and peer troubleshooting resolve bottlenecks faster than blame.",
-    "display_order": 6
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel] In Microsoft Excel, which keyboard shortcut inserts a manual line break (wrap text to a new line) inside the currently active cell while editing?\n\nA) Ctrl + Enter\nB) Alt + Enter\nC) Shift + Enter\nD) Tab + Enter",
+    "answer_notes": "Correct Answer: B) Alt + Enter\n\nKey Reference:\n• Alt + Enter: Inserts a newline character inside the same Excel cell.\n• Ctrl + Enter: Fills the entire currently selected cell range with the active formula or value.\n• Shift + Enter: Confirms cell entry and moves selection one cell upward.",
+    "display_order": 8,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Soft Skills & HR Round",
-    "category": "HR",
-    "question": "Why do you specifically want to begin your career at Accenture, and how do you see yourself contributing to our Technology Consulting practice over the next three years?",
-    "answer_notes": "Key Dimensions to Address:\n1. Global Scale & Learning: Highlight Accenture's massive investment in continuous upskilling (e.g. LearnVantage, Cloud & AI academies) and collaborative global delivery network.\n2. Breadth of Projects: Express enthusiasm for solving end-to-end digital transformation challenges across Fortune 500 clients in banking, telecom, or retail.\n3. 3-Year Vision: \"In my first year, my goal is to master enterprise development standards, agile teamwork, and client delivery best practices. By year two, I aim to lead module ownership and obtain cloud architecture certifications. By year three, I aspire to mentor incoming associate software engineers and bridge technical design with business outcomes.\"",
-    "display_order": 7
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will `DoSomething(5)` return in the following Accenture pseudocode?\n\n```text\nFunction DoSomething(Integer n)\n    If (n <= 1)\n        Return 1\n    Else\n        Return n * DoSomething(n - 2)\n    End If\nEnd Function\n```\nOptions: A) 8, B) 15, C) 25, D) 120",
+    "answer_notes": "Correct Answer: B) 15\n\nStep-by-step Recursion Trace:\n1. DoSomething(5) -> 5 > 1 => returns 5 * DoSomething(3)\n2. DoSomething(3) -> 3 > 1 => returns 3 * DoSomething(1)\n3. DoSomething(1) -> 1 <= 1 base case => returns 1\n4. Unwinding: 5 * (3 * 1) = 15 (calculates double factorial 5!!).",
+    "display_order": 9,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Synonyms] Select the word closest in meaning to \"PRAGMATIC\" as used in consulting teams:\n\n\"The architect proposed a pragmatic rollout timeline instead of an idealized rewrite.\"\n\nA) impractical\nB) practical and realistic\nC) overly rigid\nD) ambiguous",
+    "answer_notes": "Correct Answer: B) practical and realistic\n\nExplanation: \"Pragmatic\" means dealing with things sensibly and realistically based on practical considerations rather than theoretical ideals.",
+    "display_order": 10
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Idioms & Phrases] Choose the best meaning of the idiom in context:\n\n\"To keep the cloud migration on schedule, the squad decided to bite the bullet and refactor the legacy auth module over the weekend.\"\n\nA) postpone a difficult decision\nB) delegate the risk to another team\nC) accept and face an unavoidable difficult task with resolve\nD) cancel the release permanently",
+    "answer_notes": "Correct Answer: C) accept and face an unavoidable difficult task with resolve\n\nExplanation: \"Bite the bullet\" means confronting a tough or unpleasant necessity directly and courageously.",
+    "display_order": 11
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Para-Jumble] Arrange fragments P, Q, R, S into a coherent sentence:\nP: automated observability dashboards\nQ: modern cloud teams rely on\nR: before end users notice latency\nS: to detect service anomalies early\n\nA) Q-P-S-R\nB) P-Q-R-S\nC) Q-S-P-R\nD) S-R-Q-P",
+    "answer_notes": "Correct Answer: A) Q-P-S-R\n\nCoherent Sentence: \"Modern cloud teams rely on automated observability dashboards to detect service anomalies early before end users notice latency.\"",
+    "display_order": 12
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Quantitative Aptitude] A sprint team of 12 engineers can complete an API module in 15 days. If 3 engineers are reassigned after 5 days, how many total days will the remaining team take to finish the remaining work?\n\nA) 10 days\nB) 12.5 days\nC) 13.33 days\nD) 15 days",
+    "answer_notes": "Correct Answer: C) 13.33 days\n\nCalculation:\n• Total work = 12 * 15 = 180 engineer-days.\n• Work completed in first 5 days = 12 * 5 = 60 engineer-days.\n• Remaining work = 180 - 60 = 120 engineer-days.\n• Remaining engineers = 12 - 3 = 9.\n• Days needed = 120 / 9 = 40/3 = 13.33 days.",
+    "display_order": 13
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Number Series] Find the next term in the Accenture reasoning series:\n\n7, 10, 16, 28, 52, ?\n\nA) 88\nB) 96\nC) 100\nD) 104",
+    "answer_notes": "Correct Answer: C) 100\n\nDifference Pattern:\n• 10 - 7 = 3\n• 16 - 10 = 6\n• 28 - 16 = 12\n• 52 - 28 = 24\nDifferences double each step (3, 6, 12, 24 -> 48).\nNext term = 52 + 48 = 100.",
+    "display_order": 14
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Direction Sense] An engineer walks 15 meters North from her desk, turns right and walks 20 meters, turns right again and walks 15 meters, then turns left and walks 10 meters. How far and in which direction is she from the starting point?\n\nA) 25 meters East\nB) 30 meters East\nC) 30 meters West\nD) 10 meters North",
+    "answer_notes": "Correct Answer: B) 30 meters East\n\nCoordinate Trace from (0,0):\n• +15 North -> (0, 15)\n• Right (East) +20 -> (20, 15)\n• Right (South) +15 -> (20, 0)\n• Left (facing South, left is East!) +10 -> (30, 0).\nDisplacement = 30 meters due East.",
+    "display_order": 15
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Seating Arrangement] Five developers A, B, C, D, and E sit in a row facing North. D sits immediately to the right of B. E sits at the extreme left end. C sits between A and D. Who sits in the exact middle?\n\nA) B\nB) D\nC) C\nD) A",
+    "answer_notes": "Correct Answer: B) D\n\nArrangement Proof:\n• Extreme left = E.\n• B and D together as B-D (since D is immediately right of B).\n• C between D and A gives D-C-A.\n• Full left-to-right row: E, B, D, C, A.\n• Middle position (3rd of 5) = D.",
+    "display_order": 16
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Symbol Matrix] In a 3x3 symbol grid, each row contains one Circle, one Triangle, and one Square, and inner shadings follow {Solid, Striped, Hollow} once per row:\nRow 3 has: [Circle (Hollow), Triangle (Solid), ?]. What belongs in the bottom-right cell?\n\nA) Square (Solid)\nB) Square (Hollow)\nC) Square (Striped)\nD) Triangle (Striped)",
+    "answer_notes": "Correct Answer: C) Square (Striped)\n\nLogic: Shapes missing in Row 3 = Square. Shadings missing in Row 3 = Striped. Therefore Square (Striped).",
+    "display_order": 17
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Mirror Image] If a vertical mirror is placed to the right of the code string `APTRUN25`, which character appears first from the left in the mirror reflection?\n\nA) Reversed A\nB) Reversed 5\nC) Reversed 2\nD) Unchanged P",
+    "answer_notes": "Correct Answer: B) Reversed 5\n\nMirror Rule: A right-side vertical mirror reverses both the character order (rightmost `5` moves to the leftmost position) and horizontally flips asymmetric glyphs.",
+    "display_order": 18
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Dice Folding] On a standard six-faced die cube, the numbers on opposite faces always sum to 7. Which face lies directly opposite the face showing 2?\n\nA) 3\nB) 4\nC) 5\nD) 6",
+    "answer_notes": "Correct Answer: C) 5\n\nStandard Die Property: Opposite faces sum to 7 -> 7 - 2 = 5.",
+    "display_order": 19
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS PowerPoint] In Microsoft PowerPoint, which key starts the slideshow presentation directly from Slide 1, and which combination starts from the currently selected slide?\n\nA) F5 and Shift + F5\nB) F7 and Ctrl + F5\nC) Ctrl + P and Alt + F5\nD) F2 and Shift + F2",
+    "answer_notes": "Correct Answer: A) F5 and Shift + F5\n\nShortcut Reference: F5 starts slideshow from Slide 1; Shift + F5 launches presentation from the active slide.",
+    "display_order": 20
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Referencing] In an Excel sheet, cell C2 contains formula `=$A$1 * B2`. When C2 is copied downward to cell C5, what formula appears in C5?\n\nA) =$A$4 * B5\nB) =$A$1 * B5\nC) =A1 * B2\nD) =$A$1 * B2",
+    "answer_notes": "Correct Answer: B) =$A$1 * B5\n\nExplanation: `$A$1` is an absolute reference (row and column locked), while `B2` is relative and increments by +3 rows to `B5`.",
+    "display_order": 21
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Word] Which Microsoft Word keyboard shortcut opens the Find & Replace dialog directly with the Replace tab active?\n\nA) Ctrl + F\nB) Ctrl + H\nC) Ctrl + R\nD) Ctrl + G",
+    "answer_notes": "Correct Answer: B) Ctrl + H\n\nExplanation: Ctrl+F opens Navigation/Find, Ctrl+H opens Find & Replace, Ctrl+G opens Go To, Ctrl+R right-aligns text.",
+    "display_order": 22
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will be printed by the following Accenture loop pseudocode?\n\n```text\nInteger x = 1, y = 20\nWhile (x < y)\n    x = x * 2\n    y = y - 3\nEnd While\nPrint x + y\n```\nOptions: A) 22, B) 24, C) 27, D) 30",
+    "answer_notes": "Correct Answer: B) 24\n\nDry Run:\n• Start: x = 1, y = 20 (1 < 20)\n• Iter 1: x = 2, y = 17 (2 < 17)\n• Iter 2: x = 4, y = 14 (4 < 14)\n• Iter 3: x = 8, y = 11 (8 < 11)\n• Iter 4: x = 16, y = 8 (loop exits because 16 < 8 is False)\n• Print x + y = 16 + 8 = 24.",
+    "display_order": 23
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Cloud & Security] Which security attack tricks a web application database into executing unintended commands by injecting malicious SQL clauses through unsanitized user input, and how is it best prevented?\n\nA) Cross-Site Scripting (XSS); prevented by CAPTCHA\nB) SQL Injection; prevented by parameterized prepared statements\nC) DDoS; prevented by gzip compression\nD) Man-in-the-Middle; prevented by HTML escaping",
+    "answer_notes": "Correct Answer: B) SQL Injection; prevented by parameterized prepared statements\n\nExplanation: Parameterized queries bind user inputs strictly as data literals rather than executable SQL syntax, preventing structural SQL tampering.",
+    "display_order": 24
+  },
+  {
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Networking & Protocols] Which default TCP ports are used respectively by HTTP, HTTPS, and SSH protocols?\n\nA) 21, 22, 80\nB) 80, 443, 22\nC) 25, 110, 443\nD) 53, 80, 8080",
+    "answer_notes": "Correct Answer: B) 80, 443, 22\n\nPort Reference: HTTP uses TCP 80, HTTPS (TLS) uses TCP 443, and SSH uses TCP 22.",
+    "display_order": 25
   },
   {
     "asked_year": 2025,
@@ -61,7 +255,10 @@
     "category": "Coding",
     "question": "Problem: Operations on Binary String\n\nThe binary string `str` consists of digits '0' and '1' and uppercase letters:\n• 'A' denotes the bitwise AND operation.\n• 'B' denotes the bitwise OR operation.\n• 'C' denotes the bitwise XOR operation.\n\nEvaluation is performed strictly from left to right. You are given the string `str`. Calculate and return the final binary result (as an integer: 0 or 1). If the string is null or empty, return -1.\n\nExample 1:\nInput: str = \"1C0C1C1A0B1\"\nOutput: 1\nExplanation: \n1 XOR 0 = 1\n1 XOR 1 = 0\n0 XOR 1 = 1\n1 AND 0 = 0\n0 OR 1 = 1",
     "answer_notes": "Optimal Solution (Linear Scan in O(N) Time, O(1) Auxiliary Space):\n\n```python\ndef operations_binary_string(s: str) -> int:\n    if not s:\n        return -1\n    res = int(s[0])\n    i = 1\n    while i < len(s):\n        op = s[i]\n        val = int(s[i + 1])\n        if op == 'A':\n            res = res & val\n        elif op == 'B':\n            res = res | val\n        elif op == 'C':\n            res = res ^ val\n        i += 2\n    return res\n```\n\n```cpp\nint operationsBinaryString(const string& str) {\n    if (str.empty()) return -1;\n    int res = str[0] - '0';\n    for (size_t i = 1; i + 1 < str.length(); i += 2) {\n        char op = str[i];\n        int val = str[i + 1] - '0';\n        if (op == 'A') res &= val;\n        else if (op == 'B') res |= val;\n        else if (op == 'C') res ^= val;\n    }\n    return res;\n}\n```\nComplexity: O(N) Time, O(1) Space.",
-    "display_order": 8
+    "display_order": 26,
+    "problem_slug": "accenture-operations-on-binary-string",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
@@ -69,79 +266,420 @@
     "category": "Coding",
     "question": "Problem: Move Hyphens to Front\n\nGiven a string `str` of length `n` containing alphabetic characters and hyphens ('-'), write an algorithm to move all hyphens to the beginning of the string while preserving the original relative order of all alphabetic characters.\n\nExample 1:\nInput: str = \"FacePrep-Accenture-Drive\"\nOutput: \"--FacePrepAccentureDrive\"\n\nExample 2:\nInput: str = \"Code-Run-Debug-Test\"\nOutput: \"---CodeRunDebugTest\"\n\nConstraints: Return null if the input string is null.",
     "answer_notes": "Optimal Solution (Single Pass or Two Pointer O(N) Time, O(N) Space):\n\n```python\ndef move_hyphens(s: str) -> str:\n    if s is None:\n        return None\n    hyphens = s.count('-')\n    chars = [c for c in s if c != '-']\n    return ('-' * hyphens) + ''.join(chars)\n```\n\n```cpp\nstring moveHyphens(string s) {\n    int hyphenCount = 0;\n    string chars = \"\";\n    for (char c : s) {\n        if (c == '-') hyphenCount++;\n        else chars += c;\n    }\n    return string(hyphenCount, '-') + chars;\n}\n```\nComplexity: O(N) Time, O(N) Space (In-place C++ string shift is also possible with O(1) extra memory).",
-    "display_order": 9
+    "display_order": 27,
+    "problem_slug": "accenture-move-hyphens-to-front",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "What will be the output of the following pseudocode for input values a = 12 and b = 5?\n\n```text\nFunction calculate(Integer a, Integer b)\n    Integer c = a ^ b\n    Integer d = (a & b) << 1\n    Return c + d\nEnd Function\n```\nOptions: A) 12, B) 15, C) 17, D) 24",
-    "answer_notes": "Correct Answer: C) 17\n\nStep-by-step Execution:\n1. Binary representation:\n   • a = 12 = 1100 (in binary)\n   • b = 5  = 0101 (in binary)\n2. Bitwise XOR (`a ^ b`):\n   • 1100 ^ 0101 = 1001 (in binary) = 9 decimal.\n   • So, c = 9.\n3. Bitwise AND (`a & b`):\n   • 1100 & 0101 = 0100 (in binary) = 4 decimal.\n4. Left Shift (`d = (a & b) << 1`):\n   • 4 << 1 = 8 decimal.\n   • So, d = 8.\n5. Return `c + d`:\n   • 9 + 8 = 17.\n\nAlgorithmic Insight: This pseudocode implements the logic of a binary half-adder without using direct addition: `(a ^ b) + ((a & b) << 1) == a + b` (12 + 5 = 17).",
-    "display_order": 10
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Reading Section] Read the following passage aloud into your microphone with natural pacing, clear articulation, and accurate punctuation pauses: \"Modern enterprise consulting demands agile adaptability as cloud architectures, microservices, and automated continuous delivery pipelines replace monolithic software frameworks across distributed engineering teams.\"",
+    "answer_notes": "Evaluation criteria: Pronunciation, Fluency, and Punctuation Pauses.\n1. Pace: Speak at an even tempo (approx. 120-140 words per minute).\n2. Punctuation: Pause briefly (~0.2s) at commas and lower your voice pitch slightly at the concluding period.\n3. Stress & Articulation: Clearly articulate multi-syllable terms ('adaptability', 'architectures', 'monolithic') without clipping word endings.\n4. Golden Rule: Never backtrack, apologize, or repeat a word if you stumble; automated speech assessment algorithms penalize disfluencies heavily.",
+    "display_order": 28,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
     "asked_year": 2025,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "Under the cloud computing Shared Responsibility Model, which layer is the client responsible for securing and configuring when utilizing an Infrastructure as a Service (IaaS) offering such as AWS EC2 or Azure Virtual Machines?\n\nA) Physical datacenter security\nB) Hypervisor and host virtualization\nC) Operating System patches, application runtime, and network firewall rules\nD) Server hardware maintenance and replacement",
-    "answer_notes": "Correct Answer: C) Operating System patches, application runtime, and network firewall rules\n\nExplanation:\n• In IaaS (Infrastructure as a Service), the cloud service provider (CSP) manages the physical infrastructure, power, cooling, hardware maintenance, and the hypervisor virtualization layer.\n• The customer retains full responsibility for the guest operating system (including security patches and user accounts), installed software runtimes, application code, data encryption, and virtual network firewall rules (Security Groups / Network ACLs).\n• In PaaS, the CSP manages the OS and runtime as well; in SaaS, the CSP manages everything up to the application layer.",
-    "display_order": 11
-  },
-  {
-    "asked_year": 2024,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Reading Section] Read aloud clearly: \"Effective client collaboration in global IT delivery relies heavily on transparent status reporting, active listening, and unambiguous documentation across cross-functional scrum teams.\"",
-    "answer_notes": "Key Guidance:\n• Enunciate consonants cleanly, especially in consonant clusters ('client', 'transparent', 'cross-functional').\n• Maintain a confident, conversational volume without shouting.\n• Keep your head steady and microphone positioned approximately two finger-widths away from the side of your mouth to prevent breath plosives.",
-    "display_order": 12
+    "question": "[Listening & Repeating] Listen carefully to the audio sentence and repeat it immediately after the tone with identical phrasing: \"The automated integration test suite verified the payment service before deploying to the staging server.\"",
+    "answer_notes": "Evaluation criteria: Aural Retention and Cadence Mimicry.\n1. Focus on syntactic chunks: [The automated integration test suite] + [verified the payment service] + [before deploying to the staging server].\n2. Begin speaking within 1 second after the beep.\n3. Maintain identical word stress on 'automated' and 'staging'.\n4. Avoid filler sounds like 'um', 'uh', or 'let me repeat'.",
+    "display_order": 29,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
-    "asked_year": 2024,
+    "asked_year": 2025,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Listening & Repeating] Listen and repeat immediately: \"The security audit identified two critical vulnerabilities in the user authentication workflow.\"",
-    "answer_notes": "Key Guidance:\n• Retain the exact phrase: \"The security audit identified two critical vulnerabilities in the user authentication workflow.\"\n• Clear pronunciation on 'authentication' (/ɔːˌθen.tɪˈkeɪ.ʃən/) and 'vulnerabilities'.\n• Do not pause after 'identified' or 'in'.",
-    "display_order": 13
+    "question": "[Sentence Builds / Jumbled Phrases] Listen to the audio fragments and speak the complete, grammatically correct sentence: \"on the distributed cluster / the analytics pipeline / processed incoming telemetry data\"",
+    "answer_notes": "Correct Output: \"The analytics pipeline processed incoming telemetry data on the distributed cluster.\"\nAlternative accepted: \"On the distributed cluster, the analytics pipeline processed incoming telemetry data.\"\nCore Grammar: Subject ('The analytics pipeline') + Verb ('processed') + Direct Object ('incoming telemetry data') + Prepositional Phrase of Location ('on the distributed cluster'). Speak smoothly without mid-sentence hesitation.",
+    "display_order": 30,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
-    "asked_year": 2024,
+    "asked_year": 2025,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Sentence Builds / Jumbled Phrases] Form the correct sentence from these spoken parts: \"to reduce server response latency / cached frequently accessed queries / the backend service\"",
-    "answer_notes": "Correct Output: \"The backend service cached frequently accessed queries to reduce server response latency.\"\nStructure: Subject ('The backend service') + Verb ('cached') + Object ('frequently accessed queries') + Inifinitive purpose clause ('to reduce server response latency'). Speak steadily and fluidly.",
-    "display_order": 14
+    "question": "[Short Answer Question] Answer the question immediately in one or two clear words: \"Would a database administrator query a relational table using SQL or using a microscope?\"",
+    "answer_notes": "Correct Spoken Answer: \"SQL\" (or \"Using SQL\").\nTip: Respond within 2 seconds. Do not explain your answer or provide lengthy conversational filler; speed, voice clarity, and concise accuracy determine the score in this sub-section.",
+    "display_order": 31,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
-    "asked_year": 2024,
-    "round_name": "Communication Assessment",
-    "category": "Aptitude",
-    "question": "[Story Retelling] Listen to the passage and retell the key events in your own words in 30 seconds:\n\n\"Pooja was tasked with optimizing the checkout loading time for an e-commerce platform ahead of a major holiday sale. She discovered that uncompressed hero images on the landing page accounted for sixty percent of network payload. Working with the design team, Pooja converted the asset library to WebP format and configured an automated Content Delivery Network cache rule. Consequently, page load times dropped by seventy percent, leading to a record day of sales without any server timeouts.\"",
-    "answer_notes": "Expected Retell Points (Summary to deliver in 30 seconds):\n1. Character & Goal: Pooja needed to optimize e-commerce checkout speed for a holiday sale.\n2. Root Cause: High-resolution, uncompressed images were taking 60% of the payload.\n3. Action: Converted image formats to WebP and enabled automated CDN caching.\n4. Result: Load times improved by 70% and the company had record sales without server crashes.",
-    "display_order": 15
-  },
-  {
-    "asked_year": 2024,
+    "asked_year": 2025,
     "round_name": "Communication Assessment",
     "category": "Behavioral",
-    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on: \"Is a hybrid workplace model more beneficial than purely in-office or purely remote setups for young IT graduates?\"",
-    "answer_notes": "Model Response Structure:\n1. Hook: \"A hybrid working model offers the ideal synthesis of in-person mentorship and remote focused productivity for fresh engineering graduates.\"\n2. In-Office Value: \"Being on-site two to three days a week accelerates organic learning through informal technical huddles, cultural immersion, and direct pairing with senior architects.\"\n3. Remote Value: \"Meanwhile, remote days eliminate long commutes, giving engineers uninterrupted blocks of time for deep coding, automated testing, and self-directed upskilling.\"\n4. Conclusion: \"For an organization with global reach like Accenture, hybrid work builds both interpersonal rapport and flexible autonomy.\"",
-    "display_order": 16
+    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on the following topic: \"Should generative AI code assistants be embraced in enterprise software development, or do they undermine foundational problem-solving skills for junior engineers?\"",
+    "answer_notes": "Structured Model Response (3-part framework):\n1. Opening (10s): \"Generative AI assistants like GitHub Copilot are transformative productivity multipliers rather than replacements for foundational critical thinking.\"\n2. Supporting Argument (30s): \"In an enterprise environment like Accenture, AI tools handle boilerplate code, automate unit test generation, and speed up syntax lookups. However, junior developers must still understand core algorithmic complexity, system architecture, and security implications to audit AI suggestions and prevent vulnerabilities.\"\n3. Conclusion (10s): \"Therefore, pairing rigorous foundational training with AI assistance produces faster, higher-quality engineering outcomes.\"",
+    "display_order": 32,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
-    "asked_year": 2024,
-    "round_name": "Soft Skills & HR Round",
+    "asked_year": 2025,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Story Retelling] Listen carefully to the narrative and retell the key events aloud in 30 seconds:\n\n\"Rohan noticed that customers abandoned an online insurance quote form on step four because the upload field rejected mobile PDF scans larger than one megabyte. He collaborated with the backend squad to enable client-side image compression and raised the API gateway limit to five megabytes. Within two weeks, form completion rates climbed by thirty-eight percent across mobile traffic.\"",
+    "answer_notes": "Key Retell Elements:\n1. Problem: Insurance quote form step 4 rejected PDFs > 1MB on mobile.\n2. Action: Added client-side compression and increased upload cap to 5MB.\n3. Outcome: Mobile form completion rose by 38% in two weeks.",
+    "display_order": 33
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
     "category": "Behavioral",
-    "question": "Tell me about a time when you received harsh or critical feedback on a technical project. How did you react and what changes did you make?",
-    "answer_notes": "STAR Framework Model Answer:\n• Situation: During our 6th-semester database lab evaluation, our professor criticized my normalized schema design for a hospital booking system, noting that complex five-table joins would cause high latency during concurrent appointments.\n• Task: I had to accept the critique professionally, redesign the schema to optimize query read performance, and re-present within 48 hours.\n• Action: Instead of being defensive, I thanked the professor for the feedback and asked for clarification on expected query load patterns. I researched denormalization strategies for read-heavy tables, implemented read replicas, and added composite indexes on appointment timestamps and doctor IDs. I also ran Apache JMeter load tests to benchmark latency before and after.\n• Result: Query response times dropped by 65% under concurrent load simulations. Our professor awarded our revised project the highest viva grade in the batch, teaching me to view critical reviews as design optimization opportunities.",
-    "display_order": 17
+    "question": "Tell me about a situation in your final-year project or internship where a teammate was not delivering their assigned module on time. How did you resolve the situation without damaging team collaboration?",
+    "answer_notes": "STAR Framework Model Answer:\n• Situation: In our 4th-year IoT healthcare monitoring project, our teammate responsible for the Bluetooth sensor data ingestion module fell a week behind schedule, jeopardizing our milestone submission.\n• Task: As team lead, I needed to get the data ingestion pipeline operational while understanding why my teammate was struggling, without causing interpersonal friction.\n• Action: I scheduled a private, informal 1-on-1 sync. I discovered they were stuck debugging asynchronous socket connections in Python. Instead of taking over, we pair-programmed for two evenings to isolate the socket buffer overflow. I also restructured our Git backlog, breaking their module into smaller daily commits.\n• Result: We integrated the module two days before the submission deadline and achieved full sensor data throughput during the live faculty demo. It reinforced that proactive empathy and peer troubleshooting resolve bottlenecks faster than blame.",
+    "display_order": 34,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
   },
   {
-    "asked_year": 2024,
-    "round_name": "Soft Skills & HR Round",
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
     "category": "HR",
-    "question": "Accenture serves clients globally across varied time zones and project requirements. Are you comfortable with flexible working hours or relocating to any Accenture delivery center across India?",
-    "answer_notes": "Ideal Answer Blueprint:\n• Decisive Affirmation: \"Yes, I am fully open and enthusiastic about relocating to any of Accenture's major technology centers—such as Bengaluru, Hyderabad, Pune, Gurugram, or Chennai—as well as working across flexible shifts.\"\n• Professional Justification: \"At this initial stage of my career, my primary focus is gaining maximum exposure to enterprise-scale systems, collaborating with global teams, and learning industry best practices. I understand that global delivery models require flexibility during sprint releases and client handover windows, and I view relocation as a valuable personal and professional growth opportunity.\"",
-    "display_order": 18
+    "question": "Why do you specifically want to begin your career at Accenture, and how do you see yourself contributing to our Technology Consulting practice over the next three years?",
+    "answer_notes": "Key Dimensions to Address:\n1. Global Scale & Learning: Highlight Accenture's massive investment in continuous upskilling (e.g. LearnVantage, Cloud & AI academies) and collaborative global delivery network.\n2. Breadth of Projects: Express enthusiasm for solving end-to-end digital transformation challenges across Fortune 500 clients in banking, telecom, or retail.\n3. 3-Year Vision: \"In my first year, my goal is to master enterprise development standards, agile teamwork, and client delivery best practices. By year two, I aim to lead module ownership and obtain cloud architecture certifications. By year three, I aspire to mentor incoming associate software engineers and bridge technical design with business outcomes.\"",
+    "display_order": 35,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[OOPs Core] Explain the four pillars of Object-Oriented Programming and contrast compile-time polymorphism (method overloading) with runtime polymorphism (method overriding) using a practical software example.",
+    "answer_notes": "Structured Technical Model Answer:\n1. Four Pillars:\n   • Encapsulation: Bundling fields and methods in one class while hiding internal state behind access modifiers (e.g., private balance with validated deposit/withdraw methods).\n   • Abstraction: Exposing essential contracts while hiding internal mechanics (e.g., PaymentGateway interface exposing `charge()`, hiding Stripe/Razorpay HTTP calls).\n   • Inheritance: Child class reusing and extending a parent class (IS-A relationship).\n   • Polymorphism: One interface/method name exhibiting multiple behaviors.\n2. Compile-time vs Runtime Polymorphism:\n   • Method Overloading (Compile-time): Multiple methods in the same class share a name with different parameter counts/types (`pay(card)` vs `pay(upi, pin)`). Resolved by the compiler.\n   • Method Overriding (Runtime): Subclass provides a specific implementation of a parent/interface method with the exact same signature, resolved dynamically via vtable/dynamic dispatch (`NotificationService.send()` overridden by `SmsService` vs `EmailService`).",
+    "display_order": 36,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DBMS & SQL] Write an SQL query to find the second highest distinct salary from an `Employee` table, and explain when you would use `INNER JOIN` vs `LEFT JOIN` in reporting queries.",
+    "answer_notes": "SQL Solution & Explanation:\n\n```sql\n-- Approach 1: Portable subquery (handles duplicate top salaries safely)\nSELECT MAX(salary) AS second_highest_salary\nFROM Employee\nWHERE salary < (SELECT MAX(salary) FROM Employee);\n\n-- Approach 2: Window function (clean for Nth highest)\nSELECT DISTINCT salary AS second_highest_salary\nFROM (\n    SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk\n    FROM Employee\n) ranked\nWHERE rnk = 2;\n```\n\nINNER JOIN vs LEFT JOIN:\n• INNER JOIN returns only rows where matching keys exist in BOTH tables (e.g., orders placed by valid customers).\n• LEFT JOIN returns ALL rows from the left table and matched columns from the right table (filling NULLs when no match exists)—ideal for reporting \"all departments and their employee count, including empty departments with 0 staff.\"",
+    "display_order": 37,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Operating Systems] Contrast a Process and a Thread regarding memory sharing and context-switching cost, and state the four Coffman conditions necessary for a deadlock.",
+    "answer_notes": "OS Core Answer:\n1. Process vs Thread:\n   • Process: An independent executing program with its own isolated virtual address space, heap, file descriptors, and PCB. Crash isolation is strong, but context switching requires flushing TLB/memory mappings and IPC overhead.\n   • Thread: A lightweight unit of execution inside a process. Threads within the same process share code, heap, and open files (fast shared-memory communication and cheap context switches), while keeping their own private stack and registers.\n2. Four Coffman Deadlock Conditions (all 4 must hold simultaneously):\n   1) Mutual Exclusion: Resource cannot be shared simultaneously.\n   2) Hold and Wait: Thread holds at least one resource while waiting for another.\n   3) No Preemption: Resources cannot be forcibly reclaimed mid-use.\n   4) Circular Wait: A closed cycle of threads waiting on each other's held resources.",
+    "display_order": 38,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Project Deep Dive] Walk me through your flagship resume project as if I am a non-technical client: what real problem did it solve, why did you choose your tech stack, and what was your hardest technical bottleneck?",
+    "answer_notes": "Client-First + Engineering Rubric:\n1. Non-Technical Pitch (20s): Start with user pain, NOT frameworks (\"Final-year students wasted hours manually tracking messy hostel maintenance complaints; we built a centralized digital tracker so issues get resolved in under 24 hours.\").\n2. Tech Stack Justification: Tie every tool to a real requirement (e.g., \"We chose PostgreSQL for strict relational consistency between tickets and SLA logs, and Next.js/React for fast responsive forms on mobile devices.\").\n3. Technical Bottleneck Proof: Detail one real bug/perf hurdle—such as N+1 SQL queries slowing the dashboard by 1.8s—and how adding eager joins + pagination cut latency under 120ms.\n4. Honest Ownership: Clearly specify which modules you personally wrote and tested.",
+    "display_order": 39,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Cloud, Security & GenAI] Contrast Horizontal vs Vertical scaling, Authentication vs Authorization, and explain how Retrieval-Augmented Generation (RAG) grounds enterprise LLMs.",
+    "answer_notes": "Modern Tech Concepts Answer:\n1. Scaling:\n   • Vertical Scaling (Scale Up): Upgrading RAM/CPU on one machine (simple, zero code change, but hits hardware ceilings & single point of failure).\n   • Horizontal Scaling (Scale Out): Adding stateless worker nodes behind a load balancer (near-infinite elasticity and fault tolerance).\n2. AuthN vs AuthZ:\n   • Authentication (AuthN): Proving identity (\"Who are you?\" via password/MFA/JWT/OAuth).\n   • Authorization (AuthZ): Checking permissions (\"What are you allowed to access?\" via RBAC roles/policies).\n3. RAG (Retrieval-Augmented Generation): Instead of relying purely on static model weights (which risk hallucinations or stale data), RAG indexes private enterprise documents into vector embeddings, retrieves top-K relevant snippets for a query, and feeds them as grounded context to the LLM with citations.",
+    "display_order": 40,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "HR",
+    "question": "[HR Opening] \"Tell me about yourself.\" Deliver a structured 60–90 second introduction tailored for an Accenture Associate Software Engineer (ASE / AASE) panel.",
+    "answer_notes": "Winning 4-Part Formula (60–90s):\n1. Present Snapshot (15s): Name, final-year B.Tech branch/college, core programming strengths (e.g., Java/Python, SQL, web backends).\n2. Flagship Proof (25s): Highlight 1-2 projects or internships with measurable results (users, latency improvement, clean architecture).\n3. Collaboration / Extracurricular Signal (15s): Mention hackathons, coding club mentoring, or team lead ownership.\n4. Accenture Alignment (15s): Explain why consulting + enterprise engineering at Accenture excites you (multi-industry impact, continuous learning culture). Keep tone warm, crisp, and free of memorized robotic pacing.",
+    "display_order": 41,
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What is the return value of `solve(6)` in the following recursive pseudocode?\n\n```text\nInteger solve(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    If (n mod 2 == 0)\n        Return n + solve(n / 2)\n    Else\n        Return solve(n - 1)\n    End If\nEnd Function\n```\nOptions: A) 7, B) 9, C) 11, D) 15",
+    "answer_notes": "Correct Answer: B) 9\n\nStep-by-step Trace:\n1. Call `solve(6)`:\n   • 6 > 1 and 6 mod 2 == 0.\n   • Returns `6 + solve(3)`.\n2. Call `solve(3)`:\n   • 3 > 1 and 3 mod 2 != 0.\n   • Returns `solve(3 - 1)` = `solve(2)`.\n3. Call `solve(2)`:\n   • 2 > 1 and 2 mod 2 == 0.\n   • Returns `2 + solve(1)`.\n4. Call `solve(1)`:\n   • Base condition `1 <= 1` is True.\n   • Returns `1`.\n5. Unwinding Stack:\n   • `solve(2) = 2 + 1 = 3`.\n   • `solve(3) = solve(2) = 3`.\n   • `solve(6) = 6 + solve(3) = 6 + 3 = 9`.",
+    "display_order": 42,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "In relational database transactions, which anomaly occurs when a transaction re-executes a query seeking a range of rows and finds additional rows that were inserted and committed by another transaction, and which isolation level prevents it?\n\nA) Dirty Read; prevented by Read Committed\nB) Non-Repeatable Read; prevented by Read Uncommitted\nC) Phantom Read; prevented by Serializable\nD) Lost Update; prevented by Read Committed",
+    "answer_notes": "Correct Answer: C) Phantom Read; prevented by Serializable\n\nExplanation:\n• Dirty Read: Reading uncommitted data from another concurrent transaction (prevented by Read Committed).\n• Non-Repeatable Read: A transaction re-reads the same row and finds modified values committed by another transaction (prevented by Repeatable Read).\n• Phantom Read: A transaction re-runs a search criteria query (`SELECT ... WHERE salary > 50000`) and finds brand new rows that another transaction committed in the interim. The only ANSI SQL isolation level that guarantees prevention of phantom reads is SERIALIZABLE (using range locks or snapshot serializability).",
+    "display_order": 43,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Prepositions] Select the correct preposition to complete the sentence:\n\n\"The enterprise cloud migration blueprint strictly complies ______ the ISO-27001 information security standard.\"\n\nA) to\nB) with\nC) for\nD) against",
+    "answer_notes": "Correct Answer: B) with\n\nUsage Note:\n• The formal verb \"comply\" takes the preposition \"with\" when referring to rules, standards, or legal mandates (\"comply with ISO-27001\").\n• \"Adhere\" takes \"to\" (\"adhere to\"), while \"conform\" can take \"to\" or \"with\".",
+    "display_order": 44,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Blood Relations] Pointing to a photograph of a software architect, Sneha said, \"His mother is the only daughter of my mother.\" How is Sneha related to the software architect in the photograph?\n\nA) Sister\nB) Mother\nC) Aunt\nD) Cousin",
+    "answer_notes": "Correct Answer: B) Mother\n\nStep-by-Step Resolution:\n1. Resolve \"the only daughter of my mother\" (from Sneha's perspective): since Sneha is female, her mother's only daughter is Sneha herself.\n2. Substitute into the statement: \"His mother is [Sneha].\"\n3. Therefore, Sneha is the Mother of the software architect in the photograph.",
+    "display_order": 45,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Family Puzzle] In a group of six members P, Q, R, S, T, and U: Q is the son of R, but R is not the mother of Q. P and R are a married couple. T is the brother of R. S is the daughter of P, and U is the brother of Q. How is T related to Q?\n\nA) Maternal Uncle\nB) Paternal Uncle\nC) Father\nD) Grandfather",
+    "answer_notes": "Correct Answer: B) Paternal Uncle\n\nDeduction:\n1. Q is the child of R, and R is not Q's mother => R is Q's Father.\n2. T is the brother of R => T is Q's Father's brother.\n3. Hence, T is Q's Paternal Uncle.",
+    "display_order": 46,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Number Series] Find the missing term in the following numerical sequence:\n\n4, 9, 19, 39, 79, ?\n\nA) 149\nB) 159\nC) 169\nD) 179",
+    "answer_notes": "Correct Answer: B) 159\n\nPattern Check (Term = Previous * 2 + 1):\n• 4 * 2 + 1 = 9\n• 9 * 2 + 1 = 19\n• 19 * 2 + 1 = 39\n• 39 * 2 + 1 = 79\n• Next: 79 * 2 + 1 = 158 + 1 = 159.",
+    "display_order": 47,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Odd Cluster] Three of the following four alphanumeric clusters follow an identical positional rule in the English alphabet (A=1 to Z=26), while one deviates. Identify the odd cluster:\n\nA) B2D\nB) F6H\nC) M13O\nD) P16S",
+    "answer_notes": "Correct Answer: D) P16S\n\nPositional Check:\n• Rule: [First Letter][Alphabet Position][Letter + 2 positions]\n• B2D: B is position 2, B + 2 = D(4). (Valid)\n• F6H: F is position 6, F + 2 = H(8). (Valid)\n• M13O: M is position 13, M + 2 = O(15). (Valid)\n• P16S: P is position 16, P + 2 = R(18), NOT S(19). (Odd one out).",
+    "display_order": 48,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Word] In Microsoft Word, which function key opens the Spelling and Grammar review pane directly, and which shortcut center-aligns the selected paragraph?\n\nA) F5 and Ctrl + C\nB) F7 and Ctrl + E\nC) F9 and Ctrl + J\nD) F2 and Ctrl + M",
+    "answer_notes": "Correct Answer: B) F7 and Ctrl + E\n\nKey Shortcuts:\n• F7 triggers Spelling and Grammar check across Office apps.\n• Ctrl + E centers the paragraph (because Ctrl + C is reserved for Copy).\n• Ctrl + J applies Justify alignment; F5 opens Find and Replace / Go To.",
+    "display_order": 49,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Networking Fundamentals] Which layer of the OSI reference model handles logical IP addressing, packet forwarding, and choosing optimal routing paths across interconnected networks?\n\nA) Data Link Layer\nB) Network Layer\nC) Transport Layer\nD) Session Layer",
+    "answer_notes": "Correct Answer: B) Network Layer\n\nLayer Duties:\n• Layer 2 (Data Link): MAC addressing & frame delivery within a local subnet.\n• Layer 3 (Network): Logical IPv4/IPv6 addressing and cross-network packet routing (routers operate here).\n• Layer 4 (Transport): End-to-end reliability, TCP ports, segmentation, and flow control.",
+    "display_order": 50,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Subject-Verb Agreement] Choose the grammatically correct replacement for the underlined segment:\n\n\"Each of the microservices in the new deployment cluster *are monitored* by automated health checks.\"\n\nA) are monitored\nB) were monitored\nC) is monitored\nD) have been monitored",
+    "answer_notes": "Correct Answer: C) is monitored\n\nRule: Indefinite distributive pronouns like \"Each\", \"Everyone\", and \"Every one of\" take a singular verb (\"is monitored\"), regardless of the plural noun inside the prepositional phrase.",
+    "display_order": 51
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Antonyms] Choose the word MOST OPPOSITE in meaning to \"MITIGATE\":\n\n\"Strict key rotation policies help mitigate credential exposure risks.\"\n\nA) alleviate\nB) intensify\nC) contain\nD) resolve",
+    "answer_notes": "Correct Answer: B) intensify\n\nExplanation: \"Mitigate\" means to reduce severity; its antonym is \"intensify\" (or aggravate).",
+    "display_order": 52
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Sentence Correction] Identify the segment containing a grammatical error:\n\n\"No sooner had the server restarted than all queued background jobs have resumed processing.\"\n\nA) No sooner had\nB) the server restarted\nC) than all queued background jobs\nD) have resumed processing",
+    "answer_notes": "Correct Answer: D) have resumed processing\n\nGrammar Rule: When the main clause uses Past Perfect (\"had ... restarted\"), the correlative clause introduced by \"than\" must remain in Simple Past (\"resumed processing\"), not Present Perfect (\"have resumed\").",
+    "display_order": 53
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Reading Inference] Passage: \"Automation eliminates repetitive configuration chores in consulting engagements, freeing engineers to focus on domain modeling and reliability trade-offs rather than reducing overall engineering demand.\"\n\nWhich conclusion is supported by the passage?\n\nA) Automation removes the need for software engineers.\nB) Automation shifts engineer effort from manual setup to higher-order architecture.\nC) Domain modeling can be fully automated without human judgment.\nD) Consulting teams avoid automation due to reliability risks.",
+    "answer_notes": "Correct Answer: B) Automation shifts engineer effort from manual setup to higher-order architecture.\n\nEvidence: The passage explicitly states automation frees engineers to focus on domain modeling and reliability trade-offs.",
+    "display_order": 54
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Articles & Determiners] Fill in the blanks:\n\n\"She joined as ______ associate engineer on ______ European cloud banking engagement.\"\n\nA) an, a\nB) a, an\nC) an, an\nD) the, an",
+    "answer_notes": "Correct Answer: A) an, a\n\nPhonics Rule: \"associate\" begins with a vowel sound (/ə/) -> \"an associate\"; \"European\" begins with a consonant /j/ (\"yoo\") sound -> \"a European\".",
+    "display_order": 55
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Venn / Percentages] In an engineering batch, 65% cleared Coding, 55% cleared Communication, and 35% cleared both. What percentage of students failed BOTH rounds?\n\nA) 10%\nB) 15%\nC) 20%\nD) 25%",
+    "answer_notes": "Correct Answer: B) 15%\n\nInclusion-Exclusion Principle:\n• P(Coding OR Comm) = 65% + 55% - 35% = 85%.\n• Failed both = 100% - 85% = 15%.",
+    "display_order": 56
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Ratio & Mixture] Two test servers have RAM capacities in the ratio 3 : 5. If 16 GB is added to each server, the new ratio becomes 5 : 7. What was the original RAM of the larger server?\n\nA) 24 GB\nB) 32 GB\nC) 40 GB\nD) 48 GB",
+    "answer_notes": "Correct Answer: C) 40 GB\n\nAlgebraic Solution:\n• Let capacities be 3x and 5x.\n• (3x + 16) / (5x + 16) = 5 / 7\n• 21x + 112 = 25x + 80 => 4x = 32 => x = 8.\n• Larger server original RAM = 5x = 5 * 8 = 40 GB.",
+    "display_order": 57
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Alphabet Skip Pattern] Look at the sequence: `B2E, D5H, F8K, H11N, ?`. What comes next?\n\nA) J14Q\nB) I14P\nC) J13Q\nD) K14R",
+    "answer_notes": "Correct Answer: A) J14Q\n\nTriple Pattern:\n• First letters (+2): B(2), D(4), F(6), H(8) -> J(10).\n• Numbers (+3): 2, 5, 8, 11 -> 14.\n• Last letters (+3): E(5), H(8), K(11), N(14) -> Q(17).\nResult = J14Q.",
+    "display_order": 58
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Clock Angle] What is the smaller angle between the hour hand and minute hand of an analog clock at 3:40?\n\nA) 120°\nB) 130°\nC) 140°\nD) 150°",
+    "answer_notes": "Correct Answer: B) 130°\n\nFormula: |30*H - 5.5*M| = |30*3 - 5.5*40| = |90 - 220| = 130 degrees.",
+    "display_order": 59
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Grid Logic] Find the missing number in the 3rd row of the pattern grid:\nRow 1: [4, 7, 23]\nRow 2: [6, 5, 41]\nRow 3: [8, 3, ?]\n\nA) 59\nB) 67\nC) 73\nD) 81",
+    "answer_notes": "Correct Answer: B) 67\n\nRule: (First * First) + Second = Third\n• Row 1: 4^2 + 7 = 16 + 7 = 23\n• Row 2: 6^2 + 5 = 36 + 5 = 41\n• Row 3: 8^2 + 3 = 64 + 3 = 67.",
+    "display_order": 60
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Shortcuts] In Microsoft Excel, what do `Ctrl + ;` (semicolon) and `Ctrl + Shift + ;` (colon) insert respectively into the selected cell?\n\nA) Current Time and Current Date\nB) Current Date and Current Time\nC) New Worksheet and New Row\nD) Formula Sum and Currency Format",
+    "answer_notes": "Correct Answer: B) Current Date and Current Time\n\nShortcut Check: `Ctrl + ;` inserts static current date; `Ctrl + Shift + ;` inserts static current time.",
+    "display_order": 61
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Word Formatting] Which MS Word feature lets you copy all font, color, and paragraph styling from one heading and apply it immediately to another block (`Ctrl + Shift + C` / `Ctrl + Shift + V`)?\n\nA) Mail Merge\nB) Format Painter\nC) Track Changes\nD) Macro Recorder",
+    "answer_notes": "Correct Answer: B) Format Painter\n\nExplanation: Format Painter duplicates formatting rules cleanly across text blocks; `Ctrl+Shift+C` copies style and `Ctrl+Shift+V` pastes style.",
+    "display_order": 62
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS PowerPoint Views] Which PowerPoint view displays miniature thumbnails of every slide in a grid so you can reorder, delete, or adjust slide transitions across the whole deck at once?\n\nA) Slide Master View\nB) Slide Sorter View\nC) Outline View\nD) Presenter View",
+    "answer_notes": "Correct Answer: B) Slide Sorter View\n\nExplanation: Slide Sorter View lays out all slides as reorderable thumbnails with transition timings.",
+    "display_order": 63
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode:\n\n```text\nInteger a = 9, b = 14\nInteger res = (a | b) - (a & b)\nPrint res\n```\nOptions: A) 5, B) 7, C) 8, D) 15",
+    "answer_notes": "Correct Answer: B) 7\n\nBinary Calculation:\n• a = 9  = 1001\n• b = 14 = 1110\n• (a | b) = 1111 = 15\n• (a & b) = 1000 = 8\n• res = 15 - 8 = 7 (which also equals a ^ b = 0111 = 7).",
+    "display_order": 64
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What value does `countSteps(18)` print?\n\n```text\nFunction countSteps(Integer n)\n    Integer steps = 0\n    While (n > 1)\n        If (n mod 2 == 0)\n            n = n / 2\n        Else\n            n = n - 1\n        End If\n        steps = steps + 1\n    End While\n    Return steps\nEnd Function\n```\nOptions: A) 4, B) 5, C) 6, D) 7",
+    "answer_notes": "Correct Answer: B) 5\n\nStep Trace for n = 18:\n1. 18 (even) -> 9  (steps = 1)\n2. 9  (odd)  -> 8  (steps = 2)\n3. 8  (even) -> 4  (steps = 3)\n4. 4  (even) -> 2  (steps = 4)\n5. 2  (even) -> 1  (steps = 5)\nLoop ends because n == 1. Returns 5.",
+    "display_order": 65
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Cloud Architecture] Under Cloud Computing service models, which platform lets developers push application source code directly while the provider automatically manages the OS, web server runtime, and scaling patches?\n\nA) IaaS (Infrastructure as a Service)\nB) PaaS (Platform as a Service)\nC) Bare-Metal Colocation\nD) VPNaaS",
+    "answer_notes": "Correct Answer: B) PaaS (Platform as a Service)\n\nExplanation: PaaS (e.g., Heroku, Google App Engine, Azure App Service) abstracts infrastructure, OS patching, and runtime middleware so developers deploy code directly.",
+    "display_order": 66
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Networking Security] What distinguishes a Stateful Firewall from a basic Stateless Packet Filter?\n\nA) Stateful firewalls operate only at the Physical Layer\nB) Stateful firewalls track active connection state (TCP sessions) to allow legitimate return traffic automatically\nC) Stateless firewalls decrypt all TLS payloads\nD) Stateful firewalls disable NAT routing",
+    "answer_notes": "Correct Answer: B) Stateful firewalls track active connection state (TCP sessions) to allow legitimate return traffic automatically\n\nExplanation: Stateful inspection maintains a session state table of established connections rather than checking every packet in isolation.",
+    "display_order": 67
+  },
+  {
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What is the output of this C-style pointer/array trace?\n\n```text\nInteger arr[] = {10, 20, 30, 40}\nInteger total = 0\nFor (i = 0; i < 4; i++)\n    If (i % 2 == 1)\n        total = total + arr[i] * 2\n    Else\n        total = total + arr[i]\n    End If\nEnd For\nPrint total\n```\nOptions: A) 100, B) 140, C) 160, D) 200",
+    "answer_notes": "Correct Answer: C) 160\n\nIteration Trace:\n• i=0 (even): +10 -> 10\n• i=1 (odd):  +20*2 (+40) -> 50\n• i=2 (even): +30 -> 80\n• i=3 (odd):  +40*2 (+80) -> 160.",
+    "display_order": 68
   },
   {
     "asked_year": 2024,
@@ -149,7 +687,10 @@
     "category": "Coding",
     "question": "Problem: Difference of Sums\n\nWrite a function that accepts two integers `n` and `m`. Calculate and return the difference between two sums:\n• `sum1`: The sum of all integers from 1 to `m` that are NOT divisible by `n`.\n• `sum2`: The sum of all integers from 1 to `m` that ARE divisible by `n`.\nReturn `(sum1 - sum2)`.\n\nExample:\nInput: n = 4, m = 20\nOutput: 90\nExplanation:\n• Numbers divisible by 4 up to 20: 4, 8, 12, 16, 20. sum2 = 4 + 8 + 12 + 16 + 20 = 60.\n• Total sum from 1 to 20 = 20 * 21 / 2 = 210.\n• sum1 = 210 - 60 = 150.\n• sum1 - sum2 = 150 - 60 = 90.",
     "answer_notes": "Mathematical Solution (O(1) Time and O(1) Space via Arithmetic Progressions):\n\n```python\ndef difference_of_sums(n: int, m: int) -> int:\n    total_sum = m * (m + 1) // 2\n    k = m // n  # count of numbers divisible by n\n    sum2 = n * (k * (k + 1) // 2)\n    sum1 = total_sum - sum2\n    return sum1 - sum2\n```\n\n```cpp\nint differenceOfSums(int n, int m) {\n    long long total_sum = 1LL * m * (m + 1) / 2;\n    int k = m / n;\n    long long sum2 = 1LL * n * (1LL * k * (k + 1) / 2);\n    long long sum1 = total_sum - sum2;\n    return (int)(sum1 - sum2);\n}\n```\nComplexity: Closed-form O(1) Time and O(1) Space. (Linear simulation in O(M) time is also accepted during drives).",
-    "display_order": 19
+    "display_order": 69,
+    "problem_slug": "accenture-difference-of-sums",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
     "asked_year": 2024,
@@ -157,71 +698,380 @@
     "category": "Coding",
     "question": "Problem: Rat Count House\n\nYou are given:\n• `r`: Integer representing the number of rats.\n• `unit`: Integer representing the amount of food each rat consumes.\n• `arr`: An array of `n` positive integers representing the food units available in each house from left to right.\n\nReturn the minimum number of houses needed (from left to right) to feed all the rats. \n• If the array is empty, return 0.\n• If total food in all houses is insufficient to feed all rats, return -1.\n\nExample 1:\nInput: r = 7, unit = 2, arr = [2, 8, 3, 5, 7, 4, 1, 2]\nOutput: 4\nExplanation: Total food needed = 7 * 2 = 14.\nHouse 0: 2 (total = 2 < 14)\nHouse 1: 8 (total = 10 < 14)\nHouse 2: 3 (total = 13 < 14)\nHouse 3: 5 (total = 18 >= 14). Total 4 houses required.",
     "answer_notes": "Optimal Solution (Linear Scan in O(N) Time, O(1) Space):\n\n```python\ndef rat_count_house(r: int, unit: int, arr: list[int]) -> int:\n    if not arr:\n        return 0\n    total_needed = r * unit\n    accumulated = 0\n    for idx, food in enumerate(arr):\n        accumulated += food\n        if accumulated >= total_needed:\n            return idx + 1\n    return -1\n```\n\n```cpp\nint ratCountHouse(int r, int unit, const vector<int>& arr) {\n    if (arr.empty()) return 0;\n    int needed = r * unit;\n    int current = 0;\n    for (int i = 0; i < (int)arr.size(); i++) {\n        current += arr[i];\n        if (current >= needed) return i + 1;\n    }\n    return -1;\n}\n```\nComplexity: O(N) Time, O(1) Space.",
-    "display_order": 20
+    "display_order": 70,
+    "problem_slug": "accenture-rat-count-house",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
     "asked_year": 2024,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "What is the return value of `solve(6)` in the following recursive pseudocode?\n\n```text\nInteger solve(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    If (n mod 2 == 0)\n        Return n + solve(n / 2)\n    Else\n        Return solve(n - 1)\n    End If\nEnd Function\n```\nOptions: A) 7, B) 9, C) 11, D) 15",
-    "answer_notes": "Correct Answer: B) 9\n\nStep-by-step Trace:\n1. Call `solve(6)`:\n   • 6 > 1 and 6 mod 2 == 0.\n   • Returns `6 + solve(3)`.\n2. Call `solve(3)`:\n   • 3 > 1 and 3 mod 2 != 0.\n   • Returns `solve(3 - 1)` = `solve(2)`.\n3. Call `solve(2)`:\n   • 2 > 1 and 2 mod 2 == 0.\n   • Returns `2 + solve(1)`.\n4. Call `solve(1)`:\n   • Base condition `1 <= 1` is True.\n   • Returns `1`.\n5. Unwinding Stack:\n   • `solve(2) = 2 + 1 = 3`.\n   • `solve(3) = solve(2) = 3`.\n   • `solve(6) = 6 + solve(3) = 6 + 3 = 9`.",
-    "display_order": 21
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Reading Section] Read aloud clearly: \"Effective client collaboration in global IT delivery relies heavily on transparent status reporting, active listening, and unambiguous documentation across cross-functional scrum teams.\"",
+    "answer_notes": "Key Guidance:\n• Enunciate consonants cleanly, especially in consonant clusters ('client', 'transparent', 'cross-functional').\n• Maintain a confident, conversational volume without shouting.\n• Keep your head steady and microphone positioned approximately two finger-widths away from the side of your mouth to prevent breath plosives.",
+    "display_order": 71,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
     "asked_year": 2024,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "In relational database transactions, which anomaly occurs when a transaction re-executes a query seeking a range of rows and finds additional rows that were inserted and committed by another transaction, and which isolation level prevents it?\n\nA) Dirty Read; prevented by Read Committed\nB) Non-Repeatable Read; prevented by Read Uncommitted\nC) Phantom Read; prevented by Serializable\nD) Lost Update; prevented by Read Committed",
-    "answer_notes": "Correct Answer: C) Phantom Read; prevented by Serializable\n\nExplanation:\n• Dirty Read: Reading uncommitted data from another concurrent transaction (prevented by Read Committed).\n• Non-Repeatable Read: A transaction re-reads the same row and finds modified values committed by another transaction (prevented by Repeatable Read).\n• Phantom Read: A transaction re-runs a search criteria query (`SELECT ... WHERE salary > 50000`) and finds brand new rows that another transaction committed in the interim. The only ANSI SQL isolation level that guarantees prevention of phantom reads is SERIALIZABLE (using range locks or snapshot serializability).",
-    "display_order": 22
-  },
-  {
-    "asked_year": 2023,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Reading Section] Read aloud clearly: \"Security compliance standards require continuous encryption of data at rest and data in transit across enterprise hybrid-cloud deployments.\"",
-    "answer_notes": "Key Guidance:\n• Pay attention to the pronunciation of 'compliance' (/kəmˈplaɪ.əns/) and 'hybrid' (/ˈhaɪ.brɪd/).\n• Maintain smooth airflow; avoid jerky pauses between words.\n• Do not add extraneous words like 'the' or omit 'at'.",
-    "display_order": 23
+    "question": "[Listening & Repeating] Listen and repeat immediately: \"The security audit identified two critical vulnerabilities in the user authentication workflow.\"",
+    "answer_notes": "Key Guidance:\n• Retain the exact phrase: \"The security audit identified two critical vulnerabilities in the user authentication workflow.\"\n• Clear pronunciation on 'authentication' (/ɔːˌθen.tɪˈkeɪ.ʃən/) and 'vulnerabilities'.\n• Do not pause after 'identified' or 'in'.",
+    "display_order": 72,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
-    "asked_year": 2023,
+    "asked_year": 2024,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Listening & Repeating] Listen and repeat immediately: \"Please ensure that all unit tests pass before submitting the pull request.\"",
-    "answer_notes": "Key Guidance:\n• Accurately repeat: \"Please ensure that all unit tests pass before submitting the pull request.\"\n• Natural inflection on 'pull request'.\n• Zero hesitation before speaking.",
-    "display_order": 24
+    "question": "[Sentence Builds / Jumbled Phrases] Form the correct sentence from these spoken parts: \"to reduce server response latency / cached frequently accessed queries / the backend service\"",
+    "answer_notes": "Correct Output: \"The backend service cached frequently accessed queries to reduce server response latency.\"\nStructure: Subject ('The backend service') + Verb ('cached') + Object ('frequently accessed queries') + Inifinitive purpose clause ('to reduce server response latency'). Speak steadily and fluidly.",
+    "display_order": 73,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
-    "asked_year": 2023,
+    "asked_year": 2024,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Short Answer Question] Answer directly in one or two words: \"If you want to view a web page on the internet, would you open a web browser or a spreadsheet program?\"",
-    "answer_notes": "Correct Spoken Answer: \"A web browser\" (or \"Web browser\").\nTip: Respond crisply and immediately. Automated voice engines prioritize immediate, confident acoustic recognition over elaboration.",
-    "display_order": 25
+    "question": "[Story Retelling] Listen to the passage and retell the key events in your own words in 30 seconds:\n\n\"Pooja was tasked with optimizing the checkout loading time for an e-commerce platform ahead of a major holiday sale. She discovered that uncompressed hero images on the landing page accounted for sixty percent of network payload. Working with the design team, Pooja converted the asset library to WebP format and configured an automated Content Delivery Network cache rule. Consequently, page load times dropped by seventy percent, leading to a record day of sales without any server timeouts.\"",
+    "answer_notes": "Expected Retell Points (Summary to deliver in 30 seconds):\n1. Character & Goal: Pooja needed to optimize e-commerce checkout speed for a holiday sale.\n2. Root Cause: High-resolution, uncompressed images were taking 60% of the payload.\n3. Action: Converted image formats to WebP and enabled automated CDN caching.\n4. Result: Load times improved by 70% and the company had record sales without server crashes.",
+    "display_order": 74,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
-    "asked_year": 2023,
+    "asked_year": 2024,
     "round_name": "Communication Assessment",
     "category": "Behavioral",
-    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on: \"Describe a leader or role model who has influenced your personal or professional philosophy.\"",
-    "answer_notes": "Model Response Structure:\n1. Introduction (10s): \"A leader who deeply influences my professional outlook is Satya Nadella, due to his emphasis on empathy and transforming organizational culture from a 'know-it-all' to a 'learn-it-all' mindset.\"\n2. Specific Trait (25s): \"When Nadella took over Microsoft, he pivoted the company from defensive platform competition toward cloud collaboration, open-source adoption, and mutual trust. In my academic projects, I adopted this 'learn-it-all' approach by treating failed builds as learning signals rather than personal deficits.\"\n3. Impact (15s): \"This philosophy reinforces that continuous curiosity, humility, and collaborative empathy matter just as much as raw technical prowess in modern engineering.\"",
-    "display_order": 26
+    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on: \"Is a hybrid workplace model more beneficial than purely in-office or purely remote setups for young IT graduates?\"",
+    "answer_notes": "Model Response Structure:\n1. Hook: \"A hybrid working model offers the ideal synthesis of in-person mentorship and remote focused productivity for fresh engineering graduates.\"\n2. In-Office Value: \"Being on-site two to three days a week accelerates organic learning through informal technical huddles, cultural immersion, and direct pairing with senior architects.\"\n3. Remote Value: \"Meanwhile, remote days eliminate long commutes, giving engineers uninterrupted blocks of time for deep coding, automated testing, and self-directed upskilling.\"\n4. Conclusion: \"For an organization with global reach like Accenture, hybrid work builds both interpersonal rapport and flexible autonomy.\"",
+    "display_order": 75,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
-    "asked_year": 2023,
-    "round_name": "Soft Skills & HR Round",
+    "asked_year": 2024,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Short Answer Question] Answer directly in one or two spoken words within 2 seconds: \"To measure the temperature of a datacenter server rack, would an engineer check a thermometer or a barometer?\"",
+    "answer_notes": "Correct Spoken Answer: \"A thermometer\" (or \"Thermometer\").\nTip: Barometers measure atmospheric pressure; thermometers measure temperature. Answer concisely with zero hesitation.",
+    "display_order": 76
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
     "category": "Behavioral",
-    "question": "Tell me about a time you had to learn a completely new programming language, framework, or technology stack in a very short timeframe. How did you structure your learning?",
-    "answer_notes": "STAR Framework Model Answer:\n• Situation: In my 5th semester web hackathon, our problem statement required integrating an interactive data dashboard using React and Tailwind CSS, tools our syllabus had not yet covered.\n• Task: I had 36 hours to learn React state management basics, build four responsive chart components, and integrate them with our teammate's Flask API.\n• Action: I avoided getting trapped in 10-hour tutorial videos. Instead, I spent 2 hours reading the official React documentation on components and props. I built a minimal counter app locally to verify useState and useEffect hooks, then referenced component libraries for responsive layout patterns. When an asynchronous rendering bug arose, I isolated the API response shape in Postman.\n• Result: We delivered a functional dashboard on schedule and won the runner-up prize for best UI. The experience proved that goal-driven, hands-on experimentation accelerates practical learning far faster than passive reading.",
-    "display_order": 27
+    "question": "Tell me about a time when you received harsh or critical feedback on a technical project. How did you react and what changes did you make?",
+    "answer_notes": "STAR Framework Model Answer:\n• Situation: During our 6th-semester database lab evaluation, our professor criticized my normalized schema design for a hospital booking system, noting that complex five-table joins would cause high latency during concurrent appointments.\n• Task: I had to accept the critique professionally, redesign the schema to optimize query read performance, and re-present within 48 hours.\n• Action: Instead of being defensive, I thanked the professor for the feedback and asked for clarification on expected query load patterns. I researched denormalization strategies for read-heavy tables, implemented read replicas, and added composite indexes on appointment timestamps and doctor IDs. I also ran Apache JMeter load tests to benchmark latency before and after.\n• Result: Query response times dropped by 65% under concurrent load simulations. Our professor awarded our revised project the highest viva grade in the batch, teaching me to view critical reviews as design optimization opportunities.",
+    "display_order": 77,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
   },
   {
-    "asked_year": 2023,
-    "round_name": "Soft Skills & HR Round",
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
     "category": "HR",
-    "question": "Where do you envision yourself five years from now in your software engineering career?",
-    "answer_notes": "Strategic Alignment Blueprint:\n• Technical Progression: \"In five years, I envision myself having evolved from a dependable associate engineer into a Senior Software Engineer / Lead Technical Specialist at Accenture, with deep expertise in cloud architectures and scalable system design.\"\n• Value Creation: \"I want to be the engineer that project managers and clients rely on to architect high-impact solutions, navigate complex production deployments, and optimize distributed services.\"\n• Mentorship & Leadership: \"Additionally, I want to actively mentor campus freshers joining Accenture, guiding them through the exact same transition from college concepts to enterprise excellence that I am beginning today.\"",
-    "display_order": 28
+    "question": "Accenture serves clients globally across varied time zones and project requirements. Are you comfortable with flexible working hours or relocating to any Accenture delivery center across India?",
+    "answer_notes": "Ideal Answer Blueprint:\n• Decisive Affirmation: \"Yes, I am fully open and enthusiastic about relocating to any of Accenture's major technology centers—such as Bengaluru, Hyderabad, Pune, Gurugram, or Chennai—as well as working across flexible shifts.\"\n• Professional Justification: \"At this initial stage of my career, my primary focus is gaining maximum exposure to enterprise-scale systems, collaborating with global teams, and learning industry best practices. I understand that global delivery models require flexibility during sprint releases and client handover windows, and I view relocation as a valuable personal and professional growth opportunity.\"",
+    "display_order": 78,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[OOPs Design] Differentiate between an Abstract Class and an Interface, and explain why Java prohibits multiple inheritance of classes.",
+    "answer_notes": "Structured Technical Model Answer:\n1. Abstract Class vs Interface:\n   • Purpose: Abstract class models a tight \"is-a\" base blueprint with shared state (instance variables, constructors, protected helpers + abstract methods). Interface defines a pure capability contract (\"can-do\", such as `Serializable` or `Retryable`) that unrelated classes can implement.\n   • Inheritance Rules: A class can extend at most ONE abstract class, whereas it can implement MULTIPLE interfaces.\n2. Why Java Disallows Multiple Class Inheritance:\n   • Avoids the \"Diamond Problem\" ambiguity: if Class D inherits from both Class B and Class C (which both override method `run()` from Class A), the compiler cannot unambiguously decide which state/method version D inherits.\n   • Interfaces resolve this cleanly because they carry no conflicting mutable instance state, and Java forces explicit disambiguation if two interfaces define colliding default methods.",
+    "display_order": 79,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DBMS Design] Contrast Primary Key, Unique Key, and Foreign Key constraints, and explain 1NF, 2NF, and 3NF normalization with an example anomaly they eliminate.",
+    "answer_notes": "Key Constraints & Normalization Guide:\n1. Keys:\n   • Primary Key: Uniquely identifies every row, allows ZERO NULL values, max ONE per table (often backs a clustered index).\n   • Unique Key: Enforces column uniqueness, allows NULLs (one NULL in SQL Server; multiple NULLs in Postgres/MySQL standard), multiple Unique Keys allowed per table.\n   • Foreign Key: Enforces referential integrity by linking a column to a Primary/Unique Key in a parent table (preventing orphan records).\n2. Normal Forms (reducing update/insert/delete anomalies):\n   • 1NF: Every cell holds atomic values (no comma-separated lists like multiple phone numbers in one field).\n   • 2NF: Must be in 1NF + no partial dependency (every non-key column depends on the ENTIRE composite key, not just part of it).\n   • 3NF: Must be in 2NF + no transitive dependency (non-key columns must depend only on the key, e.g., move `dept_name` out of `Employee` if it depends on `dept_id`).",
+    "display_order": 80,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Computer Networks] Walk through end-to-end what happens when a user types `https://portal.accenture.com` into a browser and hits Enter.",
+    "answer_notes": "End-to-End Web Request Lifecycle:\n1. DNS Resolution: Browser checks local cache -> OS hosts/DNS cache -> ISP recursive resolver -> Root/TLD/Authoritative nameservers to translate `portal.accenture.com` into an IPv4/IPv6 address.\n2. TCP 3-Way Handshake: Browser opens a socket to port 443 via SYN -> SYN-ACK -> ACK.\n3. TLS Handshake: ClientHello/ServerHello negotiate cipher suites, verify the server's X.509 SSL certificate chain (CA signature), and derive symmetric AES session keys using ECDHE.\n4. HTTP Request & Response: Browser sends encrypted `GET / HTTP/2` headers; server/CDN processes request and streams HTML + status code (200 OK).\n5. Rendering: Browser parses HTML -> builds DOM + CSSOM -> Render Tree -> executes JavaScript and paints pixels on screen.",
+    "display_order": 81,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Behavioral",
+    "question": "[Behavioral · Ownership] Tell me about a technical mistake or failed deployment you made during a project or hackathon. How did you own it, recover quickly, and prevent recurrence?",
+    "answer_notes": "STAR Framework Model Answer:\n• Situation: Two hours before our final hackathon demo, I pushed an environment config change that accidentally pointed our staging build to an unseeded local database URL, causing login endpoints to return 500 errors.\n• Task: Restore live functionality immediately, communicate transparently with teammates, and prevent any repeat during judging.\n• Action: I immediately flagged the regression in our group channel instead of hiding it, inspected server logs to pinpoint the missing DB connection string, reverted the faulty env commit, and added a startup health-check script plus `.env.example` validation in CI.\n• Result: The deployment recovered within 15 minutes, we completed a flawless live demo, and my team adopted pre-merge staging checks on all future builds.",
+    "display_order": 82,
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What is the final value of `arr[0] + arr[3]` after running the following pseudocode on `arr = [2, 4, 6, 8]` with `n = 4`?\n\n```text\nInteger processArray(Integer arr[], Integer n)\n    Integer left = 0, right = n - 1\n    While (left < right)\n        arr[left] = arr[left] + arr[right]\n        left = left + 1\n        right = right - 1\n    End While\n    Return arr[0] + arr[n - 1]\nEnd Function\n```\nOptions: A) 10, B) 14, C) 18, D) 20",
+    "answer_notes": "Correct Answer: C) 18\n\nExecution Step-by-Step:\nInitial: arr = [2, 4, 6, 8], n = 4.\n• Iteration 1: left = 0, right = 3 (0 < 3 is True).\n  arr[0] = arr[0] + arr[3] = 2 + 8 = 10.\n  left becomes 1, right becomes 2.\n  arr state: [10, 4, 6, 8].\n• Iteration 2: left = 1, right = 2 (1 < 2 is True).\n  arr[1] = arr[1] + arr[2] = 4 + 6 = 10.\n  left becomes 2, right becomes 1.\n  arr state: [10, 10, 6, 8].\n• Iteration 3: left = 2, right = 1 (2 < 1 is False). Loop ends.\n• Return value: arr[0] + arr[3] = 10 + 8 = 18.",
+    "display_order": 83,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Why does the Transport Layer Security (TLS/HTTPS) handshake utilize asymmetric public-key cryptography initially, but switches to symmetric session key cryptography for encrypting the actual application data transfer?\n\nA) Asymmetric cryptography is mathematically faster but lacks security.\nB) Symmetric cryptography allows secure key negotiation without any pre-shared secret.\nC) Asymmetric cryptography enables secure identity verification and key exchange, while symmetric cryptography provides computationally efficient, high-throughput data encryption.\nD) Web browsers do not support symmetric encryption algorithms.",
+    "answer_notes": "Correct Answer: C) Asymmetric cryptography enables secure identity verification and key exchange, while symmetric cryptography provides computationally efficient, high-throughput data encryption.\n\nExplanation:\n• Asymmetric algorithms (like RSA or ECDHE) use public-private key pairs, allowing two unknown parties to negotiate a secret over an untrusted channel. However, asymmetric cryptography is computationally demanding and slow for bulk data.\n• Symmetric algorithms (like AES-GCM or ChaCha20) require both parties to share the same key, but they are hundreds of times faster and supported by CPU hardware acceleration (AES-NI).\n• TLS hybrid cryptography uses asymmetric cryptography once during the handshake to authenticate the server certificate and securely exchange a random symmetric 'session key', and then encrypts all subsequent HTTP payload using symmetric encryption.",
+    "display_order": 84,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Voice Conversion] Convert the following active-voice sentence into passive voice:\n\n\"The DevOps engineer automated the nightly regression test suite before the client release.\"\n\nA) The nightly regression test suite was automated by the DevOps engineer before the client release.\nB) The nightly regression test suite has automated the DevOps engineer before the client release.\nC) The nightly regression test suite were automated by the DevOps engineer before the client release.\nD) The nightly regression test suite is being automated before the client release.",
+    "answer_notes": "Correct Answer: A) The nightly regression test suite was automated by the DevOps engineer before the client release.\n\nExplanation:\n• Original tense: Simple Past Active (\"automated\").\n• Passive form with singular subject (\"the nightly regression test suite\"): \"was + past participle\" (\"was automated\").\n• Option C incorrectly uses plural \"were\", Option B flips meaning, and Option D changes tense to present continuous.",
+    "display_order": 85,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Coding-Decoding] In a certain cipher, the word CLOUD is encoded as ENQWF. Following the exact same pattern, how is AGILE encoded?\n\nA) CIJMF\nB) CIKNG\nC) BHLNF\nD) DJLOH",
+    "answer_notes": "Correct Answer: B) CIKNG\n\nCipher Analysis (Shift +2 forward for every alphabet position):\n• C (+2) -> E\n• L (+2) -> N\n• O (+2) -> Q\n• U (+2) -> W\n• D (+2) -> F\nApplying +2 to AGILE:\n• A (+2) -> C, G (+2) -> I, I (+2) -> K, L (+2) -> N, E (+2) -> G => CIKNG.",
+    "display_order": 86,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Formulas] What does the Excel formula `=VLOOKUP(104, A2:D20, 3, FALSE)` perform?\n\nA) Searches row 104 for an approximate match in column 3\nB) Searches column A (rows 2 to 20) for an exact match of 104 and returns the value from column C (3rd column of range)\nC) Sums cells equal to 104 across 3 worksheets\nD) Sorts range A2:D20 in descending order using column 3",
+    "answer_notes": "Correct Answer: B) Searches column A (rows 2 to 20) for an exact match of 104 and returns the value from column C (3rd column of range)\n\nSyntax Breakdown:\n• lookup_value = 104\n• table_array = A2:D20 (lookup always searches the leftmost column A)\n• col_index_num = 3 (returns value from 3rd column in A..D, which is C)\n• range_lookup = FALSE (enforces exact match instead of sorted approximate match).",
+    "display_order": 87,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Prepositions] Select the correct preposition:\n\n\"The senior architect is deeply proficient ______ designing fault-tolerant microservices on Kubernetes.\"\n\nA) on\nB) at\nC) in\nD) with",
+    "answer_notes": "Correct Answer: C) in\n\nUsage Rule: Standard collocation is \"proficient in [a skill/domain]\".",
+    "display_order": 88
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Sentence Completion] Fill in the blank with the most fitting word:\n\n\"Because the legacy database lacked proper indexing, report queries suffered from severe ______ during peak morning traffic.\"\n\nA) latency\nB) brevity\nC) velocity\nD) clarity",
+    "answer_notes": "Correct Answer: A) latency\n\nExplanation: Missing indexes cause slow query execution (\"severe latency\" / delay).",
+    "display_order": 89
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Error Spotting] Spot the segment with the grammatical mistake:\n\n\"The project lead together with her backend teammates were commended for zero-downtime deployment.\"\n\nA) The project lead\nB) together with her backend teammates\nC) were commended for\nD) zero-downtime deployment",
+    "answer_notes": "Correct Answer: C) were commended for\n\nRule: When \"together with / along with / as well as\" joins nouns, the verb agrees with the FIRST subject (\"The project lead\" = singular -> \"was commended for\").",
+    "display_order": 90
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · One-Word Substitution] Choose a single word for: \"Capable of working cleanly across many different platforms without modification.\"\n\nA) obsolete\nB) portable\nC) volatile\nD) brittle",
+    "answer_notes": "Correct Answer: B) portable\n\nExplanation: Software portability refers to running across multiple OS/hardware environments seamlessly.",
+    "display_order": 91
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Syllogism] Statements:\n1. Some cloud servers are containers.\n2. All containers are isolated.\n\nConclusions:\nI. Some cloud servers are isolated.\nII. All isolated systems are cloud servers.\n\nA) Only Conclusion I follows\nB) Only Conclusion II follows\nC) Both I and II follow\nD) Neither I nor II follows",
+    "answer_notes": "Correct Answer: A) Only Conclusion I follows\n\nProof: Since the Cloud Servers set overlaps Containers, and all Containers lie inside Isolated, that overlapping region guarantees Some Cloud Servers are Isolated (I). II is not guaranteed.",
+    "display_order": 92
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Number Series] Find the missing number:\n\n2, 6, 12, 20, 30, 42, ?\n\nA) 54\nB) 56\nC) 58\nD) 60",
+    "answer_notes": "Correct Answer: B) 56\n\nPattern: Consecutive products n*(n+1): 1*2, 2*3, 3*4, 4*5, 5*6, 6*7 -> 7*8 = 56 (differences +4, +6, +8, +10, +12, +14).",
+    "display_order": 93
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Blood Relations] A is the mother of B. B is the sister of C. D is the father of C. How is D related to A?\n\nA) Brother\nB) Father\nC) Husband\nD) Cousin",
+    "answer_notes": "Correct Answer: C) Husband\n\nDeduction: A (mother) and D (father) share children B and C -> D is A's husband.",
+    "display_order": 94
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Time & Work] Pipe A fills a tank in 10 hours and Pipe B fills it in 15 hours. If both pipes open together, in how many hours is the tank full?\n\nA) 5 hours\nB) 6 hours\nC) 7.5 hours\nD) 8 hours",
+    "answer_notes": "Correct Answer: B) 6 hours\n\nRate Calculation: Combined rate = 1/10 + 1/15 = (3 + 2)/30 = 5/30 = 1/6 tank per hour -> 6 hours.",
+    "display_order": 95
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Probability] Two fair six-sided dice are rolled simultaneously. What is the probability that the sum of both faces is strictly equal to 9?\n\nA) 1/12\nB) 1/9\nC) 1/6\nD) 5/36",
+    "answer_notes": "Correct Answer: B) 1/9\n\nFavorable Pairs: (3,6), (4,5), (5,4), (6,3) = 4 outcomes out of 36 total -> 4/36 = 1/9.",
+    "display_order": 96
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Mirror/Clock] When viewed in a flat wall mirror, a clock shows 8:20. What is the actual time?\n\nA) 3:40\nB) 4:40\nC) 3:20\nD) 2:40",
+    "answer_notes": "Correct Answer: A) 3:40\n\nMirror Clock Formula: Subtract from 11:60 -> 11:60 - 8:20 = 3:40.",
+    "display_order": 97
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Letter Matrix] Find the missing letter:\n[A, D, G]\n[J, M, P]\n[S, V, ?]\n\nA) X\nB) Y\nC) Z\nD) W",
+    "answer_notes": "Correct Answer: B) Y\n\nAlphabet Step (+3 across every cell): S(19)+3 = V(22); V(22)+3 = Y(25).",
+    "display_order": 98
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Odd Word] Choose the option that does NOT share the structural category of the others:\n\nA) TCP\nB) HTTP\nC) DNS\nD) SSD",
+    "answer_notes": "Correct Answer: D) SSD\n\nReasoning: TCP, HTTP, and DNS are network communication protocols, whereas SSD is physical storage hardware.",
+    "display_order": 99
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Coding-Decoding] If `DATA` = 26 (`4+1+20+1`) and `CODE` = 27 (`3+15+4+5`), what is the sum code for `JAVA`?\n\nA) 32\nB) 34\nC) 35\nD) 42",
+    "answer_notes": "Correct Answer: B) 34\n\nPosition Sum: J(10) + A(1) + V(22) + A(1) = 34.",
+    "display_order": 100
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel] Which Excel function counts ONLY the cells in range `B2:B50` whose numeric score exceeds 75?\n\nA) =COUNT(B2:B50, \">75\")\nB) =COUNTIF(B2:B50, \">75\")\nC) =SUMIF(B2:B50, \">75\")\nD) =COUNTA(B2:B50, 75)",
+    "answer_notes": "Correct Answer: B) =COUNTIF(B2:B50, \">75\")\n\nExplanation: `COUNTIF(range, criteria)` counts cells matching the conditional expression `\">75\"`.",
+    "display_order": 101
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Office Extensions] Which default file extension represents a macro-enabled Microsoft Excel workbook?\n\nA) .xlsx\nB) .xlsm\nC) .csv\nD) .xlsb",
+    "answer_notes": "Correct Answer: B) .xlsm\n\nFile Types: `.xlsx` is standard XML workbook (macros stripped); `.xlsm` retains VBA macros.",
+    "display_order": 102
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · Outlook / Productivity] In Microsoft Outlook / Windows productivity shortcuts, what does `Ctrl + Shift + K` or `F9` in Word field codes vs `Ctrl + K` across Office apps perform (`Ctrl + K`)?\n\nA) Inserts a hyperlink on selected text or object\nB) Kills active background threads\nC) Locks sheet cells with a password\nD) Clears conditional formatting",
+    "answer_notes": "Correct Answer: A) Inserts a hyperlink on selected text or object\n\nExplanation: Across MS Word, Excel, PowerPoint, and Outlook, `Ctrl + K` opens the Insert Hyperlink dialog.",
+    "display_order": 103
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will be the output of the following Accenture loop & bitwise pseudocode?\n\n```text\nInteger p = 3, q = 4, r = 5\nIf ((p & q) < (q ^ r))\n    p = p + q\nEnd If\nPrint p + r\n```\nOptions: A) 8, B) 10, C) 12, D) 14",
+    "answer_notes": "Correct Answer: C) 12\n\nBitwise Check:\n• p & q = 3 & 4 = 011 & 100 = 0.\n• q ^ r = 4 ^ 5 = 100 ^ 101 = 1.\n• Is 0 < 1? True! So p = 3 + 4 = 7.\n• Print p + r = 7 + 5 = 12.",
+    "display_order": 104
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Trace the output of the following pseudocode:\n\n```text\nInteger a = 2, sum = 0\nFor (i = 1; i <= 4; i++)\n    sum = sum + (a ^ i)\nEnd For\nPrint sum\n```\nOptions: A) 8, B) 10, C) 12, D) 14",
+    "answer_notes": "Correct Answer: B) 10\n\nTrace (a = 2 = 010 binary):\n• i=1: 2 ^ 1 = 3 -> sum = 3\n• i=2: 2 ^ 2 = 0 -> sum = 3\n• i=3: 2 ^ 3 = 1 -> sum = 4\n• i=4: 2 ^ 4 = 6 -> sum = 10.",
+    "display_order": 105
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Operating Systems] Which CPU scheduling algorithm guarantees no process waits indefinitely once allocated a fixed time quantum `q`, making it ideal for interactive time-sharing systems?\n\nA) First-Come, First-Served (FCFS)\nB) Non-Preemptive Shortest Job First (SJF)\nC) Round Robin (RR)\nD) Strict Static Priority without aging",
+    "answer_notes": "Correct Answer: C) Round Robin (RR)\n\nExplanation: Round Robin rotates every ready process for at most one time quantum `q` per turn, ensuring bounded response times and preventing starvation.",
+    "display_order": 106
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[DBMS & ACID] In database ACID properties, what does Isolation guarantee?\n\nA) Committed data survives power outages via disk logs\nB) Concurrent transactions execute without exposing intermediate uncommitted states to each other\nC) Either all steps of a transaction succeed or none take effect\nD) Foreign key constraints remain valid",
+    "answer_notes": "Correct Answer: B) Concurrent transactions execute without exposing intermediate uncommitted states to each other\n\nExplanation: Isolation shields concurrent transactions from interference; Atomicity = all-or-nothing; Durability = crash survival.",
+    "display_order": 107
   },
   {
     "asked_year": 2023,
@@ -229,7 +1079,10 @@
     "category": "Coding",
     "question": "Problem: Product of Smallest Pair\n\nGiven an integer array `arr` of size `n` and an integer `sum`. Write an algorithm to find the two smallest elements in `arr`. If the sum of these two smallest elements is strictly less than `sum`, return their product. Otherwise, return 0.\n\nNote:\n• If `n < 2`, return -1.\n• Array elements are positive integers.\n\nExample:\nInput: sum = 9, arr = [5, 2, 4, 3, 9, 7, 1]\nOutput: 2\nExplanation: The two smallest elements in the array are 1 and 2. Their sum = 1 + 2 = 3. Since 3 < 9, return their product: 1 * 2 = 2.",
     "answer_notes": "Optimal Solution (Single Pass Tracking Two Minima in O(N) Time, O(1) Space):\n\n```python\ndef product_smallest_pair(sum_val: int, arr: list[int]) -> int:\n    if len(arr) < 2:\n        return -1\n    first_min = float('inf')\n    second_min = float('inf')\n    for x in arr:\n        if x < first_min:\n            second_min = first_min\n            first_min = x\n        elif x < second_min:\n            second_min = x\n    if first_min + second_min < sum_val:\n        return first_min * second_min\n    return 0\n```\n\n```cpp\nint productSmallestPair(int sumVal, const vector<int>& arr) {\n    if (arr.size() < 2) return -1;\n    int firstMin = INT_MAX, secondMin = INT_MAX;\n    for (int x : arr) {\n        if (x < firstMin) {\n            secondMin = firstMin;\n            firstMin = x;\n        } else if (x < secondMin) {\n            secondMin = x;\n        }\n    }\n    if (firstMin + secondMin < sumVal) return firstMin * secondMin;\n    return 0;\n}\n```\nComplexity: O(N) Time, O(1) Space.",
-    "display_order": 29
+    "display_order": 108,
+    "problem_slug": "accenture-product-of-smallest-pair",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
   },
   {
     "asked_year": 2023,
@@ -237,47 +1090,380 @@
     "category": "Coding",
     "question": "Problem: Password Validator\n\nAccenture system credentials require password validation according to these strict rules:\n1. Length must be at least 4 characters.\n2. Must contain at least one numeric digit (0-9).\n3. Must contain at least one uppercase letter (A-Z).\n4. Must NOT contain any whitespace (' ') or slash ('/').\n5. The starting character (index 0) must NOT be a numeric digit.\n\nWrite a function that returns 1 if the password string is valid, and 0 otherwise.\n\nExample 1:\nInput: str = \"aA1_67\"\nOutput: 1\n\nExample 2:\nInput: str = \"a987 abC012\"\nOutput: 0 (contains whitespace)\n\nExample 3:\nInput: str = \"1aA_67\"\nOutput: 0 (starts with digit)",
     "answer_notes": "Optimal Solution (Single Pass Boolean Checks in O(N) Time, O(1) Space):\n\n```python\ndef check_password(s: str) -> int:\n    if not s or len(s) < 4:\n        return 0\n    if s[0].isdigit():\n        return 0\n    has_digit = False\n    has_upper = False\n    for ch in s:\n        if ch == ' ' or ch == '/':\n            return 0\n        if ch.isdigit():\n            has_digit = True\n        elif ch.isupper():\n            has_upper = True\n    return 1 if (has_digit and has_upper) else 0\n```\n\n```cpp\nint checkPassword(const string& str) {\n    if (str.length() < 4 || isdigit(str[0])) return 0;\n    bool hasDigit = false, hasCap = false;\n    for (char c : str) {\n        if (c == ' ' || c == '/') return 0;\n        if (isdigit(c)) hasDigit = true;\n        else if (isupper(c)) hasCap = true;\n    }\n    return (hasDigit && hasCap) ? 1 : 0;\n}\n```\nComplexity: O(N) Time, O(1) Space.",
-    "display_order": 30
+    "display_order": 109,
+    "problem_slug": "accenture-password-validator",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
   },
   {
     "asked_year": 2023,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "What is the final value of `arr[0] + arr[3]` after running the following pseudocode on `arr = [2, 4, 6, 8]` with `n = 4`?\n\n```text\nInteger processArray(Integer arr[], Integer n)\n    Integer left = 0, right = n - 1\n    While (left < right)\n        arr[left] = arr[left] + arr[right]\n        left = left + 1\n        right = right - 1\n    End While\n    Return arr[0] + arr[n - 1]\nEnd Function\n```\nOptions: A) 10, B) 14, C) 18, D) 20",
-    "answer_notes": "Correct Answer: C) 18\n\nExecution Step-by-Step:\nInitial: arr = [2, 4, 6, 8], n = 4.\n• Iteration 1: left = 0, right = 3 (0 < 3 is True).\n  arr[0] = arr[0] + arr[3] = 2 + 8 = 10.\n  left becomes 1, right becomes 2.\n  arr state: [10, 4, 6, 8].\n• Iteration 2: left = 1, right = 2 (1 < 2 is True).\n  arr[1] = arr[1] + arr[2] = 4 + 6 = 10.\n  left becomes 2, right becomes 1.\n  arr state: [10, 10, 6, 8].\n• Iteration 3: left = 2, right = 1 (2 < 1 is False). Loop ends.\n• Return value: arr[0] + arr[3] = 10 + 8 = 18.",
-    "display_order": 31
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Reading Section] Read aloud clearly: \"Security compliance standards require continuous encryption of data at rest and data in transit across enterprise hybrid-cloud deployments.\"",
+    "answer_notes": "Key Guidance:\n• Pay attention to the pronunciation of 'compliance' (/kəmˈplaɪ.əns/) and 'hybrid' (/ˈhaɪ.brɪd/).\n• Maintain smooth airflow; avoid jerky pauses between words.\n• Do not add extraneous words like 'the' or omit 'at'.",
+    "display_order": 110,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
   },
   {
     "asked_year": 2023,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "Why does the Transport Layer Security (TLS/HTTPS) handshake utilize asymmetric public-key cryptography initially, but switches to symmetric session key cryptography for encrypting the actual application data transfer?\n\nA) Asymmetric cryptography is mathematically faster but lacks security.\nB) Symmetric cryptography allows secure key negotiation without any pre-shared secret.\nC) Asymmetric cryptography enables secure identity verification and key exchange, while symmetric cryptography provides computationally efficient, high-throughput data encryption.\nD) Web browsers do not support symmetric encryption algorithms.",
-    "answer_notes": "Correct Answer: C) Asymmetric cryptography enables secure identity verification and key exchange, while symmetric cryptography provides computationally efficient, high-throughput data encryption.\n\nExplanation:\n• Asymmetric algorithms (like RSA or ECDHE) use public-private key pairs, allowing two unknown parties to negotiate a secret over an untrusted channel. However, asymmetric cryptography is computationally demanding and slow for bulk data.\n• Symmetric algorithms (like AES-GCM or ChaCha20) require both parties to share the same key, but they are hundreds of times faster and supported by CPU hardware acceleration (AES-NI).\n• TLS hybrid cryptography uses asymmetric cryptography once during the handshake to authenticate the server certificate and securely exchange a random symmetric 'session key', and then encrypts all subsequent HTTP payload using symmetric encryption.",
-    "display_order": 32
-  },
-  {
-    "asked_year": 2022,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Reading Section] Read aloud clearly: \"Digital transformation initiatives allow legacy organizations to migrate data workloads to resilient, cost-effective cloud platforms without service disruption.\"",
-    "answer_notes": "Key Guidance:\n• Pronounce 'initiatives' (/ɪˈnɪʃ.ə.tɪvz/) and 'resilient' (/rɪˈzɪl.jənt/) distinctly.\n• Keep breathing regular; pause after 'initiatives' and 'platforms'.",
-    "display_order": 33
+    "question": "[Listening & Repeating] Listen and repeat immediately: \"Please ensure that all unit tests pass before submitting the pull request.\"",
+    "answer_notes": "Key Guidance:\n• Accurately repeat: \"Please ensure that all unit tests pass before submitting the pull request.\"\n• Natural inflection on 'pull request'.\n• Zero hesitation before speaking.",
+    "display_order": 111,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
   },
   {
-    "asked_year": 2022,
+    "asked_year": 2023,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Sentence Builds / Jumbled Phrases] Unscramble and speak the correct sentence: \"across all departments / the new security policy / was implemented\"",
-    "answer_notes": "Correct Output: \"The new security policy was implemented across all departments.\"\nAlternative: \"Across all departments, the new security policy was implemented.\"\nGrammar: Passive voice construction. Speak smoothly without hesitation.",
-    "display_order": 34
+    "question": "[Short Answer Question] Answer directly in one or two words: \"If you want to view a web page on the internet, would you open a web browser or a spreadsheet program?\"",
+    "answer_notes": "Correct Spoken Answer: \"A web browser\" (or \"Web browser\").\nTip: Respond crisply and immediately. Automated voice engines prioritize immediate, confident acoustic recognition over elaboration.",
+    "display_order": 112,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
   },
   {
-    "asked_year": 2022,
-    "round_name": "Soft Skills & HR Round",
+    "asked_year": 2023,
+    "round_name": "Communication Assessment",
     "category": "Behavioral",
-    "question": "Describe a project experience where the requirements or scope changed unexpectedly halfway through your development. How did you adapt your plan and deliverables?",
-    "answer_notes": "STAR Framework Model Answer:\n• Situation: Halfway through developing an automated campus event management portal, our faculty committee decided that external non-college participants also needed guest registration and payment QR integration.\n• Task: We had two weeks left before the campus symposium and our existing architecture strictly assumed internal student roll-number authentication.\n• Action: I led an emergency sprint planning meeting with my two teammates. We isolated the database schema change: instead of altering the core student table, we abstracted a shared 'UserAccount' model with polymorphic roles. I integrated Razorpay's standard web checkout for guest payments and created a simplified guest ticket generation route.\n• Result: We deployed the expanded portal three days before the symposium. Over 450 internal and 180 guest participants registered without payment failures, teaching me the value of decoupling architecture from rigid business assumptions.",
-    "display_order": 35
+    "question": "[Extempore / Open Speaking Topic] Speak for 45 to 60 seconds on: \"Describe a leader or role model who has influenced your personal or professional philosophy.\"",
+    "answer_notes": "Model Response Structure:\n1. Introduction (10s): \"A leader who deeply influences my professional outlook is Satya Nadella, due to his emphasis on empathy and transforming organizational culture from a 'know-it-all' to a 'learn-it-all' mindset.\"\n2. Specific Trait (25s): \"When Nadella took over Microsoft, he pivoted the company from defensive platform competition toward cloud collaboration, open-source adoption, and mutual trust. In my academic projects, I adopted this 'learn-it-all' approach by treating failed builds as learning signals rather than personal deficits.\"\n3. Impact (15s): \"This philosophy reinforces that continuous curiosity, humility, and collaborative empathy matter just as much as raw technical prowess in modern engineering.\"",
+    "display_order": 113,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Sentence Builds / Jumbled Phrases] Rearrange and speak the complete sentence cleanly: \"to prevent cascading failures / circuit breakers / the microservices mesh uses\"",
+    "answer_notes": "Correct Output: \"The microservices mesh uses circuit breakers to prevent cascading failures.\"\nSpeak smoothly with zero hesitation between clauses.",
+    "display_order": 114
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Story Retelling] Listen and retell the core sequence aloud in 30 seconds:\n\n\"Ananya noticed support tickets spiking whenever clients uploaded malformed CSV batches on Friday afternoons. She introduced an interactive column validator in the browser that flagged missing headers before upload. Ticket volume fell by half in the first month, freeing support engineers for feature work.\"",
+    "answer_notes": "Key Points:\n1. Problem: Malformed CSV uploads created Friday support spikes.\n2. Solution: Added instant browser-side CSV header validation.\n3. Impact: Support tickets dropped by 50% in one month.",
+    "display_order": 115
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Behavioral",
+    "question": "Tell me about a time you had to learn a completely new programming language, framework, or technology stack in a very short timeframe. How did you structure your learning?",
+    "answer_notes": "STAR Framework Model Answer:\n• Situation: In my 5th semester web hackathon, our problem statement required integrating an interactive data dashboard using React and Tailwind CSS, tools our syllabus had not yet covered.\n• Task: I had 36 hours to learn React state management basics, build four responsive chart components, and integrate them with our teammate's Flask API.\n• Action: I avoided getting trapped in 10-hour tutorial videos. Instead, I spent 2 hours reading the official React documentation on components and props. I built a minimal counter app locally to verify useState and useEffect hooks, then referenced component libraries for responsive layout patterns. When an asynchronous rendering bug arose, I isolated the API response shape in Postman.\n• Result: We delivered a functional dashboard on schedule and won the runner-up prize for best UI. The experience proved that goal-driven, hands-on experimentation accelerates practical learning far faster than passive reading.",
+    "display_order": 116,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "HR",
+    "question": "Where do you envision yourself five years from now in your software engineering career?",
+    "answer_notes": "Strategic Alignment Blueprint:\n• Technical Progression: \"In five years, I envision myself having evolved from a dependable associate engineer into a Senior Software Engineer / Lead Technical Specialist at Accenture, with deep expertise in cloud architectures and scalable system design.\"\n• Value Creation: \"I want to be the engineer that project managers and clients rely on to architect high-impact solutions, navigate complex production deployments, and optimize distributed services.\"\n• Mentorship & Leadership: \"Additionally, I want to actively mentor campus freshers joining Accenture, guiding them through the exact same transition from college concepts to enterprise excellence that I am beginning today.\"",
+    "display_order": 117,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive"
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DSA & Complexity] When would you choose a Hash Map over a Binary Search Tree (BST), and what happens to Hash Map lookup time during worst-case hash collisions?",
+    "answer_notes": "Structured Technical Answer:\n• Hash Map vs BST: Hash Map gives O(1) average lookup/insert when you only need exact-key access (`get(id)`). A balanced BST (like TreeMap / Red-Black Tree) keeps keys sorted, supporting O(log n) range queries (`subMap`, floor/ceiling) and ordered traversal.\n• Worst-Case Collisions: Poor hash functions can map all keys to one bucket -> linear chain scan degrades lookup to O(n) (or O(log n) in Java 8+ when a bucket treeifies at length 8).",
+    "display_order": 118
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DBMS Indexing] How does a B-Tree database index speed up `WHERE email = ?` lookups, and why can adding too many indexes hurt write-heavy tables?",
+    "answer_notes": "Structured Technical Answer:\n• Read Speedup: Without an index, the engine runs an O(N) full table scan. A B+Tree index maintains sorted key pointers in shallow balanced pages, narrowing millions of rows in O(log N) (3–4 disk/cache hops).\n• Write Trade-off: Every `INSERT`, `UPDATE`, or `DELETE` must also update and rebalance every secondary index on that table, increasing write amplification, lock contention, and storage footprint.",
+    "display_order": 119
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[SDLC & Testing] Contrast Unit Testing, Integration Testing, and End-to-End (E2E) Testing, and explain how Agile sprints handle changing client priorities.",
+    "answer_notes": "Structured Technical Answer:\n• Testing Pyramid: Unit tests verify isolated pure functions/classes quickly with mocks; Integration tests verify boundaries (API routes + DB queries); E2E tests verify real browser workflows.\n• Agile Sprints: Work is delivered in short 2-week timeboxed increments with daily standups, sprint reviews, and backlog reprioritization so evolving client feedback is absorbed before the next sprint starts.",
+    "display_order": 120
+  },
+  {
+    "asked_year": 2023,
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "HR",
+    "question": "[Team Fit & Strengths] What do you consider your strongest engineering habit, and what is one area you are actively improving right now?",
+    "answer_notes": "Self-Aware HR Strategy:\n• Strength (with proof): Systematic root-cause debugging + writing reproducible test cases before refactoring.\n• Growth Area (honest + active plan): Early-career system design trade-offs under high scale—actively improving by practicing capacity estimation and reading architecture postmortems.",
+    "display_order": 121
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What is the Big-O time complexity of the following nested loop pseudocode?\n\n```text\nInteger sum = 0\nFor i = 1 to n\n    For j = 1 to i\n        sum = sum + 1\n    End For\nEnd For\n```\nOptions: A) O(n), B) O(n log n), C) O(n^2), D) O(1)",
+    "answer_notes": "Correct Answer: C) O(n^2)\n\nMathematical Derivation:\n• When i = 1, inner loop runs 1 time.\n• When i = 2, inner loop runs 2 times.\n• ...\n• When i = n, inner loop runs n times.\nTotal operations = 1 + 2 + 3 + ... + n = n(n + 1) / 2 = (n^2 + n) / 2.\nAs n grows large, the dominant quadratic term n^2 governs asymptotic growth. Discarding constants and lower-order terms yields O(n^2).",
+    "display_order": 122,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Error Spotting] Identify the erroneous segment:\n\n\"Hardly had the automated deployment finished than the client praised the zero-bug release.\"\n\nA) Hardly had\nB) the automated deployment finished\nC) than the client praised\nD) the zero-bug release",
+    "answer_notes": "Correct Answer: C) than the client praised\n\nRule: \"Hardly / Scarcely\" pair strictly with \"when\" (NOT \"than\", which pairs with \"No sooner\").",
+    "display_order": 123
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Contextual Vocabulary] Choose the word that best fits the context:\n\n\"To earn client trust, consulting reports must present metrics with ______ accuracy rather than vague estimates.\"\n\nA) scrupulous\nB) reckless\nC) redundant\nD) erratic",
+    "answer_notes": "Correct Answer: A) scrupulous\n\nExplanation: \"Scrupulous\" means diligent, thorough, and extremely attentive to factual accuracy.",
+    "display_order": 124
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Prepositions] Select the correct preposition:\n\n\"The legacy billing engine was finally replaced ______ a cloud-native microservice.\"\n\nA) to\nB) by\nC) from\nD) into",
+    "answer_notes": "Correct Answer: B) by\n\nExplanation: Standard passive construction uses \"replaced by [new agent/system]\".",
+    "display_order": 125
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Antonyms] Choose the word MOST OPPOSITE to \"RESILIENT\":\n\nA) adaptable\nB) fragile\nC) robust\nD) durable",
+    "answer_notes": "Correct Answer: B) fragile\n\nExplanation: Resilient means able to withstand or recover quickly from stress; fragile means easily broken.",
+    "display_order": 126
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Direct to Indirect Speech] Convert into Indirect Speech:\n\nThe mentor said, \"Always verify boundary test cases before submitting code.\"\n\nA) The mentor advised us to always verify boundary test cases before submitting code.\nB) The mentor asked whether we verified boundary test cases.\nC) The mentor said that always verify boundary test cases before submitting.\nD) The mentor exclaimed to verifying boundary test cases.",
+    "answer_notes": "Correct Answer: A) The mentor advised us to always verify boundary test cases before submitting code.",
+    "display_order": 127
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Profit & Loss] A laptop vendor sells a workstation for ₹54,000 at a 10% discount on marked price and still earns a 20% profit on cost price. What was the cost price?\n\nA) ₹42,000\nB) ₹45,000\nC) ₹48,000\nD) ₹50,000",
+    "answer_notes": "Correct Answer: B) ₹45,000\n\nCalculation:\n• Selling Price (SP) = ₹54,000 (which equals 120% of Cost Price).\n• Cost Price = 54,000 / 1.20 = ₹45,000.",
+    "display_order": 128
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Speed & Distance] A train 180 meters long passes a stationary signal pole in 9 seconds. How long will it take to cross a 220-meter railway bridge completely?\n\nA) 15 seconds\nB) 18 seconds\nC) 20 seconds\nD) 22 seconds",
+    "answer_notes": "Correct Answer: C) 20 seconds\n\nMath:\n• Speed = 180 / 9 = 20 m/s.\n• Total distance to clear bridge = 180 + 220 = 400 meters.\n• Time = 400 / 20 = 20 seconds.",
+    "display_order": 129
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Syllogism] Statements:\n1. All databases store records.\n2. No cache is a permanent database.\n\nConclusions:\nI. No database is a cache (in the permanent sense).\nII. Some caches store records permanently.\n\nA) Only I follows\nB) Only II follows\nC) Both I and II follow\nD) Neither I nor II follows",
+    "answer_notes": "Correct Answer: A) Only I follows\n\nLogic: \"No A is B\" directly implies its universal conversion \"No B is A\" (I).",
+    "display_order": 130
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Number Series] Find the missing term:\n\n3, 7, 16, 35, 74, ?\n\nA) 143\nB) 148\nC) 153\nD) 161",
+    "answer_notes": "Correct Answer: C) 153\n\nPattern: *2 + 1, *2 + 2, *2 + 3, *2 + 4, *2 + 5:\n• 3*2+1=7\n• 7*2+2=16\n• 16*2+3=35\n• 35*2+4=74\n• 74*2+5 = 148 + 5 = 153.",
+    "display_order": 131
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Data Sufficiency] Question: Is integer `x` divisible by 6?\nStatement I: `x` is divisible by 2.\nStatement II: `x` is divisible by 3.\n\nA) Statement I alone is sufficient\nB) Statement II alone is sufficient\nC) Both statements I and II together are required\nD) Even together, both statements are insufficient",
+    "answer_notes": "Correct Answer: C) Both statements I and II together are required\n\nNumber Theory: Since gcd(2, 3) = 1, divisibility by both 2 and 3 guarantees divisibility by lcm(2,3) = 6, whereas neither condition alone is sufficient (e.g. 4 or 9).",
+    "display_order": 132
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Ages] Present ages of Priya and Kabir are in ratio 4 : 5. Eight years from now, their ages will be in ratio 5 : 6. Find Priya's present age.\n\nA) 24 years\nB) 28 years\nC) 32 years\nD) 40 years",
+    "answer_notes": "Correct Answer: C) 32 years\n\nMath: (4x + 8) / (5x + 8) = 5 / 6 => 24x + 48 = 25x + 40 => x = 8.\nPriya's age = 4 * 8 = 32 years.",
+    "display_order": 133
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Progressive Cipher] In a certain cipher, `WORK` is encoded as `XQUO` (+1, +2, +3, +4 alphabet shifts per letter). Applying the exact same rule, how is `TEAM` encoded?\n\nA) UGDQ\nB) TFDP\nC) UGDR\nD) VFCR",
+    "answer_notes": "Correct Answer: A) UGDQ\n\nProgressive Shift (+1, +2, +3, +4):\n• T(20)+1 = U(21)\n• E(5)+2  = G(7)\n• A(1)+3  = D(4)\n• M(13)+4 = Q(17) => UGDQ.",
+    "display_order": 134
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Odd Tuple] Three of the following four number pairs follow the same rule (`a : b`), and one does not. Identify the odd pair:\n\nA) 4 : 64\nB) 5 : 125\nC) 6 : 216\nD) 7 : 294",
+    "answer_notes": "Correct Answer: D) 7 : 294\n\nRule: `n : n^3` (4^3=64, 5^3=125, 6^3=216), whereas 7^3 = 343 (not 294).",
+    "display_order": 135
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Letter Series] Find the next term in the series:\n\n`ZA, YB, XC, WD, ?`\n\nA) VE\nB) UF\nC) UE\nD) VF",
+    "answer_notes": "Correct Answer: A) VE\n\nPattern: First letter moves backwards (-1: Z,Y,X,W -> V); second moves forwards (+1: A,B,C,D -> E) => VE.",
+    "display_order": 136
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Grid Counting] How many squares in total exist on a standard 3x3 grid (counting 1x1, 2x2, and 3x3 squares)?\n\nA) 9\nB) 12\nC) 14\nD) 15",
+    "answer_notes": "Correct Answer: C) 14\n\nSum of Squares: 3^2 + 2^2 + 1^2 = 9 + 4 + 1 = 14 squares.",
+    "display_order": 137
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Freeze Panes] In Microsoft Excel, which option under the View tab keeps Row 1 visible at the top while scrolling down through thousands of records?\n\nA) Split Window\nB) Freeze Top Row\nC) Hide Columns\nD) Wrap Text",
+    "answer_notes": "Correct Answer: B) Freeze Top Row\n\nExplanation: Freeze Top Row locks Row 1 continuously during vertical scrolling.",
+    "display_order": 138
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Word Mail Merge] Which Microsoft Word workflow generates personalized offer letters automatically by combining one template document with an Excel list of candidate names and emails?\n\nA) Track Changes\nB) SmartArt\nC) Mail Merge\nD) Cross-Reference",
+    "answer_notes": "Correct Answer: C) Mail Merge\n\nExplanation: Mail Merge binds dynamic data fields from Excel/CSV rows into a single master template.",
+    "display_order": 139
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Text Functions] What does the Excel formula `=LEFT(\"Accenture\", 3) & RIGHT(\"Cloud\", 2)` return?\n\nA) Accud\nB) AccCl\nC) turud\nD) entlo",
+    "answer_notes": "Correct Answer: A) Accud\n\nEvaluation: LEFT(\"Accenture\", 3) = \"Acc\"; RIGHT(\"Cloud\", 2) = \"ud\"; concatenated with `&` = \"Accud\".",
+    "display_order": 140
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · Keyboard Productivity] Which Windows/Office shortcut switches quickly between open windows (`Alt+Tab`), and which shortcut saves the current Office file (`Save`)?\n\nA) Ctrl + W\nB) Ctrl + S\nC) Ctrl + D\nD) Ctrl + Q",
+    "answer_notes": "Correct Answer: B) Ctrl + S\n\nExplanation: Ctrl+S saves the current file immediately; Ctrl+W closes the active window/tab.",
+    "display_order": 141
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will be printed by the following recursive pseudocode?\n\n```text\nFunction fun(Integer n)\n    If (n == 0)\n        Return 0\n    End If\n    Return (n mod 10) + fun(n / 10)\nEnd Function\nPrint fun(472)\n```\nOptions: A) 9, B) 11, C) 13, D) 15",
+    "answer_notes": "Correct Answer: C) 13\n\nSum of Digits Trace:\n• 472 mod 10 = 2 + fun(47)\n• 47 mod 10 = 7 + fun(4)\n• 4 mod 10 = 4 + fun(0) = 4 + 0\nTotal = 2 + 7 + 4 = 13.",
+    "display_order": 142
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Trace the array output for `arr = [1, 3, 5, 7]`:\n\n```text\nFor (i = 0; i < 3; i++)\n    arr[i + 1] = arr[i + 1] + arr[i]\nEnd For\nPrint arr[3]\n```\nOptions: A) 9, B) 12, C) 16, D) 20",
+    "answer_notes": "Correct Answer: C) 16\n\nPrefix Sum Trace:\n• i=0: arr[1] = 3 + 1 = 4\n• i=1: arr[2] = 5 + 4 = 9\n• i=2: arr[3] = 7 + 9 = 16.",
+    "display_order": 143
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Cloud & Virtualization] What core benefit do Containers (like Docker) provide compared to traditional Hypervisor Virtual Machines (VMs)?\n\nA) Containers boot a complete separate guest kernel for every app\nB) Containers share the host OS kernel while isolating user-space dependencies, starting in milliseconds with far less memory overhead\nC) Containers require bare-metal BIOS updates per app\nD) Containers disable TCP networking",
+    "answer_notes": "Correct Answer: B) Containers share the host OS kernel while isolating user-space dependencies, starting in milliseconds with far less memory overhead",
+    "display_order": 144
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Cybersecurity Basics] Differentiate Authentication from Authorization:\n\nA) Authentication defines database permissions; Authorization checks passwords\nB) Authentication verifies \"who you are\", whereas Authorization enforces \"what resources you are permitted to access\"\nC) Both refer exclusively to TLS certificates\nD) Authorization happens before network connection",
+    "answer_notes": "Correct Answer: B) Authentication verifies \"who you are\", whereas Authorization enforces \"what resources you are permitted to access\"",
+    "display_order": 145
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Data Structures] Which data structure follows Last-In, First-Out (LIFO) ordering and directly supports function call stack frames and Balanced Parentheses validation?\n\nA) Queue\nB) Stack\nC) Min-Heap\nD) Hash Set",
+    "answer_notes": "Correct Answer: B) Stack\n\nExplanation: Stacks push/pop from the top (LIFO), backing recursion call stacks and bracket matching.",
+    "display_order": 146
   },
   {
     "asked_year": 2022,
@@ -285,7 +1471,10 @@
     "category": "Coding",
     "question": "Problem: Large Small Sum\n\nWrite a function that accepts an integer array `arr` of size `n`.\n• Find the second largest element in the even-indexed positions of the array.\n• Find the second smallest element in the odd-indexed positions of the array.\n• Return the sum of these two elements.\n\nRules:\n• Return 0 if array length `n <= 3`.\n• Assume 0-based indexing (0, 2, 4... are even; 1, 3, 5... are odd).\n\nExample:\nInput: arr = [3, 2, 1, 7, 5, 4]\nOutput: 7\nExplanation:\n• Even-indexed elements: arr[0]=3, arr[2]=1, arr[4]=5. Sorted: [1, 3, 5]. Second largest is 3.\n• Odd-indexed elements: arr[1]=2, arr[3]=7, arr[5]=4. Sorted: [2, 4, 7]. Second smallest is 4.\n• Sum = 3 + 4 = 7.",
     "answer_notes": "Optimal Solution (O(N) Selection or O(N log N) Sorting):\n\n```python\ndef large_small_sum(arr: list[int]) -> int:\n    if len(arr) <= 3:\n        return 0\n    evens = [arr[i] for i in range(0, len(arr), 2)]\n    odds = [arr[i] for i in range(1, len(arr), 2)]\n    if len(evens) < 2 or len(odds) < 2:\n        return 0\n    evens.sort()\n    odds.sort()\n    second_largest_even = evens[-2]\n    second_smallest_odd = odds[1]\n    return second_largest_even + second_smallest_odd\n```\n\n```cpp\nint largeSmallSum(const vector<int>& arr) {\n    if (arr.size() <= 3) return 0;\n    vector<int> evens, odds;\n    for (size_t i = 0; i < arr.size(); i++) {\n        if (i % 2 == 0) evens.push_back(arr[i]);\n        else odds.push_back(arr[i]);\n    }\n    sort(evens.begin(), evens.end());\n    sort(odds.begin(), odds.end());\n    return evens[evens.size() - 2] + odds[1];\n}\n```\nComplexity: O(N log N) Time with sorting, O(N) Space. (Can be optimized to O(N) Time, O(1) Space using two-min / two-max tracking).",
-    "display_order": 36
+    "display_order": 147,
+    "problem_slug": "accenture-large-small-sum",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
   },
   {
     "asked_year": 2022,
@@ -293,31 +1482,380 @@
     "category": "Coding",
     "question": "Problem: Replace Character in String\n\nGiven a string `str` and two distinct characters `ch1` and `ch2`. Write an algorithm to replace every occurrence of `ch1` with `ch2`, and every occurrence of `ch2` with `ch1` in the string.\n\nExample:\nInput: str = \"apples\", ch1 = 'a', ch2 = 'p'\nOutput: \"paales\"\nExplanation: 'a' becomes 'p', and each 'p' becomes 'a'.",
     "answer_notes": "Optimal Solution (Linear Pass in O(N) Time, O(N) or In-Place Space):\n\n```python\ndef replace_chars(s: str, ch1: str, ch2: str) -> str:\n    if not s or ch1 == ch2:\n        return s\n    res = []\n    for c in s:\n        if c == ch1:\n            res.append(ch2)\n        elif c == ch2:\n            res.append(ch1)\n        else:\n            res.append(c)\n    return ''.join(res)\n```\n\n```cpp\nstring replaceChar(string str, char ch1, char ch2) {\n    for (char &c : str) {\n        if (c == ch1) c = ch2;\n        else if (c == ch2) c = ch1;\n    }\n    return str;\n}\n```\nComplexity: O(N) Time, O(1) Auxiliary Space for in-place string modification.",
-    "display_order": 37
+    "display_order": 148,
+    "problem_slug": "accenture-replace-character-in-string",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
   },
   {
     "asked_year": 2022,
-    "round_name": "Technical Assessment & Pseudocode",
-    "category": "Technical",
-    "question": "What is the Big-O time complexity of the following nested loop pseudocode?\n\n```text\nInteger sum = 0\nFor i = 1 to n\n    For j = 1 to i\n        sum = sum + 1\n    End For\nEnd For\n```\nOptions: A) O(n), B) O(n log n), C) O(n^2), D) O(1)",
-    "answer_notes": "Correct Answer: C) O(n^2)\n\nMathematical Derivation:\n• When i = 1, inner loop runs 1 time.\n• When i = 2, inner loop runs 2 times.\n• ...\n• When i = n, inner loop runs n times.\nTotal operations = 1 + 2 + 3 + ... + n = n(n + 1) / 2 = (n^2 + n) / 2.\nAs n grows large, the dominant quadratic term n^2 governs asymptotic growth. Discarding constants and lower-order terms yields O(n^2).",
-    "display_order": 38
-  },
-  {
-    "asked_year": 2021,
     "round_name": "Communication Assessment",
     "category": "Aptitude",
-    "question": "[Reading Section] Read aloud clearly: \"Professional engineers must communicate technical design decisions clearly to cross-functional stakeholders who do not possess a computer science background.\"",
-    "answer_notes": "Key Guidance:\n• Articulate 'cross-functional' and 'stakeholders' crisply.\n• Keep intonation measured; avoid trailing off into a whisper at the end of the sentence.",
-    "display_order": 39
+    "question": "[Reading Section] Read aloud clearly: \"Digital transformation initiatives allow legacy organizations to migrate data workloads to resilient, cost-effective cloud platforms without service disruption.\"",
+    "answer_notes": "Key Guidance:\n• Pronounce 'initiatives' (/ɪˈnɪʃ.ə.tɪvz/) and 'resilient' (/rɪˈzɪl.jənt/) distinctly.\n• Keep breathing regular; pause after 'initiatives' and 'platforms'.",
+    "display_order": 149,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Sentence Builds / Jumbled Phrases] Unscramble and speak the correct sentence: \"across all departments / the new security policy / was implemented\"",
+    "answer_notes": "Correct Output: \"The new security policy was implemented across all departments.\"\nAlternative: \"Across all departments, the new security policy was implemented.\"\nGrammar: Passive voice construction. Speak smoothly without hesitation.",
+    "display_order": 150,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Listening & Repeating] Listen carefully and repeat aloud with exact phrasing: \"The deployment checklist ensures that environment secrets are rotated before production launch.\"",
+    "answer_notes": "Exact Phrase: \"The deployment checklist ensures that environment secrets are rotated before production launch.\"\nKeep stress even on \"environment\" and \"production\".",
+    "display_order": 151
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Short Answer Question] Answer directly in one or two words: \"If an engineering team meets daily for fifteen minutes to sync progress, is that called a standup or a spreadsheet?\"",
+    "answer_notes": "Correct Spoken Answer: \"A standup\" (or \"Standup\").\nDeliver crisply within 2 seconds.",
+    "display_order": 152
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Story Retelling] Listen and retell the key narrative in 30 seconds:\n\n\"Vikram was asked to cut cloud hosting bills for an internal analytics portal without degrading report speed. He inspected billing logs and discovered twelve idle staging clusters running twenty-four hours a day. By scheduling automated night-time shutdowns, he cut monthly compute expenses by forty-five percent while keeping daytime performance unchanged.\"",
+    "answer_notes": "Key Points:\n1. Goal: Lower cloud costs without slowing reports.\n2. Finding: 12 idle staging clusters ran 24/7.\n3. Action & Result: Automated off-hour shutdowns saved 45% monthly compute spend.",
+    "display_order": 153
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Behavioral",
+    "question": "[Extempore / Open Speaking Topic] Speak clearly for 45 to 60 seconds on: \"Why is continuous upskilling essential for software engineers in modern technology consulting?\"",
+    "answer_notes": "3-Part Structure:\n1. Premise: Enterprise tech stacks evolve rapidly (cloud-native, AI copilots, zero-trust security).\n2. Evidence: Engineers who learn continuously adapt quickly across client domains without becoming tied to one legacy framework.\n3. Closing: Lifelong curiosity keeps both personal code quality and client trust high.",
+    "display_order": 154
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Behavioral",
+    "question": "Describe a project experience where the requirements or scope changed unexpectedly halfway through your development. How did you adapt your plan and deliverables?",
+    "answer_notes": "STAR Framework Model Answer:\n• Situation: Halfway through developing an automated campus event management portal, our faculty committee decided that external non-college participants also needed guest registration and payment QR integration.\n• Task: We had two weeks left before the campus symposium and our existing architecture strictly assumed internal student roll-number authentication.\n• Action: I led an emergency sprint planning meeting with my two teammates. We isolated the database schema change: instead of altering the core student table, we abstracted a shared 'UserAccount' model with polymorphic roles. I integrated Razorpay's standard web checkout for guest payments and created a simplified guest ticket generation route.\n• Result: We deployed the expanded portal three days before the symposium. Over 450 internal and 180 guest participants registered without payment failures, teaching me the value of decoupling architecture from rigid business assumptions.",
+    "display_order": 155,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive"
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[SQL Aggregations] Explain the difference between `WHERE` and `HAVING` clauses in SQL, and write a query listing departments that have more than 5 employees.",
+    "answer_notes": "SQL Explanation & Query:\n• `WHERE` filters individual rows BEFORE `GROUP BY` grouping occurs (cannot reference aggregates like `COUNT(*)`).\n• `HAVING` filters grouped buckets AFTER `GROUP BY` runs.\n\n```sql\nSELECT dept_id, COUNT(*) AS emp_count\nFROM Employees\nWHERE is_active = 1\nGROUP BY dept_id\nHAVING COUNT(*) > 5;\n```",
+    "display_order": 156
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[OOPs · Memory & Lifecycle] Explain Stack vs Heap memory allocation in Java/C++ and how Garbage Collection (or RAII/smart pointers) prevents memory leaks.",
+    "answer_notes": "Technical Core:\n• Stack holds primitive local variables and method call frames (LIFO, fast auto-cleanup on return).\n• Heap stores dynamically allocated objects shared across threads.\n• GC traces reachability roots to reclaim unreferenced heap objects; in C++, RAII (`unique_ptr` / `shared_ptr`) ties heap lifetime strictly to stack scope.",
+    "display_order": 157
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Operating Systems] What is Virtual Memory and Demand Paging, and what happens during a Page Fault?",
+    "answer_notes": "OS Answer:\n• Virtual Memory maps logical process addresses to physical RAM frames via Page Tables, letting processes exceed physical RAM size safely with isolated address spaces.\n• Page Fault: When a process accesses a valid virtual page not currently loaded in RAM, the OS traps, loads the required page from disk swap into a free RAM frame, updates the Page Table, and restarts the instruction.",
+    "display_order": 158
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[REST APIs & HTTP] Contrast `GET`, `POST`, `PUT`, `PATCH`, and `DELETE`, and name the key HTTP status code families (2xx, 4xx, 5xx).",
+    "answer_notes": "API Fundamentals:\n• GET (idempotent safe read), POST (create resource / non-idempotent), PUT (full replace / idempotent), PATCH (partial update), DELETE (remove / idempotent).\n• 2xx = Success (200 OK, 201 Created); 4xx = Client error (400 Bad Request, 401 Unauthenticated, 403 Forbidden, 404 Not Found); 5xx = Server error (500 Internal, 503 Unavailable).",
+    "display_order": 159
+  },
+  {
+    "asked_year": 2022,
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "HR",
+    "question": "[Role & Tech Stack Flexibility] At Accenture, you may be mapped to Cloud Engineering, ERP/SAP, Data & AI, or Full-Stack roles outside your favorite college language. How do you approach that?",
+    "answer_notes": "Confident Adaptable Answer:\n\"Core computer science problem solving, clean debugging, and structured engineering discipline transfer across every stack. Whether a client engagement uses Java microservices, cloud pipelines, or enterprise platforms, I welcome the chance to ramp up rapidly using Accenture's learning tracks and deliver measurable client value.\"",
+    "display_order": 160
   },
   {
     "asked_year": 2021,
-    "round_name": "Soft Skills & HR Round",
-    "category": "Behavioral",
-    "question": "How do you manage stress and prioritize tasks when you have multiple competing deadlines simultaneously (such as university semester exams, major project submissions, and placement preparation)?",
-    "answer_notes": "STAR Framework Model Answer:\n• Approach: \"I manage high-pressure periods by replacing mental anxiety with structured Eisenhower Matrix task triage.\"\n• Method: \"During my 7th semester, university practical exams and campus hiring drives overlapped in the same two-week window. I created a daily priority roadmap: early morning blocks (7 AM - 10 AM) were reserved for deep algorithmic coding problems, afternoon hours were devoted to laboratory project reports, and evenings were split between academic theory revision and mock technical viva practice.\"\n• Mindset: \"I also maintained physical pacing—taking short 10-minute walks between focus blocks and strictly sleeping 7 hours nightly to avoid cognitive burnout. Approaching heavy workloads with structured scheduling rather than multitasking allowed me to maintain a 8.8 CGPA while clearing our recruitment assessments.\"",
-    "display_order": 40
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will be the output of `convertBase(85)` in the following pseudocode?\n\n```text\nFunction convertBase(Integer n)\n    Integer res = 0, p = 1\n    While (n > 0)\n        Integer rem = n mod 8\n        res = res + (rem * p)\n        p = p * 10\n        n = n / 8\n    End While\n    Return res\nEnd Function\n```\nOptions: A) 105, B) 125, C) 145, D) 85",
+    "answer_notes": "Correct Answer: B) 125\n\nStep-by-step Trace (Decimal to Octal conversion):\n1. Iteration 1:\n   • rem = 85 mod 8 = 5\n   • res = 0 + (5 * 1) = 5\n   • p = 1 * 10 = 10\n   • n = 85 / 8 = 10\n2. Iteration 2:\n   • rem = 10 mod 8 = 2\n   • res = 5 + (2 * 10) = 25\n   • p = 10 * 10 = 100\n   • n = 10 / 8 = 1\n3. Iteration 3:\n   • rem = 1 mod 8 = 1\n   • res = 25 + (1 * 100) = 125\n   • p = 100 * 10 = 1000\n   • n = 1 / 8 = 0\n4. Loop terminates because n = 0.\n   • Returns res = 125.",
+    "display_order": 161,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive"
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Sentence Correction] Choose the correct option:\n\n\"If I ______ the regression bug earlier, the release would have gone out on Friday.\"\n\nA) notice\nB) noticed\nC) had noticed\nD) will notice",
+    "answer_notes": "Correct Answer: C) had noticed\n\nConditional Rule (Third Conditional): Past unreal condition uses \"If + had + past participle\", paired with \"would have + past participle\".",
+    "display_order": 162
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Synonyms] Select the word closest in meaning to \"UBIQUITOUS\":\n\n\"Cloud APIs have become ubiquitous across enterprise software.\"\n\nA) scarce\nB) omnipresent / found everywhere\nC) experimental\nD) hazardous",
+    "answer_notes": "Correct Answer: B) omnipresent / found everywhere",
+    "display_order": 163
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Prepositions] Complete the sentence correctly:\n\n\"The database team is accountable ______ ensuring encrypted nightly backups.\"\n\nA) for\nB) to\nC) with\nD) of",
+    "answer_notes": "Correct Answer: A) for\n\nUsage Rule: \"accountable to [a person/manager]\" vs \"accountable for [an action/outcome]\". Here it refers to an outcome (\"ensuring backups\").",
+    "display_order": 164
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Error Spotting] Spot the incorrect phrase:\n\n\"One of my teammates have already submitted the pull request for peer review.\"\n\nA) One of my teammates\nB) have already submitted\nC) the pull request\nD) for peer review",
+    "answer_notes": "Correct Answer: B) have already submitted\n\nRule: \"One of + plural noun\" takes a singular verb -> \"has already submitted\".",
+    "display_order": 165
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[English Ability · Vocabulary in Context] Fill in the blank:\n\n\"Her ______ explanation turned a tangled networking fault into a clear step-by-step fix.\"\n\nA) lucid\nB) convoluted\nC) cryptic\nD) verbose",
+    "answer_notes": "Correct Answer: A) lucid\n\nExplanation: \"Lucid\" means expressed clearly and easy to understand.",
+    "display_order": 166
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Permutations] In how many distinct ways can the letters of the word `CODE` be arranged if no letter repeats?\n\nA) 12\nB) 16\nC) 24\nD) 32",
+    "answer_notes": "Correct Answer: C) 24\n\nCalculation: 4 distinct letters => 4! = 4 * 3 * 2 * 1 = 24 permutations.",
+    "display_order": 167
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Simple & Compound Interest] What is the compound interest earned on ₹10,000 for 2 years at 10% per annum compounded annually?\n\nA) ₹2,000\nB) ₹2,100\nC) ₹2,200\nD) ₹2,500",
+    "answer_notes": "Correct Answer: B) ₹2,100\n\nCalculation:\n• Amount = 10,000 * (1.10)^2 = 10,000 * 1.21 = ₹12,100.\n• Compound Interest = 12,100 - 10,000 = ₹2,100.",
+    "display_order": 168
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Number Series] Identify the missing number:\n\n5, 11, 23, 47, 95, ?\n\nA) 181\nB) 189\nC) 191\nD) 195",
+    "answer_notes": "Correct Answer: C) 191\n\nPattern: *2 + 1 -> 5*2+1=11, 11*2+1=23, 23*2+1=47, 47*2+1=95, 95*2+1 = 191.",
+    "display_order": 169
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Averages] The average score of 5 candidates in an aptitude round is 72. If a 6th candidate scores 90, what is the new average of all 6 candidates?\n\nA) 74\nB) 75\nC) 76\nD) 78",
+    "answer_notes": "Correct Answer: B) 75\n\nMath: Total sum = (5 * 72) + 90 = 360 + 90 = 450.\nNew average = 450 / 6 = 75.",
+    "display_order": 170
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Syllogism] Statements:\n1. All laptops are computers.\n2. Some computers are tablets.\n\nConclusions:\nI. All tablets are laptops.\nII. Some computers are laptops.\n\nA) Only Conclusion I follows\nB) Only Conclusion II follows\nC) Both I and II follow\nD) Neither I nor II follows",
+    "answer_notes": "Correct Answer: B) Only Conclusion II follows\n\nLogic: Since all laptops are inside computers, some computers are definitely laptops (II). Tablets need not intersect laptops at all.",
+    "display_order": 171
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Critical Reasoning · Percentage Change] A cloud server bill increased by 20% in Q1 and then decreased by 20% in Q2. What is the net percentage change compared to the original bill?\n\nA) 0% (No change)\nB) 4% increase\nC) 4% decrease\nD) 2% decrease",
+    "answer_notes": "Correct Answer: C) 4% decrease\n\nSuccessive Percent Rule: Net = x + y + (x*y)/100 = +20 - 20 + (20 * -20)/100 = -4% (4% decrease).",
+    "display_order": 172
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Seating Puzzle] Six engineers P, Q, R, S, T, U sit around a circular table facing the center. P sits opposite R. Q sits immediately between P and S. U sits opposite S. Which member sits directly opposite T?\n\nA) P\nB) Q\nC) R\nD) S",
+    "answer_notes": "Correct Answer: B) Q\n\nOpposite Pairs (6-seat circle): P <-> R, S <-> U. The remaining two seats MUST face opposite each other => Q <-> T.",
+    "display_order": 173
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Analogy] `COMPILER : CODE :: PARSER : ?`\n\nA) HARDWARE\nB) SYNTAX TOKENS\nC) MONITOR\nD) KEYBOARD",
+    "answer_notes": "Correct Answer: B) SYNTAX TOKENS\n\nRelationship: Compiler processes source code; a Parser processes syntax tokens into an AST.",
+    "display_order": 174
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Odd One Out] Identify the odd figure/concept among the four:\n\nA) Merge Sort\nB) Quick Sort\nC) Binary Search\nD) Bubble Sort",
+    "answer_notes": "Correct Answer: C) Binary Search\n\nReasoning: Merge Sort, Quick Sort, and Bubble Sort are sorting algorithms, whereas Binary Search is a searching algorithm.",
+    "display_order": 175
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Aptitude",
+    "question": "[Abstract Reasoning · Numeric Alphabet Sum] Using A=1, B=2, ..., Z=26, which word evaluates to an ODD total sum?\n\nA) ABBA\nB) DEED\nC) DATA\nD) ACE",
+    "answer_notes": "Correct Answer: D) ACE\n\nSums:\n• ABBA = 1+2+2+1 = 6 (even)\n• DEED = 4+5+5+4 = 18 (even)\n• DATA = 4+1+20+1 = 26 (even)\n• ACE  = 1+3+5 = 9 (odd!).",
+    "display_order": 176
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Excel Shortcuts] Which Excel shortcut automatically inserts the `=SUM(...)` formula for the contiguous cells directly above the selected cell?\n\nA) Alt + =\nB) Ctrl + =\nC) Shift + S\nD) Alt + S",
+    "answer_notes": "Correct Answer: A) Alt + =\n\nExplanation: `Alt + =` triggers AutoSum across numeric rows or columns.",
+    "display_order": 177
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS Word Undo/Redo] What are the universal Microsoft Office keyboard shortcuts for Undo and Redo?\n\nA) Ctrl + Z and Ctrl + Y\nB) Ctrl + U and Ctrl + R\nC) Ctrl + X and Ctrl + C\nD) Alt + Z and Alt + Y",
+    "answer_notes": "Correct Answer: A) Ctrl + Z and Ctrl + Y",
+    "display_order": 178
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · MS PowerPoint] Which file extension opens a PowerPoint presentation directly in full-screen Slide Show mode when double-clicked instead of editing mode?\n\nA) .pptx\nB) .ppsx\nC) .potx\nD) .docx",
+    "answer_notes": "Correct Answer: B) .ppsx\n\nExplanation: `.pptx` opens in Editor, `.potx` is a Template, and `.ppsx` launches straight into PowerPoint Show mode.",
+    "display_order": 179
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Common Applications · Web Browsers & Cache] Which shortcut forces a hard refresh bypassing the browser local cache in Chrome/Edge on Windows?\n\nA) F5\nB) Ctrl + F5 (or Ctrl + Shift + R)\nC) Alt + F4\nD) Ctrl + R",
+    "answer_notes": "Correct Answer: B) Ctrl + F5 (or Ctrl + Shift + R)",
+    "display_order": 180
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "What will the following pseudocode print?\n\n```text\nInteger x = 5, y = 2\nPrint (x << 2) + (y >> 1)\n```\nOptions: A) 11, B) 20, C) 21, D) 22",
+    "answer_notes": "Correct Answer: C) 21\n\nBitwise Shift Math:\n• `x << 2` = 5 * 2^2 = 5 * 4 = 20.\n• `y >> 1` = 2 / 2 = 1.\n• Total = 20 + 1 = 21.",
+    "display_order": 181
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "Trace the output of the nested loop pseudocode:\n\n```text\nInteger count = 0\nFor (i = 1; i <= 3; i++)\n    For (j = 1; j <= i; j++)\n        count = count + (i * j)\n    End For\nEnd For\nPrint count\n```\nOptions: A) 15, B) 21, C) 25, D) 28",
+    "answer_notes": "Correct Answer: C) 25\n\nExact Step Trace:\n• i=1, j=1: +1 -> count = 1\n• i=2, j=1: +2 -> 3; j=2: +4 -> 7\n• i=3, j=1: +3 -> 10; j=2: +6 -> 16; j=3: +9 -> 25.",
+    "display_order": 182
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Networking · TCP vs UDP] Why do live video calls and online multiplayer games typically prefer UDP over TCP at the Transport Layer?\n\nA) UDP performs guaranteed retransmission of lost packets\nB) UDP avoids handshake and retransmission stalls, delivering low-latency real-time datagrams\nC) UDP encrypts every payload automatically\nD) UDP works only over local Ethernet cables",
+    "answer_notes": "Correct Answer: B) UDP avoids handshake and retransmission stalls, delivering low-latency real-time datagrams",
+    "display_order": 183
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Computer Networks · DNS] What is the primary role of DNS (Domain Name System) on TCP/IP networks?\n\nA) Encrypting HTTP form submissions\nB) Resolving human-readable hostnames (e.g., `aptrun.com`) into routable IP addresses\nC) Compressing static CSS bundles\nD) Assigning physical MAC addresses inside NIC hardware",
+    "answer_notes": "Correct Answer: B) Resolving human-readable hostnames (e.g., `aptrun.com`) into routable IP addresses",
+    "display_order": 184
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Cognitive & Technical Assessment",
+    "category": "Technical",
+    "question": "[Data Structures · Complexity] What is the worst-case time complexity of Binary Search on a sorted array of `N` elements?\n\nA) O(1)\nB) O(log N)\nC) O(N)\nD) O(N log N)",
+    "answer_notes": "Correct Answer: B) O(log N)\n\nExplanation: Each comparison halves the remaining search interval, requiring at most ceil(log2(N + 1)) steps.",
+    "display_order": 185
   },
   {
     "asked_year": 2021,
@@ -325,15 +1863,140 @@
     "category": "Coding",
     "question": "Problem: Automorphic Number Check\n\nAn automorphic number is an integer whose square ends with the given integer itself.\n• For example, 25 is automorphic because 25^2 = 625 (ends with 25).\n• 76 is automorphic because 76^2 = 5776 (ends with 76).\n• 7 is NOT automorphic because 7^2 = 49 (does not end with 7).\n\nWrite a function to determine whether a given positive integer `n` is automorphic. Return 1 if automorphic, 0 otherwise.",
     "answer_notes": "Optimal Solution (Modulo 10^k in O(log N) Time, O(1) Space):\n\n```python\ndef is_automorphic(n: int) -> int:\n    if n < 0:\n        return 0\n    sq = n * n\n    temp = n\n    mod = 1\n    while temp > 0:\n        mod *= 10\n        temp //= 10\n    return 1 if (sq % mod == n) else 0\n```\n\n```cpp\nint isAutomorphic(int n) {\n    if (n < 0) return 0;\n    long long sq = 1LL * n * n;\n    long long mod = 1;\n    int temp = n;\n    while (temp > 0) {\n        mod *= 10;\n        temp /= 10;\n    }\n    return (sq % mod == n) ? 1 : 0;\n}\n```\nComplexity: O(log10 N) Time (number of digits in N), O(1) Space.",
-    "display_order": 41
+    "display_order": 186,
+    "problem_slug": "accenture-automorphic-number-check",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive"
   },
   {
     "asked_year": 2021,
-    "round_name": "Technical Assessment & Pseudocode",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Coding Assessment",
+    "category": "Coding",
+    "problem_slug": "accenture-number-of-carries",
+    "question": "Problem: Number of Carries\n\nA carry is a digit transferred to the next higher place value column when adding two numbers digit by digit from right to left (`d1 + d2 + carry >= 10`).\nGiven two non-negative integers `num1` and `num2`, calculate and return the total number of carries generated while adding them.\n\nExample 1:\nInput: num1 = 451, num2 = 349\nOutput: 2\nExplanation:\n• Units: 1 + 9 = 10 -> carry 1 (count = 1)\n• Tens: 5 + 4 + 1 = 10 -> carry 1 (count = 2)\n• Hundreds: 4 + 3 + 1 = 8 -> carry 0\nTotal carries = 2.",
+    "answer_notes": "Optimal Solution (Digit-by-Digit Simulation in O(log N) Time, O(1) Space):\n\n```python\ndef number_of_carries(num1: int, num2: int) -> int:\n    carries = 0\n    carry = 0\n    while num1 > 0 or num2 > 0:\n        s = (num1 % 10) + (num2 % 10) + carry\n        if s >= 10:\n            carries += 1\n            carry = 1\n        else:\n            carry = 0\n        num1 //= 10\n        num2 //= 10\n    return carries\n```\n\n```cpp\nint numberOfCarries(long long num1, long long num2) {\n    int carries = 0, carry = 0;\n    while (num1 > 0 || num2 > 0) {\n        int sum = (num1 % 10) + (num2 % 10) + carry;\n        if (sum >= 10) { carries++; carry = 1; }\n        else { carry = 0; }\n        num1 /= 10;\n        num2 /= 10;\n    }\n    return carries;\n}\n```\nComplexity: O(maxDigits) Time, O(1) Space.",
+    "display_order": 187
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Reading Section] Read aloud clearly: \"Professional engineers must communicate technical design decisions clearly to cross-functional stakeholders who do not possess a computer science background.\"",
+    "answer_notes": "Key Guidance:\n• Articulate 'cross-functional' and 'stakeholders' crisply.\n• Keep intonation measured; avoid trailing off into a whisper at the end of the sentence.",
+    "display_order": 188,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive"
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Listening & Repeating] Listen and repeat aloud verbatim: \"Automated regression suites protect core payment workflows whenever new features ship.\"",
+    "answer_notes": "Repeat verbatim smoothly with clear consonants on \"automated\", \"regression\", and \"workflows\".",
+    "display_order": 189
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Sentence Builds / Jumbled Phrases] Reassemble the audio parts into one fluent sentence: \"across global delivery centers / standardized CI pipelines / accelerated release velocity\"",
+    "answer_notes": "Correct Output: \"Standardized CI pipelines accelerated release velocity across global delivery centers.\"",
+    "display_order": 190
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Short Answer Question] Answer directly in one or two words: \"Does an operating system scheduler manage CPU threads or physical monitor pixels?\"",
+    "answer_notes": "Correct Spoken Answer: \"CPU threads\" (or \"Threads\").",
+    "display_order": 191
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Story Retelling] Listen and retell the main sequence aloud in 30 seconds:\n\n\"Meera took over a campus library portal whose search bar froze whenever students typed partial book titles. She noticed the UI fired an unthrottled SQL query on every keystroke. Adding a three-hundred-millisecond debounce and a prefix database index eliminated server spikes and made search feel instant.\"",
+    "answer_notes": "Key Points:\n1. Issue: Search froze due to keystroke database flooding.\n2. Fix: Added 300ms input debounce plus a DB index.\n3. Result: Server spikes vanished and search became instantaneous.",
+    "display_order": 192
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Communication Assessment",
+    "category": "Behavioral",
+    "question": "[Extempore / Open Speaking Topic] Speak clearly for 45 to 60 seconds on: \"How do peer code reviews improve both software reliability and junior developer growth?\"",
+    "answer_notes": "3-Part Answer:\n1. Quality Catch: Reviewers spot edge cases, security leaks, and naming ambiguity before merge.\n2. Knowledge Sharing: Junior developers learn idiomatic patterns directly from senior feedback.\n3. Ownership: Constructive reviews create shared team stewardship over production systems.",
+    "display_order": 193
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Behavioral",
+    "question": "How do you manage stress and prioritize tasks when you have multiple competing deadlines simultaneously (such as university semester exams, major project submissions, and placement preparation)?",
+    "answer_notes": "STAR Framework Model Answer:\n• Approach: \"I manage high-pressure periods by replacing mental anxiety with structured Eisenhower Matrix task triage.\"\n• Method: \"During my 7th semester, university practical exams and campus hiring drives overlapped in the same two-week window. I created a daily priority roadmap: early morning blocks (7 AM - 10 AM) were reserved for deep algorithmic coding problems, afternoon hours were devoted to laboratory project reports, and evenings were split between academic theory revision and mock technical viva practice.\"\n• Mindset: \"I also maintained physical pacing—taking short 10-minute walks between focus blocks and strictly sleeping 7 hours nightly to avoid cognitive burnout. Approaching heavy workloads with structured scheduling rather than multitasking allowed me to maintain a 8.8 CGPA while clearing our recruitment assessments.\"",
+    "display_order": 194,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive"
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Technical & Soft Skills Interview",
     "category": "Technical",
-    "question": "What will be the output of `convertBase(85)` in the following pseudocode?\n\n```text\nFunction convertBase(Integer n)\n    Integer res = 0, p = 1\n    While (n > 0)\n        Integer rem = n mod 8\n        res = res + (rem * p)\n        p = p * 10\n        n = n / 8\n    End While\n    Return res\nEnd Function\n```\nOptions: A) 105, B) 125, C) 145, D) 85",
-    "answer_notes": "Correct Answer: B) 125\n\nStep-by-step Trace (Decimal to Octal conversion):\n1. Iteration 1:\n   • rem = 85 mod 8 = 5\n   • res = 0 + (5 * 1) = 5\n   • p = 1 * 10 = 10\n   • n = 85 / 8 = 10\n2. Iteration 2:\n   • rem = 10 mod 8 = 2\n   • res = 5 + (2 * 10) = 25\n   • p = 10 * 10 = 100\n   • n = 10 / 8 = 1\n3. Iteration 3:\n   • rem = 1 mod 8 = 1\n   • res = 25 + (1 * 100) = 125\n   • p = 100 * 10 = 1000\n   • n = 1 / 8 = 0\n4. Loop terminates because n = 0.\n   • Returns res = 125.",
-    "display_order": 42
+    "question": "[C / C++ / Java Core] Contrast Stack-allocated objects vs Heap-allocated objects and explain what causes a Stack Overflow vs OutOfMemoryError.",
+    "answer_notes": "Technical Core:\n• Stack holds call frames and local primitive/reference bindings; unbounded recursion exhausts stack frame space causing StackOverflowError.\n• Heap holds dynamically created objects; retaining unreachable-to-GC references or unbounded caching exhausts heap causing OutOfMemoryError.",
+    "display_order": 195
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DBMS Transactions] Explain ACID properties and differentiate `DELETE`, `TRUNCATE`, and `DROP` in SQL.",
+    "answer_notes": "DBMS Core:\n• ACID: Atomicity, Consistency, Isolation, Durability.\n• DELETE: DML, row-by-row with optional `WHERE`, transactional & rollback-safe, triggers fire.\n• TRUNCATE: DDL, deallocates all data pages instantly while keeping table schema.\n• DROP: DDL, permanently removes both data and table definition.",
+    "display_order": 196
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[DSA Array Logic] Given an unsorted integer array, explain two ways to find duplicate elements and compare their time and space trade-offs.",
+    "answer_notes": "DSA Comparison:\n1. Hash Set pass: O(N) Time, O(N) Extra Space — fastest single scan.\n2. In-place Sorting + adjacent compare: O(N log N) Time, O(1) Auxiliary Space (or O(log N) sort stack) when memory is constrained.",
+    "display_order": 197
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "Technical",
+    "question": "[Computer Networks] Differentiate a Switch, a Router, and a Load Balancer in modern enterprise infrastructure.",
+    "answer_notes": "Network Architecture:\n• Switch (Layer 2): Forwards frames by MAC address within one LAN.\n• Router (Layer 3): Routes IP packets between distinct networks/subnets.\n• Load Balancer (L4/L7): Distributes client requests across healthy backend servers using algorithms like Round Robin or Least Connections.",
+    "display_order": 198
+  },
+  {
+    "asked_year": 2021,
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "round_name": "Technical & Soft Skills Interview",
+    "category": "HR",
+    "question": "[Relocation & Career Vision] Are you open to working across different client domains and relocating if a project demands on-site collaboration?",
+    "answer_notes": "Strong HR Response:\n\"Yes, I am completely flexible regarding location and client domain. Early in my career, working alongside diverse engineering teams across India's major delivery hubs accelerates both domain mastery and leadership readiness.\"",
+    "display_order": 199
   }
 ]
-

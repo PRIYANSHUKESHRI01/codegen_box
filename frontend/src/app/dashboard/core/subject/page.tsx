@@ -182,7 +182,7 @@ function SubjectSetsBody({
                   <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
                     {sets.length > 0
                       ? `Master ${subject.name} across ${summary.sets_total} progressive sets (${summary.total_set_questions} curated hard questions with worked solutions).`
-                      : `Practise ${subject.name} questions topic-by-topic with instant worked explanations.`}
+                      : `Practice ${subject.name} questions topic-by-topic with instant worked explanations.`}
                   </p>
                 </div>
               </div>
@@ -467,7 +467,7 @@ function SubjectSetsBody({
                   Curated Question Sets for {subject.name} coming soon
                 </h3>
                 <p className="mt-0.5 text-xs text-text-secondary">
-                  Practise all {subject.questions_count} published {subject.name} questions directly or pick a topic below.
+                  Practice all {subject.questions_count} published {subject.name} questions directly or pick a topic below.
                 </p>
               </div>
             </div>
@@ -475,7 +475,7 @@ function SubjectSetsBody({
               href={`/dashboard/core/practice?subject=${subject.id}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-0.5"
             >
-              Practise {subject.name} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+              Practice {subject.name} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           </div>
 

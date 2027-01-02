@@ -76,6 +76,11 @@ SET @has_cnt_batch := (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TAB
 SET @sql_cnt_batch := IF(@has_cnt_batch = 0, 'ALTER TABLE `contests` ADD COLUMN `upload_batch_id` BIGINT UNSIGNED NULL DEFAULT NULL AFTER `question_source`, ADD CONSTRAINT `contests_upload_batch_id_foreign` FOREIGN KEY (`upload_batch_id`) REFERENCES `question_upload_batches` (`id`) ON DELETE SET NULL', 'SELECT ''contests.upload_batch_id already exists''');
 PREPARE st FROM @sql_cnt_batch; EXECUTE st; DEALLOCATE PREPARE st;
 
+-- 4b. soft_skill_assessments upload_batch_id (links uploaded Soft Skills sets to their college + TPO batch)
+SET @has_ssa_batch := (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'soft_skill_assessments' AND COLUMN_NAME = 'upload_batch_id');
+SET @sql_ssa_batch := IF(@has_ssa_batch = 0, 'ALTER TABLE `soft_skill_assessments` ADD COLUMN `upload_batch_id` BIGINT UNSIGNED NULL DEFAULT NULL AFTER `set_category`, ADD CONSTRAINT `soft_skill_assessments_upload_batch_id_foreign` FOREIGN KEY (`upload_batch_id`) REFERENCES `question_upload_batches` (`id`) ON DELETE SET NULL', 'SELECT ''soft_skill_assessments.upload_batch_id already exists''');
+PREPARE st FROM @sql_ssa_batch; EXECUTE st; DEALLOCATE PREPARE st;
+
 -- 5. Backfill provenance defaults cleanly
 UPDATE `soft_skill_questions` SET `source_origin` = 'bank' WHERE `source_origin` IS NULL OR `source_origin` = '';
 UPDATE `problems` SET `source_origin` = 'bank' WHERE `source_origin` IS NULL OR `source_origin` = '';
@@ -88,6 +93,12 @@ SELECT '2026_12_30_100000_create_question_upload_batches_and_provenance', @next_
 FROM DUAL
 WHERE NOT EXISTS (
   SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_30_100000_create_question_upload_batches_and_provenance'
+);
+INSERT INTO `migrations` (`migration`, `batch`)
+SELECT '2026_12_30_120000_add_upload_batch_id_to_soft_skill_assessments_table', @next_batch
+FROM DUAL
+WHERE NOT EXISTS (
+  SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_30_120000_add_upload_batch_id_to_soft_skill_assessments_table'
 );
 
 -- 7. Read-only verification

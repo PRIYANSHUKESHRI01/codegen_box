@@ -16,7 +16,7 @@ export default function LearningStudioPage() {
     <DashboardShell
       role="user"
       title="Study Lab"
-      subtitle="Build interactive flashcard decks, get structured answer & code reviews, practise interview drills, and master placement shortcuts."
+      subtitle="Build interactive flashcard decks, get structured answer & code reviews, practice interview drills, and master placement shortcuts."
       back={{ href: "/dashboard/learning-centre", label: "Learning Centre" }}
     >
       <div className="space-y-6">

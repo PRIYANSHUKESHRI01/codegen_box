@@ -156,7 +156,7 @@ function ComingSoonPanel({ stack, interested, busy, error, onToggle }: { stack: 
               {interested ? "You'll be notified — tap to undo" : "Notify me when it opens"}
             </button>
             <Link href="/dashboard/interviews" className="text-xs font-bold text-accent-primary hover:underline">
-              Practise with a mock AI interview meanwhile →
+              Practice with a mock AI interview meanwhile →
             </Link>
           </div>
           {error && (

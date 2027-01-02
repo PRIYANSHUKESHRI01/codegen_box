@@ -37,7 +37,13 @@ class AdminSoftSkillController extends Controller
         $setCategory = $request->query('set_category');
 
         $assessments = SoftSkillAssessment::withCount(['sessions', 'assessmentQuestions', 'usages'])
-            ->with(['owningCollege:id,name,short_code', 'owningCompany:id,name,logo', 'appliedSets'])
+            ->with([
+                'owningCollege:id,name,short_code',
+                'owningCompany:id,name,logo',
+                'appliedSets',
+                'uploadBatch.college:id,name,short_code',
+                'uploadBatch.uploader:id,name,role',
+            ])
             ->when($kind === 'tests', fn (Builder $q) => $q->notQuestionSets())
             ->when($kind === 'sets', fn (Builder $q) => $q->questionSets())
             ->when(
@@ -51,7 +57,13 @@ class AdminSoftSkillController extends Controller
                     ->orderBy('question_set_number'),
                 fn (Builder $q) => $q->latest('created_at')
             )
-            ->get();
+            ->get()
+            ->map(function (SoftSkillAssessment $assessment) {
+                $data = $assessment->toArray();
+                $data['uploaded_by'] = $assessment->provenanceTag();
+
+                return $data;
+            });
 
         return response()->json(['assessments' => $assessments]);
     }

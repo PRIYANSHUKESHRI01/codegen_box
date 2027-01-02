@@ -42,7 +42,9 @@ import {
   Download,
   Upload,
   RotateCcw,
+  Headphones,
 } from "lucide-react";
+import { SupportQueriesSection } from "@/components/settings/SupportQueriesSection";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { NotificationPreferences } from "@/components/notifications/NotificationPreferences";
@@ -69,7 +71,7 @@ import { CookiePrivacyCard } from "@/components/privacy/CookieConsentManager";
 import { branchName, useBranchCatalog } from "@/lib/branches";
 import { useToast, type ToastTrigger } from "@/lib/toast";
 
-type TabId = "profile" | "security" | "preferences" | "notifications" | "billing" | "departments";
+type TabId = "profile" | "security" | "preferences" | "notifications" | "support" | "billing" | "departments";
 
 const TABS: { id: TabId; label: string; icon: typeof User }[] = [
   { id: "profile", label: "Profile", icon: User },
@@ -78,6 +80,7 @@ const TABS: { id: TabId; label: string; icon: typeof User }[] = [
   { id: "preferences", label: "Preferences", icon: Sliders },
   { id: "departments", label: "Departments", icon: Building2 },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "support", label: "Help & Queries", icon: Headphones },
 ];
 
 const ROLE_LABEL: Record<string, string> = {
@@ -1422,6 +1425,9 @@ export default function SettingsPage() {
           <NotificationPreferences onToast={triggerToast} />
         </section>
       )}
+
+      {/* ---------------- Help & Queries (AptBot Support History) ---------------- */}
+      {tab === "support" && <SupportQueriesSection user={user} onToast={triggerToast} />}
     </DashboardShell>
   );
 }

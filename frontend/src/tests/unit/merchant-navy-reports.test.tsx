@@ -154,7 +154,7 @@ describe("My Reports", () => {
     expect(within(totals).getByText("1 h 2 min")).toBeTruthy();
 
     const exam = screen.getByTestId("reports-exam");
-    expect(within(exam).getByText(/2 of 10 sets practised/)).toBeTruthy();
+    expect(within(exam).getByText(/2 of 10 sets practiced/)).toBeTruthy();
     expect(within(exam).getByText("66%")).toBeTruthy(); // the average of each set's latest score
 
     const [one, two] = screen.getAllByTestId("reports-set");

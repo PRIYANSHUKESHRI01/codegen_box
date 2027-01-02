@@ -174,6 +174,121 @@ class CompanyPrepTest extends TestCase
         $data = $response->json();
         $this->assertSame('Accenture', $data['company']['name']);
         $this->assertGreaterThanOrEqual(40, count($data['prep_questions']));
+        $this->assertTrue($data['practice_suite']['interactive_enabled']);
+        $this->assertFalse($data['practice_suite']['dual_camera_required']);
+
+        $codingPyqs = collect($data['prep_questions'])->where('category', 'Coding');
+        $this->assertCount(10, $codingPyqs);
+        foreach ($codingPyqs as $cq) {
+            $this->assertNotNull($cq['problem_slug']);
+            $this->assertTrue($cq['problem']['available']);
+            $this->assertGreaterThanOrEqual(6, $cq['problem']['total_cases']);
+        }
+    }
+
+    public function test_student_can_record_pyq_practice_attempts_inline_and_in_proctored_sitting_without_dual_phone(): void
+    {
+        $student = User::create([
+            'name' => 'Alex Chen',
+            'email' => 'alex@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_USER,
+        ]);
+
+        $accenture = Company::where('slug', 'accenture')->firstOrFail();
+        $techQuestion = $accenture->prepQuestions()
+            ->where('round_name', 'Cognitive & Technical Assessment')
+            ->where('category', 'Technical')
+            ->firstOrFail();
+
+        // 1. Inline practice attempt persists on reload
+        $this->actingAs($student)
+            ->postJson("/api/company-prep/accenture/questions/{$techQuestion->id}/attempt", [
+                'mode' => 'inline',
+                'selected_option' => 'C',
+                'is_correct' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('attempt.selected_option', 'C')
+            ->assertJsonPath('attempt.is_correct', true);
+
+        // 2. Proctored mode without a consented sitting is rejected
+        $this->actingAs($student)
+            ->postJson("/api/company-prep/accenture/questions/{$techQuestion->id}/attempt", [
+                'mode' => 'proctored',
+                'selected_option' => 'C',
+                'is_correct' => true,
+            ])
+            ->assertStatus(428);
+
+        // 3. Open a company_pyq study sitting (no dual-phone required) and consent
+        $sittingRes = $this->actingAs($student)
+            ->postJson('/api/me/sittings', ['kind' => 'company_pyq', 'subject' => 'accenture'])
+            ->assertCreated();
+        $sittingId = $sittingRes->json('sitting.id');
+
+        $this->actingAs($student)
+            ->postJson("/api/me/sittings/{$sittingId}/proctoring/start", [])
+            ->assertOk();
+
+        $this->actingAs($student)
+            ->postJson("/api/company-prep/accenture/practice-session/submit", [
+                'mode' => 'proctored',
+                'sitting_id' => $sittingId,
+                'complete_sitting' => true,
+                'attempts' => [
+                    [
+                        'question_id' => $techQuestion->id,
+                        'selected_option' => 'C',
+                        'is_correct' => true,
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('attempts.0.mode', 'proctored');
+
+        $detail = $this->actingAs($student)->getJson('/api/company-prep/accenture')->assertOk();
+        $saved = collect($detail->json('prep_questions'))->firstWhere('id', $techQuestion->id);
+        $this->assertSame('C', $saved['user_attempt']['selected_option']);
+        $this->assertTrue($saved['user_attempt']['is_correct']);
+    }
+
+    public function test_all_remaining_eight_companies_have_interactive_practice_and_linked_coding_pyqs(): void
+    {
+        $student = User::create([
+            'name' => 'Priya Sharma',
+            'email' => 'priya@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_USER,
+        ]);
+
+        $slugs = [
+            'capgemini',
+            'cognizant',
+            'hcltech',
+            'infosys',
+            'ltimindtree',
+            'tcs-digital',
+            'tech-mahindra',
+            'wipro',
+        ];
+
+        foreach ($slugs as $slug) {
+            $res = $this->actingAs($student)->getJson("/api/company-prep/{$slug}")->assertOk();
+            $data = $res->json();
+
+            $this->assertTrue($data['practice_suite']['interactive_enabled'], "Interactive disabled for {$slug}");
+            $this->assertFalse($data['practice_suite']['dual_camera_required'], "Dual cam unexpectedly required for {$slug}");
+
+            $codingPyqs = collect($data['prep_questions'])->where('category', 'Coding');
+            $this->assertCount(10, $codingPyqs, "Expected 10 coding PYQs for {$slug}");
+
+            foreach ($codingPyqs as $cq) {
+                $this->assertNotNull($cq['problem_slug'], "Missing problem_slug in {$slug}");
+                $this->assertTrue($cq['problem']['available'], "Unavailable problem {$cq['problem_slug']} in {$slug}");
+                $this->assertGreaterThanOrEqual(3, $cq['problem']['total_cases']);
+            }
+        }
     }
 }
 

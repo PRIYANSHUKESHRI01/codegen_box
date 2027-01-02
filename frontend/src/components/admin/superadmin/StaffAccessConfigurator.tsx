@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye, EyeOff, Lock, Pencil, ShieldCheck, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { CheckCircle2, Eye, EyeOff, Lock, Pencil, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   INTERNAL_PERMISSIONS,
@@ -47,7 +48,14 @@ export function StaffAccessConfigurator({
   onPresetChange,
   templates,
 }: StaffAccessConfiguratorProps) {
+  const [permSearch, setPermSearch] = useState("");
   const roleTemplates = templates.filter((t) => t.role === role);
+  const normSearch = permSearch.trim().toLowerCase();
+  const matchesSearch = (perm: Permission) =>
+    normSearch === "" ||
+    PERMISSION_LABELS[perm].toLowerCase().includes(normSearch) ||
+    PERMISSION_DESCRIPTIONS[perm].toLowerCase().includes(normSearch) ||
+    perm.toLowerCase().includes(normSearch);
 
   const getSectionMode = (perm: Permission): SectionMode => {
     if (!permissions.includes(perm)) return "none";
@@ -116,9 +124,18 @@ export function StaffAccessConfigurator({
     onReadOnlySectionsChange?.([]);
   };
 
-  const renderSectionMatrix = (list: readonly Permission[]) => (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {list.map((perm) => {
+  const renderSectionMatrix = (list: readonly Permission[]) => {
+    const filtered = list.filter(matchesSearch);
+    if (filtered.length === 0) {
+      return (
+        <div className="rounded-control border border-border-subtle bg-surface p-4 text-center text-2xs text-text-muted">
+          No section permissions match &ldquo;{permSearch}&rdquo;.
+        </div>
+      );
+    }
+    return (
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {filtered.map((perm) => {
         const mode = getSectionMode(perm);
         return (
           <div
@@ -201,39 +218,69 @@ export function StaffAccessConfigurator({
             </div>
           </div>
         );
-      })}
-    </div>
-  );
+        })}
+      </div>
+    );
+  };
 
-  const renderInsightChecklist = () => (
-    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-      {SUPERADMIN_INSIGHT_PERMISSIONS.map((perm) => {
-        const checked = permissions.includes(perm);
-        return (
-          <label
-            key={perm}
-            className={cn(
-              "flex items-start gap-2.5 p-2.5 rounded-control border cursor-pointer transition-colors text-xs",
-              checked
-                ? "bg-accent-primary/5 border-accent-primary/35"
-                : "bg-surface border-border-subtle hover:border-border-strong"
-            )}
-          >
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={() => toggleInsightPermission(perm)}
-              className="mt-0.5 rounded"
-            />
-            <span className="min-w-0">
-              <span className="block font-semibold text-primary leading-snug">{PERMISSION_LABELS[perm]}</span>
-              <span className="block text-3xs text-text-muted leading-snug mt-0.5">{PERMISSION_DESCRIPTIONS[perm]}</span>
-            </span>
-          </label>
-        );
-      })}
-    </div>
-  );
+  const renderInsightChecklist = () => {
+    const filtered = SUPERADMIN_INSIGHT_PERMISSIONS.filter(matchesSearch);
+    if (filtered.length === 0) {
+      return (
+        <div className="rounded-control border border-border-subtle bg-surface p-4 text-center text-2xs text-text-muted">
+          No monitoring permissions match &ldquo;{permSearch}&rdquo;.
+        </div>
+      );
+    }
+    return (
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {filtered.map((perm) => {
+          const granted = permissions.includes(perm);
+          return (
+            <button
+              key={perm}
+              type="button"
+              aria-pressed={granted}
+              onClick={() => toggleInsightPermission(perm)}
+              className={cn(
+                "flex flex-col justify-between gap-2.5 p-3 rounded-control border text-left transition-all text-xs",
+                granted
+                  ? "bg-indigo-500/[0.08] border-indigo-500/45 shadow-subtle"
+                  : "bg-surface border-border-subtle opacity-85 hover:opacity-100 hover:border-border-strong"
+              )}
+            >
+              <div className="flex items-start justify-between gap-2 w-full">
+                <span className="font-semibold text-primary leading-snug">{PERMISSION_LABELS[perm]}</span>
+                <span
+                  className={cn(
+                    "shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-bold uppercase tracking-wide",
+                    granted
+                      ? "bg-indigo-600 text-white"
+                      : "bg-elevated text-text-muted"
+                  )}
+                >
+                  {granted ? (
+                    <>
+                      <CheckCircle2 className="w-3 h-3" aria-hidden />
+                      <span>Granted</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3 h-3" aria-hidden />
+                      <span>Hidden</span>
+                    </>
+                  )}
+                </span>
+              </div>
+              <span className="block text-3xs text-text-muted leading-snug">
+                {PERMISSION_DESCRIPTIONS[perm]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
 
   const activeList = role === "admin_marketing" ? MARKETING_PERMISSIONS : INTERNAL_PERMISSIONS;
   const editCount = activeList.filter((p) => getSectionMode(p) === "edit").length;
@@ -241,6 +288,18 @@ export function StaffAccessConfigurator({
 
   return (
     <div className="space-y-4">
+      {/* Quick Search Across All Section Permissions */}
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={permSearch}
+          onChange={(e) => setPermSearch(e.target.value)}
+          placeholder="Filter section permissions (e.g. students, tpo, college, support, audit...)"
+          className="w-full h-8 pl-8 pr-3 rounded-control border border-border-subtle bg-elevated/60 text-xs text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary"
+        />
+      </div>
+
       {/* One-Click Presets */}
       {roleTemplates.length > 0 && (
         <div className="space-y-1.5">

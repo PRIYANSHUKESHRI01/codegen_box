@@ -1,20 +1,22 @@
 "use client";
 import { SessionLoader } from "@/components/ui/SessionLoader";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
-import { GripVertical, GripHorizontal, Code2, FileText } from "lucide-react";
+import { GripVertical, GripHorizontal, Code2, FileText, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { ProblemHeaderBar } from "@/components/practice/ProblemHeaderBar";
 import { ProblemDescriptionPanel } from "@/components/practice/ProblemDescriptionPanel";
 import { CodeEditorPanel } from "@/components/practice/CodeEditorPanel";
 import { ConsolePanel, ConsoleTab } from "@/components/practice/ConsolePanel";
 import { EditorBootPlaceholder } from "@/components/practice/EditorBootPlaceholder";
+import { StudyProctorGate, type StudySittingContext } from "@/components/proctoring/StudyProctorGate";
+import { ProctoringStatusPill } from "@/components/proctoring/ProctoringOverlay";
 import { Button } from "@/components/ui/Button";
 import { ProblemDetail } from "@/types/problem";
 import { ApiError } from "@/lib/api";
-import { invalidateProblem, loadProblem } from "@/lib/problemPrefetch";
+import { invalidateProblem, loadProblem, prefetchProblem } from "@/lib/problemPrefetch";
 import { useJudgedRun } from "@/lib/useJudgedRun";
 import { useResilientNavigation } from "@/lib/useResilientNavigation";
 import { useAuthGuard } from "@/lib/useAuthGuard";
@@ -43,7 +45,25 @@ export default function ProblemSolvePage() {
 function ProblemSolvePageContent() {
   const { status, user } = useAuthGuard(["user"]);
   const searchParams = useSearchParams();
-  const slug = searchParams.get("slug") ?? "";
+  const urlSlug = searchParams.get("slug") ?? "";
+  const proctoredMode = searchParams.get("proctored") === "1";
+  const companyParam = searchParams.get("company") ?? "";
+  const packSlugs = useMemo(
+    () =>
+      (searchParams.get("slugs") ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [searchParams]
+  );
+
+  // Keeping activeSlug in state lets multi-problem PYQ packs toggle Q1..Q9 in place without restarting proctoring.
+  const [activeSlug, setActiveSlug] = useState(urlSlug);
+  useEffect(() => {
+    if (urlSlug) setActiveSlug(urlSlug);
+  }, [urlSlug]);
+  const slug = activeSlug || urlSlug;
+
   // Back must never leave the student staring at the old screen if the Practice Arena's data is slow to arrive.
   const nav = useResilientNavigation();
 
@@ -55,8 +75,99 @@ function ProblemSolvePageContent() {
   const backHref = resolvedBack?.href ?? "/dashboard/practice";
   const backLabel = `Back to ${resolvedBack?.label ?? "Practice Arena"}`;
 
+  const [proctoredActive, setProctoredActive] = useState(false);
+
+  if (status !== "ready") {
+    return <SessionLoader />;
+  }
+
+  return (
+    <DashboardShell
+      role="user"
+      title={companyParam ? `${companyParam} Coding Practice` : "Practice Arena"}
+      fullBleed
+      fitViewport={!proctoredMode || proctoredActive}
+      hideChrome={proctoredMode && proctoredActive}
+      defaultSidebarCollapsed
+      back={returnTo ?? undefined}
+    >
+      {proctoredMode ? (
+        <StudyProctorGate
+          kind="company_pyq"
+          subject={companyParam || slug || "company-pyq"}
+          backHref={backHref}
+          fullBleed
+          hideOverlayStatusPill
+          onActiveChange={setProctoredActive}
+        >
+          {(sitting) => (
+            <ProblemSolveWorkspace
+              slug={slug}
+              user={user}
+              packSlugs={packSlugs}
+              companyName={companyParam}
+              backHref={backHref}
+              backLabel={backLabel}
+              nav={nav}
+              sitting={sitting}
+              onSelectSlug={(nextSlug) => {
+                setActiveSlug(nextSlug);
+                if (typeof window !== "undefined") {
+                  const u = new URL(window.location.href);
+                  u.searchParams.set("slug", nextSlug);
+                  window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}${u.hash}`);
+                }
+              }}
+            />
+          )}
+        </StudyProctorGate>
+      ) : (
+        <ProblemSolveWorkspace
+          slug={slug}
+          user={user}
+          packSlugs={packSlugs}
+          companyName={companyParam}
+          backHref={backHref}
+          backLabel={backLabel}
+          nav={nav}
+          onSelectSlug={(nextSlug) => {
+            setActiveSlug(nextSlug);
+            if (typeof window !== "undefined") {
+              const u = new URL(window.location.href);
+              u.searchParams.set("slug", nextSlug);
+              window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}${u.hash}`);
+            }
+          }}
+        />
+      )}
+    </DashboardShell>
+  );
+}
+
+function ProblemSolveWorkspace({
+  slug,
+  user,
+  packSlugs,
+  companyName,
+  backHref,
+  backLabel,
+  nav,
+  sitting,
+  onSelectSlug,
+}: {
+  slug: string;
+  user: ReturnType<typeof useAuthGuard>["user"];
+  packSlugs: string[];
+  companyName: string;
+  backHref: string;
+  backLabel: string;
+  nav: ReturnType<typeof useResilientNavigation>;
+  sitting?: StudySittingContext;
+  onSelectSlug: (slug: string) => void;
+}) {
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  const [solvedPackSlugs, setSolvedPackSlugs] = useState<Set<string>>(() => new Set());
   const [language, setLanguage] = useState<string>("javascript");
   const [code, setCode] = useState("");
   const [fontSize, setFontSize] = useState(14);
@@ -71,19 +182,23 @@ function ProblemSolvePageContent() {
   const [mobileView, setMobileView] = useState<"problem" | "code">("problem");
 
   useEffect(() => {
-    if (status !== "ready") return;
-    // No problem in the address (a bookmark, an old link): say so instead of showing the loading skeleton for ever.
     if (!slug) {
       setLoadState("not_found");
       return;
     }
     let cancelled = false;
+    setLoadState((prev) => (problem?.slug === slug ? prev : "loading"));
 
     // Usually already on its way: the Solve button starts this request the moment it is hovered or touched.
     loadProblem(slug)
       .then((res) => {
         if (cancelled) return;
         setProblem(res.problem);
+        setRevealedHints(0);
+        setActiveExample(0);
+        if (res.problem.solved) {
+          setSolvedPackSlugs((prev) => new Set(prev).add(res.problem.slug));
+        }
         // Open in the language they last used, else the one they told us they code in (onboarding),
         // else whatever this problem lists first.
         setLanguage(pickInitialLanguage(Object.keys(res.problem.starter_code ?? {}), user, recallLastLanguage(user?.id)));
@@ -97,7 +212,16 @@ function ProblemSolvePageContent() {
     return () => {
       cancelled = true;
     };
-  }, [status, slug]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
+
+  // Prefetch sibling problems in a PYQ pack so switching Q1 -> Q9 is instant.
+  useEffect(() => {
+    if (packSlugs.length <= 1) return;
+    packSlugs.forEach((s) => {
+      if (s !== slug) prefetchProblem(s);
+    });
+  }, [packSlugs, slug]);
 
   // Restore a saved draft for this problem+language, else fall back to the
   // starter stub, whenever the problem loads or the language is switched.
@@ -156,6 +280,7 @@ function ProblemSolvePageContent() {
       if (action === "submit" && result.all_passed && problem) {
         // The header's "Solved" appears at once instead of after the next visit.
         setProblem((current) => (current && !current.solved ? { ...current, solved: true } : current));
+        setSolvedPackSlugs((prev) => new Set(prev).add(problem.slug));
         invalidateProblem(problem.slug);
       }
     },
@@ -198,34 +323,27 @@ function ProblemSolvePageContent() {
   };
 
   // Ctrl/Cmd+Enter runs, Ctrl/Cmd+Shift+Enter submits — the shortcuts every major judge uses.
+  const runShortcutRef = useRef({ run: handleRun, submit: handleSubmit });
+  runShortcutRef.current = { run: handleRun, submit: handleSubmit };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
-        if (e.shiftKey) handleSubmit();
-        else handleRun();
+        if (e.shiftKey) runShortcutRef.current.submit();
+        else runShortcutRef.current.run();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (status !== "ready") {
-    return (
-      <SessionLoader />
-    );
-  }
+  const handleLeave = useCallback(() => {
+    sitting?.end();
+    popNavTrailTo(backHref);
+    nav.go(backHref);
+  }, [sitting, backHref, nav]);
 
   return (
-    <DashboardShell
-      role="user"
-      title="Practice Arena"
-      fullBleed
-      fitViewport={loadState === "ready"}
-      defaultSidebarCollapsed
-      back={returnTo ?? undefined}
-    >
       <div className="flex flex-col flex-1 min-h-0">
         {loadState === "loading" && <SolveScreenSkeleton />}
 
@@ -233,10 +351,7 @@ function ProblemSolvePageContent() {
           <CenteredNotice
             heading="Problem not found"
             body={`"${slug}" doesn't match any problem in the catalog.`}
-            onBack={() => {
-              popNavTrailTo(backHref);
-              nav.go(backHref);
-            }}
+            onBack={handleLeave}
             backLabel={backLabel}
           />
         )}
@@ -253,17 +368,71 @@ function ProblemSolvePageContent() {
           <div className="workspace-in flex flex-col flex-1 min-h-0">
             <ProblemHeaderBar
               problem={problem}
-              onBack={() => {
-                popNavTrailTo(backHref);
-                nav.go(backHref);
-              }}
+              onBack={handleLeave}
               backLabel={backLabel}
               backPending={nav.pending}
               onRun={handleRun}
               onSubmit={handleSubmit}
               running={runState === "running"}
               activeAction={runState === "running" ? lastAction : null}
+              statusSlot={
+                sitting?.sittingId ? (
+                  <div className="hidden sm:flex items-center gap-2">
+                    {sitting.session && <ProctoringStatusPill session={sitting.session} />}
+                    <span className="hidden lg:inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-3xs font-bold text-emerald-600 dark:text-emerald-300">
+                      <ShieldCheck className="h-3 w-3" aria-hidden />
+                      Single-Cam Practice
+                    </span>
+                  </div>
+                ) : undefined
+              }
+              rightSlot={
+                sitting?.sittingId ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<LogOut className="w-3.5 h-3.5" />}
+                    onClick={handleLeave}
+                    title="End proctored sitting and return"
+                  >
+                    <span className="hidden sm:inline">End Practice</span>
+                  </Button>
+                ) : undefined
+              }
             />
+
+            {packSlugs.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border-subtle bg-elevated/50 px-3 py-1.5 shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <span className="mr-1 shrink-0 text-3xs font-extrabold uppercase tracking-wider text-text-muted">
+                  {companyName ? `${companyName} Coding PYQs` : "Problem Set"}
+                </span>
+                {packSlugs.map((itemSlug, idx) => {
+                  const active = itemSlug === problem.slug;
+                  const solved = solvedPackSlugs.has(itemSlug);
+                  const niceTitle = itemSlug.replace(/^accenture-/, "").replace(/-/g, " ");
+                  return (
+                    <button
+                      key={itemSlug}
+                      type="button"
+                      onClick={() => onSelectSlug(itemSlug)}
+                      title={niceTitle}
+                      className={cn(
+                        "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-3xs font-bold capitalize transition-all",
+                        active
+                          ? "bg-indigo-500 text-white shadow-sm"
+                          : solved
+                            ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
+                            : "border border-border-subtle bg-surface text-text-secondary hover:border-indigo-500/40 hover:text-primary"
+                      )}
+                    >
+                      <span className="font-mono">Q{idx + 1}</span>
+                      <span className="hidden xl:inline max-w-[140px] truncate">{niceTitle}</span>
+                      {solved && <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Desktop / tablet-landscape: resizable split workspace */}
             <div className="hidden lg:flex flex-1 min-h-0">
@@ -418,7 +587,6 @@ function ProblemSolvePageContent() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }
 

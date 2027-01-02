@@ -92,11 +92,16 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
     try {
       setLoading(true);
       setError(null);
-      const res = await api.get<{ programs: TpoLaunchpadProgramItem[] }>("/tpo/launchpad-programs");
+      const endpoint = mode === "overview" ? "/tpo/launchpad-programs?active_only=1" : "/tpo/launchpad-programs";
+      const res = await api.get<{ programs: TpoLaunchpadProgramItem[] }>(endpoint);
       const list = res.programs ?? [];
-      setPrograms(list);
-      if (mode === "full" && list.length > 0) {
-        setSelectedSlug((prev) => (prev && list.some((p) => p.slug === prev) ? prev : list[0].slug));
+      const activeList = mode === "overview" ? list.filter((p) => p.status === "published" && p.is_open !== false) : list;
+      setPrograms(activeList);
+      if (typeof window !== "undefined" && mode === "overview") {
+        window.dispatchEvent(new CustomEvent("aptrun:tpo-launchpad-active", { detail: activeList.length > 0 }));
+      }
+      if (mode === "full" && activeList.length > 0) {
+        setSelectedSlug((prev) => (prev && activeList.some((p) => p.slug === prev) ? prev : activeList[0].slug));
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load Launchpad 2026 campaigns.");
@@ -182,8 +187,11 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
     if (loading || programs.length === 0) return null;
 
     return (
-      <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-50/50 via-surface to-emerald-50/35 p-6 shadow-[0_12px_32px_-12px_rgba(79,70,229,0.16),0_2px_8px_-2px_rgba(15,23,42,0.05)] space-y-5 transition-all duration-300 hover:border-indigo-500/45 hover:shadow-[0_18px_40px_-14px_rgba(79,70,229,0.24)]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500" />
+      <section
+        aria-label="Published Launchpad Programs for Your College"
+        className="relative overflow-hidden rounded-[22px] border border-indigo-500/25 bg-surface bg-gradient-to-br from-indigo-500/[0.06] via-transparent to-emerald-500/[0.05] p-5 shadow-[var(--hp-edge),var(--hp-shadow)] space-y-5 transition-all duration-300 hover:border-indigo-500/45 sm:p-6"
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500" />
         <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -191,12 +199,12 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
                 <Rocket className="h-3 w-3" /> Launchpad 2026
               </span>
-              <span className="inline-flex items-center gap-1 rounded-pill border border-border-subtle bg-surface px-2.5 py-1 text-[10px] font-bold text-text-secondary shadow-sm">
+              <span className="inline-flex items-center gap-1 rounded-pill border border-border-subtle bg-elevated/80 px-2.5 py-1 text-[10px] font-bold text-text-secondary">
                 <Eye className="h-3 w-3" /> Read-Only College Monitor
               </span>
             </div>
             <h3 className="text-lg font-extrabold tracking-tight text-primary">
-              Published Launchpad Programs for Your College ({programs.length})
+              Active Launchpad Programs for Your College ({programs.length})
             </h3>
           </div>
 
@@ -209,7 +217,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
           </Link>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={cn("grid gap-4", programs.length > 1 ? "md:grid-cols-2" : "grid-cols-1")}>
           {programs.map((p) => {
             const pct = p.enrolled_count > 0 ? Math.round((p.attempted_count / p.enrolled_count) * 100) : 0;
             const timeLeft = formatRemaining(p.ends_at);
@@ -217,7 +225,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
               <div
                 key={p.id}
                 className={cn(
-                  "rounded-xl border border-border-subtle border-t-2 bg-surface p-4 space-y-3.5 shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-500/40 hover:shadow-md",
+                  "rounded-2xl border border-border-subtle border-t-2 bg-elevated/45 p-4 space-y-4 shadow-subtle transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-500/40 hover:bg-surface sm:p-5",
                   p.track === "tech" ? "border-t-violet-500" : "border-t-emerald-500"
                 )}
               >
@@ -226,53 +234,53 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
                     className={cn(
                       "rounded-pill border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide",
                       p.track === "tech"
-                        ? "border-violet-500/25 bg-violet-500/10 text-violet-700"
-                        : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700"
+                        ? "border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300"
+                        : "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                     )}
                   >
                     {p.track === "tech" ? "Tech Track · 21d" : "Non-Tech Track · 5d"}
                   </span>
                   <div className="flex items-center gap-2">
                     {timeLeft && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 tabular-nums">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
                         <Clock className="h-3 w-3" /> {timeLeft}
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-pill bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                    <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
                       {p.status}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-sm font-extrabold leading-snug text-primary">{p.title}</div>
+                <div className="text-sm font-extrabold leading-snug text-primary sm:text-15">{p.title}</div>
 
-                <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-                  <div className="rounded-lg border border-border-subtle bg-surface p-2">
+                <div className="grid grid-cols-2 gap-2.5 text-center tabular-nums sm:grid-cols-4">
+                  <div className="rounded-xl border border-border-subtle bg-surface/80 p-2.5">
                     <div className="text-[10px] font-semibold text-text-muted">Targeted</div>
-                    <div className="text-sm font-extrabold text-primary">{p.enrolled_count}</div>
+                    <div className="mt-0.5 text-base font-extrabold text-primary">{p.enrolled_count}</div>
                   </div>
-                  <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/10 p-2">
-                    <div className="text-[10px] font-semibold text-indigo-700">Attempted</div>
-                    <div className="text-sm font-extrabold text-indigo-700">{p.attempted_count}</div>
+                  <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/12 p-2.5">
+                    <div className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">Attempted</div>
+                    <div className="mt-0.5 text-base font-extrabold text-indigo-700 dark:text-indigo-300">{p.attempted_count}</div>
                   </div>
-                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2">
-                    <div className="text-[10px] font-semibold text-amber-700">Not Started</div>
-                    <div className="text-sm font-extrabold text-amber-700">{p.not_started_count}</div>
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/12 p-2.5">
+                    <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">Not Started</div>
+                    <div className="mt-0.5 text-base font-extrabold text-amber-700 dark:text-amber-300">{p.not_started_count}</div>
                   </div>
-                  <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2">
-                    <div className="text-[10px] font-semibold text-emerald-700">Completed</div>
-                    <div className="text-sm font-extrabold text-emerald-700">{p.completed_count}</div>
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/12 p-2.5">
+                    <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Completed</div>
+                    <div className="mt-0.5 text-base font-extrabold text-emerald-700 dark:text-emerald-300">{p.completed_count}</div>
                   </div>
                 </div>
 
-                <div className="space-y-1 tabular-nums">
+                <div className="space-y-1.5 tabular-nums">
                   <div className="flex items-center justify-between text-[11px] text-text-muted">
                     <span>Participation rate</span>
                     <span className="font-bold text-primary">{pct}%</span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface ring-1 ring-inset ring-border-subtle">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-300"
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 transition-all duration-300"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -281,7 +289,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
             );
           })}
         </div>
-      </div>
+      </section>
     );
   }
 
@@ -291,7 +299,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500" />
         <div className="space-y-1.5 pt-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 text-[11px] font-extrabold text-indigo-700 shadow-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 shadow-sm">
               <Rocket className="h-3.5 w-3.5" /> Mellow Vault Launchpad 2026
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-pill border border-border-subtle bg-elevated px-3 py-1 text-[11px] font-bold text-text-secondary">
@@ -312,7 +320,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
             void loadPrograms();
             if (selectedSlug) void loadDetail(selectedSlug);
           }}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-surface-muted px-4 py-2 text-xs font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover active:scale-[0.98]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-border-subtle bg-elevated px-4 py-2 text-xs font-bold text-primary transition-all duration-150 hover:border-indigo-500/40 hover:bg-surface-hover active:scale-[0.98]"
         >
           <RefreshCw className={cn("h-3.5 w-3.5", (loading || detailLoading) && "animate-spin")} />
           Refresh
@@ -320,7 +328,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-semibold text-rose-700">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-semibold text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -384,29 +392,29 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                <div className="rounded-xl border border-border-subtle bg-elevated/50 p-3">
                   <div className="text-[11px] font-bold text-text-muted">Total Enrolled</div>
                   <div className="text-xl font-extrabold text-primary">{detail.summary.enrolled}</div>
                 </div>
                 <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3">
-                  <div className="text-[11px] font-bold text-indigo-700">Attempted</div>
-                  <div className="text-xl font-extrabold text-indigo-700">{detail.summary.attempted}</div>
+                  <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">Attempted</div>
+                  <div className="text-xl font-extrabold text-indigo-700 dark:text-indigo-300">{detail.summary.attempted}</div>
                 </div>
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <div className="text-[11px] font-bold text-amber-700">Not Attempted</div>
-                  <div className="text-xl font-extrabold text-amber-700">{detail.summary.not_started}</div>
+                  <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Not Attempted</div>
+                  <div className="text-xl font-extrabold text-amber-700 dark:text-amber-300">{detail.summary.not_started}</div>
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                  <div className="text-[11px] font-bold text-emerald-700">Completed (3/3)</div>
-                  <div className="text-xl font-extrabold text-emerald-700">{detail.summary.completed}</div>
+                  <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Completed (3/3)</div>
+                  <div className="text-xl font-extrabold text-emerald-700 dark:text-emerald-300">{detail.summary.completed}</div>
                 </div>
-                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                <div className="rounded-xl border border-border-subtle bg-elevated/50 p-3">
                   <div className="text-[11px] font-bold text-text-muted">Readiness 60%+</div>
                   <div className="text-xl font-extrabold text-primary">{detail.summary.readiness_qualified}</div>
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                  <div className="text-[11px] font-bold text-emerald-700">Qualified</div>
-                  <div className="text-xl font-extrabold text-emerald-700">{detail.summary.fully_qualified}</div>
+                  <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Qualified</div>
+                  <div className="text-xl font-extrabold text-emerald-700 dark:text-emerald-300">{detail.summary.fully_qualified}</div>
                 </div>
               </div>
 
@@ -526,21 +534,21 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
                           </td>
                           <td className="p-3">
                             {row.status === "enrolled" ? (
-                              <span className="rounded-pill bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                              <span className="rounded-pill bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                                 Not Attempted
                               </span>
                             ) : row.status === "in_progress" ? (
-                              <span className="rounded-pill bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                              <span className="rounded-pill bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
                                 In Progress
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-pill bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                              <span className="inline-flex items-center gap-1 rounded-pill bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                                 <CheckCircle2 className="h-3 w-3" /> Completed
                               </span>
                             )}
                           </td>
                           <td className="p-3 font-extrabold">
-                            <span className={row.readiness_qualified ? "text-emerald-600" : "text-amber-600"}>
+                            <span className={row.readiness_qualified ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
                               {row.readiness_score}%
                             </span>
                           </td>
@@ -554,7 +562,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
                                     : slot.status.replace("_", " ")}
                               </div>
                               {slot.blocked_by_proctoring && (
-                                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
                                   Proctoring Locked
                                 </span>
                               )}
@@ -565,7 +573,7 @@ export function TpoLaunchpadMonitorPanel({ mode = "full" }: Props) {
                           </td>
                           <td className="p-3">
                             {row.fully_qualified ? (
-                              <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                              <span className="rounded-pill bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                                 Qualified
                               </span>
                             ) : (

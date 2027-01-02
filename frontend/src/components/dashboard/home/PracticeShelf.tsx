@@ -40,7 +40,7 @@ export function PracticeShelf({ className, compact = false }: { className?: stri
         icon={Target}
         tone="indigo"
         title={<span id="todays-practice">Today&apos;s practice</span>}
-        subtitle="Picked for your branch and what you said you want to practise"
+        subtitle="Picked for your branch and what you said you want to practice"
         action={
           shelf && shelf.streak.current > 0 && shelf.cards.some((c) => c.kind === "drills") ? (
             <Link href="/dashboard/drills" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
@@ -94,7 +94,7 @@ function view(card: ShelfCard, yours: string): View {
         title: card.label,
         body: "Questions from your own subject, with the answer and the reasoning after each one — then timed tests when you are ready.",
         href: "/dashboard/core",
-        cta: "Practise",
+        cta: "Practice",
       };
     case "soft_skills":
       return softSkillsView(card);
@@ -117,11 +117,11 @@ function interviewView(card: InterviewCard, yours: string): View {
     icon: Mic,
     title: "AI mock interview",
     body: card.role_title
-      ? `${card.for_branch ? `Questions for ${yours}` : "Practise out loud"} — next up: ${card.role_title}.`
+      ? `${card.for_branch ? `Questions for ${yours}` : "Practice out loud"} — next up: ${card.role_title}.`
       : "Pick your domain and tech stack, answer aloud, and get scored by AI.",
     // The build-your-own studio is paused (config practice_interviews.student_builder_enabled): practice goes through the Mock AI Interview.
     href: "/dashboard/interviews",
-    cta: "Practise",
+    cta: "Practice",
     chip: card.recommended ? "Matches your interests" : undefined,
   };
 }
@@ -133,7 +133,7 @@ function drillsView(card: DrillsCard): View {
     title: "Skill drills",
     body: `${skill ? skill.title : "Quick practice"} — ${REASON_TEXT[card.reason].toLowerCase()}.`,
     href: skill ? `/dashboard/drills/session?skill=${skill.id}` : "/dashboard/drills",
-    cta: card.attempts_today > 0 ? "Keep going" : "Practise",
+    cta: card.attempts_today > 0 ? "Keep going" : "Practice",
     chip: card.attempts_today > 0 ? `${card.attempts_today} answered today` : undefined,
   };
 }

@@ -3,7 +3,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Swords,
   Plus,
@@ -1240,7 +1240,11 @@ function CreateMockContestModal({
           onChooseSource={handleChooseEntrySource}
         />
       ) : (
-      <form
+      <motion.form
+        key="mock-contest-step-2"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         id="create-mock-contest-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1259,7 +1263,7 @@ function CreateMockContestModal({
         {/* Test Format Selector: Coding (DSA), SQL, Coding + SQL, Soft Skills */}
         <div>
           <span className={hpLabel}>Contest Format *</span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {(
               [
                 { id: "coding", title: "Coding (DSA)", desc: "Algorithms & DSA", icon: Code2 },
@@ -1279,20 +1283,20 @@ function CreateMockContestModal({
                   title={lockedByUpload ? "Coding (DSA) requires AptRun Question Bank — click Change Source to use AptRun Bank" : undefined}
                   onClick={() => !lockedByUpload && handleFormatChange(opt.id)}
                   className={cn(
-                    "flex items-start gap-2.5 rounded-2xl border p-3 text-left transition-all",
+                    "group flex items-start gap-2.5 rounded-2xl border p-3 text-left transition-all duration-200",
                     lockedByUpload
                       ? "cursor-not-allowed border-border-subtle bg-elevated/30 opacity-50"
                       : active
-                        ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/30"
-                        : "border-border-subtle bg-elevated/40 hover:bg-elevated/70"
+                        ? "border-indigo-500 bg-indigo-500/10 shadow-[0_8px_20px_-10px_rgba(79,70,229,0.4)] ring-1 ring-indigo-500/35 active:scale-[0.97]"
+                        : "border-border-subtle bg-elevated/40 hover:-translate-y-0.5 hover:border-indigo-500/35 hover:bg-surface hover:shadow-subtle active:scale-[0.97]"
                   )}
                 >
                   <span
                     className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all duration-200",
                       active
-                        ? "border-indigo-500 bg-indigo-500 text-white"
-                        : "border-border-subtle bg-surface text-text-secondary"
+                        ? "border-transparent bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
+                        : "border-border-subtle bg-surface text-text-secondary group-hover:text-indigo-500"
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -1325,10 +1329,10 @@ function CreateMockContestModal({
                   type="button"
                   onClick={() => handleTrackPreset(preset.id)}
                   className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-colors",
+                    "rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-all duration-200 active:scale-[0.95]",
                     active
-                      ? "border-indigo-500 bg-indigo-500 text-white"
-                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:text-primary"
+                      ? "border-indigo-500 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm"
+                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:border-indigo-500/35 hover:text-primary"
                   )}
                 >
                   {preset.label}
@@ -1548,7 +1552,7 @@ function CreateMockContestModal({
         )}
 
         {error && <ScNotice tone="rose">{error}</ScNotice>}
-      </form>
+      </motion.form>
       )}
     </Modal>
   );

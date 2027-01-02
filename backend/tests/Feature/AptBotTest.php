@@ -94,4 +94,58 @@ class AptBotTest extends TestCase
             'message' => 'I need assistance regarding my score evaluation.',
         ]);
     }
+
+    public function test_superadmin_can_reply_from_support_email_and_student_can_track_and_followup(): void
+    {
+        Mail::fake();
+
+        $student = \App\Models\User::factory()->create(['role' => 'user']);
+        $superadmin = \App\Models\User::factory()->create(['role' => 'superadmin']);
+
+        $createRes = $this->actingAs($student)->postJson('/api/aptbot/support-ticket', [
+            'name' => $student->name,
+            'email' => $student->email,
+            'category' => 'general_inquiry',
+            'subject' => 'Question about PYQ sets',
+            'message' => 'How many Cognizant mock sets are available?',
+        ]);
+
+        $createRes->assertStatus(201)->assertJsonPath('ticket.status', 'open');
+        $ticketId = $createRes->json('ticket.id');
+
+        $this->actingAs($superadmin)
+            ->patchJson("/api/superadmin/support-tickets/{$ticketId}/status", ['status' => 'in_review'])
+            ->assertStatus(200)
+            ->assertJsonPath('ticket.status', 'in_review');
+
+        $replyRes = $this->actingAs($superadmin)->postJson("/api/superadmin/support-tickets/{$ticketId}/reply", [
+            'message' => 'All 5 Cognizant paper sets are live in Company PYQs!',
+            'status' => 'replied',
+            'send_email' => true,
+        ]);
+
+        $replyRes->assertStatus(201)
+            ->assertJsonPath('email_sent', true)
+            ->assertJsonPath('from_email', 'support@aptrun.com')
+            ->assertJsonPath('ticket.status', 'replied');
+
+        Mail::assertSent(\App\Mail\SupportTicketReplyMail::class, function ($mail) use ($student) {
+            $mail->build();
+            return $mail->hasTo($student->email)
+                && $mail->hasFrom('support@aptrun.com', 'AptRun Support')
+                && $mail->hasReplyTo('support@aptrun.com', 'AptRun Support');
+        });
+
+        $this->actingAs($student)
+            ->getJson('/api/aptbot/my-tickets')
+            ->assertStatus(200)
+            ->assertJsonPath('counts.unread', 1);
+
+        $this->actingAs($student)
+            ->postJson("/api/aptbot/my-tickets/{$ticketId}/reply", [
+                'message' => 'Got it, thank you!',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('ticket.status', 'open');
+    }
 }

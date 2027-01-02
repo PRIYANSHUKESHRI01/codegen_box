@@ -239,7 +239,7 @@ export function ReadinessTrend({ history, exitThreshold, className }: ReadinessT
               <div className="text-text-muted">
                 {active.p.penalty > 0 ? `${active.p.base_score} earned − ${active.p.penalty} for missed days` : `${active.p.base_score} earned, nothing lost`}
               </div>
-              <div className="text-text-muted">{active.p.active ? "You practised" : "No activity"}</div>
+              <div className="text-text-muted">{active.p.active ? "You practiced" : "No activity"}</div>
             </div>
           )}
 

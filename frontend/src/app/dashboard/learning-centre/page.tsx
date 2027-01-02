@@ -234,7 +234,7 @@ export default function LearningCentrePage() {
                   </HpPill>
                 </div>
                 <p className="text-xs text-text-secondary leading-relaxed">
-                  Purpose-built placement study tools — forge interactive flip flashcards &amp; graded MCQs from your notes, get structured answer &amp; code critiques, and practise interview scenarios.
+                  Purpose-built placement study tools — forge interactive flip flashcards &amp; graded MCQs from your notes, get structured answer &amp; code critiques, and practice interview scenarios.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

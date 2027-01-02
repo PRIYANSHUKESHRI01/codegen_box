@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Briefcase,
   Building2,
@@ -63,6 +64,8 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LaunchpadProgramSummary | null>(null);
+  const [deleteConfirmStep, setDeleteConfirmStep] = useState<1 | 2>(1);
 
   // Results & CSV Drawer
   const [resultsSlug, setResultsSlug] = useState<string | null>(null);
@@ -474,12 +477,30 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
     }
   };
 
-  const handleDelete = async (slug: string) => {
-    if (!window.confirm("Delete this unstarted Launchpad campaign?")) return;
+  const openDeleteConfirm = (program: LaunchpadProgramSummary) => {
+    setDeleteTarget(program);
+    setDeleteConfirmStep(1);
+  };
+
+  const closeDeleteConfirm = () => {
+    if (deleteTarget && busyActionKey === `delete:${deleteTarget.slug}`) return;
+    setDeleteTarget(null);
+    setDeleteConfirmStep(1);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const slug = deleteTarget.slug;
     try {
       setBusyActionKey(`delete:${slug}`);
-      await api.delete(`/superadmin/launchpad-programs/${slug}`);
-      triggerToast("Campaign deleted.", "success");
+      const res = await api.delete<{ message?: string }>(`/superadmin/launchpad-programs/${encodeURIComponent(slug)}`);
+      triggerToast(res?.message || "Launchpad program deleted.", "success");
+      setDeleteTarget(null);
+      setDeleteConfirmStep(1);
+      if (resultsSlug === slug) {
+        setSelectedStudentRow(null);
+        setResultsSlug(null);
+      }
       await loadPrograms();
     } catch (err) {
       triggerToast(err instanceof ApiError ? err.message : "Unable to delete campaign.", "error");
@@ -937,9 +958,10 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                   <button
                     type="button"
                     disabled={busyActionKey !== null}
-                    onClick={() => handleDelete(p.slug)}
+                    onClick={() => openDeleteConfirm(p)}
                     className="cursor-pointer rounded-pill border border-rose-500/30 p-1.5 text-rose-600 transition-all duration-150 hover:border-rose-500/60 hover:bg-rose-500/15 hover:text-rose-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Delete unstarted campaign"
+                    title="Delete Launchpad campaign"
+                    aria-label={`Delete ${p.title}`}
                   >
                     {busyActionKey === `delete:${p.slug}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
@@ -2279,6 +2301,146 @@ export function LaunchpadProgramsSection({ options, optionsError, ensureOptions,
                 />
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE LAUNCHPAD PROGRAM — 2-STEP CONFIRMATION POPUPS */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="launchpad-delete-modal-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-2xl">
+            {deleteConfirmStep === 1 ? (
+              <>
+                <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-6 py-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
+                      <AlertTriangle className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                        Confirmation 1 of 2
+                      </div>
+                      <h4 id="launchpad-delete-modal-title" className="text-sm font-extrabold text-primary">
+                        Are you sure you want to delete this program?
+                      </h4>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeDeleteConfirm}
+                    className="cursor-pointer rounded-lg p-1 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary"
+                    aria-label="Close delete confirmation"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 px-6 py-4 text-xs text-text-secondary">
+                  <div className="rounded-lg border border-border-subtle bg-elevated/60 p-3">
+                    <div className="font-extrabold text-primary">{deleteTarget.title}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
+                      <span className="uppercase font-bold">{deleteTarget.track === "tech" ? "Tech Track" : "Non-Tech Track"}</span>
+                      <span>&middot;</span>
+                      <span className="capitalize">Status: {deleteTarget.status}</span>
+                      <span>&middot;</span>
+                      <span>Enrolled: {deleteTarget.enrolled_count}</span>
+                    </div>
+                  </div>
+
+                  {(deleteTarget.in_progress_count > 0 || deleteTarget.completed_count > 0) && (
+                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-[11px] font-semibold text-rose-700">
+                      Students have already started this program ({deleteTarget.in_progress_count} in progress,{" "}
+                      {deleteTarget.completed_count} completed). Proceeding will delete their enrollments, attempts,
+                      scores, and proctoring records for this program.
+                    </div>
+                  )}
+
+                  <p className="text-xs leading-relaxed text-text-muted">
+                    Click <strong className="text-primary">Yes, Continue</strong> to proceed to the final confirmation step.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-6 py-3.5">
+                  <button
+                    type="button"
+                    onClick={closeDeleteConfirm}
+                    className="cursor-pointer rounded-pill border border-border-subtle px-4 py-1.5 text-xs font-bold text-text-secondary transition hover:bg-surface-hover hover:text-primary"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmStep(2)}
+                    className="cursor-pointer rounded-pill bg-amber-600 px-4 py-1.5 text-xs font-extrabold text-white shadow-subtle transition hover:bg-amber-700 active:scale-[0.98]"
+                  >
+                    Yes, Continue
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-3 border-b border-rose-500/20 bg-rose-500/[0.06] px-6 py-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-600">
+                      <Trash2 className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">
+                        Final Confirmation (2 of 2)
+                      </div>
+                      <h4 id="launchpad-delete-modal-title" className="text-sm font-extrabold text-rose-700">
+                        Are you 100% sure? This cannot be undone.
+                      </h4>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyActionKey === `delete:${deleteTarget.slug}`}
+                    onClick={closeDeleteConfirm}
+                    className="cursor-pointer rounded-lg p-1 text-text-muted transition-colors hover:bg-surface-hover hover:text-primary disabled:opacity-50"
+                    aria-label="Close final delete confirmation"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 px-6 py-4 text-xs text-text-secondary">
+                  <p className="leading-relaxed">
+                    You are about to permanently delete{" "}
+                    <strong className="text-primary">{deleteTarget.title}</strong> along with all 9 assessment slots,
+                    student enrollments ({deleteTarget.enrolled_count}), test attempts, scores, and proctoring snapshots.
+                  </p>
+                  <p className="rounded-lg border border-rose-500/25 bg-rose-500/[0.05] px-3 py-2 text-[11px] font-bold text-rose-700">
+                    This action is permanent and irreversible. Confirm again to delete this Launchpad program now.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-6 py-3.5">
+                  <button
+                    type="button"
+                    disabled={busyActionKey === `delete:${deleteTarget.slug}`}
+                    onClick={closeDeleteConfirm}
+                    className="cursor-pointer rounded-pill border border-border-subtle px-4 py-1.5 text-xs font-bold text-text-secondary transition hover:bg-surface-hover hover:text-primary disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyActionKey === `delete:${deleteTarget.slug}`}
+                    onClick={() => void handleConfirmDelete()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-pill bg-rose-600 px-4 py-1.5 text-xs font-extrabold text-white shadow-subtle transition hover:bg-rose-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busyActionKey === `delete:${deleteTarget.slug}` && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Yes, Permanently Delete
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

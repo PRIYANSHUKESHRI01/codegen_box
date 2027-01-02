@@ -334,7 +334,7 @@ function PracticeBody({ home, sitting }: { home: CoreHomeAvailable; sitting: Stu
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border-subtle bg-surface/90 p-2.5 shadow-subtle backdrop-blur-md sm:px-3.5 sm:py-2.5">
-              <div className="flex flex-wrap gap-1 rounded-xl border border-border-subtle/70 bg-elevated/70 p-1" role="group" aria-label="What to practise">
+              <div className="flex flex-wrap gap-1 rounded-xl border border-border-subtle/70 bg-elevated/70 p-1" role="group" aria-label="What to practice">
                 {(["new", "weak", "review"] as const).map((m) => (
                   <button
                     key={m}
@@ -397,7 +397,7 @@ function PracticeBody({ home, sitting }: { home: CoreHomeAvailable; sitting: Stu
                 }}
                 className="font-bold text-indigo-600 hover:underline dark:text-indigo-300"
               >
-                Practise the whole subject
+                Practice the whole subject
               </button>
             </div>
           )}
@@ -492,7 +492,7 @@ function PracticeBody({ home, sitting }: { home: CoreHomeAvailable; sitting: Stu
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-0.5"
                   >
-                    Practise something new
+                    Practice something new
                   </button>
                   {isProctoredStudio && (
                     <button

@@ -123,9 +123,23 @@ trait ManagesSoftSkillQuestions
 
         return response()->json([
             'questions' => $softSkillAssessment->assessmentQuestions()
-                ->with('question:id,category,difficulty,question_text,options,correct_index')
+                ->with([
+                    'question:id,category,difficulty,question_text,options,correct_index,source_origin,upload_batch_id,created_by,created_by_college_id',
+                    'question.uploadBatch.college:id,name,short_code',
+                    'question.uploadBatch.uploader:id,name,role',
+                    'question.createdBy:id,name,role',
+                    'question.createdByCollege:id,name,short_code',
+                ])
                 ->orderBy('display_order')
-                ->get(),
+                ->get()
+                ->map(function (SoftSkillAssessmentQuestion $aq) {
+                    $row = $aq->toArray();
+                    if ($aq->question && isset($row['question'])) {
+                        $row['question']['uploaded_by'] = $aq->question->provenanceTag();
+                    }
+
+                    return $row;
+                }),
         ]);
     }
 

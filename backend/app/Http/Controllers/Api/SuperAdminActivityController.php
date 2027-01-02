@@ -38,13 +38,29 @@ class SuperAdminActivityController extends Controller
             && $user->role === User::ROLE_ADMIN_INTERNAL
             && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
             && ! $user->hasPermission(User::PERM_COLLEGES)
+            && ! $user->hasPermission(User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY)
             && $user->hasPermission(User::PERM_SA_TPO_ACTIVITY);
     }
 
     /**
-     * AptRun Staff with `colleges` permission (and without platform-wide `sa_activity`)
-     * see everything college-related: TPOs, coordinators, college students, imports,
-     * password setup timestamps, page views & scroll depth, and college sign-ins.
+     * AptRun Staff with ONLY `sa_college_students_activity` (without `sa_activity`, `colleges`, or `sa_tpo_activity`)
+     * see exclusively college-affiliated students (`role = user` and `college_id IS NOT NULL`) plus each student's live visits & reports.
+     */
+    private function isCollegeStudentsOnlyScope(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null
+            && $user->role === User::ROLE_ADMIN_INTERNAL
+            && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
+            && ! $user->hasPermission(User::PERM_COLLEGES)
+            && ! $user->hasPermission(User::PERM_SA_TPO_ACTIVITY)
+            && $user->hasPermission(User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY);
+    }
+
+    /**
+     * AptRun Staff with `colleges`, OR holding BOTH `sa_tpo_activity` + `sa_college_students_activity`,
+     * OR `sa_college_students_activity` alone stay strictly scoped to college-affiliated accounts (`college_id IS NOT NULL`).
      */
     private function isCollegeOnlyScope(Request $request): bool
     {
@@ -53,7 +69,10 @@ class SuperAdminActivityController extends Controller
         return $user !== null
             && $user->role === User::ROLE_ADMIN_INTERNAL
             && ! $user->hasPermission(User::PERM_SA_ACTIVITY)
-            && $user->hasPermission(User::PERM_COLLEGES);
+            && (
+                $user->hasPermission(User::PERM_COLLEGES)
+                || $user->hasPermission(User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY)
+            );
     }
 
     private function role(Request $request): ?string
@@ -64,6 +83,10 @@ class SuperAdminActivityController extends Controller
             return in_array($role, [User::ROLE_ADMIN_TPO, User::ROLE_SECTION_COORDINATOR, 'college_staff'], true)
                 ? $role
                 : 'college_staff';
+        }
+
+        if ($this->isCollegeStudentsOnlyScope($request)) {
+            return User::ROLE_USER;
         }
 
         if ($this->isCollegeOnlyScope($request)) {
@@ -231,6 +254,8 @@ class SuperAdminActivityController extends Controller
         $roleFilter = $request->query('role');
         if ($this->isTpoOnlyScope($request) && ! in_array($roleFilter, ActivityAnalytics::COLLEGE_STAFF_ROLES, true)) {
             $roleFilter = User::ROLE_ADMIN_TPO;
+        } elseif ($this->isCollegeStudentsOnlyScope($request)) {
+            $roleFilter = User::ROLE_USER;
         }
 
         return response()->json($this->adoption->people(
@@ -439,6 +464,12 @@ class SuperAdminActivityController extends Controller
 
         if ($this->isTpoOnlyScope($request)) {
             abort_unless(in_array($user->role, ActivityAnalytics::COLLEGE_STAFF_ROLES, true), 403, 'Scoped to College TPO & Coordinator activity only.');
+        } elseif ($this->isCollegeStudentsOnlyScope($request)) {
+            abort_unless(
+                $user->role === User::ROLE_USER && $user->college_id !== null,
+                403,
+                'Scoped to college-affiliated student activity only.'
+            );
         } elseif ($this->isCollegeOnlyScope($request)) {
             abort_unless(
                 $user->college_id !== null || in_array($user->role, ActivityAnalytics::COLLEGE_STAFF_ROLES, true),

@@ -30,6 +30,7 @@ import { RETURN_TO_PARAM, safeReturnTo } from "@/lib/backNav";
 import { COMPANY_ICONS } from "@/components/icons/CompanyIcons";
 import { ProblemSummary } from "@/types/problem";
 import { getCachedCatalog } from "@/lib/catalogCache";
+import { matchesProblemSearch } from "@/lib/problemSearch";
 import { cn } from "@/lib/utils";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { useEntitlements } from "@/lib/useEntitlements";
@@ -170,15 +171,11 @@ function PracticeArenaPageContent() {
       return;
     }
     setPage(1);
-  }, [deferredQuery, typeFilter, difficultyFilter, companyTagFilter, slugsParam]);
+  }, [query, typeFilter, difficultyFilter, companyTagFilter, slugsParam]);
 
-  const normalizedQuery = deferredQuery.trim().toLowerCase();
+  const normalizedQuery = query.trim().toLowerCase();
 
-  const matchesQuery = (p: ProblemSummary) =>
-    !normalizedQuery ||
-    p.title.toLowerCase().includes(normalizedQuery) ||
-    p.tags.some((t) => t.toLowerCase().includes(normalizedQuery)) ||
-    (p.companies?.some((c) => c.toLowerCase().includes(normalizedQuery)) ?? false);
+  const matchesQuery = (p: ProblemSummary) => matchesProblemSearch(p, normalizedQuery);
 
   const matchesType = (p: ProblemSummary) =>
     typeFilter === "all" || (p.problem_type ?? "coding") === typeFilter;
@@ -386,7 +383,7 @@ function PracticeArenaPageContent() {
               <p className="text-xs text-text-muted mt-0.5">
                 {curatedSlugs
                   ? `Curated by AptRun staff for ${companyParam ?? "your"} interviews.`
-                  : "Every real problem in the catalog — filter by title, tag, or difficulty."}
+                  : "Search in real time by #number, title, company (e.g. Capgemini), difficulty, or tag."}
               </p>
             </div>
             <div className="relative shrink-0">
@@ -395,9 +392,20 @@ function PracticeArenaPageContent() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter problems or tags..."
-                className="pl-8 pr-3 py-1.5 w-full sm:w-56 rounded-control bg-surface border border-border-subtle text-xs text-primary placeholder:text-text-muted outline-none focus:border-accent-primary transition-colors"
+                placeholder="Search #number, name, company, easy/medium/hard..."
+                aria-label="Search Practice Arena problems"
+                className="pl-8 pr-8 py-1.5 w-full sm:w-72 rounded-control bg-surface border border-border-subtle text-xs text-primary placeholder:text-text-muted outline-none focus:border-accent-primary transition-colors"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 

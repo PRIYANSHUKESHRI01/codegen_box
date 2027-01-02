@@ -36,6 +36,29 @@ class StaffRoleTemplateSeeder extends Seeder
                 'sort_order' => 2,
             ],
             [
+                'slug' => 'college_students_tracker',
+                'name' => 'College Students Live Tracker (Read-Only)',
+                'description' => 'Read-only college-wise student roster, academic & readiness stats, live online student feed, current screen tracking, and individual student session timelines.',
+                'role' => User::ROLE_ADMIN_INTERNAL,
+                'is_read_only' => true,
+                'permissions' => [
+                    User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY,
+                ],
+                'sort_order' => 3,
+            ],
+            [
+                'slug' => 'college_complete_tracker',
+                'name' => 'College TPO + Students Live Tracker (Read-Only)',
+                'description' => 'Complete strictly read-only college tracking: partner college TPO logins & onboarding alongside college-wise students and their real-time live activity.',
+                'role' => User::ROLE_ADMIN_INTERNAL,
+                'is_read_only' => true,
+                'permissions' => [
+                    User::PERM_SA_TPO_ACTIVITY,
+                    User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY,
+                ],
+                'sort_order' => 4,
+            ],
+            [
                 'slug' => 'content_curator',
                 'name' => 'Content & Curriculum Curator',
                 'description' => 'Author and curate Coding Problem Bank, Contests, AI Interviews, Soft Skills, Project Lab, Hackathons, Core Prep, and Articles.',

@@ -129,7 +129,7 @@ describe("the Merchant Navy page", () => {
     expect(await screen.findByRole("button", { name: /Merchant Navy/ })).toBeTruthy();
     expect(screen.queryByText("Backend Developer")).toBeNull();
     expect(screen.queryByPlaceholderText(/Search a domain/)).toBeNull();
-    expect(screen.getByText("Practise for your oral exam")).toBeTruthy();
+    expect(screen.getByText("Practice for your oral exam")).toBeTruthy();
   });
 
   it("walks card -> exam -> sets in its own address, then starts a set from there", async () => {
@@ -144,7 +144,7 @@ describe("the Merchant Navy page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Second Mate \(FG\) Orals/ }));
     expect(push).toHaveBeenCalledWith("/dashboard/merchant-navy?domain=merchant_navy&stack=second_mate_fg");
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Start practice/ })).toHaveLength(23);
 
     fireEvent.click(within(screen.getByRole("article", { name: "Set 3" })).getByRole("button"));
@@ -157,7 +157,7 @@ describe("the Merchant Navy page", () => {
   it("the header arrow steps out one level at a time inside the section", async () => {
     nav.search = "domain=merchant_navy&stack=second_mate_fg";
     render(<MerchantNavyPage />);
-    await screen.findByText("Step 3: Practise a mock interview");
+    await screen.findByText("Step 3: Practice a mock interview");
     expect(screen.getByLabelText("Merchant Navy").getAttribute("data-back")).toBe(JSON.stringify({ href: "/dashboard/merchant-navy?domain=merchant_navy", label: "Exams" }));
 
     cleanup();

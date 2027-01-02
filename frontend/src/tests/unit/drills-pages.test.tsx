@@ -75,7 +75,7 @@ describe("<DrillsHub>", () => {
     render(<DrillsHub />);
 
     expect(await screen.findByText("4")).toBeTruthy();
-    expect(screen.getByText(/Practise today to keep it going · best 9/)).toBeTruthy();
+    expect(screen.getByText(/Practice today to keep it going · best 9/)).toBeTruthy();
     expect(screen.getByText(/30 answers · 3 days/)).toBeTruthy();
 
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
@@ -95,7 +95,7 @@ describe("<DrillsHub>", () => {
     const upNext = await screen.findByRole("region", { name: "Up next" });
     expect(within(upNext).getByText("Ohm's law")).toBeTruthy();
     expect(within(upNext).getByText(/A good place to begin/)).toBeTruthy();
-    expect(within(upNext).getByRole("link", { name: /Practise this/ }).getAttribute("href")).toBe("/dashboard/drills/session?skill=ohms_law");
+    expect(within(upNext).getByRole("link", { name: /Practice this/ }).getAttribute("href")).toBe("/dashboard/drills/session?skill=ohms_law");
     expect(screen.getByText(/Answer one question today to start a streak/)).toBeTruthy();
   });
 

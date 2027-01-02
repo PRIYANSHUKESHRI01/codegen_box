@@ -52,6 +52,17 @@ vi.mock("@/components/admin/superadmin/activity/ActivityPanel", () => ({
     />
   ),
 }));
+vi.mock("@/components/admin/superadmin/activity/CollegeStudentsActivityPanel", () => ({
+  CollegeStudentsActivityPanel: ({ initialCollegeId }: { initialCollegeId?: number | null }) => (
+    <div data-testid="sa-college-students-activity" data-college-id={String(initialCollegeId ?? "")} />
+  ),
+}));
+vi.mock("@/components/admin/superadmin/CampusDriveStudioPanel", () => ({
+  CampusDriveStudioPanel: () => <div data-testid="sa-campus-drives" />,
+}));
+vi.mock("@/components/admin/superadmin/SupportTicketsPanel", () => ({
+  SupportTicketsPanel: () => <div data-testid="sa-support-tickets" />,
+}));
 vi.mock("@/components/admin/vault/VaultAiResultsList", () => ({ VaultAiResultsList: () => <div data-testid="sa-vault-ai" /> }));
 vi.mock("@/components/admin/superadmin/StudentsPanel", () => ({ StudentsPanel: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="sa-students" data-readonly={String(Boolean(readOnly))} /> }));
 vi.mock("@/components/admin/superadmin/MarketingPerformancePanel", () => ({ MarketingPerformancePanel: () => <div data-testid="sa-marketing" /> }));
@@ -251,6 +262,40 @@ describe("AptRun Staff RBAC & Read-Only Insights", () => {
 
     expect(screen.queryByRole("button", { name: /Partner Colleges & TPOs/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Billing & Plans/i })).toBeNull();
+  });
+
+  it("lands College Students Live Tracker staff on dedicated CollegeStudentsActivityPanel and expands combined TPO + Students scope", async () => {
+    const studentsTracker: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["sa_college_students_activity"],
+      is_read_only_staff: true,
+      staff_access_preset: "college_students_tracker",
+    };
+
+    render(<AptRunStaffWorkspace user={studentsTracker} isSuperadmin={false} triggerToast={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /College Students Live/i })).toBeTruthy();
+    expect(await screen.findByTestId("sa-college-students-activity")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /TPO Live Activity/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Billing & Plans/i })).toBeNull();
+
+    cleanup();
+
+    const combinedTracker: AuthUser = {
+      ...STAFF_USER_BASE,
+      permissions: ["sa_tpo_activity", "sa_college_students_activity", "sa_support_tickets"],
+      is_read_only_staff: false,
+      staff_access_preset: "college_complete_tracker",
+    };
+
+    render(<AptRunStaffWorkspace user={combinedTracker} isSuperadmin={false} triggerToast={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /TPO Live Activity/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /College Students Live/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Support Queries/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /TPO Live Activity/i }));
+    const panel = await screen.findByTestId("sa-activity");
+    expect(panel.getAttribute("data-tpo-only")).toBe("false");
+    expect(panel.getAttribute("data-college-scoped")).toBe("true");
   });
 
   it("evaluates userAccessMode and userCanEdit accurately for section-wise vs global vs superadmin access", () => {

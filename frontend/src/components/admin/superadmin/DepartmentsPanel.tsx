@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { accentStyle, resetBranchCatalog } from "@/lib/branches";
 import { DepartmentIcon } from "@/components/branches/DepartmentIcon";
+import { AddBranchControls, type BranchCreatePayload } from "./AddBranchControls";
 import { BranchesPanel } from "./BranchesPanel";
 import { type ToastTrigger } from "@/lib/toast";
 
@@ -141,15 +142,27 @@ export function DepartmentsPanel({ triggerToast }: { triggerToast: ToastTrigger 
 
   const dept = useMemo(() => data?.departments.find((d) => d.code === selected) ?? null, [data, selected]);
 
-  const save = async (key: string, request: () => Promise<unknown>, done: string) => {
+  const save = async (key: string, request: () => Promise<unknown>, done: string | ((res: unknown) => string)): Promise<boolean> => {
     setBusy(key);
     try {
-      await request();
+      const res = await request();
       resetBranchCatalog();
-      triggerToast(done);
+      triggerToast(typeof done === "function" ? done(res) : done);
       await load();
+      return true;
     } catch (err) {
-      triggerToast(err instanceof ApiError ? err.errors?.department?.[0] ?? err.errors?.code?.[0] ?? err.message : "That didn't work.", "error");
+      triggerToast(
+        err instanceof ApiError
+          ? err.errors?.code?.[0] ??
+            err.errors?.name?.[0] ??
+            err.errors?.short?.[0] ??
+            err.errors?.label?.[0] ??
+            err.errors?.department?.[0] ??
+            err.message
+          : "That didn't work.",
+        "error"
+      );
+      return false;
     } finally {
       setBusy(null);
     }
@@ -265,6 +278,18 @@ export function DepartmentsPanel({ triggerToast }: { triggerToast: ToastTrigger 
               onSaveDepartment={(body) => save(`dept-${dept.code}`, () => api.put(`/superadmin/departments/${dept.code}`, body), `${dept.short} saved.`)}
               onSaveDiscipline={(code, body) => save(`disc-${code}`, () => api.put(`/superadmin/disciplines/${code}`, body), "Discipline saved.")}
               onSaveBranch={(code, body) => save(`branch-${code}`, () => api.put(`/superadmin/branches/${code}`, body), "Branch saved.")}
+              onAddBranch={(body) =>
+                save(
+                  `add-branch-${body.discipline_code}`,
+                  () => api.post<{ students_updated?: number }>("/superadmin/branches", body),
+                  (res) => {
+                    const updated = (res as { students_updated?: number } | null)?.students_updated ?? 0;
+                    return updated > 0
+                      ? `Added ${body.short} branch. ${updated} existing student${updated === 1 ? "" : "s"} matched.`
+                      : `Added ${body.short} branch.`;
+                  }
+                )
+              }
               onAddDiscipline={(body) => save("add-discipline", () => api.post("/superadmin/disciplines", { ...body, department_code: dept.code }), "Discipline added.")}
             />
           )}
@@ -334,6 +359,7 @@ function DepartmentEditor({
   onSaveDepartment,
   onSaveDiscipline,
   onSaveBranch,
+  onAddBranch,
   onAddDiscipline,
 }: {
   dept: AdminDepartment;
@@ -346,6 +372,7 @@ function DepartmentEditor({
   onSaveDepartment: (body: Record<string, unknown>) => void;
   onSaveDiscipline: (code: string, body: Record<string, unknown>) => void;
   onSaveBranch: (code: string, body: Record<string, unknown>) => void;
+  onAddBranch: (body: BranchCreatePayload) => Promise<boolean>;
   onAddDiscipline: (body: Record<string, unknown>) => void;
 }) {
   const [form, setForm] = useState({
@@ -496,6 +523,13 @@ function DepartmentEditor({
                         </span>
                       ))}
                     </div>
+                    <AddBranchControls
+                      disciplineCode={d.code}
+                      disciplineName={d.name}
+                      existingBranchCodes={d.branches.map((b) => b.code)}
+                      busy={busy === `add-branch-${d.code}`}
+                      onCreateBranch={onAddBranch}
+                    />
                     <div className="overflow-x-auto rounded-panel border border-border-subtle bg-surface">
                       <table className="w-full text-left text-2xs">
                         <thead className="bg-elevated text-3xs font-bold uppercase tracking-wide text-text-muted">

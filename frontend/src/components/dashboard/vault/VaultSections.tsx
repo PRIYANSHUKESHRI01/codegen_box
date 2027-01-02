@@ -156,7 +156,7 @@ export function VaultHero({ data, door }: { data: StudentVaultResponse; door: Va
 }
 
 const STEPS = [
-  { title: "Build your score", body: "Practise, take AI mock interviews, finish soft-skills sets and join contests." },
+  { title: "Build your score", body: "Practice, take AI mock interviews, finish soft-skills sets and join contests." },
   { title: "Cross the Vault line", body: "At 60% readiness, Mellow Vault unlocks automatically." },
   { title: "Get found and hired", body: "Open Mellow Vault. Employers find, shortlist and interview you directly." },
 ] as const;

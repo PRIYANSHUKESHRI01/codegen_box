@@ -6,6 +6,7 @@ import {
   formatContestWindow,
   validateScheduleRange,
 } from "@/lib/contestBuilder";
+import { matchesProblemSearch } from "@/lib/problemSearch";
 
 describe("contestBuilder helpers", () => {
   it("computes default schedule starting ~1 hour ahead rounded to 15 minutes", () => {
@@ -28,16 +29,32 @@ describe("contestBuilder helpers", () => {
     expect(formatContestWindow(120 * 60_000)).toBe("2h");
   });
 
-  it("filters catalog problems across track, difficulty, and search", () => {
+  it("filters catalog problems across track, difficulty, number, company, typo tolerance, and search", () => {
     const sample = [
-      { id: 1, slug: "two-sum", title: "Two Sum", difficulty: "easy", problem_type: "coding" as const, tags: ["Array"] },
-      { id: 2, slug: "rank-scores", title: "Rank Scores", difficulty: "medium", problem_type: "sql" as const, tags: ["SQL", "Window"] },
-      { id: 3, slug: "top-earners", title: "Top Earners", difficulty: "easy", problem_type: "sql" as const, tags: ["SQL", "Joins"], is_custom: true },
-      { id: 4, slug: "lru-cache", title: "LRU Cache", difficulty: "medium", problem_type: "coding" as const, tags: ["Design"] },
+      { id: 1, serial_number: 101, slug: "two-sum", title: "Two Sum", difficulty: "easy", problem_type: "coding" as const, tags: ["Array"], companies: ["Google", "TCS"] },
+      { id: 2, serial_number: 102, slug: "rank-scores", title: "Rank Scores", difficulty: "medium", problem_type: "sql" as const, tags: ["SQL", "Window"], companies: ["Amazon", "Accenture"] },
+      { id: 3, serial_number: 103, slug: "top-earners", title: "Top Earners", difficulty: "easy", problem_type: "sql" as const, tags: ["SQL", "Joins"], companies: ["Cognizant"], is_custom: true },
+      { id: 4, serial_number: 104, slug: "lru-cache", title: "LRU Cache", difficulty: "hard", problem_type: "coding" as const, tags: ["Design"], companies: ["Google", "Microsoft"] },
+      { id: 5, serial_number: 1010, slug: "capgemini-string-compression", title: "String Compression", difficulty: "easy", problem_type: "coding" as const, tags: ["String"], companies: ["Capgemini"] },
     ];
 
     expect(filterCatalogProblems(sample, { track: "sql", difficulty: "all", search: "" }).map((p) => p.id)).toEqual([2, 3]);
     expect(filterCatalogProblems(sample, { track: "custom", difficulty: "easy", search: "earners" }).map((p) => p.id)).toEqual([3]);
-    expect(filterCatalogProblems(sample, { track: "coding", difficulty: "medium", search: "" }).map((p) => p.id)).toEqual([4]);
+    expect(filterCatalogProblems(sample, { track: "coding", difficulty: "hard", search: "" }).map((p) => p.id)).toEqual([4]);
+
+    // By problem number (#serial_number or raw digits)
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "1010" }).map((p) => p.id)).toEqual([5]);
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "#104" }).map((p) => p.id)).toEqual([4]);
+
+    // By company name (exact + typo tolerance like "capegemni" + combined "capgemini easy")
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "Capgemini" }).map((p) => p.id)).toEqual([5]);
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "capegemni" }).map((p) => p.id)).toEqual([5]);
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "capgemini easy" }).map((p) => p.id)).toEqual([5]);
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", company: "TCS", search: "" }).map((p) => p.id)).toEqual([1]);
+
+    // Difficulty lookup via search query
+    expect(filterCatalogProblems(sample, { track: "all", difficulty: "all", search: "hard" }).map((p) => p.id)).toEqual([4]);
+    expect(matchesProblemSearch(sample[1], "acenture medium")).toBe(true);
+    expect(matchesProblemSearch(sample[2], "cogizant")).toBe(true);
   });
 });

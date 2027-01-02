@@ -4,6 +4,7 @@ namespace App\Services\Activity;
 
 use App\Console\Commands\RemindPendingTpoPasswords;
 use App\Models\ActivityPageView;
+use App\Models\ActivityVisit;
 use App\Models\AuthEvent;
 use App\Models\College;
 use App\Models\InterviewSession;
@@ -178,6 +179,7 @@ class CollegeAdoption
     public function people(College $college, ?string $role = null, ?string $search = null, ?string $state = null, int $page = 1, int $perPage = 25): array
     {
         $cutoff = Carbon::now()->subDays(max(1, (int) config('activity.dormant_after_days', 7)));
+        $onlineCutoff = Carbon::now()->subSeconds(max(30, (int) config('activity.online_window_seconds', 150)));
         $triedEvents = [AuthEvent::TEMP_PASSWORD, AuthEvent::OTP_REQUESTED];
 
         $query = User::query()->where('college_id', $college->id)
@@ -190,8 +192,13 @@ class CollegeAdoption
                     ->orWhere('branch', 'like', $like)
                     ->orWhere('department', 'like', $like));
             })
-            ->when($state !== null && $state !== '' && $state !== 'all', function ($q) use ($state, $cutoff, $triedEvents) {
-                if ($state === AccountStates::NOT_OPENED) {
+            ->when($state !== null && $state !== '' && $state !== 'all', function ($q) use ($state, $cutoff, $onlineCutoff, $triedEvents) {
+                if ($state === 'online') {
+                    $q->whereExists(fn ($sub) => $sub->selectRaw('1')
+                        ->from('activity_visits')
+                        ->whereColumn('activity_visits.user_id', 'users.id')
+                        ->where('activity_visits.last_seen_at', '>=', $onlineCutoff));
+                } elseif ($state === AccountStates::NOT_OPENED) {
                     $q->where('must_change_password', true)
                         ->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('auth_events')->whereColumn('auth_events.user_id', 'users.id')->whereIn('auth_events.event', $triedEvents));
                 } elseif ($state === AccountStates::TRIED) {
@@ -222,16 +229,32 @@ class CollegeAdoption
         $userIds = $users->pluck('id')->all();
         $interviewsByUser = $userIds === [] ? collect() : InterviewSession::whereIn('user_id', $userIds)->selectRaw('user_id, COUNT(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
         $submissionsByUser = $userIds === [] ? collect() : Submission::whereIn('user_id', $userIds)->selectRaw('user_id, COUNT(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
+        $liveVisitsByUser = $userIds === []
+            ? collect()
+            : ActivityVisit::query()
+                ->whereIn('user_id', $userIds)
+                ->where('last_seen_at', '>=', $onlineCutoff)
+                ->orderByDesc('last_seen_at')
+                ->get(['user_id', 'current_section', 'current_path', 'last_seen_at'])
+                ->unique('user_id')
+                ->keyBy('user_id');
 
         return [
             'total' => $total,
             'page' => max(1, $page),
             'per_page' => $perPage,
-            'rows' => $users->map(fn (User $u) => [
-                'user' => $this->userRow($u),
-                'interviews_count' => (int) ($interviewsByUser[$u->id] ?? 0),
-                'submissions_count' => (int) ($submissionsByUser[$u->id] ?? 0),
-            ] + $facts[$u->id])->all(),
+            'rows' => $users->map(function (User $u) use ($facts, $interviewsByUser, $submissionsByUser, $liveVisitsByUser) {
+                $liveVisit = $liveVisitsByUser->get($u->id);
+
+                return [
+                    'user' => $this->userRow($u),
+                    'interviews_count' => (int) ($interviewsByUser[$u->id] ?? 0),
+                    'submissions_count' => (int) ($submissionsByUser[$u->id] ?? 0),
+                    'is_online' => $liveVisit !== null,
+                    'current_section' => $liveVisit?->current_section,
+                    'current_path' => $liveVisit?->current_path,
+                ] + $facts[$u->id];
+            })->all(),
         ];
     }
 

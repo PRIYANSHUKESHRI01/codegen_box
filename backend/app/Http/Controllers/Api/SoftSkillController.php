@@ -670,6 +670,11 @@ class SoftSkillController extends Controller
      */
     private function summaries(Collection $assessments, User $user, SoftSkillQuestionSetService $sets): array
     {
+        $assessments->loadMissing([
+            'owningCompany:id,name,logo',
+            'uploadBatch.college:id,name,short_code',
+            'uploadBatch.uploader:id,name,role',
+        ]);
         $ids = $assessments->pluck('id')->all();
         $composition = $sets->compositionFor($ids);
         $mine = $ids === [] ? collect() : SoftSkillSession::where('user_id', $user->id)
@@ -708,6 +713,7 @@ class SoftSkillController extends Controller
                 'company' => $assessment->relationLoaded('owningCompany') && $assessment->owningCompany
                     ? ['id' => $assessment->owningCompany->id, 'name' => $assessment->owningCompany->name, 'logo' => $assessment->owningCompany->logo]
                     : null,
+                'uploaded_by' => $assessment->provenanceTag(),
                 'attempts_taken' => $completed->count(),
                 'best_score_percent' => $isCampusDrive ? null : $completed->max('score_percent'),
                 'in_progress' => $sessions->contains('status', SoftSkillSession::STATUS_IN_PROGRESS),

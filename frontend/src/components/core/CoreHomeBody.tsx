@@ -149,7 +149,7 @@ export function CoreHomeBody({ home }: { home: CoreHomeAvailable }) {
                 {
                   k: "Questions answered",
                   v: summary.answered.toLocaleString("en-IN"),
-                  sub: summary.answered > 0 ? "Keep the streak going" : "Start practising below",
+                  sub: summary.answered > 0 ? "Keep the streak going" : "Start practicing below",
                   icon: BookOpenCheck,
                   tile: "from-indigo-500 to-violet-600",
                   hoverGlow: "hover:border-indigo-500/40 hover:shadow-[0_18px_40px_-18px_rgba(99,102,241,0.45)]",
@@ -270,7 +270,7 @@ export function CoreHomeBody({ home }: { home: CoreHomeAvailable }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="practice-heading" className="text-base font-extrabold tracking-tight text-primary">
-              Practise
+              Practice
             </h2>
             <p className="mt-0.5 text-xs text-text-secondary">
               Instant feedback and a worked solution after every question.
@@ -382,7 +382,7 @@ export function CoreHomeBody({ home }: { home: CoreHomeAvailable }) {
                 Your subjects
               </h2>
               <p className="mt-0.5 text-[11px] text-text-muted">
-                Open any subject to practise structured question sets or targeted topics.
+                Open any subject to practice structured question sets or targeted topics.
               </p>
             </div>
 

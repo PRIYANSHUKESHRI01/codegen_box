@@ -101,44 +101,56 @@ const TONES: Record<
   indigo: {
     iconGrad:
       "bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-sm shadow-indigo-500/25",
-    iconSoft: "bg-indigo-50 border-indigo-200/80 text-indigo-600",
+    iconSoft:
+      "bg-indigo-50 border-indigo-200/80 text-indigo-600 dark:bg-indigo-500/15 dark:border-indigo-400/30 dark:text-indigo-300",
     cardActive:
-      "border-indigo-300/90 bg-gradient-to-br from-indigo-50/75 via-white to-blue-50/40 shadow-[0_12px_28px_-16px_rgba(79,70,229,0.35)]",
-    cardHover: "hover:border-indigo-200 hover:bg-indigo-50/30",
-    pill: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+      "border-indigo-300/90 bg-gradient-to-br from-indigo-50/75 via-white to-blue-50/40 shadow-[0_12px_28px_-16px_rgba(79,70,229,0.35)] dark:border-indigo-400/40 dark:from-indigo-950/45 dark:via-[#151823] dark:to-blue-950/25 dark:shadow-[0_14px_30px_-16px_rgba(79,70,229,0.45)]",
+    cardHover:
+      "hover:border-indigo-200 hover:bg-indigo-50/30 dark:hover:border-indigo-400/30 dark:hover:bg-indigo-500/10",
+    pill:
+      "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/30",
     bar: "bg-gradient-to-r from-indigo-500 to-blue-500",
     dot: "bg-indigo-500",
   },
   violet: {
     iconGrad:
       "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm shadow-violet-500/25",
-    iconSoft: "bg-violet-50 border-violet-200/80 text-violet-600",
+    iconSoft:
+      "bg-violet-50 border-violet-200/80 text-violet-600 dark:bg-violet-500/15 dark:border-violet-400/30 dark:text-violet-300",
     cardActive:
-      "border-violet-300/90 bg-gradient-to-br from-violet-50/75 via-white to-purple-50/40 shadow-[0_12px_28px_-16px_rgba(124,58,237,0.35)]",
-    cardHover: "hover:border-violet-200 hover:bg-violet-50/30",
-    pill: "bg-violet-50 text-violet-700 border-violet-200/80",
+      "border-violet-300/90 bg-gradient-to-br from-violet-50/75 via-white to-purple-50/40 shadow-[0_12px_28px_-16px_rgba(124,58,237,0.35)] dark:border-violet-400/40 dark:from-violet-950/45 dark:via-[#151823] dark:to-purple-950/25 dark:shadow-[0_14px_30px_-16px_rgba(124,58,237,0.45)]",
+    cardHover:
+      "hover:border-violet-200 hover:bg-violet-50/30 dark:hover:border-violet-400/30 dark:hover:bg-violet-500/10",
+    pill:
+      "bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/30",
     bar: "bg-gradient-to-r from-violet-500 to-purple-500",
     dot: "bg-violet-500",
   },
   emerald: {
     iconGrad:
       "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25",
-    iconSoft: "bg-emerald-50 border-emerald-200/80 text-emerald-600",
+    iconSoft:
+      "bg-emerald-50 border-emerald-200/80 text-emerald-600 dark:bg-emerald-500/15 dark:border-emerald-400/30 dark:text-emerald-300",
     cardActive:
-      "border-emerald-300/90 bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/40 shadow-[0_12px_28px_-16px_rgba(16,185,129,0.35)]",
-    cardHover: "hover:border-emerald-200 hover:bg-emerald-50/30",
-    pill: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+      "border-emerald-300/90 bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/40 shadow-[0_12px_28px_-16px_rgba(16,185,129,0.35)] dark:border-emerald-400/40 dark:from-emerald-950/45 dark:via-[#151823] dark:to-teal-950/25 dark:shadow-[0_14px_30px_-16px_rgba(16,185,129,0.4)]",
+    cardHover:
+      "hover:border-emerald-200 hover:bg-emerald-50/30 dark:hover:border-emerald-400/30 dark:hover:bg-emerald-500/10",
+    pill:
+      "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30",
     bar: "bg-gradient-to-r from-emerald-500 to-teal-500",
     dot: "bg-emerald-500",
   },
   rose: {
     iconGrad:
       "bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm shadow-rose-500/25",
-    iconSoft: "bg-rose-50 border-rose-200/80 text-rose-600",
+    iconSoft:
+      "bg-rose-50 border-rose-200/80 text-rose-600 dark:bg-rose-500/15 dark:border-rose-400/30 dark:text-rose-300",
     cardActive:
-      "border-rose-300/90 bg-gradient-to-br from-rose-50/75 via-white to-pink-50/40 shadow-[0_12px_28px_-16px_rgba(244,63,94,0.35)]",
-    cardHover: "hover:border-rose-200 hover:bg-rose-50/30",
-    pill: "bg-rose-50 text-rose-700 border-rose-200/80",
+      "border-rose-300/90 bg-gradient-to-br from-rose-50/75 via-white to-pink-50/40 shadow-[0_12px_28px_-16px_rgba(244,63,94,0.35)] dark:border-rose-400/40 dark:from-rose-950/45 dark:via-[#151823] dark:to-pink-950/25 dark:shadow-[0_14px_30px_-16px_rgba(244,63,94,0.4)]",
+    cardHover:
+      "hover:border-rose-200 hover:bg-rose-50/30 dark:hover:border-rose-400/30 dark:hover:bg-rose-500/10",
+    pill:
+      "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/30",
     bar: "bg-gradient-to-r from-rose-500 to-pink-500",
     dot: "bg-rose-500",
   },
@@ -151,38 +163,46 @@ const STEP_ACCENTS = [
   {
     activeIcon:
       "bg-gradient-to-br from-indigo-600 to-blue-600 text-white border-transparent shadow-md shadow-indigo-500/25",
-    idleIcon: "bg-indigo-50 border-indigo-200/70 text-indigo-600",
+    idleIcon:
+      "bg-indigo-50 border-indigo-200/70 text-indigo-600 dark:bg-indigo-500/15 dark:border-indigo-400/25 dark:text-indigo-300",
     activeCard:
-      "border-indigo-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(79,70,229,0.28)]",
-    badge: "bg-indigo-50 text-indigo-700 border-indigo-200/70",
-    stepText: "text-indigo-600",
+      "border-indigo-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(79,70,229,0.28)] dark:border-indigo-400/35 dark:bg-[#151823] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.75)]",
+    badge:
+      "bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25",
+    stepText: "text-indigo-600 dark:text-indigo-400",
   },
   {
     activeIcon:
       "bg-gradient-to-br from-violet-600 to-purple-600 text-white border-transparent shadow-md shadow-violet-500/25",
-    idleIcon: "bg-violet-50 border-violet-200/70 text-violet-600",
+    idleIcon:
+      "bg-violet-50 border-violet-200/70 text-violet-600 dark:bg-violet-500/15 dark:border-violet-400/25 dark:text-violet-300",
     activeCard:
-      "border-violet-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(124,58,237,0.28)]",
-    badge: "bg-violet-50 text-violet-700 border-violet-200/70",
-    stepText: "text-violet-600",
+      "border-violet-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(124,58,237,0.28)] dark:border-violet-400/35 dark:bg-[#151823] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.75)]",
+    badge:
+      "bg-violet-50 text-violet-700 border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/25",
+    stepText: "text-violet-600 dark:text-violet-400",
   },
   {
     activeIcon:
       "bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-transparent shadow-md shadow-emerald-500/25",
-    idleIcon: "bg-emerald-50 border-emerald-200/70 text-emerald-600",
+    idleIcon:
+      "bg-emerald-50 border-emerald-200/70 text-emerald-600 dark:bg-emerald-500/15 dark:border-emerald-400/25 dark:text-emerald-300",
     activeCard:
-      "border-emerald-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(16,185,129,0.28)]",
-    badge: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-    stepText: "text-emerald-600",
+      "border-emerald-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(16,185,129,0.28)] dark:border-emerald-400/35 dark:bg-[#151823] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.75)]",
+    badge:
+      "bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25",
+    stepText: "text-emerald-600 dark:text-emerald-400",
   },
   {
     activeIcon:
       "bg-gradient-to-br from-amber-500 to-orange-600 text-white border-transparent shadow-md shadow-amber-500/25",
-    idleIcon: "bg-amber-50 border-amber-200/70 text-amber-600",
+    idleIcon:
+      "bg-amber-50 border-amber-200/70 text-amber-600 dark:bg-amber-500/15 dark:border-amber-400/25 dark:text-amber-300",
     activeCard:
-      "border-amber-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(245,158,11,0.28)]",
-    badge: "bg-amber-50 text-amber-700 border-amber-200/70",
-    stepText: "text-amber-600",
+      "border-amber-200/90 bg-white shadow-[0_14px_34px_-16px_rgba(245,158,11,0.28)] dark:border-amber-400/35 dark:bg-[#151823] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.75)]",
+    badge:
+      "bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25",
+    stepText: "text-amber-600 dark:text-amber-400",
   },
 ] as const;
 
@@ -348,7 +368,7 @@ export function AudienceShowcase() {
     <section
       id="platform"
       aria-labelledby="audience-heading"
-      className="relative overflow-hidden border-t border-slate-200/60 bg-gradient-to-b from-white via-slate-50/50 to-white pt-12 pb-20 sm:pt-14 sm:pb-24"
+      className="relative overflow-hidden border-t border-border-subtle bg-gradient-to-b from-white via-slate-50/50 to-white dark:bg-none dark:bg-background pt-12 pb-20 sm:pt-14 sm:pb-24"
     >
       {/* Invisible scroll targets for /#colleges and /#students links */}
       <span id="colleges" className="sr-only" aria-hidden="true" />
@@ -356,7 +376,7 @@ export function AudienceShowcase() {
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-6 h-80 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.08),transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-6 h-80 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.08),transparent_70%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.14),transparent_70%)]"
       />
 
       <Container className="relative">
@@ -364,21 +384,21 @@ export function AudienceShowcase() {
           <div className="mx-auto max-w-2xl text-center">
             <h2
               id="audience-heading"
-              className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[42px] lg:leading-[1.12]"
+              className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]"
             >
               One platform for your campus
-              <span className="block bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 bg-clip-text text-transparent">
+              <span className="block bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 dark:from-indigo-400 dark:via-violet-400 dark:to-sky-400 bg-clip-text text-transparent">
                 and every student in it
               </span>
             </h2>
-            <p className="mx-auto mt-3.5 max-w-xl text-base leading-relaxed text-slate-600">
+            <p className="mx-auto mt-3.5 max-w-xl text-base leading-relaxed text-slate-600 dark:text-zinc-400">
               Your placement cell runs the season. Each student gets a personal
               learning centre, weekly rewards and a way to be found by
               employers.
             </p>
 
             {/* Animated Segmented Audience Switcher */}
-            <div className="mt-7 inline-flex rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_10px_32px_-14px_rgba(15,23,42,0.16)] backdrop-blur-sm">
+            <div className="mt-7 inline-flex rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_10px_32px_-14px_rgba(15,23,42,0.16)] backdrop-blur-sm dark:border-white/[0.09] dark:bg-[#12151E]/95 dark:shadow-[0_12px_36px_-14px_rgba(0,0,0,0.75)]">
               <div
                 role="tablist"
                 aria-label="Choose your view"
@@ -414,7 +434,7 @@ export function AudienceShowcase() {
                       className={`relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         active
                           ? "text-white"
-                          : "text-slate-600 hover:text-slate-900"
+                          : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
                       }`}
                     >
                       {active && (
@@ -460,13 +480,13 @@ export function AudienceShowcase() {
               >
                 {/* Left Column: Interactive TPO Workflow Selector */}
                 <div className="lg:col-span-5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-indigo-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-500/15 dark:text-indigo-300">
                     Built for the TPO
                   </span>
-                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                     Run the whole placement season from one dashboard
                   </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-zinc-400 sm:text-base">
                     Everything a TPO manages, from the first recruiter to the
                     last offer letter — click a workflow to inspect it live.
                   </p>
@@ -486,7 +506,7 @@ export function AudienceShowcase() {
                             className={`group relative flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
                               isActive
                                 ? accent.activeCard
-                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75"
+                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.03]"
                             }`}
                           >
                             {isActive && (
@@ -516,12 +536,12 @@ export function AudienceShowcase() {
                                     className={`font-mono text-[10px] font-bold ${
                                       isActive
                                         ? accent.stepText
-                                        : "text-slate-400"
+                                        : "text-slate-400 dark:text-zinc-500"
                                     }`}
                                   >
                                     {p.step}
                                   </span>
-                                  <span className="text-sm font-semibold text-slate-900">
+                                  <span className="text-sm font-semibold text-slate-900 dark:text-white">
                                     {p.title}
                                   </span>
                                 </span>
@@ -529,13 +549,13 @@ export function AudienceShowcase() {
                                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                                     isActive
                                       ? accent.badge
-                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500"
+                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-400"
                                   }`}
                                 >
                                   {p.badge}
                                 </span>
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400 sm:text-[13px]">
                                 {p.body}
                               </p>
                             </div>
@@ -562,9 +582,9 @@ export function AudienceShowcase() {
                       variant="secondary"
                       size="lg"
                       rightIcon={
-                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-indigo-600" />
+                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:text-zinc-400 dark:group-hover:text-indigo-300" />
                       }
-                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-indigo-200 hover:bg-indigo-50/40 hover:text-indigo-700"
+                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-indigo-200 hover:bg-indigo-50/40 hover:text-indigo-700 dark:border-white/[0.1] dark:bg-[#151822] dark:text-zinc-200 dark:hover:border-indigo-400/40 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-300"
                     >
                       Explore for colleges
                     </ButtonLink>
@@ -573,10 +593,10 @@ export function AudienceShowcase() {
 
                 {/* Right Column: Gradient-Bordered Interactive TPO Command Console */}
                 <div className="lg:col-span-7">
-                  <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/80 via-slate-200/75 to-violet-200/80 p-[1px] shadow-[0_26px_72px_-24px_rgba(79,70,229,0.22)]">
-                    <div className="overflow-hidden rounded-[28px] bg-white">
+                  <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/80 via-slate-200/75 to-violet-200/80 p-[1px] shadow-[0_26px_72px_-24px_rgba(79,70,229,0.22)] dark:from-indigo-500/30 dark:via-white/10 dark:to-violet-500/30 dark:shadow-[0_26px_72px_-24px_rgba(0,0,0,0.85)]">
+                    <div className="overflow-hidden rounded-[28px] bg-white dark:bg-[#10131A]">
                       {/* Console Top Chrome */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-indigo-50/35 to-slate-50/90 px-5 py-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-indigo-50/35 to-slate-50/90 px-5 py-3.5 dark:border-white/[0.07] dark:from-[#151822] dark:via-indigo-950/35 dark:to-[#151822]">
                         <div className="flex items-center gap-2.5">
                           <span
                             className="flex items-center gap-1.5"
@@ -586,12 +606,12 @@ export function AudienceShowcase() {
                             <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
                             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                           </span>
-                          <span className="ml-1 rounded-lg border border-slate-200/90 bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 shadow-2xs">
+                          <span className="ml-1 rounded-lg border border-slate-200/90 bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 shadow-2xs dark:border-white/[0.08] dark:bg-[#0B0D13] dark:text-zinc-300">
                             {activeTpoPoint.route}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <div className="hidden items-center gap-1 rounded-lg border border-slate-200/80 bg-white p-0.5 sm:inline-flex">
+                          <div className="hidden items-center gap-1 rounded-lg border border-slate-200/80 bg-white p-0.5 sm:inline-flex dark:border-white/[0.08] dark:bg-[#0B0D13]">
                             {TPO_POINTS.map((pt, idx) => (
                               <button
                                 key={pt.id}
@@ -601,14 +621,14 @@ export function AudienceShowcase() {
                                 className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                                   activeTpo === idx
                                     ? "bg-indigo-600 text-white"
-                                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
                                 }`}
                               >
                                 {pt.step}
                               </button>
                             ))}
                           </div>
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             {activeTpoPoint.badge}
                           </span>
@@ -629,21 +649,21 @@ export function AudienceShowcase() {
                         >
                           {activeTpo === 0 && (
                             <div className="space-y-4">
-                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/85 via-blue-50/60 to-violet-50/60 p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/85 via-blue-50/60 to-violet-50/60 p-4 dark:border-indigo-400/25 dark:from-indigo-950/45 dark:via-blue-950/30 dark:to-violet-950/35">
                                 <div className="flex items-center gap-3">
                                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-sm shadow-indigo-500/30">
                                     <FileSpreadsheet className="h-5 w-5" />
                                   </div>
                                   <div>
-                                    <p className="text-sm font-semibold text-slate-900">
+                                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                       2026_final_year_cohort.csv
                                     </p>
-                                    <p className="text-xs text-slate-600">
+                                    <p className="text-xs text-slate-600 dark:text-zinc-400">
                                       Auto-mapped · Roll No, Branch, CGPA, Email
                                     </p>
                                   </div>
                                 </div>
-                                <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-[#0B0D13] dark:text-emerald-300 dark:ring-emerald-400/30">
                                   0 duplicates · Ready
                                 </span>
                               </div>
@@ -654,39 +674,39 @@ export function AudienceShowcase() {
                                     branch: "CSE & IT",
                                     count: "184",
                                     state: "Invited",
-                                    box: "border-indigo-200/75 bg-gradient-to-br from-indigo-50/65 to-white",
-                                    text: "text-indigo-700",
+                                    box: "border-indigo-200/75 bg-gradient-to-br from-indigo-50/65 to-white dark:border-indigo-400/25 dark:from-indigo-950/35 dark:to-[#141720]",
+                                    text: "text-indigo-700 dark:text-indigo-300",
                                   },
                                   {
                                     branch: "ECE / EEE",
                                     count: "128",
                                     state: "Invited",
-                                    box: "border-violet-200/75 bg-gradient-to-br from-violet-50/65 to-white",
-                                    text: "text-violet-700",
+                                    box: "border-violet-200/75 bg-gradient-to-br from-violet-50/65 to-white dark:border-violet-400/25 dark:from-violet-950/35 dark:to-[#141720]",
+                                    text: "text-violet-700 dark:text-violet-300",
                                   },
                                   {
                                     branch: "MBA / BBA",
                                     count: "96",
                                     state: "Invited",
-                                    box: "border-emerald-200/75 bg-gradient-to-br from-emerald-50/65 to-white",
-                                    text: "text-emerald-700",
+                                    box: "border-emerald-200/75 bg-gradient-to-br from-emerald-50/65 to-white dark:border-emerald-400/25 dark:from-emerald-950/35 dark:to-[#141720]",
+                                    text: "text-emerald-700 dark:text-emerald-300",
                                   },
                                   {
                                     branch: "B.Com",
                                     count: "112",
                                     state: "Queued",
-                                    box: "border-amber-200/75 bg-gradient-to-br from-amber-50/65 to-white",
-                                    text: "text-amber-700",
+                                    box: "border-amber-200/75 bg-gradient-to-br from-amber-50/65 to-white dark:border-amber-400/25 dark:from-amber-950/35 dark:to-[#141720]",
+                                    text: "text-amber-700 dark:text-amber-300",
                                   },
                                 ].map((row) => (
                                   <div
                                     key={row.branch}
                                     className={`rounded-xl border p-3 ${row.box}`}
                                   >
-                                    <p className="text-[11px] font-semibold text-slate-500">
+                                    <p className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
                                       {row.branch}
                                     </p>
-                                    <p className="mt-1 font-mono text-lg font-bold text-slate-900">
+                                    <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-white">
                                       {row.count}
                                     </p>
                                     <span
@@ -699,14 +719,14 @@ export function AudienceShowcase() {
                                 ))}
                               </div>
 
-                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-                                <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                                <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                                   <span>Credential dispatch progress</span>
-                                  <span className="font-mono font-semibold text-indigo-700">
+                                  <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300">
                                     520 / 520 logins issued
                                   </span>
                                 </div>
-                                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
                                   <motion.div
                                     initial={{ width: "35%" }}
                                     animate={{ width: "100%" }}
@@ -725,21 +745,21 @@ export function AudienceShowcase() {
                             <div className="space-y-4">
                               <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
-                                  <p className="text-xs font-semibold uppercase tracking-wider text-violet-600">
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-300">
                                     Interactive Eligibility Builder
                                   </p>
-                                  <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                                  <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
                                     Toggle drive filters to preview eligible
                                     shortlist
                                   </p>
                                 </div>
-                                <div className="rounded-xl border border-violet-200/90 bg-gradient-to-br from-violet-50 to-indigo-50/70 px-3.5 py-2 text-right shadow-2xs">
-                                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                                <div className="rounded-xl border border-violet-200/90 bg-gradient-to-br from-violet-50 to-indigo-50/70 px-3.5 py-2 text-right shadow-2xs dark:border-violet-400/25 dark:from-violet-950/40 dark:to-indigo-950/30">
+                                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
                                     Eligible Cohort
                                   </span>
-                                  <span className="font-mono text-lg font-bold text-slate-900">
+                                  <span className="font-mono text-lg font-bold text-slate-900 dark:text-white">
                                     {eligibleCount}
-                                    <span className="text-xs font-normal text-slate-500">
+                                    <span className="text-xs font-normal text-slate-500 dark:text-zinc-400">
                                       {" "}
                                       / {totalCohort}
                                     </span>
@@ -758,12 +778,12 @@ export function AudienceShowcase() {
                                       className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all duration-200 ${
                                         on
                                           ? "border-transparent bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25"
-                                          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900"
+                                          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900 dark:border-white/[0.1] dark:bg-[#151822] dark:text-zinc-300 dark:hover:border-indigo-400/40 dark:hover:text-white"
                                       }`}
                                     >
                                       <CheckCircle2
                                         className={`h-3.5 w-3.5 ${
-                                          on ? "text-white" : "text-slate-300"
+                                          on ? "text-white" : "text-slate-300 dark:text-zinc-600"
                                         }`}
                                       />
                                       {rule.label}
@@ -779,33 +799,33 @@ export function AudienceShowcase() {
                                     company: "Campus Tech Drive",
                                     role: "SDE Intern · 8.5 LPA",
                                     status: "Auto-notified",
-                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-white",
+                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-white dark:border-indigo-400/25 dark:from-indigo-950/35 dark:via-[#141720] dark:to-[#141720]",
                                     avatar:
                                       "bg-gradient-to-br from-indigo-500 to-blue-600 text-white",
                                     badge:
-                                      "bg-indigo-100/80 text-indigo-700",
+                                      "bg-indigo-100/80 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
                                   },
                                   {
                                     abbr: "FA",
                                     company: "FinServe Analytics",
                                     role: "Analyst · 6.8 LPA",
                                     status: "Shortlist locked",
-                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 via-white to-white",
+                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 via-white to-white dark:border-violet-400/25 dark:from-violet-950/35 dark:via-[#141720] dark:to-[#141720]",
                                     avatar:
                                       "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
                                     badge:
-                                      "bg-violet-100/80 text-violet-700",
+                                      "bg-violet-100/80 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
                                   },
                                   {
                                     abbr: "CS",
                                     company: "Core Systems",
                                     role: "GET · 5.5 LPA",
                                     status: "Round 1 live",
-                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 via-white to-white",
+                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 via-white to-white dark:border-emerald-400/25 dark:from-emerald-950/35 dark:via-[#141720] dark:to-[#141720]",
                                     avatar:
                                       "bg-gradient-to-br from-emerald-500 to-teal-600 text-white",
                                     badge:
-                                      "bg-emerald-100/80 text-emerald-700",
+                                      "bg-emerald-100/80 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
                                   },
                                 ].map((drive) => (
                                   <div
@@ -818,11 +838,11 @@ export function AudienceShowcase() {
                                       >
                                         {drive.abbr}
                                       </span>
-                                      <p className="truncate text-xs font-semibold text-slate-900">
+                                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
                                         {drive.company}
                                       </p>
                                     </div>
-                                    <p className="mt-2 text-[11px] font-medium text-slate-600">
+                                    <p className="mt-2 text-[11px] font-medium text-slate-600 dark:text-zinc-400">
                                       {drive.role}
                                     </p>
                                     <span
@@ -844,36 +864,36 @@ export function AudienceShowcase() {
                                     label: "Fullscreen",
                                     value: "Locked",
                                     icon: Lock,
-                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 to-white",
+                                    card: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 to-white dark:border-emerald-400/25 dark:from-emerald-950/35 dark:to-[#141720]",
                                     iconBox:
                                       "bg-emerald-600 text-white",
-                                    pill: "text-emerald-700 bg-emerald-100/70",
+                                    pill: "text-emerald-700 bg-emerald-100/70 dark:text-emerald-300 dark:bg-emerald-500/15",
                                   },
                                   {
                                     label: "Tab Switches",
                                     value: "0 / 3",
                                     icon: ShieldCheck,
-                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 to-white",
+                                    card: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 to-white dark:border-indigo-400/25 dark:from-indigo-950/35 dark:to-[#141720]",
                                     iconBox:
                                       "bg-indigo-600 text-white",
-                                    pill: "text-indigo-700 bg-indigo-100/70",
+                                    pill: "text-indigo-700 bg-indigo-100/70 dark:text-indigo-300 dark:bg-indigo-500/15",
                                   },
                                   {
                                     label: "Clipboard",
                                     value: "Blocked",
                                     icon: Terminal,
-                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 to-white",
+                                    card: "border-violet-200/80 bg-gradient-to-br from-violet-50/60 to-white dark:border-violet-400/25 dark:from-violet-950/35 dark:to-[#141720]",
                                     iconBox:
                                       "bg-violet-600 text-white",
-                                    pill: "text-violet-700 bg-violet-100/70",
+                                    pill: "text-violet-700 bg-violet-100/70 dark:text-violet-300 dark:bg-violet-500/15",
                                   },
                                   {
                                     label: "Invigilation",
                                     value: "184 Live",
                                     icon: Users,
-                                    card: "border-sky-200/80 bg-gradient-to-br from-sky-50/60 to-white",
+                                    card: "border-sky-200/80 bg-gradient-to-br from-sky-50/60 to-white dark:border-sky-400/25 dark:from-sky-950/35 dark:to-[#141720]",
                                     iconBox: "bg-sky-600 text-white",
-                                    pill: "text-sky-700 bg-sky-100/70",
+                                    pill: "text-sky-700 bg-sky-100/70 dark:text-sky-300 dark:bg-sky-500/15",
                                   },
                                 ].map((item) => {
                                   const Icon = item.icon;
@@ -883,7 +903,7 @@ export function AudienceShowcase() {
                                       className={`rounded-xl border p-3 ${item.card}`}
                                     >
                                       <div className="flex items-center justify-between gap-1">
-                                        <span className="text-[11px] font-medium text-slate-600">
+                                        <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
                                           {item.label}
                                         </span>
                                         <span
@@ -946,14 +966,14 @@ export function AudienceShowcase() {
                             <div className="space-y-3.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-600">
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-300">
                                     Branch Readiness Matrix
                                   </p>
-                                  <p className="text-sm font-semibold text-slate-900">
+                                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                     Live cohort index across departments
                                   </p>
                                 </div>
-                                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800">
+                                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300">
                                   Export .XLSX / .PDF
                                 </span>
                               </div>
@@ -965,20 +985,20 @@ export function AudienceShowcase() {
                                     return (
                                       <div
                                         key={d.code}
-                                        className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3.5"
+                                        className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
                                       >
-                                        <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                                        <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-zinc-200">
                                           <span className="flex items-center gap-2">
                                             <span
                                               className={`h-2 w-2 rounded-full ${tone.dot}`}
                                             />
                                             {d.short}
                                           </span>
-                                          <span className="font-mono text-slate-700">
+                                          <span className="font-mono text-slate-700 dark:text-zinc-300">
                                             {pct}% ready
                                           </span>
                                         </div>
-                                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
                                           <motion.div
                                             initial={{ width: 0 }}
                                             animate={{ width: `${pct}%` }}
@@ -995,11 +1015,11 @@ export function AudienceShowcase() {
                                   }
                                 )}
                               </div>
-                              <div className="flex items-center justify-between rounded-xl border border-amber-200/70 bg-amber-50/45 px-3.5 py-2 text-xs">
-                                <span className="font-medium text-slate-600">
+                              <div className="flex items-center justify-between rounded-xl border border-amber-200/70 bg-amber-50/45 px-3.5 py-2 text-xs dark:border-amber-400/25 dark:bg-amber-500/10">
+                                <span className="font-medium text-slate-600 dark:text-zinc-300">
                                   Weighted campus readiness index
                                 </span>
-                                <span className="font-mono font-bold text-amber-800">
+                                <span className="font-mono font-bold text-amber-800 dark:text-amber-300">
                                   74.3% · Ready for Day-1 drives
                                 </span>
                               </div>
@@ -1009,22 +1029,22 @@ export function AudienceShowcase() {
                         </div>
 
                         {/* Always-visible Department Coverage Dock */}
-                        <div className="mt-5 border-t border-slate-100 pt-5">
+                        <div className="mt-5 border-t border-slate-100 pt-5 dark:border-white/[0.07]">
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+                              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
                                 Every department, one setup
                               </p>
-                              <p className="mt-0.5 font-display text-base font-bold text-slate-900">
+                              <p className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
                                 Not just engineering
                               </p>
                             </div>
-                            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-slate-600">
-                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
+                            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-slate-600 dark:text-zinc-400">
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-white/[0.06] dark:text-zinc-300">
                                 {totalDepartments} departments
                               </span>
                               {totalBranches > 0 && (
-                                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200/70">
+                                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/25">
                                   {totalBranches} branches
                                 </span>
                               )}
@@ -1044,7 +1064,7 @@ export function AudienceShowcase() {
                                   className={`group flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
                                     isSelected
                                       ? t.cardActive
-                                      : `border-slate-200/80 bg-white ${t.cardHover}`
+                                      : `border-slate-200/80 bg-white dark:border-white/[0.08] dark:bg-[#141720] ${t.cardHover}`
                                   }`}
                                 >
                                   <div
@@ -1054,7 +1074,7 @@ export function AudienceShowcase() {
                                   </div>
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2">
-                                      <h4 className="font-display text-sm font-semibold text-slate-900">
+                                      <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                                         {d.short}
                                       </h4>
                                       {isSelected && (
@@ -1063,7 +1083,7 @@ export function AudienceShowcase() {
                                         />
                                       )}
                                     </div>
-                                    <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500">
+                                    <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500 dark:text-zinc-400">
                                       {d.description}
                                     </p>
                                   </div>
@@ -1087,13 +1107,13 @@ export function AudienceShowcase() {
               >
                 {/* Left Column: Interactive Student Journey Selector */}
                 <div className="lg:col-span-5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
                     Built for students
                   </span>
-                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                  <h3 className="mt-3.5 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                     Practise daily. Compete weekly. Get found.
                   </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-zinc-400 sm:text-base">
                     No clutter, no guesswork — structured sheets, live AI voice
                     feedback and weekly challenges.
                   </p>
@@ -1113,7 +1133,7 @@ export function AudienceShowcase() {
                             className={`group relative flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-200 ${
                               isActive
                                 ? accent.activeCard
-                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75"
+                                : "border-transparent bg-transparent hover:border-slate-200/80 hover:bg-white/75 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.03]"
                             }`}
                           >
                             {isActive && (
@@ -1143,12 +1163,12 @@ export function AudienceShowcase() {
                                     className={`font-mono text-[10px] font-bold ${
                                       isActive
                                         ? accent.stepText
-                                        : "text-slate-400"
+                                        : "text-slate-400 dark:text-zinc-500"
                                     }`}
                                   >
                                     {p.step}
                                   </span>
-                                  <span className="text-sm font-semibold text-slate-900">
+                                  <span className="text-sm font-semibold text-slate-900 dark:text-white">
                                     {p.title}
                                   </span>
                                 </span>
@@ -1156,13 +1176,13 @@ export function AudienceShowcase() {
                                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                                     isActive
                                       ? accent.badge
-                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500"
+                                      : "border-slate-200/70 bg-slate-100/80 text-slate-500 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-400"
                                   }`}
                                 >
                                   {p.badge}
                                 </span>
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400 sm:text-[13px]">
                                 {p.body}
                               </p>
                             </div>
@@ -1188,9 +1208,9 @@ export function AudienceShowcase() {
                       variant="secondary"
                       size="lg"
                       rightIcon={
-                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-emerald-700" />
+                        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-emerald-700 dark:text-zinc-400 dark:group-hover:text-emerald-300" />
                       }
-                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-700"
+                      className="group rounded-xl border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-700 dark:border-white/[0.1] dark:bg-[#151822] dark:text-zinc-200 dark:hover:border-emerald-400/40 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-300"
                     >
                       How Mellow Vault works
                     </ButtonLink>
@@ -1199,13 +1219,13 @@ export function AudienceShowcase() {
 
                 {/* Right Column: Interactive Student Workspace Strip + Live LearningGrid */}
                 <div className="space-y-4 lg:col-span-7">
-                  <div className="rounded-2xl bg-gradient-to-br from-emerald-200/75 via-slate-200/70 to-indigo-200/75 p-[1px] shadow-[0_14px_40px_-20px_rgba(16,185,129,0.20)]">
-                    <div className="overflow-hidden rounded-[15px] bg-white">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-emerald-50/40 to-slate-50/90 px-4 py-2.5">
-                        <span className="font-mono text-[11px] font-medium text-slate-600">
+                  <div className="rounded-2xl bg-gradient-to-br from-emerald-200/75 via-slate-200/70 to-indigo-200/75 p-[1px] shadow-[0_14px_40px_-20px_rgba(16,185,129,0.20)] dark:from-emerald-500/30 dark:via-white/10 dark:to-indigo-500/30 dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.75)]">
+                    <div className="overflow-hidden rounded-[15px] bg-white dark:bg-[#10131A]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 via-emerald-50/40 to-slate-50/90 px-4 py-2.5 dark:border-white/[0.07] dark:from-[#151822] dark:via-emerald-950/30 dark:to-[#151822]">
+                        <span className="font-mono text-[11px] font-medium text-slate-600 dark:text-zinc-300">
                           {activeStudentPoint.route}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                           {activeStudentPoint.badge}
                         </span>
@@ -1228,25 +1248,25 @@ export function AudienceShowcase() {
                                 {
                                   label: "DSA Sheet",
                                   meta: "19 languages",
-                                  box: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 to-white",
+                                  box: "border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 to-white dark:border-indigo-400/25 dark:from-indigo-950/35 dark:to-[#141720]",
                                   dot: "bg-indigo-500",
                                 },
                                 {
                                   label: "AI Voice Mock",
                                   meta: "Live rubric",
-                                  box: "border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-white",
+                                  box: "border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-white dark:border-violet-400/25 dark:from-violet-950/35 dark:to-[#141720]",
                                   dot: "bg-violet-500",
                                 },
                                 {
                                   label: "Core CS",
                                   meta: "OS · DBMS · CN",
-                                  box: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 to-white",
+                                  box: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 to-white dark:border-emerald-400/25 dark:from-emerald-950/35 dark:to-[#141720]",
                                   dot: "bg-emerald-500",
                                 },
                                 {
                                   label: "Company Packs",
                                   meta: "OA -> HR",
-                                  box: "border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white",
+                                  box: "border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white dark:border-amber-400/25 dark:from-amber-950/35 dark:to-[#141720]",
                                   dot: "bg-amber-500",
                                 },
                               ].map((track) => (
@@ -1258,11 +1278,11 @@ export function AudienceShowcase() {
                                     <span
                                       className={`h-1.5 w-1.5 rounded-full ${track.dot}`}
                                     />
-                                    <p className="text-xs font-semibold text-slate-900">
+                                    <p className="text-xs font-semibold text-slate-900 dark:text-white">
                                       {track.label}
                                     </p>
                                   </div>
-                                  <p className="mt-1 text-[11px] text-slate-500">
+                                  <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
                                     {track.meta}
                                   </p>
                                 </div>
@@ -1276,32 +1296,32 @@ export function AudienceShowcase() {
                                 {
                                   label: "Coding",
                                   score: "84",
-                                  box: "border-indigo-200/80 bg-indigo-50/50",
+                                  box: "border-indigo-200/80 bg-indigo-50/50 dark:border-indigo-400/25 dark:bg-indigo-950/35",
                                 },
                                 {
                                   label: "Aptitude",
                                   score: "78",
-                                  box: "border-violet-200/80 bg-violet-50/50",
+                                  box: "border-violet-200/80 bg-violet-50/50 dark:border-violet-400/25 dark:bg-violet-950/35",
                                 },
                                 {
                                   label: "Voice AI",
                                   score: "81",
-                                  box: "border-sky-200/80 bg-sky-50/50",
+                                  box: "border-sky-200/80 bg-sky-50/50 dark:border-sky-400/25 dark:bg-sky-950/35",
                                 },
                                 {
                                   label: "Readiness",
                                   score: "81/100",
-                                  box: "border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50/70",
+                                  box: "border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50/70 dark:border-emerald-400/35 dark:from-emerald-950/45 dark:to-teal-950/30",
                                 },
                               ].map((m) => (
                                 <div
                                   key={m.label}
                                   className={`rounded-xl border p-2.5 ${m.box}`}
                                 >
-                                  <p className="text-[11px] font-medium text-slate-600">
+                                  <p className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
                                     {m.label}
                                   </p>
-                                  <p className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                                  <p className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
                                     {m.score}
                                   </p>
                                 </div>
@@ -1310,30 +1330,30 @@ export function AudienceShowcase() {
                           )}
 
                           {activeStudent === 2 && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-orange-50/40 to-white p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-orange-50/40 to-white p-3 dark:border-amber-400/25 dark:from-amber-950/35 dark:via-orange-950/20 dark:to-[#141720]">
                               <div>
-                                <p className="text-xs font-semibold text-slate-900">
+                                <p className="text-xs font-semibold text-slate-900 dark:text-white">
                                   Tonight&apos;s Daily Challenge ·{" "}
                                   {facts.dailyTime}
                                 </p>
-                                <p className="text-[11px] text-slate-600">
+                                <p className="text-[11px] text-slate-600 dark:text-zinc-400">
                                   Complete 15-min sprint to advance your Mellow
                                   Vault streak
                                 </p>
                               </div>
-                              <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-amber-700 ring-1 ring-amber-200">
+                              <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-amber-700 ring-1 ring-amber-200 dark:bg-[#0B0D13] dark:text-amber-300 dark:ring-amber-400/30">
                                 {facts.vaultBar}% unlocked
                               </span>
                             </div>
                           )}
 
                           {activeStudent === 3 && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/70 via-violet-50/40 to-white p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/70 via-violet-50/40 to-white p-3 dark:border-indigo-400/25 dark:from-indigo-950/35 dark:via-violet-950/20 dark:to-[#141720]">
                               <div>
-                                <p className="text-xs font-semibold text-slate-900">
+                                <p className="text-xs font-semibold text-slate-900 dark:text-white">
                                   Verified Skill Passport
                                 </p>
-                                <p className="text-[11px] text-slate-600">
+                                <p className="text-[11px] text-slate-600 dark:text-zinc-400">
                                   Proctored scores shared directly with visiting
                                   campus recruiters
                                 </p>
@@ -1382,49 +1402,49 @@ export function LearningGrid({
   const companyPacks = depth?.company_packs ?? 0;
 
   return (
-    <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/70 via-slate-200/70 to-emerald-200/70 p-[1px] shadow-[0_24px_70px_-24px_rgba(15,23,42,0.14)]">
-      <div className="rounded-[28px] bg-white p-6 sm:p-7">
+    <div className="rounded-[29px] bg-gradient-to-br from-indigo-200/70 via-slate-200/70 to-emerald-200/70 p-[1px] shadow-[0_24px_70px_-24px_rgba(15,23,42,0.14)] dark:from-indigo-500/30 dark:via-white/10 dark:to-emerald-500/30 dark:shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85)]">
+      <div className="rounded-[28px] bg-white p-6 dark:bg-[#10131A] sm:p-7">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
               Inside your learning centre
             </p>
-            <p className="mt-1 font-display text-lg font-bold text-slate-900">
+            <p className="mt-1 font-display text-lg font-bold text-slate-900 dark:text-white">
               Every track in one workspace
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             Live bank
           </span>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div className="group rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10">
+          <div className="group rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/10 dark:border-indigo-400/25 dark:from-indigo-950/35 dark:via-[#141720] dark:to-[#141720] dark:hover:border-indigo-400/45">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-sm shadow-indigo-500/25">
                 <Code2 className="h-[18px] w-[18px]" />
               </span>
-              <span className="rounded-md border border-indigo-200/70 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
+              <span className="rounded-md border border-indigo-200/70 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-500/15 dark:text-indigo-300">
                 Arena
               </span>
             </div>
-            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {problems > 0 ? <AnimatedCounter target={problems} group /> : "—"}
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+            <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
               Coding problems
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
               {languages > 0 && testCases > 0
                 ? `Across ${languages} languages, judged on ${testCases.toLocaleString()} test cases.`
                 : "Multi-language problems judged against real test cases."}
             </p>
-            <div className="mt-3 flex flex-wrap gap-1 border-t border-indigo-100/70 pt-2.5">
+            <div className="mt-3 flex flex-wrap gap-1 border-t border-indigo-100/70 pt-2.5 dark:border-indigo-400/15">
               {["C++", "Py", "Java", "JS"].map((lang) => (
                 <span
                   key={lang}
-                  className="rounded border border-slate-200/80 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600"
+                  className="rounded border border-slate-200/80 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:border-white/10 dark:bg-[#0B0D13] dark:text-zinc-300"
                 >
                   {lang}
                 </span>
@@ -1432,31 +1452,31 @@ export function LearningGrid({
             </div>
           </div>
 
-          <div className="group rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md hover:shadow-violet-500/10">
+          <div className="group rounded-2xl border border-violet-200/70 bg-gradient-to-br from-violet-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md hover:shadow-violet-500/10 dark:border-violet-400/25 dark:from-violet-950/35 dark:via-[#141720] dark:to-[#141720] dark:hover:border-violet-400/45">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm shadow-violet-500/25">
                 <Mic className="h-[18px] w-[18px]" />
               </span>
-              <span className="rounded-md border border-violet-200/70 bg-violet-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+              <span className="rounded-md border border-violet-200/70 bg-violet-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:border-violet-400/25 dark:bg-violet-500/15 dark:text-violet-300">
                 Voice AI
               </span>
             </div>
-            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {interviewQ > 0 ? (
                 <AnimatedCounter target={interviewQ} group />
               ) : (
                 "—"
               )}
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+            <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
               AI voice interview prompts
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
               {interviewDomains > 0 && techStacks > 0
                 ? `Spoken mock interviews across ${interviewDomains} domains and ${techStacks} tech stacks.`
                 : "Spoken mock interviews with rubric scoring and feedback."}
             </p>
-            <div className="mt-3 flex items-center justify-between border-t border-violet-100/70 pt-2.5">
+            <div className="mt-3 flex items-center justify-between border-t border-violet-100/70 pt-2.5 dark:border-violet-400/15">
               <span className="flex items-end gap-0.5" aria-hidden="true">
                 {[3, 6, 4, 8, 5, 7, 4].map((h, i) => (
                   <span
@@ -1466,37 +1486,37 @@ export function LearningGrid({
                   />
                 ))}
               </span>
-              <span className="font-mono text-[10px] font-semibold text-violet-700">
+              <span className="font-mono text-[10px] font-semibold text-violet-700 dark:text-violet-300">
                 Scored + feedback
               </span>
             </div>
           </div>
 
-          <div className="group rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-500/10">
+          <div className="group rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-500/10 dark:border-emerald-400/25 dark:from-emerald-950/35 dark:via-[#141720] dark:to-[#141720] dark:hover:border-emerald-400/45">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25">
                 <BookOpen className="h-[18px] w-[18px]" />
               </span>
-              <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+              <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
                 Core &amp; Soft
               </span>
             </div>
-            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {assessmentQ > 0 ? (
                 <AnimatedCounter target={assessmentQ} group />
               ) : (
                 "—"
               )}
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+            <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
               Assessment &amp; soft-skill questions
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
               {deptCount > 0 && branches > 0
                 ? `Aptitude, core and domain drills across ${deptCount} departments and ${branches} branches.`
                 : "Aptitude, core and soft-skill drills mapped to your branch."}
             </p>
-            <div className="mt-3 flex gap-1 border-t border-emerald-100/70 pt-3">
+            <div className="mt-3 flex gap-1 border-t border-emerald-100/70 pt-3 dark:border-emerald-400/15">
               <span className="h-1 flex-1 rounded-full bg-indigo-500" />
               <span className="h-1 flex-1 rounded-full bg-emerald-500" />
               <span className="h-1 flex-1 rounded-full bg-sky-500" />
@@ -1504,16 +1524,16 @@ export function LearningGrid({
             </div>
           </div>
 
-          <div className="group rounded-2xl border border-amber-200/70 bg-gradient-to-br from-amber-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md hover:shadow-amber-500/10">
+          <div className="group rounded-2xl border border-amber-200/70 bg-gradient-to-br from-amber-50/55 via-white to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md hover:shadow-amber-500/10 dark:border-amber-400/25 dark:from-amber-950/35 dark:via-[#141720] dark:to-[#141720] dark:hover:border-amber-400/45">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm shadow-amber-500/25">
                 <Briefcase className="h-[18px] w-[18px]" />
               </span>
-              <span className="rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+              <span className="rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300">
                 Recruiters
               </span>
             </div>
-            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900">
+            <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {companyPackQ > 0 ? (
                 <AnimatedCounter target={companyPackQ} group />
               ) : companyPacks > 0 ? (
@@ -1522,40 +1542,40 @@ export function LearningGrid({
                 "—"
               )}
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-800">
+            <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-zinc-200">
               {companyPackQ > 0
                 ? "Company prep questions"
                 : "Company prep packs"}
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
               {companyPacks > 0
                 ? `Role-specific practice across ${companyPacks} company packs, plus a ${facts.vaultBar}% Mellow Vault track.`
                 : `Role-specific practice packs, plus a ${facts.vaultBar}% Mellow Vault track.`}
             </p>
-            <div className="mt-3 flex items-center gap-1.5 border-t border-amber-100/70 pt-2.5 font-mono text-[10px] font-semibold text-slate-600">
-              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5">
+            <div className="mt-3 flex items-center gap-1.5 border-t border-amber-100/70 pt-2.5 font-mono text-[10px] font-semibold text-slate-600 dark:border-amber-400/15 dark:text-zinc-300">
+              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 dark:border-white/10 dark:bg-[#0B0D13]">
                 OA
               </span>
               <span>→</span>
-              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5">
+              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 dark:border-white/10 dark:bg-[#0B0D13]">
                 Tech
               </span>
               <span>→</span>
-              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
                 HR
               </span>
             </div>
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500 dark:border-white/[0.07] dark:text-zinc-400">
           <span>
             Daily challenges run at{" "}
-            <strong className="font-semibold text-slate-800">
+            <strong className="font-semibold text-slate-800 dark:text-white">
               {facts.dailyTime}
             </strong>
           </span>
-          <span className="font-medium text-indigo-700">
+          <span className="font-medium text-indigo-700 dark:text-indigo-300">
             {facts.vaultBar}% to your next Vault unlock
           </span>
         </div>

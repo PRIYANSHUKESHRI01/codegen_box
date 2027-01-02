@@ -58,6 +58,7 @@ enum NotificationType: string
 
     case PasswordChanged = 'account.password_changed';
     case CollegeProfileChanged = 'college.profile_changed';
+    case SupportReplied = 'account.support_replied';
 
     case ImportCompleted = 'import.completed';
     case LeadNew = 'lead.new';
@@ -73,7 +74,7 @@ enum NotificationType: string
             self::AnnouncementMessage => NotificationCategory::Announcements,
             self::VaultActivity => NotificationCategory::Vault,
             self::PlanChanged, self::PaymentSucceeded, self::PaymentFailed, self::PaymentRefunded => NotificationCategory::Plan,
-            self::PasswordChanged, self::CollegeProfileChanged => NotificationCategory::Account,
+            self::PasswordChanged, self::CollegeProfileChanged, self::SupportReplied => NotificationCategory::Account,
             self::ImportCompleted, self::LeadNew, self::PaymentReceived => NotificationCategory::Operations,
         };
     }
@@ -82,7 +83,7 @@ enum NotificationType: string
     public function severity(): string
     {
         return match ($this) {
-            self::DriveLive, self::PaymentSucceeded, self::PaymentReceived, self::ImportCompleted, self::RewardWon, self::RewardSent, self::CertificateIssued => 'success',
+            self::DriveLive, self::PaymentSucceeded, self::PaymentReceived, self::ImportCompleted, self::RewardWon, self::RewardSent, self::CertificateIssued, self::SupportReplied => 'success',
             self::DriveUnmapped, self::HackathonCancelled, self::PaymentFailed, self::PasswordChanged => 'warning',
             default => 'info',
         };

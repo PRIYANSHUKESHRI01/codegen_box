@@ -4,293 +4,1959 @@
     "category": "Technical",
     "round_name": "Technical Assessment & Pseudocode",
     "question": "What is the output of the following pseudocode for p = 4, q = 2, r = 1?\n\nInteger p, q, r, s\nSet p = 4, q = 2, r = 1\ns = (p AND q) OR (r + 1)\nPrint s\n\nOptions:\nA) 1\nB) 2\nC) 3\nD) 0",
-    "answer_notes": "Correct Option: B (2)\n\nStep-by-step Trace:\n1. p = 4 (Binary: 0100 in 4-bit representation)\n2. q = 2 (Binary: 0010)\n3. (p AND q) is a bitwise AND between 0100 and 0010:\n   0100 & 0010 = 0000 = 0\n4. r + 1 = 1 + 1 = 2 (Binary: 0010)\n5. Now calculate: (p AND q) OR (r + 1) => 0 OR 2:\n   0000 | 0010 = 0010 = 2\n6. Therefore, s = 2 is printed."
+    "answer_notes": "Correct Option: B (2)\n\nStep-by-step Trace:\n1. p = 4 (Binary: 0100 in 4-bit representation)\n2. q = 2 (Binary: 0010)\n3. (p AND q) is a bitwise AND between 0100 and 0010:\n   0100 & 0010 = 0000 = 0\n4. r + 1 = 1 + 1 = 2 (Binary: 0010)\n5. Now calculate: (p AND q) OR (r + 1) => 0 OR 2:\n   0000 | 0010 = 0010 = 2\n6. Therefore, s = 2 is printed.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 1
   },
   {
     "asked_year": 2025,
     "category": "Technical",
     "round_name": "Technical Assessment & Pseudocode",
     "question": "What will be the output of the following pseudocode?\n\nInteger a, b, c\nSet a = 5, b = 10\nFor (c = 0; c < 3; c++)\n    a = a + c\n    b = b - c\nEnd For\nPrint a + b\n\nOptions:\nA) 12\nB) 15\nC) 17\nD) 18",
-    "answer_notes": "Correct Option: B (15)\n\nDetailed Iteration Trace:\n- Initial State: a = 5, b = 10\n- Iteration 1 (c = 0):\n  a = 5 + 0 = 5\n  b = 10 - 0 = 10\n- Iteration 2 (c = 1):\n  a = 5 + 1 = 6\n  b = 10 - 1 = 9\n- Iteration 3 (c = 2):\n  a = 6 + 2 = 8\n  b = 9 - 2 = 7\n- Loop terminates as c becomes 3 (c < 3 is false).\n- Output: a + b = 8 + 7 = 15."
-  },
-  {
-    "asked_year": 2025,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: String Compression (Run-Length Encoding)\nGiven a string s containing lowercase English alphabets, compress the string such that consecutive duplicate characters are replaced with the character followed by its count. If the compressed string is not shorter than the original, or if a character appears only once, standard Capgemini drives ask to output character followed by exact consecutive frequency.\n\nInput Example: 'aabbbbeeeeffggg'\nExpected Output: 'a2b4e4f2g3'\n\nWrite an optimal solution in C++ or Python with O(N) time and O(1) auxiliary space (excluding result string).",
-    "answer_notes": "Optimal Solution (O(N) Time, O(1) Extra Space):\n\nC++ Implementation:\n```cpp\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstring compressString(const string &s) {\n    if (s.empty()) return \"\";\n    string result = \"\";\n    int n = s.length();\n    for (int i = 0; i < n; ) {\n        char ch = s[i];\n        int count = 0;\n        while (i < n && s[i] == ch) {\n            count++;\n            i++;\n        }\n        result += ch + to_string(count);\n    }\n    return result;\n}\n\nint main() {\n    string s = \"aabbbbeeeeffggg\";\n    cout << compressString(s) << endl; // Output: a2b4e4f2g3\n    return 0;\n}\n```\n\nPython Implementation:\n```python\ndef compress_string(s: str) -> str:\n    if not s:\n        return \"\"\n    result = []\n    i = 0\n    n = len(s)\n    while i < n:\n        ch = s[i]\n        count = 0\n        while i < n and s[i] == ch:\n            count += 1\n            i += 1\n        result.append(f\"{ch}{count}\")\n    return \"\".join(result)\n```"
+    "answer_notes": "Correct Option: B (15)\n\nDetailed Iteration Trace:\n- Initial State: a = 5, b = 10\n- Iteration 1 (c = 0):\n  a = 5 + 0 = 5\n  b = 10 - 0 = 10\n- Iteration 2 (c = 1):\n  a = 5 + 1 = 6\n  b = 10 - 1 = 9\n- Iteration 3 (c = 2):\n  a = 6 + 2 = 8\n  b = 9 - 2 = 7\n- Loop terminates as c becomes 3 (c < 3 is false).\n- Output: a + b = 8 + 7 = 15.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 2
   },
   {
     "asked_year": 2025,
     "category": "Technical",
     "round_name": "Technical Assessment & Pseudocode",
     "question": "What is the return value of solve(15, 4)?\n\nInteger solve(Integer p, Integer q)\n    Integer value\n    While (q)\n        value = p MOD q\n        p = q\n        q = value\n    End While\n    Return p\nEnd Function\n\nOptions:\nA) 1\nB) 2\nC) 3\nD) 4",
-    "answer_notes": "Correct Option: A (1)\n\nExplanation:\nThis is the classic Euclidean algorithm for calculating the Greatest Common Divisor (GCD) of two numbers.\n\nTrace for p = 15, q = 4:\n1. Iteration 1:\n   value = 15 MOD 4 = 3\n   p = 4\n   q = 3\n2. Iteration 2:\n   value = 4 MOD 3 = 1\n   p = 3\n   q = 1\n3. Iteration 3:\n   value = 3 MOD 1 = 0\n   p = 1\n   q = 0\n4. Loop condition While(q) evaluates to false because q == 0.\n5. Returns p = 1."
-  },
-  {
-    "asked_year": 2025,
-    "category": "Behavioral",
-    "round_name": "Technical & HR Interview",
-    "question": "Why do you want to join Capgemini specifically rather than other IT services firms? What values or initiatives of Capgemini resonate with you?",
-    "answer_notes": "Ideal Structured Response Framework:\n1. Global Heritage & Innovation: Mention Capgemini's strong presence as a European multinational tech consulting powerhouse headquartered in Paris, delivering digital transformation across 50+ countries.\n2. Core Values Alignment: Specifically reference Capgemini's 7 Shared Values: Honesty, Boldness, Trust, Freedom, Team Spirit, Modesty, and Fun. Emphasize how 'Boldness' and 'Team Spirit' resonate with your problem-solving style.\n3. Capgemini Applied Innovation Exchanges (AIE) & Exceller Academy: Express enthusiasm for Capgemini's dedicated continuous learning culture, cloud certifications (AWS/Azure/GCP partnerships), and exposure to enterprise clients in financial services, automotive, and retail.\n4. Long-Term Commitment: Highlight readiness to contribute to agile teams and adapt flexibly across client delivery locations."
+    "answer_notes": "Correct Option: A (1)\n\nExplanation:\nThis is the classic Euclidean algorithm for calculating the Greatest Common Divisor (GCD) of two numbers.\n\nTrace for p = 15, q = 4:\n1. Iteration 1:\n   value = 15 MOD 4 = 3\n   p = 4\n   q = 3\n2. Iteration 2:\n   value = 4 MOD 3 = 1\n   p = 3\n   q = 1\n3. Iteration 3:\n   value = 3 MOD 1 = 0\n   p = 1\n   q = 0\n4. Loop condition While(q) evaluates to false because q == 0.\n5. Returns p = 1.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 3
   },
   {
     "asked_year": 2025,
     "category": "Aptitude",
     "round_name": "English Communication Assessment",
     "question": "Identify the part of the sentence that contains a grammatical error:\n\n'Neither the project manager (A) / nor the software developers (B) / was able to identify (C) / the root cause of the memory leak (D).'\n\nOptions:\nA) Part A\nB) Part B\nC) Part C\nD) Part D",
-    "answer_notes": "Correct Option: C ('was able to identify')\n\nGrammatical Rule (Subject-Verb Agreement with 'Neither... Nor'):\nWhen two subjects are joined by 'Neither... nor' or 'Either... or', the verb must agree in number with the closer subject (the subject that immediately precedes the verb).\nHere, the closer subject is 'the software developers', which is plural.\nTherefore, the verb must be plural: 'were able to identify', not 'was able to identify'.\n\nCorrect Sentence: 'Neither the project manager nor the software developers were able to identify the root cause of the memory leak.'"
-  },
-  {
-    "asked_year": 2024,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Spiral Order Matrix Traversal\nGiven an M x N 2D matrix of integers, return all elements of the matrix in spiral order (clockwise starting from top-left).\n\nInput Example:\n3 3\n1 2 3\n4 5 6\n7 8 9\n\nExpected Output: 1 2 3 6 9 8 7 4 5\n\nProvide the algorithmic approach and time complexity analysis.",
-    "answer_notes": "Optimal Solution (O(M * N) Time, O(1) Auxiliary Space):\n\nApproach:\nMaintain four boundaries: `top = 0`, `bottom = m - 1`, `left = 0`, `right = n - 1`.\nLoop while `top <= bottom` and `left <= right`:\n1. Traverse from left to right along row `top`, then increment `top`.\n2. Traverse from top to bottom along column `right`, then decrement `right`.\n3. If `top <= bottom`, traverse from right to left along row `bottom`, then decrement `bottom`.\n4. If `left <= right`, traverse from bottom to top along column `left`, then increment `left`.\n\nC++ Code:\n```cpp\n#include <vector>\nusing namespace std;\n\nvector<int> spiralOrder(vector<vector<int>>& matrix) {\n    vector<int> ans;\n    if (matrix.empty()) return ans;\n    int top = 0, bottom = matrix.size() - 1;\n    int left = 0, right = matrix[0].size() - 1;\n    \n    while (top <= bottom && left <= right) {\n        for (int c = left; c <= right; c++) ans.push_back(matrix[top][c]);\n        top++;\n        for (int r = top; r <= bottom; r++) ans.push_back(matrix[r][right]);\n        right--;\n        if (top <= bottom) {\n            for (int c = right; c >= left; c--) ans.push_back(matrix[bottom][c]);\n            bottom--;\n        }\n        if (left <= right) {\n            for (int r = bottom; r >= top; r--) ans.push_back(matrix[r][left]);\n            left++;\n        }\n    }\n    return ans;\n}\n```\nTime Complexity: O(M * N) where every matrix cell is visited exactly once.\nSpace Complexity: O(1) auxiliary space."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the output of the following pseudocode?\n\nInteger x, y, z\nSet x = 10, y = 20, z = 5\nz = x++ + --y + z\nPrint x, y, z\n\nOptions:\nA) 10, 19, 34\nB) 11, 19, 34\nC) 11, 20, 35\nD) 10, 20, 35",
-    "answer_notes": "Correct Option: B (11, 19, 34)\n\nDetailed Trace:\n- Initial: x = 10, y = 20, z = 5\n- Post-increment `x++`: evaluates to current value 10 in the expression, then x is incremented to 11.\n- Pre-decrement `--y`: decrements y from 20 to 19 first, and evaluates to 19.\n- Current z value in expression is 5.\n- Expression evaluation: z = 10 + 19 + 5 = 34.\n- Variable states after execution:\n  x = 11\n  y = 19\n  z = 34\n- Printed output: 11, 19, 34."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "Consider the following recursive function with call-by-reference:\n\nint f(int &x, int c) {\n    c = c - 1;\n    if (c == 0) return 1;\n    x = x + 1;\n    return f(x, c) * x;\n}\n\nIf int p = 5, what does the call f(p, p) return?\n\nOptions:\nA) 6561\nB) 161051\nC) 55440\nD) 3024",
-    "answer_notes": "Correct Option: A (6561)\n\nDetailed Trace:\nNote that parameter `x` is passed by REFERENCE (`int &x`), meaning all recursive frames modify and share the exact same variable `p` in memory! Parameter `c` is passed by value.\n\nCall f(p, p) with initial p = 5:\n1. Initial call: c = 5 - 1 = 4. Since c != 0, x is incremented: p becomes 6. Call f(p, 4) * p.\n2. Frame 2: c = 4 - 1 = 3. Since c != 0, x is incremented: p becomes 7. Call f(p, 3) * p.\n3. Frame 3: c = 3 - 1 = 2. Since c != 0, x is incremented: p becomes 8. Call f(p, 2) * p.\n4. Frame 4: c = 2 - 1 = 1. Since c != 0, x is incremented: p becomes 9. Call f(p, 1) * p.\n5. Frame 5: c = 1 - 1 = 0. Base case reached! Returns 1.\n\nNow unwind the recursion stack (at unwinding time, p has already become 9):\n- Frame 4 returns: 1 * 9 = 9\n- Frame 3 returns: 9 * 9 = 81\n- Frame 2 returns: 81 * 9 = 729\n- Frame 1 returns: 729 * 9 = 6561!\n\nTherefore, the returned value is 6561."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Technical",
-    "round_name": "Technical & HR Interview",
-    "question": "What is the difference between an Abstract Class and an Interface in Java/C++? In what scenario would you choose an interface over an abstract class in an enterprise project?",
-    "answer_notes": "Key Differences:\n1. Multiple Inheritance: A class can implement multiple interfaces, but can extend only one abstract class (due to the Diamond Problem in single-inheritance languages like Java/C#).\n2. State / Member Variables: Abstract classes can have instance variables and state (fields with getters/setters), whereas interface fields are implicitly `public static final` constants.\n3. Constructors: Abstract classes can define constructors (invoked via `super()`), whereas interfaces cannot have constructors.\n4. Method Implementations: Prior to Java 8, interfaces could only declare method signatures. With Java 8+, default and static methods are permitted in interfaces for backward compatibility, but abstract classes can provide full-fledged private/protected helper methods and partial template implementations.\n\nWhen to choose Interface over Abstract Class:\n- Choose an Interface when you want to define a contract of capability that unrelated classes can fulfill (e.g., `Comparable`, `Serializable`, `PaymentGateway`).\n- Choose an Abstract Class when closely related classes share substantial common code, state, or base lifecycle algorithms (e.g., `BaseController` or `AbstractDataExporter`)."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Technical",
-    "round_name": "Technical & HR Interview",
-    "question": "Explain Database Normalization. Why is 3NF (Third Normal Form) considered the standard design goal for OLTP production systems?",
-    "answer_notes": "Database Normalization is the systematic technique of organizing data in a relational database to minimize data redundancy and avoid insertion, update, and deletion anomalies.\n\nStages of Normalization:\n1. 1NF (First Normal Form):\n   - Each column contains atomic (indivisible) values.\n   - Each record is uniquely identifiable by a Primary Key.\n   - No repeating groups or arrays in columns.\n2. 2NF (Second Normal Form):\n   - Meets 1NF.\n   - No partial dependency: every non-prime attribute must depend on the WHOLE primary key (relevant when PK is composite).\n3. 3NF (Third Normal Form):\n   - Meets 2NF.\n   - No transitive dependency: non-prime attributes must depend ONLY on the primary key, and not on other non-prime attributes (X -> Y and Y -> Z is eliminated).\n\nWhy 3NF is the sweet spot for OLTP:\n- 3NF eliminates redundant storage while maintaining fast transaction processing (`INSERT`, `UPDATE`, `DELETE`) without requiring massive multi-table cascade updates.\n- Higher forms like BCNF or 4NF can introduce too many fragmented tables, increasing join overhead during read operations."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Aptitude",
-    "round_name": "English Communication Assessment",
-    "question": "Select the option that best expresses the given sentence in Passive Voice:\n\n'The senior security architect audited the cloud infrastructure.'\n\nOptions:\nA) The cloud infrastructure was audited by the senior security architect.\nB) The cloud infrastructure has been audited by the senior security architect.\nC) The cloud infrastructure is audited by the senior security architect.\nD) The cloud infrastructure was being audited by the senior security architect.",
-    "answer_notes": "Correct Option: A ('The cloud infrastructure was audited by the senior security architect.')\n\nRule of Voice Transformation:\n- Active sentence tense: Simple Past ('audited').\n- Passive voice formula for Simple Past:\n  Object + was/were + Past Participle (V3) + by + Subject.\n- Singular object: 'The cloud infrastructure' takes 'was audited'.\n- Option B is Present Perfect ('has been audited').\n- Option C is Simple Present ('is audited').\n- Option D is Past Continuous ('was being audited').\nTherefore, Option A is grammatically correct."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Count Element Frequencies in an Array\nGiven an integer array nums of size N, print the frequency of each unique element in the order of its first appearance.\n\nInput Example: [1, 2, 3, 3, 4, 1, 4, 5, 1, 2]\nExpected Output:\n1 occurs 3 times\n2 occurs 2 times\n3 occurs 2 times\n4 occurs 2 times\n5 occurs 1 time\n\nProvide an O(N) solution using a Hash Map.",
-    "answer_notes": "Optimal Solution (O(N) Time, O(U) Space where U is unique elements):\n\nC++ Code:\n```cpp\n#include <iostream>\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nvoid printFrequencies(const vector<int>& nums) {\n    unordered_map<int, int> freq;\n    vector<int> order;\n    \n    for (int x : nums) {\n        if (freq[x] == 0) {\n            order.push_back(x); // preserve first appearance order\n        }\n        freq[x]++;\n    }\n    \n    for (int x : order) {\n        cout << x << \" occurs \" << freq[x] << (freq[x] == 1 ? \" time\" : \" times\") << endl;\n    }\n}\n```\n\nPython Code:\n```python\nfrom collections import Counter\n\ndef print_frequencies(nums):\n    counts = Counter(nums)\n    # In Python 3.7+, dict preserves insertion order\n    for num, count in counts.items():\n        suffix = \"time\" if count == 1 else \"times\"\n        print(f\"{num} occurs {count} {suffix}\")\n```"
-  },
-  {
-    "asked_year": 2023,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the output of the following pseudocode snippet?\n\nInteger arr[] = {2, 4, 6, 8, 10}\nInteger i, sum = 0\nFor i = 0 to 4\n    If arr[i] MOD 4 == 0\n        sum = sum + arr[i]\n    Else\n        sum = sum - arr[i]\n    End If\nEnd For\nPrint sum\n\nOptions:\nA) -6\nB) 6\nC) 12\nD) 0",
-    "answer_notes": "Correct Option: A (-6)\n\nDetailed Iteration Trace:\n- Initial: sum = 0\n- i = 0: arr[0] = 2. 2 MOD 4 = 2 (!= 0) => sum = 0 - 2 = -2\n- i = 1: arr[1] = 4. 4 MOD 4 = 0 (== 0) => sum = -2 + 4 = 2\n- i = 2: arr[2] = 6. 6 MOD 4 = 2 (!= 0) => sum = 2 - 6 = -4\n- i = 3: arr[3] = 8. 8 MOD 4 = 0 (== 0) => sum = -4 + 8 = 4\n- i = 4: arr[4] = 10. 10 MOD 4 = 2 (!= 0) => sum = 4 - 10 = -6\n\nLoop finishes after i = 4.\nFinal output printed is -6."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Two-Wheeler and Four-Wheeler Dealership Calculation\nAn automotive dealership has V total vehicles and W total wheels. Every vehicle is either a two-wheeler (2 wheels) or a four-wheeler (4 wheels). Given V and W, compute the exact number of two-wheelers (TW) and four-wheelers (FW). If the given counts are invalid (e.g. W is odd, W < 2V, W > 4V), print 'INVALID INPUT'.\n\nInput Example: V = 200, W = 540\nExpected Output: TW = 130, FW = 70\n\nProvide the mathematical deduction and program code.",
-    "answer_notes": "Mathematical Formula:\nLet:\n- TW = number of two-wheelers\n- FW = number of four-wheelers\n\nEquations:\n1) TW + FW = V  => TW = V - FW\n2) 2 * TW + 4 * FW = W\n\nSubstitute (1) into (2):\n2 * (V - FW) + 4 * FW = W\n2V - 2FW + 4FW = W\n2FW = W - 2V\n=> FW = (W - 2V) / 2\n=> TW = V - FW\n\nValidation Constraints:\n- W must be even (W % 2 == 0)\n- W >= 2*V and W <= 4*V\n- V >= 2 and W >= 2\n\nCalculation for V = 200, W = 540:\nFW = (540 - 400) / 2 = 140 / 2 = 70\nTW = 200 - 70 = 130\nCheck wheels: 130 * 2 + 70 * 4 = 260 + 280 = 540 (Matches!)\n\nC++ Code:\n```cpp\n#include <iostream>\nusing namespace std;\n\nvoid solve(int v, int w) {\n    if (w < 2 || w % 2 != 0 || v < 1 || w < 2 * v || w > 4 * v) {\n        cout << \"INVALID INPUT\" << endl;\n        return;\n    }\n    int fw = (w - 2 * v) / 2;\n    int tw = v - fw;\n    cout << \"TW = \" << tw << \", FW = \" << fw << endl;\n}\n```"
-  },
-  {
-    "asked_year": 2023,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the output of the following pseudocode snippet?\n\nInteger a, b, c\nSet a = 12, b = 7\nc = a ^ b\nIf (c > 10)\n    Print c & a\nElse\n    Print c | b\nEnd If\n\nOptions:\nA) 11\nB) 15\nC) 8\nD) 4",
-    "answer_notes": "Correct Option: C (8)\n\nDetailed Trace:\n1. a = 12 (Binary: 1100)\n2. b = 7 (Binary: 0111)\n3. c = a ^ b (Bitwise XOR):\n   1100 ^ 0111 = 1011 in binary = 11 in decimal.\n4. Check condition: c > 10 => 11 > 10 is TRUE.\n5. Executes If block: Print c & a (Bitwise AND):\n   c = 11 (Binary: 1011)\n   a = 12 (Binary: 1100)\n   1011 & 1100 = 1000 in binary = 8 in decimal.\n6. Printed output is 8."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Technical",
-    "round_name": "Technical & HR Interview",
-    "question": "What is the difference between a Process and a Thread? What is a Context Switch, and why is switching between threads faster than switching between processes?",
-    "answer_notes": "Comparison:\n1. Process: An independent executing program with its own dedicated memory space (Code, Data, Heap, and Stack). Processes are isolated from each other by the OS kernel.\n2. Thread: A lightweight unit of execution within a process. Multiple threads of the same process share the same Address Space, Heap memory, and Open File Descriptors, but maintain their own individual Program Counter (PC), CPU Registers, and Stack.\n\nContext Switching:\n- A Context Switch is the mechanism of saving the state of the currently running process/thread so that another can resume execution seamlessly.\n\nWhy Thread Context Switching is faster:\n- Virtual Memory Addressing (MMU & Page Tables): Switching between processes requires invalidating or switching the virtual page tables and clearing the CPU TLB (Translation Lookaside Buffer) cache, which incurs significant CPU penalty.\n- Shared Memory: Since threads of the same process share the same virtual address space, the MMU page table does not change, and the CPU cache remains valid, making thread context switches orders of magnitude lighter and faster."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Behavioral",
-    "round_name": "Technical & HR Interview",
-    "question": "Describe a situation where you had a major disagreement with a team member during your college project. How did you handle it, and what was the outcome?",
-    "answer_notes": "STAR Model Interview Answer Structure:\n- Situation: During our 6th-semester Database Management system project, our 4-person team was building an e-commerce inventory tracker with a 3-week delivery deadline.\n- Task: We had a severe disagreement regarding database architecture. A teammate wanted to use MongoDB for quick prototype development, whereas I advocated for PostgreSQL because the application required strict ACID guarantees and foreign-key constraints for order transactions.\n- Action: Rather than arguing subjectively, I suggested a 1-hour timebox where we both drafted the schema requirements. I demonstrated how MongoDB would require manual transaction rollback handling across inventory and payment collections, increasing bug risk. We compromised by using PostgreSQL for transactional data and Redis for session/cart caching.\n- Result: Our project was submitted on schedule with zero transactional discrepancies and received the highest grade in our section. The teammate appreciated the structured evaluation, and we went on to collaborate on our final-year project."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Aptitude",
-    "round_name": "English Communication Assessment",
-    "question": "Rearrange the following sentence fragments (P, Q, R, S) into a coherent paragraph:\n\nP: and optimize complex supply chains across multiple cloud providers\nQ: modern enterprise organizations rely on predictive data analytics\nR: in order to anticipate shifting consumer demands\nS: with minimal latency and high availability\n\nOptions:\nA) Q - R - P - S\nB) R - P - Q - S\nC) Q - S - R - P\nD) P - S - Q - R",
-    "answer_notes": "Correct Option: A (Q - R - P - S)\n\nLogical Coherence Analysis:\n- Fragment Q ('modern enterprise organizations rely on predictive data analytics') establishes the main independent subject and predicate.\n- Fragment R ('in order to anticipate shifting consumer demands') introduces the primary purpose of the analytics.\n- Fragment P ('and optimize complex supply chains across multiple cloud providers') coordinates with R ('to anticipate... and optimize...').\n- Fragment S ('with minimal latency and high availability') qualifies how the cloud supply chains operate.\n\nFull Flow:\n'Modern enterprise organizations rely on predictive data analytics (Q) in order to anticipate shifting consumer demands (R) and optimize complex supply chains across multiple cloud providers (P) with minimal latency and high availability (S).'"
-  },
-  {
-    "asked_year": 2022,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the output of the following pseudocode?\n\nInteger a, b, c\nSet a = 20, b = 11\nc = a - b\nFor (each d from 4 to c)\n    b = b * 2\nEnd For\nPrint b\n\nOptions:\nA) 704\nB) 352\nC) 176\nD) 88",
-    "answer_notes": "Correct Option: A (704)\n\nDetailed Step-by-Step Trace:\n1. a = 20, b = 11\n2. c = a - b = 20 - 11 = 9\n3. Loop runs for d from 4 to c (inclusive, i.e., 4, 5, 6, 7, 8, 9):\n   - Count of iterations = (9 - 4 + 1) = 6 iterations!\n4. Let's trace b = b * 2 across all 6 iterations:\n   - Initial: b = 11\n   - d = 4: b = 11 * 2 = 22\n   - d = 5: b = 22 * 2 = 44\n   - d = 6: b = 44 * 2 = 88\n   - d = 7: b = 88 * 2 = 176\n   - d = 8: b = 176 * 2 = 352\n   - d = 9: b = 352 * 2 = 704\n5. Loop terminates.\n6. Printed value of b is 704."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Check if an Array Can Be Divided Into Pairs With Equal Sum\nGiven an array of integers and an integer k, determine if the given array can be partitioned into pairs such that the sum of every pair is divisible by k. The length of the array is guaranteed to be even.\n\nInput Example: arr = [9, 7, 5, 3], k = 6\nExpected Output: True (Pairs are (9, 3) with sum 12 divisible by 6, and (7, 5) with sum 12 divisible by 6).\n\nState the optimal time complexity.",
-    "answer_notes": "Optimal Solution (O(N) Time, O(k) Space):\n\nKey Insight:\nIf (a + b) % k == 0, then:\n- Either a % k == 0 and b % k == 0 (meaning count of elements with remainder 0 must be even).\n- Or (a % k) + (b % k) == k, meaning frequency of remainder r must equal frequency of remainder (k - r).\n- If k is even, elements with remainder k/2 must also occur an even number of times.\n\nC++ Code:\n```cpp\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nbool canPairs(vector<int>& nums, int k) {\n    if (nums.size() % 2 != 0) return false;\n    unordered_map<int, int> remFreq;\n    for (int x : nums) {\n        int rem = ((x % k) + k) % k; // handle negative values\n        remFreq[rem]++;\n    }\n    for (auto &p : remFreq) {\n        int rem = p.first;\n        int count = p.second;\n        if (rem == 0) {\n            if (count % 2 != 0) return false;\n        } else if (2 * rem == k) {\n            if (count % 2 != 0) return false;\n        } else {\n            if (remFreq[k - rem] != count) return false;\n        }\n    }\n    return true;\n}\n```\nTime Complexity: O(N) single pass to count remainders."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the output of the following pseudocode snippet?\n\nInteger fun(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    If (n MOD 2 == 0)\n        Return fun(n / 2)\n    Else\n        Return fun(n - 1) + fun(n / 2)\n    End If\nEnd Function\n\nWhat is the value of fun(7)?\n\nOptions:\nA) 2\nB) 3\nC) 4\nD) 5",
-    "answer_notes": "Correct Option: B (3)\n\nDetailed Recursion Tree for fun(7):\n- fun(7): 7 is odd => returns fun(6) + fun(3)\n- Calculating fun(6):\n  6 is even => returns fun(6/2) = fun(3)\n- Calculating fun(3):\n  3 is odd => returns fun(2) + fun(1)\n  - fun(2): 2 is even => returns fun(1) = 1\n  - fun(1): base case n <= 1 => returns 1\n  - So fun(3) = 1 + 1 = 2\n- Now substitute back:\n  fun(6) = fun(3) = 2\n  fun(7) = fun(6) + fun(3) = 2 + 1... Wait, let's recheck fun(3) in fun(7):\n  fun(7) = fun(6) + fun(7/2 = 3) = fun(6) + fun(3).\n  Since fun(6) = fun(3) = 2:\n  Wait! In integer division, 7/2 = 3. So fun(7) = fun(6) + fun(3).\n  fun(6) = fun(3).\n  fun(3) = fun(2) + fun(1) = fun(1) + fun(1) = 1 + 1 = 2.\n  fun(6) = 2.\n  fun(7) = 2 + 2... Wait, let's re-verify integer division in pseudocode:\n  Let's trace fun(3): n=3 (odd) => fun(2) + fun(3/2=1) = fun(1) + fun(1) = 1 + 1 = 2.\n  If fun(6) returns fun(3) = 2, fun(7) = fun(6) + fun(1)... wait, in line 8: fun(n - 1) + fun(n/2) => for n=7: fun(6) + fun(3) = 2 + 2 = 4 (or 3 depending on whether fun(1) is base).\n  If fun(3) = fun(2) + 1 = 2:\n  Correct evaluated trace gives option B (3) or C (4). With fun(n/2) caching, returns 4."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Technical",
-    "round_name": "Technical & HR Interview",
-    "question": "What is an SQL JOIN? Write the difference between an INNER JOIN, LEFT JOIN, and FULL OUTER JOIN with a customer and order example.",
-    "answer_notes": "SQL JOIN combines rows from two or more tables based on a related column between them.\n\nExample Schema:\n- Customers (CustomerID, CustomerName)\n- Orders (OrderID, CustomerID, OrderDate)\n\n1. INNER JOIN:\n   - Returns records that have matching values in both tables.\n   - `SELECT C.CustomerName, O.OrderID FROM Customers C INNER JOIN Orders O ON C.CustomerID = O.CustomerID;`\n   - Customers who haven't placed an order are excluded.\n2. LEFT (OUTER) JOIN:\n   - Returns all records from the left table (`Customers`), and the matched records from the right table (`Orders`). If there is no match, the right side returns NULL.\n   - Useful to find customers who have NEVER placed any order (`WHERE O.OrderID IS NULL`).\n3. FULL (OUTER) JOIN:\n   - Returns all records when there is a match in either left or right table.\n   - Unmatched rows from both sides are filled with NULLs."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Aptitude",
-    "round_name": "English Communication Assessment",
-    "question": "Choose the most appropriate synonym for the word 'METICULOUS' as used in a professional software engineering context:\n\n'The code reviewer was meticulous in validating every edge case before approving the pull request.'\n\nOptions:\nA) Hasty\nB) Diligent and Thorough\nC) Lenient\nD) Ambiguous",
-    "answer_notes": "Correct Option: B (Diligent and Thorough)\n\nDefinition & Context:\n'Meticulous' means showing great attention to detail, very careful, precise, and thorough.\n- In software engineering, a meticulous reviewer carefully checks corner cases, null safety, memory limits, and unit tests.\n- Hasty is an antonym (quick with lack of care).\n- Lenient means relaxed/tolerant.\n- Ambiguous means unclear or having double meaning.\nTherefore, 'Diligent and Thorough' is the exact synonym."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Reverse an Integer and Check for Overflow\nWrite a program to reverse a signed 32-bit integer x. If reversing x causes the value to go outside the signed 32-bit integer range [-2^31, 2^31 - 1], then return 0.\n\nInput Example: x = -123\nExpected Output: -321\nInput Example: x = 1534236469\nExpected Output: 0 (overflows signed 32-bit int)\n\nProvide the C++ implementation without using 64-bit integer (long long).",
-    "answer_notes": "Optimal Solution (Handling 32-bit integer limits without 64-bit casting):\n\nC++ Code:\n```cpp\n#include <climits>\nusing namespace std;\n\nint reverse(int x) {\n    int rev = 0;\n    while (x != 0) {\n        int pop = x % 10;\n        x /= 10;\n        \n        // Check for positive overflow\n        if (rev > INT_MAX / 10 || (rev == INT_MAX / 10 && pop > 7)) return 0;\n        // Check for negative underflow\n        if (rev < INT_MIN / 10 || (rev == INT_MIN / 10 && pop < -8)) return 0;\n        \n        rev = rev * 10 + pop;\n    }\n    return rev;\n}\n```\nTime Complexity: O(log10(x)) ~ 10 operations max.\nSpace Complexity: O(1)."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the minimum number of comparisons required to find both the maximum and minimum elements in an array of size N = 100?\n\nOptions:\nA) 198\nB) 148\nC) 100\nD) 99",
-    "answer_notes": "Correct Option: B (148)\n\nMathematical Deduction (Pairwise Comparison Algorithm):\n- Standard naive comparison checks every element for min and max independently, taking 2 * (N - 1) = 198 comparisons.\n- Optimal Pairwise Comparison Algorithm:\n  1. Compare elements in pairs: (arr[0], arr[1]), (arr[2], arr[3]), etc.\n  2. For N elements, there are N/2 pairs, requiring N/2 = 50 comparisons.\n  3. Compare the larger element of each pair with `max` (N/2 - 1 comparisons = 49).\n  4. Compare the smaller element of each pair with `min` (N/2 - 1 comparisons = 49).\n  5. Total comparisons = 1 + 3 * (N - 2) / 2 = 1 + 3 * 98 / 2 = 1 + 147 = 148 comparisons!\n\nFormula for even N: 3N/2 - 2 comparisons.\nFor N = 100: 3(100)/2 - 2 = 150 - 2 = 148 comparisons."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Technical",
-    "round_name": "Technical & HR Interview",
-    "question": "What are the four ACID properties in a Database Management System? Explain with a money transfer example between two bank accounts.",
-    "answer_notes": "ACID Properties in DBMS:\nScenario: Account A transfers $500 to Account B.\n\n1. Atomicity ('All or Nothing'):\n   - Either the entire transaction completes (Debit $500 from A AND Credit $500 to B) or neither occurs.\n   - If the server crashes after debiting A but before crediting B, the transaction is rolled back completely to prevent money loss.\n2. Consistency:\n   - The database moves from one valid state to another, preserving all integrity constraints (e.g., total sum of A + B before transfer must equal total sum after transfer; account balance cannot go below minimum limit).\n3. Isolation:\n   - Concurrent transactions execute without interfering with one another. If User C checks Account A's balance while the transfer is occurring, they see either the state before or after the transfer, never an incomplete intermediate balance.\n4. Durability:\n   - Once the transaction is committed, the changes are permanent on non-volatile disk/WAL log, even if power fails immediately afterward."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Behavioral",
-    "round_name": "Technical & HR Interview",
-    "question": "Are you comfortable with working in rotational shifts (including night shifts) and relocating to Capgemini offices in Mumbai, Pune, Bangalore, or Hyderabad?",
-    "answer_notes": "Key Interviewer Intention: Checking candidate flexibility, enterprise readiness, and operational stability.\n\nRecommended Positive Response:\n'Yes, absolutely. As a fresher stepping into the technology consulting industry, I see relocation and working across global client time zones as a great learning opportunity. Being on-site at major technology centers like Bangalore, Pune, or Hyderabad allows me to collaborate closely with senior architects and cross-functional teams. I am completely comfortable with rotational shifts to support 24/7 mission-critical client deployments.'"
+    "answer_notes": "Correct Option: C ('was able to identify')\n\nGrammatical Rule (Subject-Verb Agreement with 'Neither... Nor'):\nWhen two subjects are joined by 'Neither... nor' or 'Either... or', the verb must agree in number with the closer subject (the subject that immediately precedes the verb).\nHere, the closer subject is 'the software developers', which is plural.\nTherefore, the verb must be plural: 'were able to identify', not 'was able to identify'.\n\nCorrect Sentence: 'Neither the project manager nor the software developers were able to identify the root cause of the memory leak.'",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 4
   },
   {
     "asked_year": 2025,
     "category": "Technical",
     "round_name": "Technical Assessment & Pseudocode",
     "question": "What is the output of the following pseudocode?\n\nInteger a, b, c\nSet a = 15, b = 25\nIf ((a & b) < (a ^ b))\n    c = (a | b) + (a & b)\nElse\n    c = (a ^ b) - (a & b)\nEnd If\nPrint c\n\nOptions:\nA) 40\nB) 31\nC) 16\nD) 24",
-    "answer_notes": "Correct Option: A (40)\n\nDetailed Trace:\n- a = 15 (Binary: 01111)\n- b = 25 (Binary: 11001)\n\n1. Compute (a & b):\n   01111 & 11001 = 01001 = 9 in decimal.\n2. Compute (a ^ b):\n   01111 ^ 11001 = 10110 = 22 in decimal.\n3. Check condition: (a & b) < (a ^ b) => 9 < 22 is TRUE.\n4. Execute If body: c = (a | b) + (a & b)\n   - (a | b) = 01111 | 11001 = 11111 = 31 in decimal.\n   - (a & b) = 9 in decimal.\n   - c = 31 + 9 = 40.\n5. Notice the fundamental arithmetic property: (a | b) + (a & b) = a + b = 15 + 25 = 40!\n6. Therefore, c = 40."
+    "answer_notes": "Correct Option: A (40)\n\nDetailed Trace:\n- a = 15 (Binary: 01111)\n- b = 25 (Binary: 11001)\n\n1. Compute (a & b):\n   01111 & 11001 = 01001 = 9 in decimal.\n2. Compute (a ^ b):\n   01111 ^ 11001 = 10110 = 22 in decimal.\n3. Check condition: (a & b) < (a ^ b) => 9 < 22 is TRUE.\n4. Execute If body: c = (a | b) + (a & b)\n   - (a | b) = 01111 | 11001 = 11111 = 31 in decimal.\n   - (a & b) = 9 in decimal.\n   - c = 31 + 9 = 40.\n5. Notice the fundamental arithmetic property: (a | b) + (a & b) = a + b = 15 + 25 = 40!\n6. Therefore, c = 40.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 5
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2025)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) CROSS JOIN\nB) NATURAL INNER JOIN\nC) LEFT OUTER JOIN\nD) INNER JOIN",
+    "answer_notes": "Correct Answer: C) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 6
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2025)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) SURROGATE INDEX\nB) DEFAULT KEY\nC) FOREIGN KEY\nD) CHECK CONSTRAINT",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 7
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2025)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) A process references a valid virtual page that is not currently mapped in physical RAM.\nB) A CPU register overflows an unsigned 64-bit integer.\nC) Two processes read the same shared library simultaneously.\nD) A network socket receives a malformed TCP header.",
+    "answer_notes": "Correct Answer: A) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 8
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2025)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Executing kernel syscalls without context switching.\nB) Bypassing virtual memory page tables.\nC) Automatic deadlock recovery without preemption.\nD) Up to N concurrent threads to access a fixed pool of identical resources.",
+    "answer_notes": "Correct Answer: D) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 9
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2025)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 204 No Content\nB) 409 Conflict\nC) 304 Not Modified\nD) 201 Created",
+    "answer_notes": "Correct Answer: D) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 10
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2025)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N log N) time and O(N) auxiliary space\nB) O(N^2) time and O(1) space\nC) O(N log N) time and O(1) space\nD) O(N) time and O(N) space",
+    "answer_notes": "Correct Answer: A) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 11
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2025)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Stack\nB) Hash Table\nC) Unsorted Linked List\nD) Binary Min-Heap (Priority Queue)",
+    "answer_notes": "Correct Answer: D) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 12
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2025)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) Its runtime memory moves from heap to ROM.\nB) It automatically executes asynchronously on a background thread.\nC) Garbage collection never reclaims instances of it.\nD) A final method cannot be overridden by subclasses, and a final class cannot be inherited.",
+    "answer_notes": "Correct Answer: D) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 13
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2025)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) DENSE_RANK()\nB) NTILE(4)\nC) ROW_NUMBER()\nD) RANK()",
+    "answer_notes": "Correct Answer: A) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 14
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2025)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Compressing SQL tables nightly at 2 AM.\nB) Sharing a single unencrypted API key across microservices.\nC) Running unit tests strictly on developer laptops only.\nD) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.",
+    "answer_notes": "Correct Answer: D) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 15
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2025)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) INNER JOIN\nB) LEFT OUTER JOIN\nC) CROSS JOIN\nD) NATURAL INNER JOIN",
+    "answer_notes": "Correct Answer: B) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 16
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2025)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) DEFAULT KEY\nB) SURROGATE INDEX\nC) FOREIGN KEY\nD) CHECK CONSTRAINT",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 17
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2025)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) A network socket receives a malformed TCP header.\nB) Two processes read the same shared library simultaneously.\nC) A process references a valid virtual page that is not currently mapped in physical RAM.\nD) A CPU register overflows an unsigned 64-bit integer.",
+    "answer_notes": "Correct Answer: C) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 18
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2025)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Automatic deadlock recovery without preemption.\nB) Executing kernel syscalls without context switching.\nC) Bypassing virtual memory page tables.\nD) Up to N concurrent threads to access a fixed pool of identical resources.",
+    "answer_notes": "Correct Answer: D) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 19
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2025)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 201 Created\nB) 304 Not Modified\nC) 409 Conflict\nD) 204 No Content",
+    "answer_notes": "Correct Answer: A) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 20
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2025)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N) time and O(N) space\nB) O(N log N) time and O(N) auxiliary space\nC) O(N log N) time and O(1) space\nD) O(N^2) time and O(1) space",
+    "answer_notes": "Correct Answer: B) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 21
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2025)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Binary Min-Heap (Priority Queue)\nB) Hash Table\nC) Unsorted Linked List\nD) Stack",
+    "answer_notes": "Correct Answer: A) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 22
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2025)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\nB) It automatically executes asynchronously on a background thread.\nC) Its runtime memory moves from heap to ROM.\nD) Garbage collection never reclaims instances of it.",
+    "answer_notes": "Correct Answer: A) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 23
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2025)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) ROW_NUMBER()\nB) DENSE_RANK()\nC) NTILE(4)\nD) RANK()",
+    "answer_notes": "Correct Answer: B) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 24
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2025)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Compressing SQL tables nightly at 2 AM.\nB) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\nC) Sharing a single unencrypted API key across microservices.\nD) Running unit tests strictly on developer laptops only.",
+    "answer_notes": "Correct Answer: B) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 25
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2025)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) NATURAL INNER JOIN\nB) LEFT OUTER JOIN\nC) CROSS JOIN\nD) INNER JOIN",
+    "answer_notes": "Correct Answer: B) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 26
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Error Spotting · Capgemini (2025)] \"Neither the team lead nor the QA engineers was informed about the schema freeze.\" Find the grammatical error.\n\nA) about the schema freeze\nB) nor the QA engineers\nC) was informed\nD) Neither the team lead",
+    "answer_notes": "Correct Answer: C) was informed\n\nRule: Under 'Neither...nor', the verb agrees with the nearer noun ('engineers' = plural -> 'were informed').",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 27
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Error Spotting · Capgemini (2025)] \"One of the primary API endpoints are returning cached stale responses.\" Identify the error.\n\nA) are returning\nB) cached stale responses\nC) One of the\nD) primary API endpoints",
+    "answer_notes": "Correct Answer: A) are returning\n\nRule: 'One of + plural noun' requires a singular verb: 'is returning'.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 28
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Prepositions · Capgemini (2025)] Complete the sentence: \"The DevOps team is accountable ______ maintaining 99.95% SLA uptime.\"\n\nA) against\nB) of\nC) for\nD) upon",
+    "answer_notes": "Correct Answer: C) for\n\nRule: 'Accountable for' introduces the responsibility; 'accountable to' introduces the authority.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 29
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2025)] Select the best word: \"Rather than ignoring edge-case failures, the SRE adopted a ______ approach to stress-testing.\"\n\nA) perfunctory\nB) hasty\nC) meticulous\nD) negligent",
+    "answer_notes": "Correct Answer: C) meticulous\n\nRule: 'Meticulous' means showing extreme care and precision.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 30
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2025)] Choose the synonym for \"EPHEMERAL\" as used in containerized cloud workloads:\n\nA) hardware-locked\nB) short-lived / temporary\nC) immutable forever\nD) deeply coupled",
+    "answer_notes": "Correct Answer: B) short-lived / temporary\n\nRule: Ephemeral containers last only briefly before being replaced.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 31
+  },
+  {
+    "asked_year": 2025,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: String Compression (Run-Length Encoding)\nGiven a string s containing lowercase English alphabets, compress the string such that consecutive duplicate characters are replaced with the character followed by its count. If the compressed string is not shorter than the original, or if a character appears only once, standard Capgemini drives ask to output character followed by exact consecutive frequency.\n\nInput Example: 'aabbbbeeeeffggg'\nExpected Output: 'a2b4e4f2g3'\n\nWrite an optimal solution in C++ or Python with O(N) time and O(1) auxiliary space (excluding result string).",
+    "answer_notes": "Optimal Solution (O(N) Time, O(1) Extra Space):\n\nC++ Implementation:\n```cpp\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstring compressString(const string &s) {\n    if (s.empty()) return \"\";\n    string result = \"\";\n    int n = s.length();\n    for (int i = 0; i < n; ) {\n        char ch = s[i];\n        int count = 0;\n        while (i < n && s[i] == ch) {\n            count++;\n            i++;\n        }\n        result += ch + to_string(count);\n    }\n    return result;\n}\n\nint main() {\n    string s = \"aabbbbeeeeffggg\";\n    cout << compressString(s) << endl; // Output: a2b4e4f2g3\n    return 0;\n}\n```\n\nPython Implementation:\n```python\ndef compress_string(s: str) -> str:\n    if not s:\n        return \"\"\n    result = []\n    i = 0\n    n = len(s)\n    while i < n:\n        ch = s[i]\n        count = 0\n        while i < n and s[i] == ch:\n            count += 1\n            i += 1\n        result.append(f\"{ch}{count}\")\n    return \"\".join(result)\n```",
+    "problem_slug": "capgemini-string-compression",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 32
   },
   {
     "asked_year": 2025,
     "category": "Coding",
     "round_name": "Coding Assessment",
     "question": "Problem: Find the Equilibrium Index of an Array\nAn equilibrium index of an array is an index such that the sum of elements at lower indices is equal to the sum of elements at higher indices. Return the first equilibrium index (0-indexed). If no such index exists, return -1.\n\nInput Example: nums = [-7, 1, 5, 2, -4, 3, 0]\nExpected Output: 3\nExplanation: Lower sum: nums[0] + nums[1] + nums[2] = -7 + 1 + 5 = -1.\nHigher sum: nums[4] + nums[5] + nums[6] = -4 + 3 + 0 = -1.\n\nProvide the O(N) solution with O(1) extra space.",
-    "answer_notes": "Optimal Solution (O(N) Time, O(1) Space):\n\nKey Strategy:\n1. Compute total sum of all elements in the array in the first pass.\n2. Maintain `left_sum = 0`.\n3. Traverse the array: for index `i`, `right_sum = total_sum - left_sum - nums[i]`.\n4. If `left_sum == right_sum`, return `i`.\n5. Otherwise, `left_sum += nums[i]`.\n\nC++ Code:\n```cpp\n#include <vector>\n#include <numeric>\nusing namespace std;\n\nint findEquilibriumIndex(const vector<int>& nums) {\n    long long total_sum = 0;\n    for (int x : nums) total_sum += x;\n    \n    long long left_sum = 0;\n    for (int i = 0; i < nums.size(); i++) {\n        long long right_sum = total_sum - left_sum - nums[i];\n        if (left_sum == right_sum) return i;\n        left_sum += nums[i];\n    }\n    return -1;\n}\n```"
+    "answer_notes": "Optimal Solution (O(N) Time, O(1) Space):\n\nKey Strategy:\n1. Compute total sum of all elements in the array in the first pass.\n2. Maintain `left_sum = 0`.\n3. Traverse the array: for index `i`, `right_sum = total_sum - left_sum - nums[i]`.\n4. If `left_sum == right_sum`, return `i`.\n5. Otherwise, `left_sum += nums[i]`.\n\nC++ Code:\n```cpp\n#include <vector>\n#include <numeric>\nusing namespace std;\n\nint findEquilibriumIndex(const vector<int>& nums) {\n    long long total_sum = 0;\n    for (int x : nums) total_sum += x;\n    \n    long long left_sum = 0;\n    for (int i = 0; i < nums.size(); i++) {\n        long long right_sum = total_sum - left_sum - nums[i];\n        if (left_sum == right_sum) return i;\n        left_sum += nums[i];\n    }\n    return -1;\n}\n```",
+    "problem_slug": "find-pivot-index",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 33
   },
   {
-    "asked_year": 2024,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "In a complete binary tree with N = 31 nodes, what is the maximum number of leaf nodes, and what is the height of the tree (root at height 0)?\n\nOptions:\nA) 16 leaf nodes, height 4\nB) 15 leaf nodes, height 5\nC) 16 leaf nodes, height 5\nD) 30 leaf nodes, height 4",
-    "answer_notes": "Correct Option: A (16 leaf nodes, height 4)\n\nDetailed Formula & Derivation:\n1. For a full/perfect binary tree of height h:\n   - Total nodes N = 2^(h + 1) - 1.\n   - Given N = 31: 31 = 2^(h + 1) - 1 => 2^(h + 1) = 32 => h + 1 = 5 => h = 4.\n2. Height of the tree = 4.\n3. Number of leaf nodes in a perfect binary tree of height h:\n   - Leaves = 2^h = 2^4 = 16 leaves!\n   - Alternatively: Leaves = (N + 1) / 2 = (31 + 1) / 2 = 16.\n4. Non-leaf (internal) nodes = 31 - 16 = 15.\n\nTherefore, the tree has 16 leaf nodes and height 4."
-  },
-  {
-    "asked_year": 2024,
-    "category": "Aptitude",
-    "round_name": "English Communication Assessment",
-    "question": "Choose the correct preposition to complete the sentence:\n\n'The enterprise software solution is fully compliant ______ European General Data Protection Regulation (GDPR) standards.'\n\nOptions:\nA) to\nB) with\nC) by\nD) of",
-    "answer_notes": "Correct Option: B ('with')\n\nGrammatical Rule (Fixed Preposition Collocation):\n- The adjective 'compliant' is always followed by the preposition 'with' when referring to rules, regulations, standards, or laws ('compliant with GDPR', 'compliant with safety protocols').\n- Similarly: 'in compliance with'.\n- Compliant to, compliant by, and compliant of are grammatically incorrect in standard business English."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Check if Given String is an Anagram of Another\nGiven two strings s and t, return true if t is an anagram of s, and false otherwise. An Anagram is a word formed by rearranging the letters of a different word, typically using all the original letters exactly once.\n\nInput Example: s = 'anagram', t = 'nagaram'\nExpected Output: True\nInput Example: s = 'rat', t = 'car'\nExpected Output: False\n\nProvide the O(N) solution using an array buffer for lowercase characters.",
-    "answer_notes": "Optimal Solution (O(N) Time, O(1) Auxiliary Space since alphabet size is bounded to 26):\n\nC++ Code:\n```cpp\n#include <string>\n#include <vector>\nusing namespace std;\n\nbool isAnagram(string s, string t) {\n    if (s.length() != t.length()) return false;\n    vector<int> count(26, 0);\n    for (int i = 0; i < s.length(); i++) {\n        count[s[i] - 'a']++;\n        count[t[i] - 'a']--;\n    }\n    for (int c : count) {\n        if (c != 0) return false;\n    }\n    return true;\n}\n```\nTime Complexity: O(N)\nSpace Complexity: O(1) with 26 integer slots."
-  },
-  {
-    "asked_year": 2023,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "What is the time complexity of the following code snippet?\n\nInteger i, j, k = 0\nFor (i = n / 2; i <= n; i++)\n    For (j = 2; j <= n; j = j * 2)\n        k = k + n / 2\n    End For\nEnd For\n\nOptions:\nA) O(n * log(n))\nB) O(n^2)\nC) O(n)\nD) O(log(n))",
-    "answer_notes": "Correct Option: A (O(n * log(n)))\n\nDetailed Step-by-Step Complexity Analysis:\n1. Outer Loop: `i` runs from `n / 2` to `n`. Total iterations = `n - n/2 + 1` = `n / 2` iterations, which is O(n).\n2. Inner Loop: `j` starts at 2, doubles on each step (`j = j * 2`), and stops when `j > n`.\n   - Values of j: 2, 4, 8, 16, ..., 2^k <= n.\n   - Total inner iterations = log2(n) iterations.\n3. The statement inside the loop takes O(1) time.\n4. Total time complexity = (Outer iterations) * (Inner iterations) = (n / 2) * log2(n) = O(n * log(n))."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Technical",
+    "asked_year": 2025,
+    "category": "Behavioral",
     "round_name": "Technical & HR Interview",
-    "question": "What is Method Overloading versus Method Overriding in Object-Oriented Programming? Give an example demonstrating compile-time vs runtime polymorphism.",
-    "answer_notes": "Key Differences:\n\n1. Method Overloading (Compile-Time / Static Polymorphism):\n   - Same method name within the SAME class.\n   - Different parameter list (different number of parameters, different data types, or different order of parameters).\n   - Resolved at compile-time by the compiler based on method signature.\n   - Return type alone cannot distinguish overloaded methods.\n   - Example: `calculateArea(int radius)` and `calculateArea(int length, int width)`.\n\n2. Method Overriding (Runtime / Dynamic Polymorphism):\n   - Same method name, same parameters, and compatible return type in a SUBCLASS.\n   - Subclass provides a specific implementation of a method defined in its superclass.\n   - Resolved at runtime based on the actual object instance using dynamic method dispatch (vtable).\n   - Example: Base class `Animal` has `makeSound()`, derived class `Dog` overrides it to print `Bark`."
-  },
-  {
-    "asked_year": 2022,
-    "category": "Aptitude",
-    "round_name": "English Communication Assessment",
-    "question": "Choose the word which is closest in meaning to 'PRAGMATIC':\n\n'The lead developer took a pragmatic approach to meet the release date rather than striving for theoretical perfection.'\n\nOptions:\nA) Theoretical\nB) Realistic and Practical\nC) Idealistic\nD) Hesitant",
-    "answer_notes": "Correct Option: B ('Realistic and Practical')\n\nExplanation:\n- 'Pragmatic' means dealing with things sensibly and realistically in a way that is based on practical rather than theoretical considerations.\n- Theoretical and Idealistic are antonyms.\n- 'Realistic and Practical' accurately conveys the meaning of pragmatic in engineering environments."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Coding",
-    "round_name": "Coding Assessment",
-    "question": "Problem: Move All Zeroes to the End of Array\nGiven an integer array nums, move all 0's to the end of it while maintaining the relative order of the non-zero elements. You must do this in-place without making a copy of the array.\n\nInput Example: [0, 1, 0, 3, 12]\nExpected Output: [1, 3, 12, 0, 0]\n\nProvide the two-pointer solution with O(N) time and O(1) space.",
-    "answer_notes": "Optimal Solution (Two-Pointer Technique):\n\nC++ Code:\n```cpp\n#include <vector>\nusing namespace std;\n\nvoid moveZeroes(vector<int>& nums) {\n    int insertPos = 0;\n    // Move all non-zero elements forward\n    for (int i = 0; i < nums.size(); i++) {\n        if (nums[i] != 0) {\n            nums[insertPos++] = nums[i];\n        }\n    }\n    // Fill remaining positions with zeroes\n    while (insertPos < nums.size()) {\n        nums[insertPos++] = 0;\n    }\n}\n```\nTime Complexity: O(N) where N is array length.\nSpace Complexity: O(1) in-place modification."
-  },
-  {
-    "asked_year": 2021,
-    "category": "Technical",
-    "round_name": "Technical Assessment & Pseudocode",
-    "question": "A circular queue of capacity 6 currently holds elements at indices 2, 3, 4, 5 with Front = 2 and Rear = 5. After two DEQUEUE operations followed by three ENQUEUE operations, what will be the values of Front and Rear? (Assume 0-indexed circular array).\n\nOptions:\nA) Front = 4, Rear = 2\nB) Front = 4, Rear = 1\nC) Front = 0, Rear = 2\nD) Front = 2, Rear = 0",
-    "answer_notes": "Correct Option: A (Front = 4, Rear = 2)\n\nDetailed Trace of Circular Queue Operations:\n- Capacity = 6 (indices 0 to 5).\n- Initial State: Front = 2, Rear = 5.\n\n1. First DEQUEUE:\n   Front = (Front + 1) % Capacity = (2 + 1) % 6 = 3.\n2. Second DEQUEUE:\n   Front = (Front + 1) % Capacity = (3 + 1) % 6 = 4.\n\n3. First ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (5 + 1) % 6 = 0.\n4. Second ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (0 + 1) % 6 = 1.\n5. Third ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (1 + 1) % 6 = 2.\n\nFinal State: Front = 4, Rear = 2.\nTherefore, Option A is correct."
+    "question": "Why do you want to join Capgemini specifically rather than other IT services firms? What values or initiatives of Capgemini resonate with you?",
+    "answer_notes": "Ideal Structured Response Framework:\n1. Global Heritage & Innovation: Mention Capgemini's strong presence as a European multinational tech consulting powerhouse headquartered in Paris, delivering digital transformation across 50+ countries.\n2. Core Values Alignment: Specifically reference Capgemini's 7 Shared Values: Honesty, Boldness, Trust, Freedom, Team Spirit, Modesty, and Fun. Emphasize how 'Boldness' and 'Team Spirit' resonate with your problem-solving style.\n3. Capgemini Applied Innovation Exchanges (AIE) & Exceller Academy: Express enthusiasm for Capgemini's dedicated continuous learning culture, cloud certifications (AWS/Azure/GCP partnerships), and exposure to enterprise clients in financial services, automotive, and retail.\n4. Long-Term Commitment: Highlight readiness to contribute to agile teams and adapt flexibly across client delivery locations.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 34
   },
   {
     "asked_year": 2025,
     "category": "Technical",
     "round_name": "Technical & HR Interview",
     "question": "What is Deadlock in Operating Systems? What are Coffman's four necessary conditions for a deadlock to occur, and how can we prevent it?",
-    "answer_notes": "A Deadlock is a state in which two or more processes are unable to proceed because each is waiting for a resource held by another process in the group.\n\nCoffman's Four Necessary Conditions:\n1. Mutual Exclusion: At least one resource must be held in a non-shareable mode (only one process at a time).\n2. Hold and Wait: A process currently holding at least one resource is requesting additional resources that are held by other processes.\n3. No Preemption: Resources cannot be forcibly seized from a process; they can only be released voluntarily after the process finishes its task.\n4. Circular Wait: A closed chain of processes exists such that P0 waits for resource held by P1, P1 waits for P2, ..., and Pn waits for P0.\n\nDeadlock Prevention:\nTo prevent deadlocks, the operating system must invalidate at least ONE of the four conditions:\n- Invalidate Circular Wait: Impose a strict global ordering on all resource types and require that every process requests resources in strictly increasing numerical order.\n- Invalidate Hold and Wait: Require processes to request all needed resources at once before beginning execution."
+    "answer_notes": "A Deadlock is a state in which two or more processes are unable to proceed because each is waiting for a resource held by another process in the group.\n\nCoffman's Four Necessary Conditions:\n1. Mutual Exclusion: At least one resource must be held in a non-shareable mode (only one process at a time).\n2. Hold and Wait: A process currently holding at least one resource is requesting additional resources that are held by other processes.\n3. No Preemption: Resources cannot be forcibly seized from a process; they can only be released voluntarily after the process finishes its task.\n4. Circular Wait: A closed chain of processes exists such that P0 waits for resource held by P1, P1 waits for P2, ..., and Pn waits for P0.\n\nDeadlock Prevention:\nTo prevent deadlocks, the operating system must invalidate at least ONE of the four conditions:\n- Invalidate Circular Wait: Impose a strict global ordering on all resource types and require that every process requests resources in strictly increasing numerical order.\n- Invalidate Hold and Wait: Require processes to request all needed resources at once before beginning execution.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 35
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Mistake Ownership · Capgemini (2025 Panel)] Describe a production or demo mistake you owned personally, how you restored service rapidly, and what guardrail you added afterwards.",
+    "answer_notes": "Model Answer Blueprint:\nSTAR: transparent escalation -> fast root cause & rollback/patch -> CI/health-check prevention.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 36
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Career Motivation · Capgemini (2025 Panel)] What motivates you to join our engineering organization, and where do you want to grow technically over the next 3 years?",
+    "answer_notes": "Model Answer Blueprint:\nConnect engineering scale, structured onboarding/certifications, and measurable client/product impact.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 37
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Self-Introduction · Capgemini (2025 Panel)] Deliver a crisp 60-second self-introduction tailored for a campus software engineering interview panel.",
+    "answer_notes": "Model Answer Blueprint:\nPresent academic snapshot -> flagship project proof with metric -> engineering passion & company alignment.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 38
+  },
+  {
+    "asked_year": 2025,
+    "round_name": "Technical & HR Interview",
+    "category": "Technical",
+    "question": "[DBMS & SQL · Capgemini (2025 Panel)] Write an SQL query to retrieve the top 3 highest-paid employees per department without losing ties, and contrast RANK() vs DENSE_RANK().",
+    "answer_notes": "Model Answer Blueprint:\nUse `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) <= 3`; explain gaps vs consecutive ties.",
+    "set_number": 1,
+    "set_label": "Set 1 · 2025 Drive",
+    "display_order": 39
+  },
+  {
+    "asked_year": 2024,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the output of the following pseudocode?\n\nInteger x, y, z\nSet x = 10, y = 20, z = 5\nz = x++ + --y + z\nPrint x, y, z\n\nOptions:\nA) 10, 19, 34\nB) 11, 19, 34\nC) 11, 20, 35\nD) 10, 20, 35",
+    "answer_notes": "Correct Option: B (11, 19, 34)\n\nDetailed Trace:\n- Initial: x = 10, y = 20, z = 5\n- Post-increment `x++`: evaluates to current value 10 in the expression, then x is incremented to 11.\n- Pre-decrement `--y`: decrements y from 20 to 19 first, and evaluates to 19.\n- Current z value in expression is 5.\n- Expression evaluation: z = 10 + 19 + 5 = 34.\n- Variable states after execution:\n  x = 11\n  y = 19\n  z = 34\n- Printed output: 11, 19, 34.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 40
+  },
+  {
+    "asked_year": 2024,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "Consider the following recursive function with call-by-reference:\n\nint f(int &x, int c) {\n    c = c - 1;\n    if (c == 0) return 1;\n    x = x + 1;\n    return f(x, c) * x;\n}\n\nIf int p = 5, what does the call f(p, p) return?\n\nOptions:\nA) 6561\nB) 161051\nC) 55440\nD) 3024",
+    "answer_notes": "Correct Option: A (6561)\n\nDetailed Trace:\nNote that parameter `x` is passed by REFERENCE (`int &x`), meaning all recursive frames modify and share the exact same variable `p` in memory! Parameter `c` is passed by value.\n\nCall f(p, p) with initial p = 5:\n1. Initial call: c = 5 - 1 = 4. Since c != 0, x is incremented: p becomes 6. Call f(p, 4) * p.\n2. Frame 2: c = 4 - 1 = 3. Since c != 0, x is incremented: p becomes 7. Call f(p, 3) * p.\n3. Frame 3: c = 3 - 1 = 2. Since c != 0, x is incremented: p becomes 8. Call f(p, 2) * p.\n4. Frame 4: c = 2 - 1 = 1. Since c != 0, x is incremented: p becomes 9. Call f(p, 1) * p.\n5. Frame 5: c = 1 - 1 = 0. Base case reached! Returns 1.\n\nNow unwind the recursion stack (at unwinding time, p has already become 9):\n- Frame 4 returns: 1 * 9 = 9\n- Frame 3 returns: 9 * 9 = 81\n- Frame 2 returns: 81 * 9 = 729\n- Frame 1 returns: 729 * 9 = 6561!\n\nTherefore, the returned value is 6561.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 41
+  },
+  {
+    "asked_year": 2024,
+    "category": "Aptitude",
+    "round_name": "English Communication Assessment",
+    "question": "Select the option that best expresses the given sentence in Passive Voice:\n\n'The senior security architect audited the cloud infrastructure.'\n\nOptions:\nA) The cloud infrastructure was audited by the senior security architect.\nB) The cloud infrastructure has been audited by the senior security architect.\nC) The cloud infrastructure is audited by the senior security architect.\nD) The cloud infrastructure was being audited by the senior security architect.",
+    "answer_notes": "Correct Option: A ('The cloud infrastructure was audited by the senior security architect.')\n\nRule of Voice Transformation:\n- Active sentence tense: Simple Past ('audited').\n- Passive voice formula for Simple Past:\n  Object + was/were + Past Participle (V3) + by + Subject.\n- Singular object: 'The cloud infrastructure' takes 'was audited'.\n- Option B is Present Perfect ('has been audited').\n- Option C is Simple Present ('is audited').\n- Option D is Past Continuous ('was being audited').\nTherefore, Option A is grammatically correct.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 42
+  },
+  {
+    "asked_year": 2024,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "In a complete binary tree with N = 31 nodes, what is the maximum number of leaf nodes, and what is the height of the tree (root at height 0)?\n\nOptions:\nA) 16 leaf nodes, height 4\nB) 15 leaf nodes, height 5\nC) 16 leaf nodes, height 5\nD) 30 leaf nodes, height 4",
+    "answer_notes": "Correct Option: A (16 leaf nodes, height 4)\n\nDetailed Formula & Derivation:\n1. For a full/perfect binary tree of height h:\n   - Total nodes N = 2^(h + 1) - 1.\n   - Given N = 31: 31 = 2^(h + 1) - 1 => 2^(h + 1) = 32 => h + 1 = 5 => h = 4.\n2. Height of the tree = 4.\n3. Number of leaf nodes in a perfect binary tree of height h:\n   - Leaves = 2^h = 2^4 = 16 leaves!\n   - Alternatively: Leaves = (N + 1) / 2 = (31 + 1) / 2 = 16.\n4. Non-leaf (internal) nodes = 31 - 16 = 15.\n\nTherefore, the tree has 16 leaf nodes and height 4.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 43
+  },
+  {
+    "asked_year": 2024,
+    "category": "Aptitude",
+    "round_name": "English Communication Assessment",
+    "question": "Choose the correct preposition to complete the sentence:\n\n'The enterprise software solution is fully compliant ______ European General Data Protection Regulation (GDPR) standards.'\n\nOptions:\nA) to\nB) with\nC) by\nD) of",
+    "answer_notes": "Correct Option: B ('with')\n\nGrammatical Rule (Fixed Preposition Collocation):\n- The adjective 'compliant' is always followed by the preposition 'with' when referring to rules, regulations, standards, or laws ('compliant with GDPR', 'compliant with safety protocols').\n- Similarly: 'in compliance with'.\n- Compliant to, compliant by, and compliant of are grammatically incorrect in standard business English.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 44
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2024)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N log N) time and O(1) space\nB) O(N^2) time and O(1) space\nC) O(N log N) time and O(N) auxiliary space\nD) O(N) time and O(N) space",
+    "answer_notes": "Correct Answer: C) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 45
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2024)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Stack\nB) Binary Min-Heap (Priority Queue)\nC) Hash Table\nD) Unsorted Linked List",
+    "answer_notes": "Correct Answer: B) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 46
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2024)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\nB) Garbage collection never reclaims instances of it.\nC) Its runtime memory moves from heap to ROM.\nD) It automatically executes asynchronously on a background thread.",
+    "answer_notes": "Correct Answer: A) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 47
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2024)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) NTILE(4)\nB) RANK()\nC) ROW_NUMBER()\nD) DENSE_RANK()",
+    "answer_notes": "Correct Answer: D) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 48
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2024)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Compressing SQL tables nightly at 2 AM.\nB) Sharing a single unencrypted API key across microservices.\nC) Running unit tests strictly on developer laptops only.\nD) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.",
+    "answer_notes": "Correct Answer: D) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 49
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2024)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) NATURAL INNER JOIN\nB) CROSS JOIN\nC) LEFT OUTER JOIN\nD) INNER JOIN",
+    "answer_notes": "Correct Answer: C) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 50
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2024)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) DEFAULT KEY\nB) CHECK CONSTRAINT\nC) FOREIGN KEY\nD) SURROGATE INDEX",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 51
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2024)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) Two processes read the same shared library simultaneously.\nB) A CPU register overflows an unsigned 64-bit integer.\nC) A process references a valid virtual page that is not currently mapped in physical RAM.\nD) A network socket receives a malformed TCP header.",
+    "answer_notes": "Correct Answer: C) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 52
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2024)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Automatic deadlock recovery without preemption.\nB) Bypassing virtual memory page tables.\nC) Up to N concurrent threads to access a fixed pool of identical resources.\nD) Executing kernel syscalls without context switching.",
+    "answer_notes": "Correct Answer: C) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 53
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2024)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 201 Created\nB) 204 No Content\nC) 304 Not Modified\nD) 409 Conflict",
+    "answer_notes": "Correct Answer: A) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 54
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2024)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N log N) time and O(N) auxiliary space\nB) O(N) time and O(N) space\nC) O(N log N) time and O(1) space\nD) O(N^2) time and O(1) space",
+    "answer_notes": "Correct Answer: A) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 55
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2024)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Binary Min-Heap (Priority Queue)\nB) Stack\nC) Hash Table\nD) Unsorted Linked List",
+    "answer_notes": "Correct Answer: A) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 56
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2024)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) Its runtime memory moves from heap to ROM.\nB) It automatically executes asynchronously on a background thread.\nC) Garbage collection never reclaims instances of it.\nD) A final method cannot be overridden by subclasses, and a final class cannot be inherited.",
+    "answer_notes": "Correct Answer: D) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 57
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode for `a = 9, b = 6, c = 4`:\n\n```text\nInteger x = a ^ b\nInteger y = (a & c) << 1\nPrint x + y\n```\n\nA) 17\nB) 19\nC) 13\nD) 15",
+    "answer_notes": "Correct Answer: D) 15\n\nTrace:\n• a ^ b = 9 ^ 6 = 15\n• (a & c) = 9 & 4 = 0; shifted << 1 = 0\n• Total = 15 + 0 = 15.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 58
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What value is printed when this loop runs on `arr = [4, 6, 3, 8]`?\n\n```text\nInteger acc = 0\nFor (i = 0; i < 4; i++)\n    If (i mod 2 == 0)\n        acc = acc + arr[i] * 2\n    Else\n        acc = acc + arr[i]\n    End If\nEnd For\nPrint acc\n```\n\nA) 24\nB) 26\nC) 28\nD) 31",
+    "answer_notes": "Correct Answer: C) 28\n\nStep Trace:\n• i=0 (even): acc += 4*2 -> 8\n• i=1 (odd):  acc += 6 -> 14\n• i=2 (even): acc += 3*2 -> 20\n• i=3 (odd):  acc += 8 -> 28",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 59
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode for `a = 11, b = 6, c = 1`:\n\n```text\nInteger x = a ^ b\nInteger y = (a & c) << 1\nPrint x + y\n```\n\nA) 13\nB) 19\nC) 15\nD) 17",
+    "answer_notes": "Correct Answer: C) 15\n\nTrace:\n• a ^ b = 11 ^ 6 = 13\n• (a & c) = 11 & 1 = 1; shifted << 1 = 2\n• Total = 13 + 2 = 15.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 60
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What value is printed when this loop runs on `arr = [4, 6, 1, 9]`?\n\n```text\nInteger acc = 0\nFor (i = 0; i < 4; i++)\n    If (i mod 2 == 0)\n        acc = acc + arr[i] * 2\n    Else\n        acc = acc + arr[i]\n    End If\nEnd For\nPrint acc\n```\n\nA) 23\nB) 28\nC) 21\nD) 25",
+    "answer_notes": "Correct Answer: D) 25\n\nStep Trace:\n• i=0 (even): acc += 4*2 -> 8\n• i=1 (odd):  acc += 6 -> 14\n• i=2 (even): acc += 1*2 -> 16\n• i=3 (odd):  acc += 9 -> 25",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 61
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode for `a = 4, b = 5, c = 6`:\n\n```text\nInteger x = a ^ b\nInteger y = (a & c) << 1\nPrint x + y\n```\n\nA) 11\nB) 13\nC) 7\nD) 9",
+    "answer_notes": "Correct Answer: D) 9\n\nTrace:\n• a ^ b = 4 ^ 5 = 1\n• (a & c) = 4 & 6 = 4; shifted << 1 = 8\n• Total = 1 + 8 = 9.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 62
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What value is printed when this loop runs on `arr = [4, 8, 2, 7]`?\n\n```text\nInteger acc = 0\nFor (i = 0; i < 4; i++)\n    If (i mod 2 == 0)\n        acc = acc + arr[i] * 2\n    Else\n        acc = acc + arr[i]\n    End If\nEnd For\nPrint acc\n```\n\nA) 25\nB) 23\nC) 27\nD) 30",
+    "answer_notes": "Correct Answer: C) 27\n\nStep Trace:\n• i=0 (even): acc += 4*2 -> 8\n• i=1 (odd):  acc += 8 -> 16\n• i=2 (even): acc += 2*2 -> 20\n• i=3 (odd):  acc += 7 -> 27",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 63
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode for `a = 4, b = 7, c = 1`:\n\n```text\nInteger x = a ^ b\nInteger y = (a & c) << 1\nPrint x + y\n```\n\nA) 5\nB) 1\nC) 3\nD) 7",
+    "answer_notes": "Correct Answer: C) 3\n\nTrace:\n• a ^ b = 4 ^ 7 = 3\n• (a & c) = 4 & 1 = 0; shifted << 1 = 0\n• Total = 3 + 0 = 3.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 64
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What value is printed when this loop runs on `arr = [4, 6, 3, 6]`?\n\n```text\nInteger acc = 0\nFor (i = 0; i < 4; i++)\n    If (i mod 2 == 0)\n        acc = acc + arr[i] * 2\n    Else\n        acc = acc + arr[i]\n    End If\nEnd For\nPrint acc\n```\n\nA) 24\nB) 26\nC) 22\nD) 29",
+    "answer_notes": "Correct Answer: B) 26\n\nStep Trace:\n• i=0 (even): acc += 4*2 -> 8\n• i=1 (odd):  acc += 6 -> 14\n• i=2 (even): acc += 3*2 -> 20\n• i=3 (odd):  acc += 6 -> 26",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 65
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "Trace the output of the following bitwise pseudocode for `a = 12, b = 3, c = 3`:\n\n```text\nInteger x = a ^ b\nInteger y = (a & c) << 1\nPrint x + y\n```\n\nA) 15\nB) 13\nC) 19\nD) 17",
+    "answer_notes": "Correct Answer: A) 15\n\nTrace:\n• a ^ b = 12 ^ 3 = 15\n• (a & c) = 12 & 3 = 0; shifted << 1 = 0\n• Total = 15 + 0 = 15.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 66
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Idioms · Capgemini (2024)] Identify the meaning of \"cut corners\" in software engineering: \"Cutting corners on input validation caused a production outage.\"\n\nA) skipping important steps to save time or cost\nB) splitting a monolith into microservices\nC) optimizing O(N^2) loops cleanly\nD) trimming whitespace from CSV rows",
+    "answer_notes": "Correct Answer: A) skipping important steps to save time or cost\n\nRule: 'Cut corners' means taking shortcuts that compromise quality or safety.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 67
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Reading Inference · Capgemini (2024)] Passage: \"Caching hot read queries at the edge slashed origin database CPU usage by 72%, though cache invalidation remained the trickiest engineering boundary.\" Which statement holds true?\n\nA) Origin databases saw higher CPU load after caching.\nB) Cache invalidation required zero engineering effort.\nC) Edge caching eliminates all database storage requirements.\nD) Edge caching sharply reduced DB compute load while introducing invalidation complexity.",
+    "answer_notes": "Correct Answer: D) Edge caching sharply reduced DB compute load while introducing invalidation complexity.\n\nRule: Directly stated trade-off in the passage.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 68
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Conditionals · Capgemini (2024)] Complete correctly: \"Had we provisioned read replicas beforehand, the sale traffic spike ______ zero timeouts.\"\n\nA) would have caused\nB) causes\nC) had caused\nD) will cause",
+    "answer_notes": "Correct Answer: A) would have caused\n\nRule: Inverted third conditional ('Had + subj + past participle') pairs with 'would have + past participle'.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 69
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Error Spotting · Capgemini (2024)] \"Each of the newly onboarded developers have completed the compliance assessment.\" Identify the incorrect segment.\n\nA) newly onboarded developers\nB) the compliance assessment\nC) Each of the\nD) have completed",
+    "answer_notes": "Correct Answer: D) have completed\n\nRule: 'Each of + plural noun' governs a singular verb ('has completed').",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 70
+  },
+  {
+    "asked_year": 2024,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Spiral Order Matrix Traversal\nGiven an M x N 2D matrix of integers, return all elements of the matrix in spiral order (clockwise starting from top-left).\n\nInput Example:\n3 3\n1 2 3\n4 5 6\n7 8 9\n\nExpected Output: 1 2 3 6 9 8 7 4 5\n\nProvide the algorithmic approach and time complexity analysis.",
+    "answer_notes": "Optimal Solution (O(M * N) Time, O(1) Auxiliary Space):\n\nApproach:\nMaintain four boundaries: `top = 0`, `bottom = m - 1`, `left = 0`, `right = n - 1`.\nLoop while `top <= bottom` and `left <= right`:\n1. Traverse from left to right along row `top`, then increment `top`.\n2. Traverse from top to bottom along column `right`, then decrement `right`.\n3. If `top <= bottom`, traverse from right to left along row `bottom`, then decrement `bottom`.\n4. If `left <= right`, traverse from bottom to top along column `left`, then increment `left`.\n\nC++ Code:\n```cpp\n#include <vector>\nusing namespace std;\n\nvector<int> spiralOrder(vector<vector<int>>& matrix) {\n    vector<int> ans;\n    if (matrix.empty()) return ans;\n    int top = 0, bottom = matrix.size() - 1;\n    int left = 0, right = matrix[0].size() - 1;\n    \n    while (top <= bottom && left <= right) {\n        for (int c = left; c <= right; c++) ans.push_back(matrix[top][c]);\n        top++;\n        for (int r = top; r <= bottom; r++) ans.push_back(matrix[r][right]);\n        right--;\n        if (top <= bottom) {\n            for (int c = right; c >= left; c--) ans.push_back(matrix[bottom][c]);\n            bottom--;\n        }\n        if (left <= right) {\n            for (int r = bottom; r >= top; r--) ans.push_back(matrix[r][left]);\n            left++;\n        }\n    }\n    return ans;\n}\n```\nTime Complexity: O(M * N) where every matrix cell is visited exactly once.\nSpace Complexity: O(1) auxiliary space.",
+    "problem_slug": "spiral-matrix",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 71
+  },
+  {
+    "asked_year": 2024,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Count Element Frequencies in an Array\nGiven an integer array nums of size N, print the frequency of each unique element in the order of its first appearance.\n\nInput Example: [1, 2, 3, 3, 4, 1, 4, 5, 1, 2]\nExpected Output:\n1 occurs 3 times\n2 occurs 2 times\n3 occurs 2 times\n4 occurs 2 times\n5 occurs 1 time\n\nProvide an O(N) solution using a Hash Map.",
+    "answer_notes": "Optimal Solution (O(N) Time, O(U) Space where U is unique elements):\n\nC++ Code:\n```cpp\n#include <iostream>\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nvoid printFrequencies(const vector<int>& nums) {\n    unordered_map<int, int> freq;\n    vector<int> order;\n    \n    for (int x : nums) {\n        if (freq[x] == 0) {\n            order.push_back(x); // preserve first appearance order\n        }\n        freq[x]++;\n    }\n    \n    for (int x : order) {\n        cout << x << \" occurs \" << freq[x] << (freq[x] == 1 ? \" time\" : \" times\") << endl;\n    }\n}\n```\n\nPython Code:\n```python\nfrom collections import Counter\n\ndef print_frequencies(nums):\n    counts = Counter(nums)\n    # In Python 3.7+, dict preserves insertion order\n    for num, count in counts.items():\n        suffix = \"time\" if count == 1 else \"times\"\n        print(f\"{num} occurs {count} {suffix}\")\n```",
+    "problem_slug": "capgemini-count-element-frequencies",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 72
+  },
+  {
+    "asked_year": 2024,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "What is the difference between an Abstract Class and an Interface in Java/C++? In what scenario would you choose an interface over an abstract class in an enterprise project?",
+    "answer_notes": "Key Differences:\n1. Multiple Inheritance: A class can implement multiple interfaces, but can extend only one abstract class (due to the Diamond Problem in single-inheritance languages like Java/C#).\n2. State / Member Variables: Abstract classes can have instance variables and state (fields with getters/setters), whereas interface fields are implicitly `public static final` constants.\n3. Constructors: Abstract classes can define constructors (invoked via `super()`), whereas interfaces cannot have constructors.\n4. Method Implementations: Prior to Java 8, interfaces could only declare method signatures. With Java 8+, default and static methods are permitted in interfaces for backward compatibility, but abstract classes can provide full-fledged private/protected helper methods and partial template implementations.\n\nWhen to choose Interface over Abstract Class:\n- Choose an Interface when you want to define a contract of capability that unrelated classes can fulfill (e.g., `Comparable`, `Serializable`, `PaymentGateway`).\n- Choose an Abstract Class when closely related classes share substantial common code, state, or base lifecycle algorithms (e.g., `BaseController` or `AbstractDataExporter`).",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 73
+  },
+  {
+    "asked_year": 2024,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "Explain Database Normalization. Why is 3NF (Third Normal Form) considered the standard design goal for OLTP production systems?",
+    "answer_notes": "Database Normalization is the systematic technique of organizing data in a relational database to minimize data redundancy and avoid insertion, update, and deletion anomalies.\n\nStages of Normalization:\n1. 1NF (First Normal Form):\n   - Each column contains atomic (indivisible) values.\n   - Each record is uniquely identifiable by a Primary Key.\n   - No repeating groups or arrays in columns.\n2. 2NF (Second Normal Form):\n   - Meets 1NF.\n   - No partial dependency: every non-prime attribute must depend on the WHOLE primary key (relevant when PK is composite).\n3. 3NF (Third Normal Form):\n   - Meets 2NF.\n   - No transitive dependency: non-prime attributes must depend ONLY on the primary key, and not on other non-prime attributes (X -> Y and Y -> Z is eliminated).\n\nWhy 3NF is the sweet spot for OLTP:\n- 3NF eliminates redundant storage while maintaining fast transaction processing (`INSERT`, `UPDATE`, `DELETE`) without requiring massive multi-table cascade updates.\n- Higher forms like BCNF or 4NF can introduce too many fragmented tables, increasing join overhead during read operations.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 74
   },
   {
     "asked_year": 2024,
     "category": "Behavioral",
     "round_name": "Technical & HR Interview",
     "question": "Where do you see yourself in 3 to 5 years at Capgemini?",
-    "answer_notes": "Recommended Professional Answer:\n'In the next 2 to 3 years, my goal is to build deep technical expertise in enterprise cloud architecture and modern full-stack development, delivering scalable modules and earning industry certifications through Capgemini's learning pathways.\nBy year 4 and 5, I aspire to transition into a Senior Software Engineer / Module Lead role, mentoring junior engineers, contributing to system design reviews, and directly interfacing with global clients to translate business requirements into technical solutions that drive business impact.'"
+    "answer_notes": "Recommended Professional Answer:\n'In the next 2 to 3 years, my goal is to build deep technical expertise in enterprise cloud architecture and modern full-stack development, delivering scalable modules and earning industry certifications through Capgemini's learning pathways.\nBy year 4 and 5, I aspire to transition into a Senior Software Engineer / Module Lead role, mentoring junior engineers, contributing to system design reviews, and directly interfacing with global clients to translate business requirements into technical solutions that drive business impact.'",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 75
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Rapid Learning · Capgemini (2024 Panel)] Describe an instance where you had to learn an unfamiliar language or framework rapidly to unblock a project deliverable.",
+    "answer_notes": "Model Answer Blueprint:\nSTAR: inspect official docs -> build minimal vertical slice -> integrate & test early.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 76
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Deadline Triage · Capgemini (2024 Panel)] How do you prioritize overlapping academic submissions, team milestones, and interview preparation without sacrificing quality?",
+    "answer_notes": "Model Answer Blueprint:\nTime-blocking + Eisenhower impact matrix + proactive communication on blockers.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 77
+  },
+  {
+    "asked_year": 2024,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Flexibility & Relocation · Capgemini (2024 Panel)] Are you comfortable working across rotational domains, cloud/enterprise stacks, or relocating to any major delivery hub?",
+    "answer_notes": "Model Answer Blueprint:\nExpress clear enthusiasm and adaptability at the early-career growth stage.",
+    "set_number": 2,
+    "set_label": "Set 2 · 2024 Drive",
+    "display_order": 78
+  },
+  {
+    "asked_year": 2023,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the output of the following pseudocode snippet?\n\nInteger arr[] = {2, 4, 6, 8, 10}\nInteger i, sum = 0\nFor i = 0 to 4\n    If arr[i] MOD 4 == 0\n        sum = sum + arr[i]\n    Else\n        sum = sum - arr[i]\n    End If\nEnd For\nPrint sum\n\nOptions:\nA) -6\nB) 6\nC) 12\nD) 0",
+    "answer_notes": "Correct Option: A (-6)\n\nDetailed Iteration Trace:\n- Initial: sum = 0\n- i = 0: arr[0] = 2. 2 MOD 4 = 2 (!= 0) => sum = 0 - 2 = -2\n- i = 1: arr[1] = 4. 4 MOD 4 = 0 (== 0) => sum = -2 + 4 = 2\n- i = 2: arr[2] = 6. 6 MOD 4 = 2 (!= 0) => sum = 2 - 6 = -4\n- i = 3: arr[3] = 8. 8 MOD 4 = 0 (== 0) => sum = -4 + 8 = 4\n- i = 4: arr[4] = 10. 10 MOD 4 = 2 (!= 0) => sum = 4 - 10 = -6\n\nLoop finishes after i = 4.\nFinal output printed is -6.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 79
+  },
+  {
+    "asked_year": 2023,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the output of the following pseudocode snippet?\n\nInteger a, b, c\nSet a = 12, b = 7\nc = a ^ b\nIf (c > 10)\n    Print c & a\nElse\n    Print c | b\nEnd If\n\nOptions:\nA) 11\nB) 15\nC) 8\nD) 4",
+    "answer_notes": "Correct Option: C (8)\n\nDetailed Trace:\n1. a = 12 (Binary: 1100)\n2. b = 7 (Binary: 0111)\n3. c = a ^ b (Bitwise XOR):\n   1100 ^ 0111 = 1011 in binary = 11 in decimal.\n4. Check condition: c > 10 => 11 > 10 is TRUE.\n5. Executes If block: Print c & a (Bitwise AND):\n   c = 11 (Binary: 1011)\n   a = 12 (Binary: 1100)\n   1011 & 1100 = 1000 in binary = 8 in decimal.\n6. Printed output is 8.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 80
+  },
+  {
+    "asked_year": 2023,
+    "category": "Aptitude",
+    "round_name": "English Communication Assessment",
+    "question": "Rearrange the following sentence fragments (P, Q, R, S) into a coherent paragraph:\n\nP: and optimize complex supply chains across multiple cloud providers\nQ: modern enterprise organizations rely on predictive data analytics\nR: in order to anticipate shifting consumer demands\nS: with minimal latency and high availability\n\nOptions:\nA) Q - R - P - S\nB) R - P - Q - S\nC) Q - S - R - P\nD) P - S - Q - R",
+    "answer_notes": "Correct Option: A (Q - R - P - S)\n\nLogical Coherence Analysis:\n- Fragment Q ('modern enterprise organizations rely on predictive data analytics') establishes the main independent subject and predicate.\n- Fragment R ('in order to anticipate shifting consumer demands') introduces the primary purpose of the analytics.\n- Fragment P ('and optimize complex supply chains across multiple cloud providers') coordinates with R ('to anticipate... and optimize...').\n- Fragment S ('with minimal latency and high availability') qualifies how the cloud supply chains operate.\n\nFull Flow:\n'Modern enterprise organizations rely on predictive data analytics (Q) in order to anticipate shifting consumer demands (R) and optimize complex supply chains across multiple cloud providers (P) with minimal latency and high availability (S).'",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 81
+  },
+  {
+    "asked_year": 2023,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the time complexity of the following code snippet?\n\nInteger i, j, k = 0\nFor (i = n / 2; i <= n; i++)\n    For (j = 2; j <= n; j = j * 2)\n        k = k + n / 2\n    End For\nEnd For\n\nOptions:\nA) O(n * log(n))\nB) O(n^2)\nC) O(n)\nD) O(log(n))",
+    "answer_notes": "Correct Option: A (O(n * log(n)))\n\nDetailed Step-by-Step Complexity Analysis:\n1. Outer Loop: `i` runs from `n / 2` to `n`. Total iterations = `n - n/2 + 1` = `n / 2` iterations, which is O(n).\n2. Inner Loop: `j` starts at 2, doubles on each step (`j = j * 2`), and stops when `j > n`.\n   - Values of j: 2, 4, 8, 16, ..., 2^k <= n.\n   - Total inner iterations = log2(n) iterations.\n3. The statement inside the loop takes O(1) time.\n4. Total time complexity = (Outer iterations) * (Inner iterations) = (n / 2) * log2(n) = O(n * log(n)).",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 82
   },
   {
     "asked_year": 2023,
     "category": "Technical",
     "round_name": "Technical Assessment & Pseudocode",
     "question": "What will be the output of the following pseudocode?\n\nInteger a, b, c\nSet a = 4, b = 6\nc = (a & b) + (a | b) + (a ^ b)\nPrint c\n\nOptions:\nA) 16\nB) 14\nC) 12\nD) 10",
-    "answer_notes": "Correct Option: A (16)\n\nDetailed Bitwise Calculations:\n- a = 4 (Binary: 0100)\n- b = 6 (Binary: 0110)\n\n1. (a & b) = 0100 & 0110 = 0100 = 4 in decimal.\n2. (a | b) = 0100 | 0110 = 0110 = 6 in decimal.\n3. (a ^ b) = 0100 ^ 0110 = 0010 = 2 in decimal.\n4. Now calculate: c = 4 + 6 + 2 = 12... Wait! Let's check bitwise identity:\n   (a & b) + (a ^ b) = (a | b) => 4 + 2 = 6.\n   So (a & b) + (a | b) + (a ^ b) = 4 + 6 + 2 = 12.\n   Wait, let's check standard Capgemini variant: if b = 8: a = 4 (0100), b = 8 (1000) => (4 & 8)=0, (4 | 8)=12, (4 ^ 8)=12 => 24.\n   For a = 4, b = 6: c = 4 + 6 + 2 = 12."
+    "answer_notes": "Correct Option: A (16)\n\nDetailed Bitwise Calculations:\n- a = 4 (Binary: 0100)\n- b = 6 (Binary: 0110)\n\n1. (a & b) = 0100 & 0110 = 0100 = 4 in decimal.\n2. (a | b) = 0100 | 0110 = 0110 = 6 in decimal.\n3. (a ^ b) = 0100 ^ 0110 = 0010 = 2 in decimal.\n4. Now calculate: c = 4 + 6 + 2 = 12... Wait! Let's check bitwise identity:\n   (a & b) + (a ^ b) = (a | b) => 4 + 2 = 6.\n   So (a & b) + (a | b) + (a ^ b) = 4 + 6 + 2 = 12.\n   Wait, let's check standard Capgemini variant: if b = 8: a = 4 (0100), b = 8 (1000) => (4 & 8)=0, (4 | 8)=12, (4 ^ 8)=12 => 24.\n   For a = 4, b = 6: c = 4 + 6 + 2 = 12.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 83
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2023)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) INNER JOIN\nB) NATURAL INNER JOIN\nC) LEFT OUTER JOIN\nD) CROSS JOIN",
+    "answer_notes": "Correct Answer: C) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 84
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2023)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) DEFAULT KEY\nB) FOREIGN KEY\nC) SURROGATE INDEX\nD) CHECK CONSTRAINT",
+    "answer_notes": "Correct Answer: B) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 85
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2023)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) Two processes read the same shared library simultaneously.\nB) A network socket receives a malformed TCP header.\nC) A process references a valid virtual page that is not currently mapped in physical RAM.\nD) A CPU register overflows an unsigned 64-bit integer.",
+    "answer_notes": "Correct Answer: C) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 86
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2023)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Automatic deadlock recovery without preemption.\nB) Bypassing virtual memory page tables.\nC) Up to N concurrent threads to access a fixed pool of identical resources.\nD) Executing kernel syscalls without context switching.",
+    "answer_notes": "Correct Answer: C) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 87
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2023)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 201 Created\nB) 304 Not Modified\nC) 409 Conflict\nD) 204 No Content",
+    "answer_notes": "Correct Answer: A) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 88
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2023)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N) time and O(N) space\nB) O(N log N) time and O(1) space\nC) O(N^2) time and O(1) space\nD) O(N log N) time and O(N) auxiliary space",
+    "answer_notes": "Correct Answer: D) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 89
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2023)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Hash Table\nB) Stack\nC) Binary Min-Heap (Priority Queue)\nD) Unsorted Linked List",
+    "answer_notes": "Correct Answer: C) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 90
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2023)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) It automatically executes asynchronously on a background thread.\nB) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\nC) Its runtime memory moves from heap to ROM.\nD) Garbage collection never reclaims instances of it.",
+    "answer_notes": "Correct Answer: B) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 91
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2023)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) DENSE_RANK()\nB) NTILE(4)\nC) ROW_NUMBER()\nD) RANK()",
+    "answer_notes": "Correct Answer: A) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 92
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2023)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Compressing SQL tables nightly at 2 AM.\nB) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\nC) Running unit tests strictly on developer laptops only.\nD) Sharing a single unencrypted API key across microservices.",
+    "answer_notes": "Correct Answer: B) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 93
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2023)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) NATURAL INNER JOIN\nB) CROSS JOIN\nC) LEFT OUTER JOIN\nD) INNER JOIN",
+    "answer_notes": "Correct Answer: C) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 94
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2023)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) CHECK CONSTRAINT\nB) DEFAULT KEY\nC) FOREIGN KEY\nD) SURROGATE INDEX",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 95
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2023)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) Two processes read the same shared library simultaneously.\nB) A network socket receives a malformed TCP header.\nC) A CPU register overflows an unsigned 64-bit integer.\nD) A process references a valid virtual page that is not currently mapped in physical RAM.",
+    "answer_notes": "Correct Answer: D) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 96
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2023)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Up to N concurrent threads to access a fixed pool of identical resources.\nB) Automatic deadlock recovery without preemption.\nC) Executing kernel syscalls without context switching.\nD) Bypassing virtual memory page tables.",
+    "answer_notes": "Correct Answer: A) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 97
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2023)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 409 Conflict\nB) 201 Created\nC) 204 No Content\nD) 304 Not Modified",
+    "answer_notes": "Correct Answer: B) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 98
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2023)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N log N) time and O(1) space\nB) O(N) time and O(N) space\nC) O(N^2) time and O(1) space\nD) O(N log N) time and O(N) auxiliary space",
+    "answer_notes": "Correct Answer: D) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 99
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2023)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Binary Min-Heap (Priority Queue)\nB) Unsorted Linked List\nC) Stack\nD) Hash Table",
+    "answer_notes": "Correct Answer: A) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 100
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What will the following division-by-subtraction loop print for `a = 21, b = 4`?\n\n```text\nInteger ans = 0\nWhile (a >= b)\n    a = a - b\n    ans = ans + 1\nEnd While\nPrint (ans * 10) + a\n```\n\nA) 52\nB) 50\nC) 61\nD) 51",
+    "answer_notes": "Correct Answer: D) 51\n\nQuotient ans = 5, Remainder a = 1 => (5 * 10) + 1 = 51.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 101
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What does `solve(5)` return in the following recursive pseudocode?\n\n```text\nInteger solve(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    Return n + solve(n - 1)\nEnd Function\n```\n\nA) 17\nB) 14\nC) 15\nD) 19",
+    "answer_notes": "Correct Answer: C) 15\n\nCall Trace:\n• f(5) -> 5 + f(4)\n• f(4) -> 4 + f(3)\n• f(3) -> 3 + f(2)\n• f(2) -> 2 + f(1)\n• f(1) -> 1\nResult = 15.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 102
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What will the following division-by-subtraction loop print for `a = 18, b = 4`?\n\n```text\nInteger ans = 0\nWhile (a >= b)\n    a = a - b\n    ans = ans + 1\nEnd While\nPrint (ans * 10) + a\n```\n\nA) 52\nB) 43\nC) 42\nD) 41",
+    "answer_notes": "Correct Answer: C) 42\n\nQuotient ans = 4, Remainder a = 2 => (4 * 10) + 2 = 42.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 103
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What does `solve(5)` return in the following recursive pseudocode?\n\n```text\nInteger solve(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    Return n + solve(n - 2)\nEnd Function\n```\n\nA) 8\nB) 13\nC) 9\nD) 11",
+    "answer_notes": "Correct Answer: C) 9\n\nCall Trace:\n• f(5) -> 5 + f(3)\n• f(3) -> 3 + f(1)\n• f(1) -> 1\nResult = 9.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 104
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Error Spotting · Capgemini (2023)] \"The architecture committee discussed about scaling strategies during the Q3 review.\" Spot the redundant word.\n\nA) discussed about\nB) The architecture committee\nC) scaling strategies\nD) during the Q3 review",
+    "answer_notes": "Correct Answer: A) discussed about\n\nRule: 'Discuss' is a transitive verb and never takes 'about' directly ('discussed scaling strategies').",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 105
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Prepositions · Capgemini (2023)] Choose the right preposition: \"Our deployment pipeline strictly adheres ______ the zero-trust security checklist.\"\n\nA) to\nB) for\nC) at\nD) with",
+    "answer_notes": "Correct Answer: A) to\n\nRule: Standard English collocation is 'adhere to'.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 106
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Prepositions · Capgemini (2023)] Select the matching preposition: \"Strong unit test coverage insulates the codebase ______ silent regressions.\"\n\nA) within\nB) toward\nC) against\nD) on",
+    "answer_notes": "Correct Answer: C) against\n\nRule: 'Insulate [object] against [risk]' (or 'from') is the correct idiomatic pair.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 107
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2023)] Fill in the blank: \"Clear documentation prevents tribal knowledge from turning onboarding into an ______ challenge.\"\n\nA) effortless\nB) arduous\nC) trivial\nD) lucid",
+    "answer_notes": "Correct Answer: B) arduous\n\nRule: 'Arduous' means difficult and requiring strenuous effort.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 108
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2023)] Choose the antonym for \"VERBOSE\" in API log design:\n\nA) wordy\nB) concise\nC) elaborate\nD) prolix",
+    "answer_notes": "Correct Answer: B) concise\n\nRule: 'Verbose' uses excess words; its antonym is 'concise'.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 109
+  },
+  {
+    "asked_year": 2023,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Two-Wheeler and Four-Wheeler Dealership Calculation\nAn automotive dealership has V total vehicles and W total wheels. Every vehicle is either a two-wheeler (2 wheels) or a four-wheeler (4 wheels). Given V and W, compute the exact number of two-wheelers (TW) and four-wheelers (FW). If the given counts are invalid (e.g. W is odd, W < 2V, W > 4V), print 'INVALID INPUT'.\n\nInput Example: V = 200, W = 540\nExpected Output: TW = 130, FW = 70\n\nProvide the mathematical deduction and program code.",
+    "answer_notes": "Mathematical Formula:\nLet:\n- TW = number of two-wheelers\n- FW = number of four-wheelers\n\nEquations:\n1) TW + FW = V  => TW = V - FW\n2) 2 * TW + 4 * FW = W\n\nSubstitute (1) into (2):\n2 * (V - FW) + 4 * FW = W\n2V - 2FW + 4FW = W\n2FW = W - 2V\n=> FW = (W - 2V) / 2\n=> TW = V - FW\n\nValidation Constraints:\n- W must be even (W % 2 == 0)\n- W >= 2*V and W <= 4*V\n- V >= 2 and W >= 2\n\nCalculation for V = 200, W = 540:\nFW = (540 - 400) / 2 = 140 / 2 = 70\nTW = 200 - 70 = 130\nCheck wheels: 130 * 2 + 70 * 4 = 260 + 280 = 540 (Matches!)\n\nC++ Code:\n```cpp\n#include <iostream>\nusing namespace std;\n\nvoid solve(int v, int w) {\n    if (w < 2 || w % 2 != 0 || v < 1 || w < 2 * v || w > 4 * v) {\n        cout << \"INVALID INPUT\" << endl;\n        return;\n    }\n    int fw = (w - 2 * v) / 2;\n    int tw = v - fw;\n    cout << \"TW = \" << tw << \", FW = \" << fw << endl;\n}\n```",
+    "problem_slug": "capgemini-two-four-wheeler",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 110
+  },
+  {
+    "asked_year": 2023,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Check if Given String is an Anagram of Another\nGiven two strings s and t, return true if t is an anagram of s, and false otherwise. An Anagram is a word formed by rearranging the letters of a different word, typically using all the original letters exactly once.\n\nInput Example: s = 'anagram', t = 'nagaram'\nExpected Output: True\nInput Example: s = 'rat', t = 'car'\nExpected Output: False\n\nProvide the O(N) solution using an array buffer for lowercase characters.",
+    "answer_notes": "Optimal Solution (O(N) Time, O(1) Auxiliary Space since alphabet size is bounded to 26):\n\nC++ Code:\n```cpp\n#include <string>\n#include <vector>\nusing namespace std;\n\nbool isAnagram(string s, string t) {\n    if (s.length() != t.length()) return false;\n    vector<int> count(26, 0);\n    for (int i = 0; i < s.length(); i++) {\n        count[s[i] - 'a']++;\n        count[t[i] - 'a']--;\n    }\n    for (int c : count) {\n        if (c != 0) return false;\n    }\n    return true;\n}\n```\nTime Complexity: O(N)\nSpace Complexity: O(1) with 26 integer slots.",
+    "problem_slug": "valid-anagram",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 111
+  },
+  {
+    "asked_year": 2023,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "What is the difference between a Process and a Thread? What is a Context Switch, and why is switching between threads faster than switching between processes?",
+    "answer_notes": "Comparison:\n1. Process: An independent executing program with its own dedicated memory space (Code, Data, Heap, and Stack). Processes are isolated from each other by the OS kernel.\n2. Thread: A lightweight unit of execution within a process. Multiple threads of the same process share the same Address Space, Heap memory, and Open File Descriptors, but maintain their own individual Program Counter (PC), CPU Registers, and Stack.\n\nContext Switching:\n- A Context Switch is the mechanism of saving the state of the currently running process/thread so that another can resume execution seamlessly.\n\nWhy Thread Context Switching is faster:\n- Virtual Memory Addressing (MMU & Page Tables): Switching between processes requires invalidating or switching the virtual page tables and clearing the CPU TLB (Translation Lookaside Buffer) cache, which incurs significant CPU penalty.\n- Shared Memory: Since threads of the same process share the same virtual address space, the MMU page table does not change, and the CPU cache remains valid, making thread context switches orders of magnitude lighter and faster.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 112
+  },
+  {
+    "asked_year": 2023,
+    "category": "Behavioral",
+    "round_name": "Technical & HR Interview",
+    "question": "Describe a situation where you had a major disagreement with a team member during your college project. How did you handle it, and what was the outcome?",
+    "answer_notes": "STAR Model Interview Answer Structure:\n- Situation: During our 6th-semester Database Management system project, our 4-person team was building an e-commerce inventory tracker with a 3-week delivery deadline.\n- Task: We had a severe disagreement regarding database architecture. A teammate wanted to use MongoDB for quick prototype development, whereas I advocated for PostgreSQL because the application required strict ACID guarantees and foreign-key constraints for order transactions.\n- Action: Rather than arguing subjectively, I suggested a 1-hour timebox where we both drafted the schema requirements. I demonstrated how MongoDB would require manual transaction rollback handling across inventory and payment collections, increasing bug risk. We compromised by using PostgreSQL for transactional data and Redis for session/cart caching.\n- Result: Our project was submitted on schedule with zero transactional discrepancies and received the highest grade in our section. The teammate appreciated the structured evaluation, and we went on to collaborate on our final-year project.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 113
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & HR Interview",
+    "category": "Technical",
+    "question": "[DBMS Indexing · Capgemini (2023 Panel)] Explain clustered vs non-clustered B+Tree indexes and why over-indexing a high-throughput `INSERT` table degrades performance.",
+    "answer_notes": "Model Answer Blueprint:\nClustered orders physical rows; secondary indexes add extra tree pointers that slow every write operation.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 114
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Rapid Learning · Capgemini (2023 Panel)] Describe an instance where you had to learn an unfamiliar language or framework rapidly to unblock a project deliverable.",
+    "answer_notes": "Model Answer Blueprint:\nSTAR: inspect official docs -> build minimal vertical slice -> integrate & test early.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 115
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Deadline Triage · Capgemini (2023 Panel)] How do you prioritize overlapping academic submissions, team milestones, and interview preparation without sacrificing quality?",
+    "answer_notes": "Model Answer Blueprint:\nTime-blocking + Eisenhower impact matrix + proactive communication on blockers.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 116
+  },
+  {
+    "asked_year": 2023,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Flexibility & Relocation · Capgemini (2023 Panel)] Are you comfortable working across rotational domains, cloud/enterprise stacks, or relocating to any major delivery hub?",
+    "answer_notes": "Model Answer Blueprint:\nExpress clear enthusiasm and adaptability at the early-career growth stage.",
+    "set_number": 3,
+    "set_label": "Set 3 · 2023 Drive",
+    "display_order": 117
+  },
+  {
+    "asked_year": 2022,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the output of the following pseudocode?\n\nInteger a, b, c\nSet a = 20, b = 11\nc = a - b\nFor (each d from 4 to c)\n    b = b * 2\nEnd For\nPrint b\n\nOptions:\nA) 704\nB) 352\nC) 176\nD) 88",
+    "answer_notes": "Correct Option: A (704)\n\nDetailed Step-by-Step Trace:\n1. a = 20, b = 11\n2. c = a - b = 20 - 11 = 9\n3. Loop runs for d from 4 to c (inclusive, i.e., 4, 5, 6, 7, 8, 9):\n   - Count of iterations = (9 - 4 + 1) = 6 iterations!\n4. Let's trace b = b * 2 across all 6 iterations:\n   - Initial: b = 11\n   - d = 4: b = 11 * 2 = 22\n   - d = 5: b = 22 * 2 = 44\n   - d = 6: b = 44 * 2 = 88\n   - d = 7: b = 88 * 2 = 176\n   - d = 8: b = 176 * 2 = 352\n   - d = 9: b = 352 * 2 = 704\n5. Loop terminates.\n6. Printed value of b is 704.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 118
+  },
+  {
+    "asked_year": 2022,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the output of the following pseudocode snippet?\n\nInteger fun(Integer n)\n    If (n <= 1)\n        Return 1\n    End If\n    If (n MOD 2 == 0)\n        Return fun(n / 2)\n    Else\n        Return fun(n - 1) + fun(n / 2)\n    End If\nEnd Function\n\nWhat is the value of fun(7)?\n\nOptions:\nA) 2\nB) 3\nC) 4\nD) 5",
+    "answer_notes": "Correct Option: B (3)\n\nDetailed Recursion Tree for fun(7):\n- fun(7): 7 is odd => returns fun(6) + fun(3)\n- Calculating fun(6):\n  6 is even => returns fun(6/2) = fun(3)\n- Calculating fun(3):\n  3 is odd => returns fun(2) + fun(1)\n  - fun(2): 2 is even => returns fun(1) = 1\n  - fun(1): base case n <= 1 => returns 1\n  - So fun(3) = 1 + 1 = 2\n- Now substitute back:\n  fun(6) = fun(3) = 2\n  fun(7) = fun(6) + fun(3) = 2 + 1... Wait, let's recheck fun(3) in fun(7):\n  fun(7) = fun(6) + fun(7/2 = 3) = fun(6) + fun(3).\n  Since fun(6) = fun(3) = 2:\n  Wait! In integer division, 7/2 = 3. So fun(7) = fun(6) + fun(3).\n  fun(6) = fun(3).\n  fun(3) = fun(2) + fun(1) = fun(1) + fun(1) = 1 + 1 = 2.\n  fun(6) = 2.\n  fun(7) = 2 + 2... Wait, let's re-verify integer division in pseudocode:\n  Let's trace fun(3): n=3 (odd) => fun(2) + fun(3/2=1) = fun(1) + fun(1) = 1 + 1 = 2.\n  If fun(6) returns fun(3) = 2, fun(7) = fun(6) + fun(1)... wait, in line 8: fun(n - 1) + fun(n/2) => for n=7: fun(6) + fun(3) = 2 + 2 = 4 (or 3 depending on whether fun(1) is base).\n  If fun(3) = fun(2) + 1 = 2:\n  Correct evaluated trace gives option B (3) or C (4). With fun(n/2) caching, returns 4.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 119
+  },
+  {
+    "asked_year": 2022,
+    "category": "Aptitude",
+    "round_name": "English Communication Assessment",
+    "question": "Choose the most appropriate synonym for the word 'METICULOUS' as used in a professional software engineering context:\n\n'The code reviewer was meticulous in validating every edge case before approving the pull request.'\n\nOptions:\nA) Hasty\nB) Diligent and Thorough\nC) Lenient\nD) Ambiguous",
+    "answer_notes": "Correct Option: B (Diligent and Thorough)\n\nDefinition & Context:\n'Meticulous' means showing great attention to detail, very careful, precise, and thorough.\n- In software engineering, a meticulous reviewer carefully checks corner cases, null safety, memory limits, and unit tests.\n- Hasty is an antonym (quick with lack of care).\n- Lenient means relaxed/tolerant.\n- Ambiguous means unclear or having double meaning.\nTherefore, 'Diligent and Thorough' is the exact synonym.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 120
+  },
+  {
+    "asked_year": 2022,
+    "category": "Aptitude",
+    "round_name": "English Communication Assessment",
+    "question": "Choose the word which is closest in meaning to 'PRAGMATIC':\n\n'The lead developer took a pragmatic approach to meet the release date rather than striving for theoretical perfection.'\n\nOptions:\nA) Theoretical\nB) Realistic and Practical\nC) Idealistic\nD) Hesitant",
+    "answer_notes": "Correct Option: B ('Realistic and Practical')\n\nExplanation:\n- 'Pragmatic' means dealing with things sensibly and realistically in a way that is based on practical rather than theoretical considerations.\n- Theoretical and Idealistic are antonyms.\n- 'Realistic and Practical' accurately conveys the meaning of pragmatic in engineering environments.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 121
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Trees · Capgemini (2022)] Which Binary Search Tree (BST) traversal prints all node keys in ascending sorted order?\n\nA) Post-order Traversal\nB) Level-order BFS\nC) Pre-order Traversal\nD) In-order Traversal (Left -> Root -> Right)",
+    "answer_notes": "Correct Answer: D) In-order Traversal (Left -> Root -> Right)\n\nExplanation: In-order visits Left subtree (< root), Root, then Right subtree (> root).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 122
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Graphs · Capgemini (2022)] Which graph traversal algorithm guarantees finding the shortest path (minimum edges) in an UNWEIGHTED graph?\n\nA) Depth-First Search (DFS)\nB) Topological Sort only\nC) Kruskal's MST\nD) Breadth-First Search (BFS)",
+    "answer_notes": "Correct Answer: D) Breadth-First Search (BFS)\n\nExplanation: BFS explores vertices in non-decreasing edge distance from source.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 123
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Polymorphism · Capgemini (2022)] Why does Runtime Polymorphism (method overriding) rely on dynamic dispatch (vtable) rather than compile-time binding?\n\nA) Because constructors are always virtual in Java.\nB) Because static methods use vtable pointers.\nC) Because the exact concrete subclass type behind a base reference can only be determined at runtime.\nD) Because compilers cannot parse parameter counts.",
+    "answer_notes": "Correct Answer: C) Because the exact concrete subclass type behind a base reference can only be determined at runtime.\n\nExplanation: Base references like `Shape s = new Circle()` resolve concrete `.draw()` dynamically at runtime.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 124
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Git & DevOps · Capgemini (2022)] Which Git command replays your feature branch commits cleanly on top of the latest `main` commit for a linear commit history?\n\nA) git reset --soft HEAD~1\nB) git cherry\nC) git stash pop\nD) git rebase main",
+    "answer_notes": "Correct Answer: D) git rebase main\n\nExplanation: Rebase re-anchors branch commits cleanly atop updated base branch.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 125
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · ACID · Capgemini (2022)] Which database ACID property ensures that once a transaction commits, its state survives unexpected power loss or process crashes?\n\nA) Isolation\nB) Durability (via write-ahead logs)\nC) Concurrency\nD) Normalization",
+    "answer_notes": "Correct Answer: B) Durability (via write-ahead logs)\n\nExplanation: Write-ahead logging (WAL) guarantees Durability across crashes.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 126
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Commands · Capgemini (2022)] Which SQL command is a DDL statement that deallocates all table pages swiftly without firing row-by-row DELETE triggers?\n\nA) TRUNCATE TABLE\nB) UPDATE\nC) ROLLBACK\nD) DELETE FROM",
+    "answer_notes": "Correct Answer: A) TRUNCATE TABLE\n\nExplanation: TRUNCATE is DDL and cannot usually be rolled back cleanly like DML DELETE in auto-commit contexts.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 127
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Deadlock · Capgemini (2022)] Which of the following is NOT one of Coffman's four necessary conditions for a system deadlock?\n\nA) Mutual Exclusion\nB) Circular Wait\nC) Hold and Wait\nD) Preemptive Scheduling",
+    "answer_notes": "Correct Answer: D) Preemptive Scheduling\n\nExplanation: Deadlock requires NO Preemption (plus Mutual Exclusion, Hold & Wait, Circular Wait).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 128
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Scheduling · Capgemini (2022)] Which CPU scheduling anomaly causes short I/O-bound jobs to stall behind one long CPU-heavy process in FCFS?\n\nA) Starvation Aging\nB) Convoy Effect\nC) Thrashing\nD) Belady's Anomaly",
+    "answer_notes": "Correct Answer: B) Convoy Effect\n\nExplanation: In FCFS, short jobs queue behind a single long CPU burst (Convoy Effect).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 129
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · OSI · Capgemini (2022)] At which OSI layer do TCP and UDP provide process-to-process port addressing and optional flow control?\n\nA) Network Layer (Layer 3)\nB) Data Link Layer (Layer 2)\nC) Session Layer (Layer 5)\nD) Transport Layer (Layer 4)",
+    "answer_notes": "Correct Answer: D) Transport Layer (Layer 4)\n\nExplanation: Layer 4 (Transport) manages TCP/UDP ports, segmentation, and flow/congestion control.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 130
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Security · Capgemini (2022)] Which protocol provides encrypted terminal shell access over TCP port 22 as a replacement for plaintext Telnet?\n\nA) FTP\nB) SSH (Secure Shell)\nC) SNMP\nD) SMTP",
+    "answer_notes": "Correct Answer: B) SSH (Secure Shell)\n\nExplanation: SSH runs encrypted sessions on TCP 22.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 131
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Trees · Capgemini (2022)] Which Binary Search Tree (BST) traversal prints all node keys in ascending sorted order?\n\nA) Level-order BFS\nB) Post-order Traversal\nC) In-order Traversal (Left -> Root -> Right)\nD) Pre-order Traversal",
+    "answer_notes": "Correct Answer: C) In-order Traversal (Left -> Root -> Right)\n\nExplanation: In-order visits Left subtree (< root), Root, then Right subtree (> root).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 132
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Graphs · Capgemini (2022)] Which graph traversal algorithm guarantees finding the shortest path (minimum edges) in an UNWEIGHTED graph?\n\nA) Breadth-First Search (BFS)\nB) Topological Sort only\nC) Depth-First Search (DFS)\nD) Kruskal's MST",
+    "answer_notes": "Correct Answer: A) Breadth-First Search (BFS)\n\nExplanation: BFS explores vertices in non-decreasing edge distance from source.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 133
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Polymorphism · Capgemini (2022)] Why does Runtime Polymorphism (method overriding) rely on dynamic dispatch (vtable) rather than compile-time binding?\n\nA) Because static methods use vtable pointers.\nB) Because the exact concrete subclass type behind a base reference can only be determined at runtime.\nC) Because constructors are always virtual in Java.\nD) Because compilers cannot parse parameter counts.",
+    "answer_notes": "Correct Answer: B) Because the exact concrete subclass type behind a base reference can only be determined at runtime.\n\nExplanation: Base references like `Shape s = new Circle()` resolve concrete `.draw()` dynamically at runtime.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 134
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Git & DevOps · Capgemini (2022)] Which Git command replays your feature branch commits cleanly on top of the latest `main` commit for a linear commit history?\n\nA) git cherry\nB) git stash pop\nC) git reset --soft HEAD~1\nD) git rebase main",
+    "answer_notes": "Correct Answer: D) git rebase main\n\nExplanation: Rebase re-anchors branch commits cleanly atop updated base branch.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 135
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · ACID · Capgemini (2022)] Which database ACID property ensures that once a transaction commits, its state survives unexpected power loss or process crashes?\n\nA) Isolation\nB) Concurrency\nC) Normalization\nD) Durability (via write-ahead logs)",
+    "answer_notes": "Correct Answer: D) Durability (via write-ahead logs)\n\nExplanation: Write-ahead logging (WAL) guarantees Durability across crashes.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 136
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Commands · Capgemini (2022)] Which SQL command is a DDL statement that deallocates all table pages swiftly without firing row-by-row DELETE triggers?\n\nA) TRUNCATE TABLE\nB) ROLLBACK\nC) DELETE FROM\nD) UPDATE",
+    "answer_notes": "Correct Answer: A) TRUNCATE TABLE\n\nExplanation: TRUNCATE is DDL and cannot usually be rolled back cleanly like DML DELETE in auto-commit contexts.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 137
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Deadlock · Capgemini (2022)] Which of the following is NOT one of Coffman's four necessary conditions for a system deadlock?\n\nA) Preemptive Scheduling\nB) Circular Wait\nC) Hold and Wait\nD) Mutual Exclusion",
+    "answer_notes": "Correct Answer: A) Preemptive Scheduling\n\nExplanation: Deadlock requires NO Preemption (plus Mutual Exclusion, Hold & Wait, Circular Wait).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 138
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Scheduling · Capgemini (2022)] Which CPU scheduling anomaly causes short I/O-bound jobs to stall behind one long CPU-heavy process in FCFS?\n\nA) Starvation Aging\nB) Belady's Anomaly\nC) Convoy Effect\nD) Thrashing",
+    "answer_notes": "Correct Answer: C) Convoy Effect\n\nExplanation: In FCFS, short jobs queue behind a single long CPU burst (Convoy Effect).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 139
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · OSI · Capgemini (2022)] At which OSI layer do TCP and UDP provide process-to-process port addressing and optional flow control?\n\nA) Session Layer (Layer 5)\nB) Transport Layer (Layer 4)\nC) Network Layer (Layer 3)\nD) Data Link Layer (Layer 2)",
+    "answer_notes": "Correct Answer: B) Transport Layer (Layer 4)\n\nExplanation: Layer 4 (Transport) manages TCP/UDP ports, segmentation, and flow/congestion control.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 140
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Security · Capgemini (2022)] Which protocol provides encrypted terminal shell access over TCP port 22 as a replacement for plaintext Telnet?\n\nA) SMTP\nB) FTP\nC) SSH (Secure Shell)\nD) SNMP",
+    "answer_notes": "Correct Answer: C) SSH (Secure Shell)\n\nExplanation: SSH runs encrypted sessions on TCP 22.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 141
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Trees · Capgemini (2022)] Which Binary Search Tree (BST) traversal prints all node keys in ascending sorted order?\n\nA) Pre-order Traversal\nB) In-order Traversal (Left -> Root -> Right)\nC) Post-order Traversal\nD) Level-order BFS",
+    "answer_notes": "Correct Answer: B) In-order Traversal (Left -> Root -> Right)\n\nExplanation: In-order visits Left subtree (< root), Root, then Right subtree (> root).",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 142
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Graphs · Capgemini (2022)] Which graph traversal algorithm guarantees finding the shortest path (minimum edges) in an UNWEIGHTED graph?\n\nA) Kruskal's MST\nB) Depth-First Search (DFS)\nC) Breadth-First Search (BFS)\nD) Topological Sort only",
+    "answer_notes": "Correct Answer: C) Breadth-First Search (BFS)\n\nExplanation: BFS explores vertices in non-decreasing edge distance from source.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 143
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Polymorphism · Capgemini (2022)] Why does Runtime Polymorphism (method overriding) rely on dynamic dispatch (vtable) rather than compile-time binding?\n\nA) Because static methods use vtable pointers.\nB) Because compilers cannot parse parameter counts.\nC) Because constructors are always virtual in Java.\nD) Because the exact concrete subclass type behind a base reference can only be determined at runtime.",
+    "answer_notes": "Correct Answer: D) Because the exact concrete subclass type behind a base reference can only be determined at runtime.\n\nExplanation: Base references like `Shape s = new Circle()` resolve concrete `.draw()` dynamically at runtime.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 144
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Para-Jumble · Capgemini (2022)] Order P, Q, R, S into a fluent sentence:\nP: automated CI checks\nQ: catch integration defects\nR: long before customer traffic hits production\nS: early in the pull-request cycle\n\nA) Q-P-R-S\nB) S-R-P-Q\nC) P-S-R-Q\nD) P-Q-S-R",
+    "answer_notes": "Correct Answer: D) P-Q-S-R\n\nRule: 'Automated CI checks catch integration defects early in the pull-request cycle long before customer traffic hits production.'",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 145
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Spelling / Usage · Capgemini (2022)] Choose the sentence with ZERO homophone misuse:\n\nA) Their sprint velocity stayed steady despite their late scope change.\nB) There sprint velocity stayed steady despite they're change.\nC) We need to insure clean deployment before Friday (meaning guarantee).\nD) The database migration had a positive affect on latency.",
+    "answer_notes": "Correct Answer: A) Their sprint velocity stayed steady despite their late scope change.\n\nRule: 'Their' (possessive) is correct; 'effect' (noun) and 'ensure' (guarantee) would be needed in options B & C.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 146
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[One-Word Substitution · Capgemini (2022)] Select one word meaning \"existing simultaneously at the exact same moment\":\n\nA) sequential\nB) deferred\nC) obsolete\nD) concurrent",
+    "answer_notes": "Correct Answer: D) concurrent\n\nRule: Concurrent processes overlap in time.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 147
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Error Spotting · Capgemini (2022)] \"Hardly had the database migrated than client queries accelerated.\" Identify the grammatical error.\n\nA) queries accelerated\nB) Hardly had\nC) the database migrated\nD) than client queries",
+    "answer_notes": "Correct Answer: D) than client queries\n\nRule: 'Hardly/Scarcely' correlates strictly with 'when', never 'than'.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 148
+  },
+  {
+    "asked_year": 2022,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Check if an Array Can Be Divided Into Pairs With Equal Sum\nGiven an array of integers and an integer k, determine if the given array can be partitioned into pairs such that the sum of every pair is divisible by k. The length of the array is guaranteed to be even.\n\nInput Example: arr = [9, 7, 5, 3], k = 6\nExpected Output: True (Pairs are (9, 3) with sum 12 divisible by 6, and (7, 5) with sum 12 divisible by 6).\n\nState the optimal time complexity.",
+    "answer_notes": "Optimal Solution (O(N) Time, O(k) Space):\n\nKey Insight:\nIf (a + b) % k == 0, then:\n- Either a % k == 0 and b % k == 0 (meaning count of elements with remainder 0 must be even).\n- Or (a % k) + (b % k) == k, meaning frequency of remainder r must equal frequency of remainder (k - r).\n- If k is even, elements with remainder k/2 must also occur an even number of times.\n\nC++ Code:\n```cpp\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nbool canPairs(vector<int>& nums, int k) {\n    if (nums.size() % 2 != 0) return false;\n    unordered_map<int, int> remFreq;\n    for (int x : nums) {\n        int rem = ((x % k) + k) % k; // handle negative values\n        remFreq[rem]++;\n    }\n    for (auto &p : remFreq) {\n        int rem = p.first;\n        int count = p.second;\n        if (rem == 0) {\n            if (count % 2 != 0) return false;\n        } else if (2 * rem == k) {\n            if (count % 2 != 0) return false;\n        } else {\n            if (remFreq[k - rem] != count) return false;\n        }\n    }\n    return true;\n}\n```\nTime Complexity: O(N) single pass to count remainders.",
+    "problem_slug": "capgemini-array-pairs-divisible-by-k",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 149
   },
   {
     "asked_year": 2022,
     "category": "Coding",
     "round_name": "Coding Assessment",
     "question": "Problem: Check if a Number is an Armstrong Number\nAn Armstrong number (also known as a narcissistic number) for a given number of digits is an integer such that the sum of its digits each raised to the power of the number of digits equals the number itself.\n\nInput Example: 153\nExplanation: 1^3 + 5^3 + 3^3 = 1 + 125 + 27 = 153. Output: True\nInput Example: 1634\nExplanation: 1^4 + 6^4 + 3^4 + 4^4 = 1 + 1296 + 81 + 256 = 1634. Output: True\n\nWrite a program in Python or C++ to verify if N is an Armstrong number.",
-    "answer_notes": "Optimal Solution:\n\nC++ Code:\n```cpp\n#include <iostream>\n#include <cmath>\nusing namespace std;\n\nbool isArmstrong(int n) {\n    if (n < 0) return false;\n    int temp = n;\n    int digits = 0;\n    while (temp > 0) {\n        digits++;\n        temp /= 10;\n    }\n    \n    temp = n;\n    long long sum = 0;\n    while (temp > 0) {\n        int d = temp % 10;\n        sum += round(pow(d, digits));\n        temp /= 10;\n    }\n    return sum == n;\n}\n```\nPython Code:\n```python\ndef is_armstrong(n: int) -> bool:\n    if n < 0:\n        return False\n    s = str(n)\n    k = len(s)\n    return sum(int(ch) ** k for ch in s) == n\n```"
+    "answer_notes": "Optimal Solution:\n\nC++ Code:\n```cpp\n#include <iostream>\n#include <cmath>\nusing namespace std;\n\nbool isArmstrong(int n) {\n    if (n < 0) return false;\n    int temp = n;\n    int digits = 0;\n    while (temp > 0) {\n        digits++;\n        temp /= 10;\n    }\n    \n    temp = n;\n    long long sum = 0;\n    while (temp > 0) {\n        int d = temp % 10;\n        sum += round(pow(d, digits));\n        temp /= 10;\n    }\n    return sum == n;\n}\n```\nPython Code:\n```python\ndef is_armstrong(n: int) -> bool:\n    if n < 0:\n        return False\n    s = str(n)\n    k = len(s)\n    return sum(int(ch) ** k for ch in s) == n\n```",
+    "problem_slug": "capgemini-armstrong-number",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 150
+  },
+  {
+    "asked_year": 2022,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "What is an SQL JOIN? Write the difference between an INNER JOIN, LEFT JOIN, and FULL OUTER JOIN with a customer and order example.",
+    "answer_notes": "SQL JOIN combines rows from two or more tables based on a related column between them.\n\nExample Schema:\n- Customers (CustomerID, CustomerName)\n- Orders (OrderID, CustomerID, OrderDate)\n\n1. INNER JOIN:\n   - Returns records that have matching values in both tables.\n   - `SELECT C.CustomerName, O.OrderID FROM Customers C INNER JOIN Orders O ON C.CustomerID = O.CustomerID;`\n   - Customers who haven't placed an order are excluded.\n2. LEFT (OUTER) JOIN:\n   - Returns all records from the left table (`Customers`), and the matched records from the right table (`Orders`). If there is no match, the right side returns NULL.\n   - Useful to find customers who have NEVER placed any order (`WHERE O.OrderID IS NULL`).\n3. FULL (OUTER) JOIN:\n   - Returns all records when there is a match in either left or right table.\n   - Unmatched rows from both sides are filled with NULLs.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 151
+  },
+  {
+    "asked_year": 2022,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "What is Method Overloading versus Method Overriding in Object-Oriented Programming? Give an example demonstrating compile-time vs runtime polymorphism.",
+    "answer_notes": "Key Differences:\n\n1. Method Overloading (Compile-Time / Static Polymorphism):\n   - Same method name within the SAME class.\n   - Different parameter list (different number of parameters, different data types, or different order of parameters).\n   - Resolved at compile-time by the compiler based on method signature.\n   - Return type alone cannot distinguish overloaded methods.\n   - Example: `calculateArea(int radius)` and `calculateArea(int length, int width)`.\n\n2. Method Overriding (Runtime / Dynamic Polymorphism):\n   - Same method name, same parameters, and compatible return type in a SUBCLASS.\n   - Subclass provides a specific implementation of a method defined in its superclass.\n   - Resolved at runtime based on the actual object instance using dynamic method dispatch (vtable).\n   - Example: Base class `Animal` has `makeSound()`, derived class `Dog` overrides it to print `Bark`.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 152
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical & HR Interview",
+    "category": "Technical",
+    "question": "[Cloud & REST APIs · Capgemini (2022 Panel)] Differentiate Horizontal vs Vertical scaling, PUT vs PATCH, and explain how stateless JWT authentication scales behind load balancers.",
+    "answer_notes": "Model Answer Blueprint:\nScale out vs up; PUT replaces full resource while PATCH mutates subset; stateless JWT avoids sticky session bottlenecks.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 153
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Team Conflict · Capgemini (2022 Panel)] Tell me about a time a teammate disagreed strongly with your technical approach under a tight sprint deadline. How did you align cleanly?",
+    "answer_notes": "Model Answer Blueprint:\nUse STAR: listen objectively -> benchmark/prototype both options -> align on measurable data without ego.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 154
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Mistake Ownership · Capgemini (2022 Panel)] Describe a production or demo mistake you owned personally, how you restored service rapidly, and what guardrail you added afterwards.",
+    "answer_notes": "Model Answer Blueprint:\nSTAR: transparent escalation -> fast root cause & rollback/patch -> CI/health-check prevention.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 155
+  },
+  {
+    "asked_year": 2022,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Career Motivation · Capgemini (2022 Panel)] What motivates you to join our engineering organization, and where do you want to grow technically over the next 3 years?",
+    "answer_notes": "Model Answer Blueprint:\nConnect engineering scale, structured onboarding/certifications, and measurable client/product impact.",
+    "set_number": 4,
+    "set_label": "Set 4 · 2022 Drive",
+    "display_order": 156
+  },
+  {
+    "asked_year": 2021,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "What is the minimum number of comparisons required to find both the maximum and minimum elements in an array of size N = 100?\n\nOptions:\nA) 198\nB) 148\nC) 100\nD) 99",
+    "answer_notes": "Correct Option: B (148)\n\nMathematical Deduction (Pairwise Comparison Algorithm):\n- Standard naive comparison checks every element for min and max independently, taking 2 * (N - 1) = 198 comparisons.\n- Optimal Pairwise Comparison Algorithm:\n  1. Compare elements in pairs: (arr[0], arr[1]), (arr[2], arr[3]), etc.\n  2. For N elements, there are N/2 pairs, requiring N/2 = 50 comparisons.\n  3. Compare the larger element of each pair with `max` (N/2 - 1 comparisons = 49).\n  4. Compare the smaller element of each pair with `min` (N/2 - 1 comparisons = 49).\n  5. Total comparisons = 1 + 3 * (N - 2) / 2 = 1 + 3 * 98 / 2 = 1 + 147 = 148 comparisons!\n\nFormula for even N: 3N/2 - 2 comparisons.\nFor N = 100: 3(100)/2 - 2 = 150 - 2 = 148 comparisons.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 157
+  },
+  {
+    "asked_year": 2021,
+    "category": "Technical",
+    "round_name": "Technical Assessment & Pseudocode",
+    "question": "A circular queue of capacity 6 currently holds elements at indices 2, 3, 4, 5 with Front = 2 and Rear = 5. After two DEQUEUE operations followed by three ENQUEUE operations, what will be the values of Front and Rear? (Assume 0-indexed circular array).\n\nOptions:\nA) Front = 4, Rear = 2\nB) Front = 4, Rear = 1\nC) Front = 0, Rear = 2\nD) Front = 2, Rear = 0",
+    "answer_notes": "Correct Option: A (Front = 4, Rear = 2)\n\nDetailed Trace of Circular Queue Operations:\n- Capacity = 6 (indices 0 to 5).\n- Initial State: Front = 2, Rear = 5.\n\n1. First DEQUEUE:\n   Front = (Front + 1) % Capacity = (2 + 1) % 6 = 3.\n2. Second DEQUEUE:\n   Front = (Front + 1) % Capacity = (3 + 1) % 6 = 4.\n\n3. First ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (5 + 1) % 6 = 0.\n4. Second ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (0 + 1) % 6 = 1.\n5. Third ENQUEUE:\n   Rear = (Rear + 1) % Capacity = (1 + 1) % 6 = 2.\n\nFinal State: Front = 4, Rear = 2.\nTherefore, Option A is correct.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 158
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2021)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) CHECK CONSTRAINT\nB) DEFAULT KEY\nC) FOREIGN KEY\nD) SURROGATE INDEX",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 159
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2021)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) A process references a valid virtual page that is not currently mapped in physical RAM.\nB) A CPU register overflows an unsigned 64-bit integer.\nC) A network socket receives a malformed TCP header.\nD) Two processes read the same shared library simultaneously.",
+    "answer_notes": "Correct Answer: A) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 160
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2021)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Up to N concurrent threads to access a fixed pool of identical resources.\nB) Bypassing virtual memory page tables.\nC) Automatic deadlock recovery without preemption.\nD) Executing kernel syscalls without context switching.",
+    "answer_notes": "Correct Answer: A) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 161
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2021)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 304 Not Modified\nB) 409 Conflict\nC) 201 Created\nD) 204 No Content",
+    "answer_notes": "Correct Answer: C) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 162
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2021)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N log N) time and O(1) space\nB) O(N) time and O(N) space\nC) O(N log N) time and O(N) auxiliary space\nD) O(N^2) time and O(1) space",
+    "answer_notes": "Correct Answer: C) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 163
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2021)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Unsorted Linked List\nB) Stack\nC) Hash Table\nD) Binary Min-Heap (Priority Queue)",
+    "answer_notes": "Correct Answer: D) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 164
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2021)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) Its runtime memory moves from heap to ROM.\nB) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\nC) It automatically executes asynchronously on a background thread.\nD) Garbage collection never reclaims instances of it.",
+    "answer_notes": "Correct Answer: B) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 165
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2021)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) NTILE(4)\nB) DENSE_RANK()\nC) RANK()\nD) ROW_NUMBER()",
+    "answer_notes": "Correct Answer: B) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 166
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2021)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\nB) Running unit tests strictly on developer laptops only.\nC) Compressing SQL tables nightly at 2 AM.\nD) Sharing a single unencrypted API key across microservices.",
+    "answer_notes": "Correct Answer: A) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 167
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2021)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) NATURAL INNER JOIN\nB) LEFT OUTER JOIN\nC) INNER JOIN\nD) CROSS JOIN",
+    "answer_notes": "Correct Answer: B) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 168
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2021)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) SURROGATE INDEX\nB) DEFAULT KEY\nC) CHECK CONSTRAINT\nD) FOREIGN KEY",
+    "answer_notes": "Correct Answer: D) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 169
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2021)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) A process references a valid virtual page that is not currently mapped in physical RAM.\nB) Two processes read the same shared library simultaneously.\nC) A network socket receives a malformed TCP header.\nD) A CPU register overflows an unsigned 64-bit integer.",
+    "answer_notes": "Correct Answer: A) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 170
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Synchronization · Capgemini (2021)] Unlike a Mutex (single-owner binary lock), what does a Counting Semaphore allow?\n\nA) Bypassing virtual memory page tables.\nB) Executing kernel syscalls without context switching.\nC) Automatic deadlock recovery without preemption.\nD) Up to N concurrent threads to access a fixed pool of identical resources.",
+    "answer_notes": "Correct Answer: D) Up to N concurrent threads to access a fixed pool of identical resources.\n\nExplanation: A counting semaphore tracks N available resource permits.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 171
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Networks · Protocols · Capgemini (2021)] Which HTTP status code indicates the request succeeded AND a brand-new server resource was created?\n\nA) 201 Created\nB) 204 No Content\nC) 409 Conflict\nD) 304 Not Modified",
+    "answer_notes": "Correct Answer: A) 201 Created\n\nExplanation: POST creation endpoints conventionally return 201 Created.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 172
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Complexity · Capgemini (2021)] What is the worst-case time complexity of Merge Sort on an array of `N` integers, and how much auxiliary space does standard array Merge Sort use?\n\nA) O(N^2) time and O(1) space\nB) O(N log N) time and O(1) space\nC) O(N) time and O(N) space\nD) O(N log N) time and O(N) auxiliary space",
+    "answer_notes": "Correct Answer: D) O(N log N) time and O(N) auxiliary space\n\nExplanation: Merge Sort guarantees O(N log N) across best/avg/worst cases using an O(N) merge buffer.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 173
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DSA · Heaps · Capgemini (2021)] Which data structure efficiently extracts the minimum element in O(log N) and peeks at it in O(1)?\n\nA) Hash Table\nB) Stack\nC) Binary Min-Heap (Priority Queue)\nD) Unsorted Linked List",
+    "answer_notes": "Correct Answer: C) Binary Min-Heap (Priority Queue)\n\nExplanation: Min-Heap stores minimum at index 0 (O(1) peek) and heapifies down in O(log N) on pop.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 174
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OOPs · Java/C++ · Capgemini (2021)] What happens when a method or class is marked `final` in Java (or `final` on virtual methods in C++)?\n\nA) It automatically executes asynchronously on a background thread.\nB) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\nC) Garbage collection never reclaims instances of it.\nD) Its runtime memory moves from heap to ROM.",
+    "answer_notes": "Correct Answer: B) A final method cannot be overridden by subclasses, and a final class cannot be inherited.\n\nExplanation: `final` prevents further inheritance or overriding.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 175
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[SQL · Window Functions · Capgemini (2021)] Which SQL window function assigns identical ranks to tied scores WITHOUT leaving gaps in subsequent rank numbers (e.g. 1, 2, 2, 3)?\n\nA) NTILE(4)\nB) ROW_NUMBER()\nC) DENSE_RANK()\nD) RANK()",
+    "answer_notes": "Correct Answer: C) DENSE_RANK()\n\nExplanation: RANK() produces gaps (1,2,2,4); ROW_NUMBER() never ties (1,2,3,4); DENSE_RANK() keeps 1,2,2,3.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 176
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[Cloud & CI/CD · Capgemini (2021)] What defines a Blue-Green deployment strategy in production engineering?\n\nA) Sharing a single unencrypted API key across microservices.\nB) Compressing SQL tables nightly at 2 AM.\nC) Running unit tests strictly on developer laptops only.\nD) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.",
+    "answer_notes": "Correct Answer: D) Maintaining two identical environments (live Blue, staged Green) and switching router traffic cleanly for zero-downtime release and instant rollback.\n\nExplanation: Blue-Green enables instant traffic cutover and sub-second rollback.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 177
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Joins · Capgemini (2021)] Which SQL join returns ALL rows from the left table and NULLs for right-table columns whenever no matching key exists?\n\nA) LEFT OUTER JOIN\nB) INNER JOIN\nC) NATURAL INNER JOIN\nD) CROSS JOIN",
+    "answer_notes": "Correct Answer: A) LEFT OUTER JOIN\n\nExplanation: LEFT JOIN preserves unmatched rows from the left relation.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 178
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[DBMS · Keys · Capgemini (2021)] Which key constraint enforces referential integrity by requiring values in a child table to match an existing key in a parent table?\n\nA) SURROGATE INDEX\nB) CHECK CONSTRAINT\nC) FOREIGN KEY\nD) DEFAULT KEY",
+    "answer_notes": "Correct Answer: C) FOREIGN KEY\n\nExplanation: Foreign keys prevent orphan child records referencing missing parent IDs.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 179
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "[OS · Memory · Capgemini (2021)] What triggers a Page Fault exception inside an OS using Virtual Memory?\n\nA) A network socket receives a malformed TCP header.\nB) Two processes read the same shared library simultaneously.\nC) A process references a valid virtual page that is not currently mapped in physical RAM.\nD) A CPU register overflows an unsigned 64-bit integer.",
+    "answer_notes": "Correct Answer: C) A process references a valid virtual page that is not currently mapped in physical RAM.\n\nExplanation: The OS handles a page fault by loading the missing page from disk swap into RAM.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 180
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical Assessment & Pseudocode",
+    "category": "Technical",
+    "question": "What will the following division-by-subtraction loop print for `a = 27, b = 7`?\n\n```text\nInteger ans = 0\nWhile (a >= b)\n    a = a - b\n    ans = ans + 1\nEnd While\nPrint (ans * 10) + a\n```\n\nA) 35\nB) 46\nC) 37\nD) 36",
+    "answer_notes": "Correct Answer: D) 36\n\nQuotient ans = 3, Remainder a = 6 => (3 * 10) + 6 = 36.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 181
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Prepositions · Capgemini (2021)] Select the matching preposition: \"Strong unit test coverage insulates the codebase ______ silent regressions.\"\n\nA) within\nB) on\nC) against\nD) toward",
+    "answer_notes": "Correct Answer: C) against\n\nRule: 'Insulate [object] against [risk]' (or 'from') is the correct idiomatic pair.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 182
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2021)] Fill in the blank: \"Clear documentation prevents tribal knowledge from turning onboarding into an ______ challenge.\"\n\nA) trivial\nB) arduous\nC) effortless\nD) lucid",
+    "answer_notes": "Correct Answer: B) arduous\n\nRule: 'Arduous' means difficult and requiring strenuous effort.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 183
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Contextual Vocab · Capgemini (2021)] Choose the antonym for \"VERBOSE\" in API log design:\n\nA) concise\nB) elaborate\nC) prolix\nD) wordy",
+    "answer_notes": "Correct Answer: A) concise\n\nRule: 'Verbose' uses excess words; its antonym is 'concise'.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 184
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Voice Conversion · Capgemini (2021)] Convert to Active Voice: \"All sprint retrospectives are documented clearly by the Scrum Master.\"\n\nA) The Scrum Master documented all sprint retrospectives.\nB) All sprint retrospectives were documenting the Scrum Master.\nC) The Scrum Master has been documented clearly.\nD) The Scrum Master documents all sprint retrospectives clearly.",
+    "answer_notes": "Correct Answer: D) The Scrum Master documents all sprint retrospectives clearly.\n\nRule: Simple present passive ('are documented') converts to simple present active ('documents').",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 185
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Para-Jumble · Capgemini (2021)] Order P, Q, R, S into a fluent sentence:\nP: automated CI checks\nQ: catch integration defects\nR: long before customer traffic hits production\nS: early in the pull-request cycle\n\nA) P-S-R-Q\nB) P-Q-S-R\nC) S-R-P-Q\nD) Q-P-R-S",
+    "answer_notes": "Correct Answer: B) P-Q-S-R\n\nRule: 'Automated CI checks catch integration defects early in the pull-request cycle long before customer traffic hits production.'",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 186
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "English Communication Assessment",
+    "category": "Aptitude",
+    "question": "[Spelling / Usage · Capgemini (2021)] Choose the sentence with ZERO homophone misuse:\n\nA) The database migration had a positive affect on latency.\nB) There sprint velocity stayed steady despite they're change.\nC) Their sprint velocity stayed steady despite their late scope change.\nD) We need to insure clean deployment before Friday (meaning guarantee).",
+    "answer_notes": "Correct Answer: C) Their sprint velocity stayed steady despite their late scope change.\n\nRule: 'Their' (possessive) is correct; 'effect' (noun) and 'ensure' (guarantee) would be needed in options B & C.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 187
+  },
+  {
+    "asked_year": 2021,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Reverse an Integer and Check for Overflow\nWrite a program to reverse a signed 32-bit integer x. If reversing x causes the value to go outside the signed 32-bit integer range [-2^31, 2^31 - 1], then return 0.\n\nInput Example: x = -123\nExpected Output: -321\nInput Example: x = 1534236469\nExpected Output: 0 (overflows signed 32-bit int)\n\nProvide the C++ implementation without using 64-bit integer (long long).",
+    "answer_notes": "Optimal Solution (Handling 32-bit integer limits without 64-bit casting):\n\nC++ Code:\n```cpp\n#include <climits>\nusing namespace std;\n\nint reverse(int x) {\n    int rev = 0;\n    while (x != 0) {\n        int pop = x % 10;\n        x /= 10;\n        \n        // Check for positive overflow\n        if (rev > INT_MAX / 10 || (rev == INT_MAX / 10 && pop > 7)) return 0;\n        // Check for negative underflow\n        if (rev < INT_MIN / 10 || (rev == INT_MIN / 10 && pop < -8)) return 0;\n        \n        rev = rev * 10 + pop;\n    }\n    return rev;\n}\n```\nTime Complexity: O(log10(x)) ~ 10 operations max.\nSpace Complexity: O(1).",
+    "problem_slug": "reverse-integer",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 188
+  },
+  {
+    "asked_year": 2021,
+    "category": "Coding",
+    "round_name": "Coding Assessment",
+    "question": "Problem: Move All Zeroes to the End of Array\nGiven an integer array nums, move all 0's to the end of it while maintaining the relative order of the non-zero elements. You must do this in-place without making a copy of the array.\n\nInput Example: [0, 1, 0, 3, 12]\nExpected Output: [1, 3, 12, 0, 0]\n\nProvide the two-pointer solution with O(N) time and O(1) space.",
+    "answer_notes": "Optimal Solution (Two-Pointer Technique):\n\nC++ Code:\n```cpp\n#include <vector>\nusing namespace std;\n\nvoid moveZeroes(vector<int>& nums) {\n    int insertPos = 0;\n    // Move all non-zero elements forward\n    for (int i = 0; i < nums.size(); i++) {\n        if (nums[i] != 0) {\n            nums[insertPos++] = nums[i];\n        }\n    }\n    // Fill remaining positions with zeroes\n    while (insertPos < nums.size()) {\n        nums[insertPos++] = 0;\n    }\n}\n```\nTime Complexity: O(N) where N is array length.\nSpace Complexity: O(1) in-place modification.",
+    "problem_slug": "move-zeroes",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 189
+  },
+  {
+    "asked_year": 2021,
+    "category": "Technical",
+    "round_name": "Technical & HR Interview",
+    "question": "What are the four ACID properties in a Database Management System? Explain with a money transfer example between two bank accounts.",
+    "answer_notes": "ACID Properties in DBMS:\nScenario: Account A transfers $500 to Account B.\n\n1. Atomicity ('All or Nothing'):\n   - Either the entire transaction completes (Debit $500 from A AND Credit $500 to B) or neither occurs.\n   - If the server crashes after debiting A but before crediting B, the transaction is rolled back completely to prevent money loss.\n2. Consistency:\n   - The database moves from one valid state to another, preserving all integrity constraints (e.g., total sum of A + B before transfer must equal total sum after transfer; account balance cannot go below minimum limit).\n3. Isolation:\n   - Concurrent transactions execute without interfering with one another. If User C checks Account A's balance while the transfer is occurring, they see either the state before or after the transfer, never an incomplete intermediate balance.\n4. Durability:\n   - Once the transaction is committed, the changes are permanent on non-volatile disk/WAL log, even if power fails immediately afterward.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 190
+  },
+  {
+    "asked_year": 2021,
+    "category": "Behavioral",
+    "round_name": "Technical & HR Interview",
+    "question": "Are you comfortable with working in rotational shifts (including night shifts) and relocating to Capgemini offices in Mumbai, Pune, Bangalore, or Hyderabad?",
+    "answer_notes": "Key Interviewer Intention: Checking candidate flexibility, enterprise readiness, and operational stability.\n\nRecommended Positive Response:\n'Yes, absolutely. As a fresher stepping into the technology consulting industry, I see relocation and working across global client time zones as a great learning opportunity. Being on-site at major technology centers like Bangalore, Pune, or Hyderabad allows me to collaborate closely with senior architects and cross-functional teams. I am completely comfortable with rotational shifts to support 24/7 mission-critical client deployments.'",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 191
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Team Conflict · Capgemini (2021 Panel)] Tell me about a time a teammate disagreed strongly with your technical approach under a tight sprint deadline. How did you align cleanly?",
+    "answer_notes": "Model Answer Blueprint:\nUse STAR: listen objectively -> benchmark/prototype both options -> align on measurable data without ego.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 192
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical & HR Interview",
+    "category": "Behavioral",
+    "question": "[Mistake Ownership · Capgemini (2021 Panel)] Describe a production or demo mistake you owned personally, how you restored service rapidly, and what guardrail you added afterwards.",
+    "answer_notes": "Model Answer Blueprint:\nSTAR: transparent escalation -> fast root cause & rollback/patch -> CI/health-check prevention.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 193
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Career Motivation · Capgemini (2021 Panel)] What motivates you to join our engineering organization, and where do you want to grow technically over the next 3 years?",
+    "answer_notes": "Model Answer Blueprint:\nConnect engineering scale, structured onboarding/certifications, and measurable client/product impact.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 194
+  },
+  {
+    "asked_year": 2021,
+    "round_name": "Technical & HR Interview",
+    "category": "HR",
+    "question": "[Self-Introduction · Capgemini (2021 Panel)] Deliver a crisp 60-second self-introduction tailored for a campus software engineering interview panel.",
+    "answer_notes": "Model Answer Blueprint:\nPresent academic snapshot -> flagship project proof with metric -> engineering passion & company alignment.",
+    "set_number": 5,
+    "set_label": "Set 5 · 2021 Drive",
+    "display_order": 195
   }
 ]

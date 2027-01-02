@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Database, Loader2, Search } from "lucide-react";
+import { Building2, Check, Database, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   filterCatalogProblems,
@@ -54,11 +54,13 @@ export function SimpleQuestionBankPicker({
   const [search, setSearch] = useState("");
   const [track, setTrack] = useState<TrackFilterId>("all");
   const [difficulty, setDifficulty] = useState<DifficultyFilterId>("all");
+  const [companyFilter, setCompanyFilter] = useState<string>("all");
+  const [showAllCompanies, setShowAllCompanies] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
-  }, [search, track, difficulty]);
+  }, [search, track, difficulty, companyFilter]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -68,12 +70,43 @@ export function SimpleQuestionBankPicker({
     return { all: problems.length, coding: problems.length - sql, sql, custom };
   }, [problems]);
 
-  const filtered = useMemo(
-    () => filterCatalogProblems(problems, { track, difficulty, search }),
+  const preCompanyFiltered = useMemo(
+    () => filterCatalogProblems(problems, { track, difficulty, company: "all", search }),
     [problems, track, difficulty, search]
   );
 
+  const companyOptions = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of preCompanyFiltered) {
+      for (const c of p.companies ?? []) {
+        map.set(c, (map.get(c) ?? 0) + 1);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => {
+        if (a.name === companyFilter) return -1;
+        if (b.name === companyFilter) return 1;
+        return b.count - a.count || a.name.localeCompare(b.name);
+      });
+  }, [preCompanyFiltered, companyFilter]);
+
+  useEffect(() => {
+    if (companyFilter !== "all" && !companyOptions.some((c) => c.name === companyFilter)) {
+      setCompanyFilter("all");
+    }
+  }, [companyFilter, companyOptions]);
+
+  const filtered = useMemo(
+    () =>
+      companyFilter === "all"
+        ? preCompanyFiltered
+        : preCompanyFiltered.filter((p) => p.companies?.includes(companyFilter) ?? false),
+    [preCompanyFiltered, companyFilter]
+  );
+
   const visible = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
+  const visibleCompanies = showAllCompanies ? companyOptions : companyOptions.slice(0, 10);
 
   if (loading) {
     return (
@@ -109,10 +142,20 @@ export function SimpleQuestionBankPicker({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search questions by name or tag..."
+            placeholder="Search by #number, problem name, company (e.g. Capgemini), difficulty, or tag..."
             aria-label="Search question bank"
-            className="w-full rounded-xl border border-border-subtle bg-elevated/60 py-2 pl-8 pr-3 text-xs text-primary placeholder:text-text-muted outline-none focus:border-accent-primary"
+            className="w-full rounded-xl border border-border-subtle bg-elevated/60 py-2 pl-8 pr-8 text-xs text-primary placeholder:text-text-muted outline-none focus:border-accent-primary"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear question search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
         {selectedIds.length > 0 && (
           <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1.5 text-3xs font-bold text-accent-primary">
@@ -177,23 +220,93 @@ export function SimpleQuestionBankPicker({
         </div>
       </div>
 
+      {/* Company Quick Filters */}
+      {companyOptions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-3xs font-bold uppercase tracking-wider text-text-muted">
+            <Building2 className="h-3 w-3" />
+            Company:
+          </span>
+          <button
+            type="button"
+            onClick={() => setCompanyFilter("all")}
+            className={cn(
+              "rounded-full border px-2 py-0.5 text-3xs font-bold transition-colors",
+              companyFilter === "all"
+                ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                : "border-border-subtle bg-elevated/40 text-text-muted hover:text-primary"
+            )}
+          >
+            All
+          </button>
+          {visibleCompanies.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              onClick={() => setCompanyFilter(c.name)}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-3xs font-bold transition-colors",
+                companyFilter === c.name
+                  ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                  : "border-border-subtle bg-elevated/40 text-text-secondary hover:text-primary"
+              )}
+            >
+              {c.name} ({c.count})
+            </button>
+          ))}
+          {companyOptions.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAllCompanies((v) => !v)}
+              className="text-3xs font-bold text-accent-primary hover:underline"
+            >
+              {showAllCompanies ? "Show less" : `+${companyOptions.length - 10} more`}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Live Result Summary */}
+      {(search.trim() || companyFilter !== "all" || difficulty !== "all" || track !== "all") && (
+        <div className="flex items-center justify-between text-3xs text-text-muted">
+          <span>
+            Showing <strong className="text-primary">{filtered.length}</strong> matching question{filtered.length === 1 ? "" : "s"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setCompanyFilter("all");
+              setDifficulty("all");
+              setTrack("all");
+            }}
+            className="font-bold text-accent-primary hover:underline"
+          >
+            Reset filters
+          </button>
+        </div>
+      )}
+
       {/* Checkbox Question List */}
       <div className={cn("space-y-1 overflow-y-auto rounded-xl border border-border-subtle bg-elevated/30 p-1.5", listClassName)}>
         {visible.length === 0 ? (
           <p className="py-6 text-center text-2xs text-text-muted">
-            {search || difficulty !== "all" || track !== "all" ? "No questions match your search." : emptyHint}
+            {search || difficulty !== "all" || track !== "all" || companyFilter !== "all"
+              ? "No questions match your search."
+              : emptyHint}
           </p>
         ) : (
           <>
             {visible.map((p) => {
               const checked = selectedSet.has(p.id);
+              const comps = p.companies ?? [];
               return (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => onToggle(p.id)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
+                    "flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
                     checked
                       ? "border-accent-primary/40 bg-accent-primary/10"
                       : "border-transparent hover:border-border-subtle hover:bg-surface"
@@ -207,6 +320,11 @@ export function SimpleQuestionBankPicker({
                   >
                     {checked && <Check className="h-3 w-3" />}
                   </span>
+                  {p.serial_number && (
+                    <span className="tabular shrink-0 rounded bg-elevated px-1.5 py-0.5 font-mono text-3xs font-bold text-text-muted">
+                      #{p.serial_number}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "w-14 shrink-0 rounded px-1.5 py-0.5 text-center text-3xs font-bold capitalize",
@@ -227,6 +345,30 @@ export function SimpleQuestionBankPicker({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 truncate font-medium text-primary">{p.title}</span>
+                  {comps.length > 0 && (
+                    <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
+                      {comps.slice(0, 2).map((comp) => (
+                        <span
+                          key={comp}
+                          className="rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2 py-0.5 text-3xs font-bold text-indigo-700 dark:text-indigo-300"
+                        >
+                          {comp}
+                        </span>
+                      ))}
+                      {comps.length > 2 && (
+                        <span className="text-3xs font-bold text-text-muted">+{comps.length - 2}</span>
+                      )}
+                    </span>
+                  )}
+                  {p.uploaded_by && (
+                    <span
+                      title={p.uploaded_by.label}
+                      className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300"
+                    >
+                      <Building2 className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{p.uploaded_by.label}</span>
+                    </span>
+                  )}
                 </button>
               );
             })}

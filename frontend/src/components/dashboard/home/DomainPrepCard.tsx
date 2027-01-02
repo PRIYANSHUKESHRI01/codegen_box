@@ -32,7 +32,7 @@ export function DomainPrepCard({ home }: { home: CoreHomeAvailable }) {
           </div>
         </div>
         <Link href="/dashboard/core" className={hpBtn("primary", "md", "group/btn")}>
-          {summary.answered > 0 ? "Keep practising" : "Start practising"}
+          {summary.answered > 0 ? "Keep practicing" : "Start practicing"}
           <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" aria-hidden />
         </Link>
       </div>

@@ -3,14 +3,16 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { MotionConfig, motion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Briefcase,
   CalendarRange,
   Check,
+  ChevronDown,
   Code2,
   ExternalLink,
   FileQuestion,
@@ -28,9 +30,11 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 import { hpEase } from "@/components/portal/kit";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { FacetRow, FilterChip, FiltersToggle } from "@/components/company-prep/FilterChip";
+import { PracticeSuiteDeck } from "@/components/company-prep/PracticeSuiteDeck";
 import { QuestionBrowser } from "@/components/company-prep/QuestionBrowser";
 import { RecommendedProblems } from "@/components/company-prep/RecommendedProblems";
 import { categoryMeta } from "@/components/company-prep/categoryMeta";
+import { companyPracticeHref, resolveHiringStepStage } from "@/lib/companyPrepPractice";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -45,7 +49,7 @@ import {
   questionMatchesText,
   type FacetSelection,
 } from "@/lib/companyPrep";
-import type { CompanyPrepDetail } from "@/types/companyPrep";
+import type { CompanyPrepDetail, CompanyPrepUserAttempt } from "@/types/companyPrep";
 
 const NO_SELECTION: FacetSelection = { round: null, category: null, year: null };
 
@@ -78,6 +82,10 @@ function CompanyPrepViewContent() {
   // Filters. The hub hands over the round / category / year it was filtered by (?round=…&year=…).
   const [searchQuery, setSearchQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false); // phones only: the chip rows are tucked behind a button
+  const [readingArchiveOpen, setReadingArchiveOpen] = useState(() => {
+    const year = Number(searchParams.get("year"));
+    return Boolean(searchParams.get("round") || searchParams.get("category") || (Number.isInteger(year) && year > 0));
+  });
   const [sel, setSel] = useState<FacetSelection>(() => {
     const year = Number(searchParams.get("year"));
     return {
@@ -185,6 +193,18 @@ function CompanyPrepViewContent() {
     setSel(NO_SELECTION);
   };
 
+  const handleAttemptSaved = useCallback((questionId: number, attempt: CompanyPrepUserAttempt) => {
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        prep_questions: prev.prep_questions.map((q) =>
+          q.id === questionId ? { ...q, user_attempt: attempt } : q
+        ),
+      };
+    });
+  }, []);
+
   if (authStatus !== "ready" || loading) {
     return <SessionLoader label="Loading company previous year questions..." />;
   }
@@ -209,7 +229,8 @@ function CompanyPrepViewContent() {
     );
   }
 
-  const { company, live_drive, recommended_problems } = data;
+  const { company, live_drive, recommended_problems, practice_suite } = data;
+  const interactive = Boolean(practice_suite?.interactive_enabled);
   const accent = companyAccent(company.slug, company.name);
   const brandStyle = { "--brand-rgb": hexToRgbTriplet(accent) } as CSSProperties;
 
@@ -221,13 +242,11 @@ function CompanyPrepViewContent() {
   /** This page, as it is right now (company + filters), pointing at the problems — what the editor's Back arrows return to. */
   const returnTo = `/dashboard/company-prep/view${companyPageSearch(slug, sel)}#${CODING_PROBLEMS_ANCHOR}`;
 
+  const codingPyqSlugs = questions.map((q) => q.problem?.slug ?? q.problem_slug).filter((s): s is string => Boolean(s));
   const practiceHref = curatedPracticeHref(
-    recommended_problems.filter((p) => p.available).map((p) => p.problem_slug),
+    Array.from(new Set([...codingPyqSlugs, ...recommended_problems.filter((p) => p.available).map((p) => p.problem_slug)])),
     company.name
   );
-
-  /** A hiring-process stage that is also a round we hold questions for → clicking it filters to that round. */
-  const roundForStep = (stepName: string) => uniqueRounds.find((r) => r.trim().toLowerCase() === stepName.trim().toLowerCase()) ?? null;
 
   return (
     <DashboardShell
@@ -312,11 +331,21 @@ function CompanyPrepViewContent() {
                     <Layers className="h-3.5 w-3.5 text-[rgb(var(--brand-rgb))]" aria-hidden />
                     Campus Recruitment Round Structure
                   </h3>
-                  <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <ol className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                     {company.hiring_process.map((step, idx) => {
-                      const round = roundForStep(step.name);
-                      const active = round !== null && sel.round === round;
-                      const count = round ? questions.filter((q) => q.round_name === round).length : 0;
+                      const stage = resolveHiringStepStage(step.name, questions, uniqueRounds);
+                      const hasQuestions = stage.count > 0;
+                      const setCount = new Set(stage.questions.map((q) => q.set_number ?? 1)).size;
+                      const roundPracticeHref = hasQuestions
+                        ? companyPracticeHref(company.slug, {
+                            track: stage.track,
+                            round: stage.exactRound,
+                            mode: "practice",
+                            proctored: true,
+                            lockRound: true,
+                            setNumber: setCount > 1 ? 1 : undefined,
+                          })
+                        : null;
                       const inner = (
                         <>
                           <span
@@ -325,24 +354,36 @@ function CompanyPrepViewContent() {
                           >
                             {idx + 1}
                           </span>
-                          <span className="relative flex items-center gap-2">
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[rgb(var(--brand-rgb))] text-3xs font-extrabold text-white shadow-[0_6px_14px_-4px_rgb(var(--brand-rgb)/0.8)]">
-                              {idx + 1}
+                          <div className="relative">
+                            <span className="flex items-center gap-2">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[rgb(var(--brand-rgb))] text-3xs font-extrabold text-white shadow-[0_6px_14px_-4px_rgb(var(--brand-rgb)/0.8)]">
+                                {idx + 1}
+                              </span>
+                              <span className="text-3xs font-extrabold uppercase tracking-[0.12em] text-[rgb(var(--brand-rgb))] brightness-90 dark:brightness-150">
+                                Round {idx + 1}
+                              </span>
                             </span>
-                            <span className="text-3xs font-extrabold uppercase tracking-[0.12em] text-[rgb(var(--brand-rgb))] brightness-90 dark:brightness-150">Round {idx + 1}</span>
-                          </span>
-                          <span className="relative mt-2 block text-13 font-bold leading-snug text-primary">{step.name}</span>
-                          {step.description && <span className="relative mt-1 line-clamp-3 text-2xs leading-snug text-text-muted">{step.description}</span>}
-                          {round && (
-                            <span className="relative mt-3 inline-flex items-center gap-1 rounded-full bg-[rgb(var(--brand-rgb)/0.12)] px-2.5 py-0.5 text-3xs font-bold text-primary">
-                              {active ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : <FileQuestion className="h-3 w-3" aria-hidden />}
-                              {count} {count === 1 ? "question" : "questions"}
-                            </span>
+                            <span className="mt-2.5 block text-13 font-bold leading-snug text-primary">{step.name}</span>
+                            {step.description && (
+                              <span className="mt-1.5 line-clamp-3 block text-2xs leading-relaxed text-text-muted">{step.description}</span>
+                            )}
+                          </div>
+                          {hasQuestions && (
+                            <div className="relative mt-4 flex items-center justify-between gap-2 border-t border-border-subtle/70 pt-3">
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--brand-rgb)/0.12)] px-2.5 py-1 text-3xs font-bold text-primary">
+                                <FileQuestion className="h-3 w-3 text-[rgb(var(--brand-rgb))]" aria-hidden />
+                                {setCount > 1 ? `${setCount} Sets · ${stage.count} Qs` : `${stage.count} ${stage.count === 1 ? "question" : "questions"}`}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-3xs font-extrabold text-[rgb(var(--brand-rgb))] brightness-90 transition-all duration-200 group-hover:translate-x-0.5 dark:brightness-150">
+                                Practice
+                                <ArrowRight className="h-3 w-3" aria-hidden />
+                              </span>
+                            </div>
                           )}
                         </>
                       );
                       const base =
-                        "group relative block h-full overflow-hidden rounded-2xl border bg-elevated/50 p-4 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
+                        "group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border bg-elevated/55 p-4 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
                       return (
                         <motion.li
                           key={idx}
@@ -350,19 +391,16 @@ function CompanyPrepViewContent() {
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.45, ease: hpEase, delay: 0.15 + idx * 0.06 }}
                         >
-                          {round ? (
-                            <button
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setSel((prev) => ({ ...prev, round: prev.round === round ? null : round }))}
+                          {roundPracticeHref ? (
+                            <Link
+                              href={roundPracticeHref}
                               className={cn(
                                 base,
-                                "w-full cursor-pointer hover:-translate-y-1 hover:border-[rgb(var(--brand-rgb)/0.5)] hover:shadow-[0_18px_34px_-18px_rgb(var(--brand-rgb)/0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--brand-rgb)/0.6)]",
-                                active ? "border-[rgb(var(--brand-rgb)/0.6)] bg-[rgb(var(--brand-rgb)/0.08)]" : "border-border-subtle"
+                                "w-full cursor-pointer border-border-subtle shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:-translate-y-1.5 hover:border-[rgb(var(--brand-rgb)/0.55)] hover:bg-surface hover:shadow-[0_20px_38px_-18px_rgb(var(--brand-rgb)/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--brand-rgb)/0.6)]"
                               )}
                             >
                               {inner}
-                            </button>
+                            </Link>
                           ) : (
                             <div className={cn(base, "border-border-subtle")}>{inner}</div>
                           )}
@@ -408,164 +446,398 @@ function CompanyPrepViewContent() {
             </motion.div>
           )}
 
-          {/* Previous year questions */}
-          <section className="space-y-4" aria-labelledby="pyq-heading">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-              <div>
-                <h2 id="pyq-heading" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-primary">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_8px_18px_-6px_rgba(99,102,241,0.65)]">
-                    <FileQuestion className="h-4 w-4" aria-hidden />
+          {/* Interactive Proctored Practice & Test Suite (enabled for Accenture) */}
+          {interactive && practice_suite && (
+            <PracticeSuiteDeck
+              companySlug={company.slug}
+              companyName={company.name}
+              questions={questions}
+              recommendedProblems={recommended_problems}
+              practiceSuite={practice_suite}
+              returnTo={returnTo}
+            />
+          )}
+
+          {/* Previous year questions — collapsed behind an inviting "Questions for Reading" card on interactive hubs */}
+          <section id="reading-archive-section" className="scroll-mt-24 space-y-4" aria-labelledby="pyq-heading">
+            {interactive ? (
+              <div className="overflow-hidden rounded-[26px] border border-border-subtle bg-surface shadow-[var(--hp-edge),var(--hp-shadow)] transition-all duration-300 hover:border-[rgb(var(--brand-rgb)/0.35)]">
+                <button
+                  type="button"
+                  onClick={() => setReadingArchiveOpen((v) => !v)}
+                  aria-expanded={readingArchiveOpen}
+                  aria-controls="reading-archive-body"
+                  className="group/arc flex w-full cursor-pointer flex-col justify-between gap-4 p-5 text-left outline-none transition-colors hover:bg-[rgb(var(--brand-rgb)/0.03)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[rgb(var(--brand-rgb)/0.55)] sm:flex-row sm:items-center sm:p-6"
+                >
+                  <div className="flex items-start gap-4 min-w-0">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_10px_22px_-8px_rgba(99,102,241,0.7)] transition-transform duration-300 group-hover/arc:-rotate-3 group-hover/arc:scale-105">
+                      <BookOpen className="h-5 w-5" aria-hidden />
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 id="pyq-heading" className="text-base font-extrabold tracking-tight text-primary sm:text-lg">
+                          Questions for Reading &amp; Solution Archive ({questions.length})
+                        </h2>
+                        <span className="rounded-full bg-elevated px-2.5 py-0.5 text-3xs font-bold text-text-secondary ring-1 ring-inset ring-border-subtle">
+                          Quick Revision Mode
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-text-muted">
+                        Prefer reading through {yearsPhrase} with full verified solutions &amp; notes without starting a session? Click to expand &amp; filter all {questions.length} PYQs.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {uniqueCategories.map((c) => {
+                          const meta = categoryMeta(c);
+                          const count = questions.filter((q) => q.category === c).length;
+                          return (
+                            <span key={c} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-bold ring-1 ring-inset", meta.soft)}>
+                              {count} {c}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-border-strong bg-elevated/70 px-4 py-2.5 text-xs font-bold text-primary shadow-subtle transition-all group-hover/arc:border-indigo-500/45 group-hover/arc:bg-surface sm:self-auto">
+                    <span>{readingArchiveOpen ? "Hide Reading Archive" : "Open Reading Archive"}</span>
+                    <ChevronDown
+                      className={cn("h-4 w-4 text-text-muted transition-transform duration-300", readingArchiveOpen && "rotate-180 text-indigo-500")}
+                      aria-hidden
+                    />
                   </span>
-                  Verified Previous Year Questions ({questions.length})
-                </h2>
-                <p className="mt-1 text-xs text-text-muted">Authentic questions asked across {yearsPhrase}</p>
-              </div>
+                </button>
 
-            </div>
+                <AnimatePresence initial={false}>
+                  {readingArchiveOpen && (
+                    <motion.div
+                      key="reading-archive-body"
+                      id="reading-archive-body"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.32, ease: hpEase }}
+                      className="overflow-hidden border-t border-border-subtle bg-elevated/20"
+                    >
+                      <div className="space-y-4 p-4 sm:p-6">
+                        {/* Search and filters */}
+                        <div role="search" aria-label="Filter questions" className="space-y-4 rounded-[22px] border border-border-subtle bg-surface p-4 shadow-subtle sm:p-5">
+                          <div className="group relative">
+                            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-colors group-focus-within:text-indigo-500" aria-hidden />
+                            <input
+                              type="text"
+                              placeholder="Search questions by keyword, topic, pseudocode, STAR interview questions, or Versant prompt…"
+                              aria-label="Search questions"
+                              value={searchQuery}
+                              onChange={(e) => setSearchQuery(e.target.value)}
+                              className="h-12 w-full rounded-2xl border border-border-subtle bg-elevated/60 pl-11 pr-11 text-sm text-primary placeholder:text-text-muted transition-all duration-200 hover:border-border-strong focus:border-indigo-500/60 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                            />
+                            {searchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                aria-label="Clear search"
+                                className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/10"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
 
-            {/* Search and filters */}
-            <div role="search" aria-label="Filter questions" className="space-y-4 rounded-[24px] border border-border-subtle bg-surface p-4 shadow-[var(--hp-edge),var(--hp-shadow)] sm:p-5">
-              <div className="group relative">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-colors group-focus-within:text-indigo-500" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search questions by keyword, topic, pseudocode, STAR interview questions, or Versant prompt…"
-                  aria-label="Search questions"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-12 w-full rounded-2xl border border-border-subtle bg-elevated/60 pl-11 pr-11 text-sm text-primary placeholder:text-text-muted transition-all duration-200 hover:border-border-strong focus:border-indigo-500/60 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/10"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
+                          <FiltersToggle
+                            open={filtersOpen}
+                            onToggle={() => setFiltersOpen((v) => !v)}
+                            activeCount={[sel.round, sel.category, sel.year].filter((x) => x !== null).length}
+                            controls="pyq-facets"
+                          />
 
-              <FiltersToggle
-                open={filtersOpen}
-                onToggle={() => setFiltersOpen((v) => !v)}
-                activeCount={[sel.round, sel.category, sel.year].filter((x) => x !== null).length}
-                controls="pyq-facets"
-              />
+                          <div id="pyq-facets" className={cn("space-y-3.5", !filtersOpen && "hidden md:block")}>
+                            {uniqueCategories.length > 0 && (
+                              <FacetRow icon={Shapes} label="Category">
+                                <FilterChip active={sel.category === null} onClick={() => setSel((p) => ({ ...p, category: null }))}>
+                                  All
+                                </FilterChip>
+                                {uniqueCategories.map((c) => {
+                                  const meta = categoryMeta(c);
+                                  const Icon = meta.icon;
+                                  const n = categoryCounts.get(c) ?? 0;
+                                  return (
+                                    <FilterChip
+                                      key={c}
+                                      active={sel.category === c}
+                                      disabled={n === 0}
+                                      count={n}
+                                      activeClass={meta.solid}
+                                      idleClass={cn(meta.soft, "hover:-translate-y-px hover:brightness-95 dark:hover:brightness-125")}
+                                      onClick={() => setSel((p) => ({ ...p, category: p.category === c ? null : c }))}
+                                    >
+                                      <span className="inline-flex items-center gap-1.5">
+                                        <Icon className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />
+                                        {c}
+                                      </span>
+                                    </FilterChip>
+                                  );
+                                })}
+                              </FacetRow>
+                            )}
 
-              <div id="pyq-facets" className={cn("space-y-3.5", !filtersOpen && "hidden md:block")}>
-                {uniqueCategories.length > 0 && (
-                  <FacetRow icon={Shapes} label="Category">
-                    <FilterChip active={sel.category === null} onClick={() => setSel((p) => ({ ...p, category: null }))}>
-                      All
-                    </FilterChip>
-                    {uniqueCategories.map((c) => {
-                      const meta = categoryMeta(c);
-                      const Icon = meta.icon;
-                      const n = categoryCounts.get(c) ?? 0;
-                      return (
-                        <FilterChip
-                          key={c}
-                          active={sel.category === c}
-                          disabled={n === 0}
-                          count={n}
-                          activeClass={meta.solid}
-                          idleClass={cn(meta.soft, "hover:-translate-y-px hover:brightness-95 dark:hover:brightness-125")}
-                          onClick={() => setSel((p) => ({ ...p, category: p.category === c ? null : c }))}
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Icon className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />
-                            {c}
-                          </span>
-                        </FilterChip>
-                      );
-                    })}
-                  </FacetRow>
-                )}
+                            {uniqueYears.length > 0 && (
+                              <FacetRow icon={CalendarRange} label="Year">
+                                <FilterChip active={sel.year === null} onClick={() => setSel((p) => ({ ...p, year: null }))}>
+                                  All years
+                                </FilterChip>
+                                {uniqueYears.map((y) => {
+                                  const n = yearCounts.get(y) ?? 0;
+                                  return (
+                                    <FilterChip
+                                      key={y}
+                                      active={sel.year === y}
+                                      disabled={n === 0}
+                                      count={n}
+                                      activeClass="bg-gradient-to-r from-sky-500 to-indigo-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(14,165,233,0.85)]"
+                                      onClick={() => setSel((p) => ({ ...p, year: p.year === y ? null : y }))}
+                                    >
+                                      {y}
+                                    </FilterChip>
+                                  );
+                                })}
+                              </FacetRow>
+                            )}
 
-                {uniqueYears.length > 0 && (
-                  <FacetRow icon={CalendarRange} label="Year">
-                    <FilterChip active={sel.year === null} onClick={() => setSel((p) => ({ ...p, year: null }))}>
-                      All years
-                    </FilterChip>
-                    {uniqueYears.map((y) => {
-                      const n = yearCounts.get(y) ?? 0;
-                      return (
-                        <FilterChip
-                          key={y}
-                          active={sel.year === y}
-                          disabled={n === 0}
-                          count={n}
-                          activeClass="bg-gradient-to-r from-sky-500 to-indigo-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(14,165,233,0.85)]"
-                          onClick={() => setSel((p) => ({ ...p, year: p.year === y ? null : y }))}
-                        >
-                          {y}
-                        </FilterChip>
-                      );
-                    })}
-                  </FacetRow>
-                )}
+                            {uniqueRounds.length > 0 && (
+                              <FacetRow icon={Layers} label="Round">
+                                <FilterChip active={sel.round === null} onClick={() => setSel((p) => ({ ...p, round: null }))}>
+                                  All rounds
+                                </FilterChip>
+                                {uniqueRounds.map((r) => {
+                                  const n = roundCounts.get(r) ?? 0;
+                                  return (
+                                    <FilterChip
+                                      key={r}
+                                      active={sel.round === r}
+                                      disabled={n === 0}
+                                      count={n}
+                                      activeClass="bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(139,92,246,0.85)]"
+                                      onClick={() => setSel((p) => ({ ...p, round: p.round === r ? null : r }))}
+                                    >
+                                      {r}
+                                    </FilterChip>
+                                  );
+                                })}
+                              </FacetRow>
+                            )}
+                          </div>
 
-                {uniqueRounds.length > 0 && (
-                  <FacetRow icon={Layers} label="Round">
-                    <FilterChip active={sel.round === null} onClick={() => setSel((p) => ({ ...p, round: null }))}>
-                      All rounds
-                    </FilterChip>
-                    {uniqueRounds.map((r) => {
-                      const n = roundCounts.get(r) ?? 0;
-                      return (
-                        <FilterChip
-                          key={r}
-                          active={sel.round === r}
-                          disabled={n === 0}
-                          count={n}
-                          activeClass="bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(139,92,246,0.85)]"
-                          onClick={() => setSel((p) => ({ ...p, round: p.round === r ? null : r }))}
-                        >
-                          {r}
-                        </FilterChip>
-                      );
-                    })}
-                  </FacetRow>
-                )}
-              </div>
+                          <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-3.5 text-2xs text-text-muted" aria-live="polite">
+                            <span>
+                              Showing <strong className="tabular text-primary">{filteredQuestions.length}</strong> of <strong className="tabular text-primary">{questions.length}</strong> authentic questions
+                            </span>
+                            {filtersActive && (
+                              <button type="button" onClick={resetFilters} className="cursor-pointer rounded-full px-3 py-1 font-bold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-300">
+                                Reset filters
+                              </button>
+                            )}
+                          </div>
+                        </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-3.5 text-2xs text-text-muted" aria-live="polite">
-                <span>
-                  Showing <strong className="tabular text-primary">{filteredQuestions.length}</strong> of <strong className="tabular text-primary">{questions.length}</strong> authentic questions
-                </span>
-                {filtersActive && (
-                  <button type="button" onClick={resetFilters} className="cursor-pointer rounded-full px-3 py-1 font-bold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-300">
-                    Reset filters
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Question cards */}
-            {filteredQuestions.length === 0 ? (
-              <div className="rounded-[24px] border border-border-subtle bg-surface p-10 text-center shadow-[var(--hp-edge),var(--hp-shadow)]">
-                <p className="text-sm font-semibold text-primary">No previous year questions match your current filters.</p>
-                <p className="mx-auto mt-1.5 max-w-sm text-xs text-text-muted">Try a different round or year — the number on each chip is how many questions you’d see.</p>
-                {filtersActive && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="mt-5 inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-violet-600 px-4 text-13 font-semibold text-white shadow-[0_8px_20px_-8px_rgba(79,70,229,0.75)] transition-all hover:-translate-y-px active:scale-[0.97]"
-                  >
-                    Reset filters
-                  </button>
-                )}
+                        {/* Question cards */}
+                        {filteredQuestions.length === 0 ? (
+                          <div className="rounded-[24px] border border-border-subtle bg-surface p-10 text-center shadow-subtle">
+                            <p className="text-sm font-semibold text-primary">No previous year questions match your current filters.</p>
+                            <p className="mx-auto mt-1.5 max-w-sm text-xs text-text-muted">Try a different round or year — the number on each chip is how many questions you’d see.</p>
+                            {filtersActive && (
+                              <button
+                                type="button"
+                                onClick={resetFilters}
+                                className="mt-5 inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-violet-600 px-4 text-13 font-semibold text-white shadow-[0_8px_20px_-8px_rgba(79,70,229,0.75)] transition-all hover:-translate-y-px active:scale-[0.97]"
+                              >
+                                Reset filters
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <QuestionBrowser
+                            questions={filteredQuestions}
+                            roundOrder={uniqueRounds}
+                            hiringProcess={company.hiring_process ?? []}
+                            filtersActive={filtersActive}
+                            resetKey={`${searchQuery}|${sel.round}|${sel.category}|${sel.year}`}
+                            interactive={interactive}
+                            companySlug={company.slug}
+                            companyName={company.name}
+                            returnTo={returnTo}
+                            onAttemptSaved={handleAttemptSaved}
+                          />
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             ) : (
-              <QuestionBrowser
-                questions={filteredQuestions}
-                roundOrder={uniqueRounds}
-                hiringProcess={company.hiring_process ?? []}
-                filtersActive={filtersActive}
-                resetKey={`${searchQuery}|${sel.round}|${sel.category}|${sel.year}`}
-              />
+              <>
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div>
+                    <h2 id="pyq-heading" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-primary">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_8px_18px_-6px_rgba(99,102,241,0.65)]">
+                        <FileQuestion className="h-4 w-4" aria-hidden />
+                      </span>
+                      Verified Previous Year Questions ({questions.length})
+                    </h2>
+                    <p className="mt-1 text-xs text-text-muted">Authentic questions asked across {yearsPhrase}</p>
+                  </div>
+                </div>
+
+                {/* Search and filters */}
+                <div role="search" aria-label="Filter questions" className="space-y-4 rounded-[24px] border border-border-subtle bg-surface p-4 shadow-[var(--hp-edge),var(--hp-shadow)] sm:p-5">
+                  <div className="group relative">
+                    <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-colors group-focus-within:text-indigo-500" aria-hidden />
+                    <input
+                      type="text"
+                      placeholder="Search questions by keyword, topic, pseudocode, STAR interview questions, or Versant prompt…"
+                      aria-label="Search questions"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="h-12 w-full rounded-2xl border border-border-subtle bg-elevated/60 pl-11 pr-11 text-sm text-primary placeholder:text-text-muted transition-all duration-200 hover:border-border-strong focus:border-indigo-500/60 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        aria-label="Clear search"
+                        className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/10"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <FiltersToggle
+                    open={filtersOpen}
+                    onToggle={() => setFiltersOpen((v) => !v)}
+                    activeCount={[sel.round, sel.category, sel.year].filter((x) => x !== null).length}
+                    controls="pyq-facets"
+                  />
+
+                  <div id="pyq-facets" className={cn("space-y-3.5", !filtersOpen && "hidden md:block")}>
+                    {uniqueCategories.length > 0 && (
+                      <FacetRow icon={Shapes} label="Category">
+                        <FilterChip active={sel.category === null} onClick={() => setSel((p) => ({ ...p, category: null }))}>
+                          All
+                        </FilterChip>
+                        {uniqueCategories.map((c) => {
+                          const meta = categoryMeta(c);
+                          const Icon = meta.icon;
+                          const n = categoryCounts.get(c) ?? 0;
+                          return (
+                            <FilterChip
+                              key={c}
+                              active={sel.category === c}
+                              disabled={n === 0}
+                              count={n}
+                              activeClass={meta.solid}
+                              idleClass={cn(meta.soft, "hover:-translate-y-px hover:brightness-95 dark:hover:brightness-125")}
+                              onClick={() => setSel((p) => ({ ...p, category: p.category === c ? null : c }))}
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <Icon className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />
+                                {c}
+                              </span>
+                            </FilterChip>
+                          );
+                        })}
+                      </FacetRow>
+                    )}
+
+                    {uniqueYears.length > 0 && (
+                      <FacetRow icon={CalendarRange} label="Year">
+                        <FilterChip active={sel.year === null} onClick={() => setSel((p) => ({ ...p, year: null }))}>
+                          All years
+                        </FilterChip>
+                        {uniqueYears.map((y) => {
+                          const n = yearCounts.get(y) ?? 0;
+                          return (
+                            <FilterChip
+                              key={y}
+                              active={sel.year === y}
+                              disabled={n === 0}
+                              count={n}
+                              activeClass="bg-gradient-to-r from-sky-500 to-indigo-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(14,165,233,0.85)]"
+                              onClick={() => setSel((p) => ({ ...p, year: p.year === y ? null : y }))}
+                            >
+                              {y}
+                            </FilterChip>
+                          );
+                        })}
+                      </FacetRow>
+                    )}
+
+                    {uniqueRounds.length > 0 && (
+                      <FacetRow icon={Layers} label="Round">
+                        <FilterChip active={sel.round === null} onClick={() => setSel((p) => ({ ...p, round: null }))}>
+                          All rounds
+                        </FilterChip>
+                        {uniqueRounds.map((r) => {
+                          const n = roundCounts.get(r) ?? 0;
+                          return (
+                            <FilterChip
+                              key={r}
+                              active={sel.round === r}
+                              disabled={n === 0}
+                              count={n}
+                              activeClass="bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white ring-transparent shadow-[0_8px_18px_-8px_rgba(139,92,246,0.85)]"
+                              onClick={() => setSel((p) => ({ ...p, round: p.round === r ? null : r }))}
+                            >
+                              {r}
+                            </FilterChip>
+                          );
+                        })}
+                      </FacetRow>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-3.5 text-2xs text-text-muted" aria-live="polite">
+                    <span>
+                      Showing <strong className="tabular text-primary">{filteredQuestions.length}</strong> of <strong className="tabular text-primary">{questions.length}</strong> authentic questions
+                    </span>
+                    {filtersActive && (
+                      <button type="button" onClick={resetFilters} className="cursor-pointer rounded-full px-3 py-1 font-bold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-300">
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Question cards */}
+                {filteredQuestions.length === 0 ? (
+                  <div className="rounded-[24px] border border-border-subtle bg-surface p-10 text-center shadow-[var(--hp-edge),var(--hp-shadow)]">
+                    <p className="text-sm font-semibold text-primary">No previous year questions match your current filters.</p>
+                    <p className="mx-auto mt-1.5 max-w-sm text-xs text-text-muted">Try a different round or year — the number on each chip is how many questions you’d see.</p>
+                    {filtersActive && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="mt-5 inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-violet-600 px-4 text-13 font-semibold text-white shadow-[0_8px_20px_-8px_rgba(79,70,229,0.75)] transition-all hover:-translate-y-px active:scale-[0.97]"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <QuestionBrowser
+                    questions={filteredQuestions}
+                    roundOrder={uniqueRounds}
+                    hiringProcess={company.hiring_process ?? []}
+                    filtersActive={filtersActive}
+                    resetKey={`${searchQuery}|${sel.round}|${sel.category}|${sel.year}`}
+                    interactive={interactive}
+                    companySlug={company.slug}
+                    companyName={company.name}
+                    returnTo={returnTo}
+                    onAttemptSaved={handleAttemptSaved}
+                  />
+                )}
+              </>
             )}
           </section>
 
@@ -581,11 +853,72 @@ function CompanyPrepViewContent() {
                 <h3 className="text-sm font-bold">Simulate {company.name} Drive Rounds</h3>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {[
-                  { href: "/dashboard/soft-skills", icon: MessagesSquare, title: "Round 1: Cognitive & Soft Skills", text: "Practice 25 timed MCQs with answer review", tint: "from-amber-400 to-orange-500" },
-                  { href: practiceHref, icon: Code2, title: "Round 2: Coding Assessment", text: "Practice with test cases & code editor", tint: "from-indigo-500 to-violet-600" },
-                  { href: "/dashboard/interviews", icon: Mic, title: "Round 3: AI Spoken Interview", text: "Real-time voice & STAR feedback", tint: "from-teal-400 to-cyan-600" },
-                ].map((r) => (
+                {(() => {
+                  const techPyqs = questions.filter((q) => q.category !== "Coding" && !q.problem_slug && !(q.round_name ?? "").toLowerCase().match(/communication|versant|wct|verbal|soft skills|hr|interview/));
+                  const commPyqs = questions.filter((q) => {
+                    const rn = (q.round_name ?? "").toLowerCase();
+                    return q.category !== "Coding" && !q.problem_slug && (rn.includes("communication") || rn.includes("versant") || rn.includes("wct") || rn.includes("verbal") || (rn.includes("conversational english") && q.category === "Aptitude"));
+                  });
+                  const hrPyqs = questions.filter((q) => {
+                    const rn = (q.round_name ?? "").toLowerCase();
+                    return q.category !== "Coding" && !q.problem_slug && (rn.includes("soft skills") || rn.includes("hr") || rn.includes("interview"));
+                  });
+                  const hasComm = commPyqs.length > 0;
+                  const isWct = commPyqs.some((q) => (q.round_name ?? "").toLowerCase().includes("wct"));
+                  const isVersant = commPyqs.some((q) => (q.round_name ?? "").toLowerCase().includes("versant") || (q.question ?? "").toLowerCase().includes("speechx") || (q.question ?? "").trim().startsWith("["));
+
+                  return [
+                    {
+                      href: practice_suite?.soft_skill_set
+                        ? `/dashboard/soft-skills/session?slug=${encodeURIComponent(practice_suite.soft_skill_set.slug)}`
+                        : interactive
+                          ? companyPracticeHref(company.slug, { track: "technical", mode: "practice", proctored: true })
+                          : "/dashboard/soft-skills",
+                      icon: MessagesSquare,
+                      title: practice_suite?.soft_skill_set
+                        ? "Round 1: Cognitive & Soft Skills"
+                        : "Round 1: Aptitude & Technical",
+                      text: practice_suite?.soft_skill_set
+                        ? `Practice ${practice_suite.soft_skill_set.question_count} timed MCQs (${practice_suite.soft_skill_set.duration_minutes}m · no dual phone)`
+                        : interactive
+                          ? `Browse & practice ${techPyqs.length} Aptitude & Technical PYQs`
+                          : "Practice timed MCQs with answer review",
+                      tint: "from-amber-400 to-orange-500",
+                    },
+                    {
+                      href: interactive
+                        ? companyPracticeHref(company.slug, { track: "coding", proctored: true })
+                        : practiceHref,
+                      icon: Code2,
+                      title: "Round 2: Coding Assessment",
+                      text: interactive ? `Browse & solve ${codingPyqSlugs.length} Coding PYQs` : "Practice with test cases & code editor",
+                      tint: "from-indigo-500 to-violet-600",
+                    },
+                    {
+                      href: interactive
+                        ? companyPracticeHref(company.slug, { track: hasComm ? "communication" : "hr", mode: "practice", proctored: true })
+                        : "/dashboard/interviews",
+                      icon: Mic,
+                      title: !interactive
+                        ? "Round 3: AI Spoken Interview"
+                        : !hasComm
+                          ? "Round 3: Technical & HR Interview"
+                          : isWct
+                            ? "Round 3: WCT Essay & Communication"
+                            : isVersant
+                              ? "Round 3: Versant & Speech Practice"
+                              : "Round 3: Verbal & Communication",
+                      text: !interactive
+                        ? "Real-time voice & STAR feedback"
+                        : !hasComm
+                          ? `Browse ${hrPyqs.length} Technical & HR interview PYQs`
+                          : isWct
+                            ? `Draft & check ${commPyqs.length} WCT essay prompts`
+                            : `Browse ${commPyqs.length} communication & verbal PYQs`,
+                      tint: "from-teal-400 to-cyan-600",
+                    },
+                  ];
+                })().map((r) => (
                   <Link
                     key={r.title}
                     href={r.href}

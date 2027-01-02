@@ -137,6 +137,7 @@ use App\Http\Controllers\Api\SuperAdminFestivalController;
 use App\Http\Controllers\Api\SuperAdminMarketingTeamController;
 use App\Http\Controllers\Api\SuperAdminPlatformModuleController;
 use App\Http\Controllers\Api\SuperAdminActivityController;
+use App\Http\Controllers\Api\SuperAdminSupportController;
 use App\Http\Controllers\Api\VaultAiResultController;
 use App\Http\Controllers\Api\ProjectSubmitController;
 use App\Http\Controllers\Api\SuperAdminWeeklyRewardController;
@@ -360,6 +361,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
     Route::delete('/me/sessions/{tokenId}', [AuthController::class, 'revokeSession']);
     Route::get('/me/certificates', [StudentCertificateController::class, 'index']);
     Route::get('/me/cookie-consent', [CookieConsentController::class, 'mine']);
+
+    // Authenticated student/user AptBot Support Ticket history & real-time two-way replies.
+    Route::get('/aptbot/my-tickets', [AptBotController::class, 'myTickets']);
+    Route::post('/aptbot/my-tickets/{supportTicket}/read', [AptBotController::class, 'markRead'])->whereNumber('supportTicket');
+    Route::post('/aptbot/my-tickets/{supportTicket}/reply', [AptBotController::class, 'replyTicket'])->whereNumber('supportTicket');
 
     // The recruiter-ready profile extension (bio/links/skills/resume) —
     // student-only, see StudentProfileController's docblock on why this is
@@ -871,7 +877,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
             });
         });
 
-        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_COLLEGES)
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY.','.User::PERM_COLLEGES)
             ->middleware('throttle:superadmin-activity')
             ->prefix('activity')
             ->group(function () {
@@ -879,7 +885,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::get('/colleges/{college}/report', [SuperAdminActivityController::class, 'collegeReport'])->whereNumber('college');
             });
 
-        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_COLLEGES)
+        Route::middleware('staff.view:'.User::PERM_SA_ACTIVITY.','.User::PERM_SA_TPO_ACTIVITY.','.User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY.','.User::PERM_COLLEGES)
             ->middleware('throttle:superadmin-activity')
             ->prefix('activity')
             ->group(function () {
@@ -893,7 +899,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
                 Route::get('/sign-ins', [SuperAdminActivityController::class, 'signIns']);
             });
 
-        Route::middleware('staff.view:'.User::PERM_SA_USERS_DIR.','.User::PERM_COLLEGES)->group(function () {
+        Route::middleware('staff.view:'.User::PERM_SA_USERS_DIR.','.User::PERM_SA_COLLEGE_STUDENTS_ACTIVITY.','.User::PERM_COLLEGES)->group(function () {
             Route::get('/users/{user}/export-report', [SuperAdminController::class, 'exportUserReport']);
         });
 
@@ -946,14 +952,29 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
         Route::middleware('role:'.User::ROLE_SUPERADMIN)->group(function () {
             Route::get('/college-assessments/builder-options', [SuperAdminCollegeAssessmentController::class, 'builderOptions']);
             Route::get('/college-assessments/students', [SuperAdminCollegeAssessmentController::class, 'students']);
+        });
 
-            // Campus Drive Studio read endpoints
+        // Campus Drive Studio read endpoints (Superadmin always passes; permitted staff read-only)
+        Route::middleware('staff.view:'.User::PERM_SA_CAMPUS_DRIVES)->group(function () {
             Route::get('/campus-drives/builder-options', [SuperAdminCampusDriveController::class, 'builderOptions']);
             Route::get('/campus-drives/cohort-preview', [SuperAdminCampusDriveController::class, 'cohortPreview']);
             Route::get('/campus-drives/analytics', [SuperAdminCampusDriveController::class, 'analytics']);
             Route::get('/campus-drives', [SuperAdminCampusDriveController::class, 'index']);
             Route::get('/campus-drives/results', [SuperAdminCampusDriveController::class, 'results']);
             Route::get('/campus-drives/results/export', [SuperAdminCampusDriveController::class, 'exportCsv']);
+        });
+
+        // AptBot Support Desk read & preview (Superadmin or delegated staff with `sa_support_tickets`)
+        Route::middleware('staff.view:'.User::PERM_SA_SUPPORT_TICKETS)->group(function () {
+            Route::get('/support-tickets', [SuperAdminSupportController::class, 'index']);
+            Route::get('/support-tickets/{supportTicket}', [SuperAdminSupportController::class, 'show'])->whereNumber('supportTicket');
+            Route::post('/support-tickets/{supportTicket}/preview-email', [SuperAdminSupportController::class, 'previewEmail'])->whereNumber('supportTicket');
+        });
+
+        // AptBot Support Desk mutations (Superadmin or non-readonly delegated staff with `sa_support_tickets`)
+        Route::middleware(['staff.view:'.User::PERM_SA_SUPPORT_TICKETS, 'not.readonly.staff'])->group(function () {
+            Route::patch('/support-tickets/{supportTicket}/status', [SuperAdminSupportController::class, 'updateStatus'])->whereNumber('supportTicket');
+            Route::post('/support-tickets/{supportTicket}/reply', [SuperAdminSupportController::class, 'reply'])->whereNumber('supportTicket');
         });
 
         Route::middleware('staff.view:'.User::PERM_SA_ACADEMICS_VIEW)->group(function () {
@@ -1871,6 +1892,12 @@ Route::middleware(['auth:sanctum', 'account.active', 'not.impersonating'])->grou
         ->group(function () {
             Route::get('/company-prep', [CompanyPrepController::class, 'index'])->middleware('capability:company_prep');
             Route::get('/company-prep/{company:slug}', [CompanyPrepController::class, 'show'])->middleware('capability:company_prep');
+        });
+
+    Route::middleware(['role:'.User::ROLE_USER, 'capability:company_prep'])
+        ->group(function () {
+            Route::post('/company-prep/{company:slug}/questions/{companyPrepQuestion}/attempt', [CompanyPrepController::class, 'recordAttempt']);
+            Route::post('/company-prep/{company:slug}/practice-session/submit', [CompanyPrepController::class, 'submitPracticeSession']);
         });
 
     // AI-generated interview questions (Gemini) — shared across every

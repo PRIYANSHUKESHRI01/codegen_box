@@ -275,7 +275,7 @@ export default function SpeakingPracticeListPage() {
                 <div className="flex items-start gap-3">
                   <HpIconTile icon={Sparkles} tone="violet" size="md" />
                   <div>
-                    <h2 className="text-sm font-extrabold text-primary">Practise what you&apos;ll actually say</h2>
+                    <h2 className="text-sm font-extrabold text-primary">Practice what you&apos;ll actually say</h2>
                     <p className="text-xs text-text-secondary mt-0.5">
                       Tell Gemini the situation — an interview question, your project, a call with a client — and it writes a tailored read-aloud passage at your level.
                     </p>

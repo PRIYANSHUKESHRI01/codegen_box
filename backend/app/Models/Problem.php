@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
@@ -178,9 +179,14 @@ class Problem extends Model
 
         return Cache::remember($cacheKey, self::CATALOG_TTL_SECONDS, function () use ($hasSql) {
             $out = [];
+            $hasProvenance = Schema::hasColumn('problems', 'upload_batch_id');
             $columns = ['id', 'slug', 'title', 'difficulty', 'tags', 'companies', 'acceptance_rate', 'total_submissions', 'display_order'];
             if ($hasSql) {
                 $columns[] = 'problem_type';
+            }
+            if ($hasProvenance) {
+                $columns[] = 'source_origin';
+                $columns[] = 'upload_batch_id';
             }
 
             $rows = self::applyPublicPracticeScope(DB::table('problems'))
@@ -188,8 +194,15 @@ class Problem extends Model
                 ->orderBy('id')
                 ->get($columns);
 
+            $batchTags = $hasProvenance ? self::batchTagsForProblemRows($rows) : [];
+
             foreach ($rows as $row) {
-                $out[] = self::formatCatalogRow($row);
+                $item = self::formatCatalogRow($row);
+                if ($hasProvenance && ($row->upload_batch_id ?? null) !== null && isset($batchTags[(int) $row->upload_batch_id])) {
+                    $item['uploaded_by'] = $batchTags[(int) $row->upload_batch_id];
+                    $item['source_origin'] = $row->source_origin ?? self::SOURCE_TEMPLATE_UPLOAD;
+                }
+                $out[] = $item;
             }
 
             return $out;
@@ -206,6 +219,7 @@ class Problem extends Model
     {
         $hasSql = self::hasSqlColumns();
         $hasOwnership = self::hasOwnershipColumns();
+        $hasProvenance = Schema::hasColumn('problems', 'upload_batch_id');
 
         $columns = [
             'id',
@@ -225,6 +239,10 @@ class Problem extends Model
             $columns[] = 'is_public';
             $columns[] = 'created_by_college_id';
         }
+        if ($hasProvenance) {
+            $columns[] = 'source_origin';
+            $columns[] = 'upload_batch_id';
+        }
 
         $query = DB::table('problems');
         if ($hasOwnership) {
@@ -238,16 +256,51 @@ class Problem extends Model
         }
 
         $rows = $query->orderByDesc('id')->get($columns);
+        $batchTags = $hasProvenance ? self::batchTagsForProblemRows($rows) : [];
 
         $out = [];
         foreach ($rows as $row) {
             $item = self::formatCatalogRow($row);
             $item['is_public'] = $hasOwnership ? (bool) ($row->is_public ?? true) : true;
             $item['is_custom'] = $hasOwnership && $row->created_by_college_id !== null && (int) $row->created_by_college_id === $collegeId;
+            if ($hasProvenance && ($row->upload_batch_id ?? null) !== null && isset($batchTags[(int) $row->upload_batch_id])) {
+                $item['uploaded_by'] = $batchTags[(int) $row->upload_batch_id];
+                $item['source_origin'] = $row->source_origin ?? self::SOURCE_TEMPLATE_UPLOAD;
+            }
             $out[] = $item;
         }
 
         return $out;
+    }
+
+    /**
+     * @param  iterable<int, object>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private static function batchTagsForProblemRows(iterable $rows): array
+    {
+        if (! Schema::hasTable('question_upload_batches')) {
+            return [];
+        }
+
+        $batchIds = [];
+        foreach ($rows as $row) {
+            if (($row->upload_batch_id ?? null) !== null) {
+                $batchIds[] = (int) $row->upload_batch_id;
+            }
+        }
+        $batchIds = array_values(array_unique(array_filter($batchIds)));
+        if ($batchIds === []) {
+            return [];
+        }
+
+        return QuestionUploadBatch::query()
+            ->with(['college:id,name,short_code', 'uploader:id,name,role'])
+            ->whereIn('id', $batchIds)
+            ->get()
+            ->mapWithKeys(fn (QuestionUploadBatch $b) => [$b->id => $b->attributionTag()])
+            ->filter()
+            ->all();
     }
 
     /** @return array<string, mixed> */
@@ -366,6 +419,21 @@ class Problem extends Model
     public function getRouteKeyName(): string
     {
         return 'slug';
+    }
+
+    public function uploadBatch(): BelongsTo
+    {
+        return $this->belongsTo(QuestionUploadBatch::class, 'upload_batch_id');
+    }
+
+    public function createdByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function createdByCollege(): BelongsTo
+    {
+        return $this->belongsTo(College::class, 'created_by_college_id');
     }
 
     public function testCases(): HasMany

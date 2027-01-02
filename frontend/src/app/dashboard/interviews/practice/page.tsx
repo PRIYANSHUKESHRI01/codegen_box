@@ -99,9 +99,9 @@ export default function PracticeInterviewStudioPage() {
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
             <Mic className="h-6 w-6" aria-hidden />
           </span>
-          <h2 className="mt-4 text-base font-extrabold text-primary">Practise by domain and tech stack instead</h2>
+          <h2 className="mt-4 text-base font-extrabold text-primary">Practice by domain and tech stack instead</h2>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-            Building your own interview is paused while we bring in a proper question bank for every domain. Pick your domain and tech stack in the Mock AI Interview and practise a round — AI asks, you answer aloud, AI scores.
+            Building your own interview is paused while we bring in a proper question bank for every domain. Pick your domain and tech stack in the Mock AI Interview and practice a round — AI asks, you answer aloud, AI scores.
           </p>
           <Link href="/dashboard/interviews" className="mt-5 inline-flex items-center gap-2 rounded-control bg-accent-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-primary-hover">
             Go to Mock AI Interview <ArrowRight className="h-4 w-4" aria-hidden />

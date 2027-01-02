@@ -69,7 +69,7 @@ export function CapabilityGate({ capability, children }: { capability: Capabilit
         <h2 className="mt-3 text-base font-extrabold text-primary">{info.title} isn&apos;t part of {department}</h2>
         <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-text-secondary">
           {info.what} are built around software programmes, so your college&apos;s dashboard leaves them out.
-          {optIn ? " If you want to practise them anyway, you can switch them on for your own account." : ""}
+          {optIn ? " If you want to practice them anyway, you can switch them on for your own account." : ""}
         </p>
         {error && (
           <p role="alert" className="mt-3 text-2xs font-semibold text-status-danger">

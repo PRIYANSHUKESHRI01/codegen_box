@@ -111,7 +111,7 @@ export function ActivityPanel({
 
       {view === "live" && <LivePanel onOpenPerson={setPersonId} onOpenCollege={openCollege} tpoOnly={tpoOnly} collegeScoped={collegeScoped} />}
       {!limitedScope && view === "dropoff" && <BounceDropoffPanel />}
-      {view === "colleges" && (collegeId ? <CollegeDetail collegeId={collegeId} onBack={closeCollege} onOpenPerson={setPersonId} readOnly={readOnly || limitedScope} /> : <CollegesPanel onOpenCollege={openCollege} readOnly={readOnly || limitedScope} />)}
+      {view === "colleges" && (collegeId ? <CollegeDetail collegeId={collegeId} onBack={closeCollege} onOpenPerson={setPersonId} readOnly={readOnly || limitedScope} peopleRoleLock={tpoOnly ? "college_staff" : null} /> : <CollegesPanel onOpenCollege={openCollege} readOnly={readOnly || limitedScope} />)}
       {view === "signins" && <SignInsPanel onOpenPerson={setPersonId} onOpenCollege={openCollege} />}
       {!limitedScope && view === "patterns" && <PatternsPanel />}
 

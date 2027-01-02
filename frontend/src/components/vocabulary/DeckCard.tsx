@@ -15,7 +15,7 @@ export function DeckCard({ deck }: { deck: VocabularyDeckProgress }) {
   const Icon = deckIcon(deck.slug);
   const learned = deck.total - deck.new;
   const finished = deck.total > 0 && deck.new === 0;
-  const action = learned === 0 ? "Start deck" : finished && deck.due === 0 ? "Practise" : "Continue";
+  const action = learned === 0 ? "Start deck" : finished && deck.due === 0 ? "Practice" : "Continue";
 
   return (
     <motion.div whileHover={{ y: -3 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }} className="h-full">

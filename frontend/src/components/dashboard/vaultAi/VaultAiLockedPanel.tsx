@@ -219,7 +219,7 @@ export function VaultAiLockedPanel({ access }: { access: VaultAiAccess }) {
               <Target className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <p className="text-13 font-bold text-primary">Practise while you wait</p>
+              <p className="text-13 font-bold text-primary">Practice while you wait</p>
               <p className="text-2xs leading-relaxed text-text-muted">
                 Mock AI Interviews use the same voice format, and the score you earn there raises your readiness — the other half of the unlock.
               </p>

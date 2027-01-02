@@ -55,6 +55,7 @@ import {
   CalendarDays,
   Camera,
   PartyPopper,
+  Headphones,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -279,6 +280,7 @@ export function DashboardSidebar({
     };
   }, [currentRole, storedUser?.id]);
   const [tpoCoreLive, setTpoCoreLive] = useState(false);
+  const [tpoLaunchpadActive, setTpoLaunchpadActive] = useState(false);
   const tpoDepartments = (storedUser?.college?.departments ?? null) as string[] | null;
   const tpoRunsOnlyEngineering = !tpoDepartments || (tpoDepartments.length === 1 && tpoDepartments[0] === "engineering");
   useEffect(() => {
@@ -295,8 +297,25 @@ export function DashboardSidebar({
           )
       )
       .catch(() => undefined);
+
+    const onLaunchpadActive = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === "boolean" && !cancelled) setTpoLaunchpadActive(detail);
+    };
+    window.addEventListener("aptrun:tpo-launchpad-active", onLaunchpadActive);
+
+    api
+      .get<{ programs?: unknown[] }>("/tpo/launchpad-programs?active_only=1")
+      .then((res) => {
+        if (!cancelled) setTpoLaunchpadActive(Array.isArray(res?.programs) && res.programs.length > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setTpoLaunchpadActive(false);
+      });
+
     return () => {
       cancelled = true;
+      window.removeEventListener("aptrun:tpo-launchpad-active", onLaunchpadActive);
     };
   }, [currentRole]);
 
@@ -578,6 +597,7 @@ export function DashboardSidebar({
             { label: "Vault AI Results", href: "/superadmin?tab=vault_ai", icon: ShieldCheck },
             { label: "Vault Proctoring", href: "/superadmin?tab=vault_proctoring", icon: Camera, badge: "Dual Cam", badgeTone: "live" },
             { label: "Leads", href: "/superadmin?tab=leads", icon: UserSearch },
+            { label: "Support Queries", href: "/superadmin?tab=support_tickets", icon: Headphones, badge: "AptBot", badgeTone: "live" },
             { label: "Marketing Performance", href: "/superadmin?tab=marketing", icon: Megaphone },
             { label: "AptRun Marketing", href: "/superadmin?tab=marketing_team", icon: UserCog },
             { label: "Blog Studio", href: "/superadmin?tab=blog_studio", icon: BookOpen, badge: "SEO", badgeTone: "new" },
@@ -668,6 +688,15 @@ export function DashboardSidebar({
           badgeTone: "live",
         });
       }
+      if (userHasPermission(storedUser ?? null, "sa_college_students_activity") || userHasPermission(storedUser ?? null, "colleges")) {
+        insightItems.push({
+          label: "College Students Live",
+          href: "/admin?view=mellow&tab=college_students_activity",
+          icon: GraduationCap,
+          badge: "Live",
+          badgeTone: "live",
+        });
+      }
       if (
         userHasPermission(storedUser ?? null, "sa_analytics") ||
         userHasPermission(storedUser ?? null, "sa_users_directory") ||
@@ -686,6 +715,12 @@ export function DashboardSidebar({
       }
       if (userHasPermission(storedUser ?? null, "sa_academics_view")) {
         insightItems.push({ label: "Assessments & Rewards", href: "/admin?view=mellow&tab=academics_view", icon: Gift });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_campus_drives")) {
+        insightItems.push({ label: "Campus Drive Studio", href: "/admin?view=mellow&tab=campus_drives", icon: Award });
+      }
+      if (userHasPermission(storedUser ?? null, "sa_support_tickets")) {
+        insightItems.push({ label: "Support Queries", href: "/admin?view=mellow&tab=support_tickets", icon: Headphones, badge: "AptBot", badgeTone: "live" });
       }
       if (userHasPermission(storedUser ?? null, "sa_audit_infra")) {
         insightItems.push({ label: "Audit & Infra Health", href: "/admin?view=mellow&tab=audit_infra", icon: Cpu });
@@ -707,7 +742,7 @@ export function DashboardSidebar({
           title: "Placement Hub",
           items: [
             { label: "TPO Command Center", href: "/admin", icon: LayoutDashboard },
-            { label: "Launchpad 2026", href: "/admin/launchpad", icon: Rocket },
+            ...(tpoLaunchpadActive ? [{ label: "Launchpad 2026", href: "/admin/launchpad", icon: Rocket }] : []),
             {
               label: "Campus Drives",
               href: "/admin/drives",

@@ -432,6 +432,9 @@ export interface PeopleRow extends AccountFacts {
   user: PersonRef;
   interviews_count?: number;
   submissions_count?: number;
+  is_online?: boolean;
+  current_section?: string | null;
+  current_path?: string | null;
 }
 
 export interface PeopleList {

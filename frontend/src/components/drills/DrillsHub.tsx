@@ -57,7 +57,7 @@ export function DrillsHub() {
               href={`/dashboard/drills/session?skill=${recommendedSkill.id}`}
               className="mt-4 inline-flex w-fit items-center gap-2 rounded-control bg-accent-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-primary-hover"
             >
-              Practise this <ArrowRight className="h-4 w-4" aria-hidden />
+              Practice this <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
           </section>
         )}
@@ -95,10 +95,10 @@ function StreakCard({ summary }: { summary: DrillSummary }) {
             {streak.current === 0
               ? "Answer one question today to start a streak."
               : keep
-                ? `Practise today to keep it going${streak.best > streak.current ? ` · best ${streak.best}` : ""}.`
+                ? `Practice today to keep it going${streak.best > streak.current ? ` · best ${streak.best}` : ""}.`
                 : streak.best > streak.current
-                  ? `You've practised today · best ${streak.best}`
-                  : "You've practised today — that's your best run yet."}
+                  ? `You've practiced today · best ${streak.best}`
+                  : "You've practiced today — that's your best run yet."}
           </p>
         </div>
       </div>

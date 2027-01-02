@@ -93,4 +93,53 @@ class QuestionUploadBatch extends Model
     {
         return $this->belongsTo(College::class, 'college_id');
     }
+
+    /**
+     * Standardized college + TPO provenance tag attached to uploaded questions
+     * and auto-published Question Sets in the shared AptRun library.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function formatAttribution(
+        ?College $college,
+        ?User $uploader,
+        ?string $role = null,
+        ?int $batchId = null,
+        ?string $batchTitle = null
+    ): ?array {
+        if ($college === null && $uploader === null) {
+            return null;
+        }
+
+        $userName = trim((string) ($uploader?->name ?? '')) ?: 'Staff';
+        $resolvedRole = $role ?? $uploader?->role;
+        $collegeLabel = $college ? (trim((string) $college->name) ?: trim((string) $college->short_code)) : '';
+
+        $label = $collegeLabel !== ''
+            ? "Uploaded by {$collegeLabel} · TPO: {$userName}"
+            : "Uploaded by AptRun Team · {$userName}";
+
+        return [
+            'batch_id' => $batchId,
+            'batch_title' => $batchTitle,
+            'user_name' => $userName,
+            'uploader_role' => $resolvedRole,
+            'college_id' => $college?->id,
+            'college_name' => $college?->name,
+            'college_short_code' => $college?->short_code,
+            'label' => $label,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function attributionTag(): ?array
+    {
+        return self::formatAttribution(
+            $this->college,
+            $this->uploader,
+            $this->uploader_role,
+            $this->id,
+            $this->title
+        );
+    }
 }

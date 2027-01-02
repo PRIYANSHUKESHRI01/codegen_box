@@ -185,7 +185,7 @@ export function InterviewComplete({
               <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">All answers safely captured and saved to your profile.</p>
             ) : (
               <p className="mx-auto mt-2 max-w-sm text-sm text-text-muted">
-                {study ? "Here is how much of each model answer you covered. Go through them below, then practise the set again." : "Here's how you did — a human reviewer can still adjust this afterward."}
+                {study ? "Here is how much of each model answer you covered. Go through them below, then practice the set again." : "Here's how you did — a human reviewer can still adjust this afterward."}
               </p>
             )}
           </div>
@@ -457,7 +457,7 @@ export function InterviewComplete({
               ) : (
                 <>
                   <RotateCcw className="h-4 w-4" aria-hidden />
-                  <span>{vault ? "Sit this set again" : study ? "Practise this set again" : "Re-attempt Interview"}</span>
+                  <span>{vault ? "Sit this set again" : study ? "Practice this set again" : "Re-attempt Interview"}</span>
                 </>
               )}
             </button>

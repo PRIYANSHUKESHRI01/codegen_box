@@ -17,8 +17,19 @@ class AdminProblemController extends Controller
     {
         $query = Problem::query();
 
-        if ($search = $request->query('search')) {
-            $query->where('title', 'like', "%{$search}%");
+        if ($search = trim((string) $request->query('search', ''))) {
+            $numericToken = ltrim(rtrim($search, '.'), '#');
+            $query->where(function ($sub) use ($search, $numericToken) {
+                $sub->where('title', 'like', "%{$search}%")
+                    ->orWhere('slug', 'like', "%{$search}%")
+                    ->orWhere('difficulty', 'like', "%{$search}%")
+                    ->orWhere('companies', 'like', "%{$search}%")
+                    ->orWhere('tags', 'like', "%{$search}%");
+                if ($numericToken !== '' && ctype_digit($numericToken)) {
+                    $num = (int) $numericToken;
+                    $sub->orWhere('id', $num)->orWhere('display_order', $num - 100);
+                }
+            });
         }
 
         if ($difficulty = $request->query('difficulty')) {
@@ -34,6 +45,12 @@ class AdminProblemController extends Controller
         }
 
         $problems = $query
+            ->with([
+                'uploadBatch.college:id,name,short_code',
+                'uploadBatch.uploader:id,name,role',
+                'createdByCollege:id,name,short_code',
+                'createdByUser:id,name,role',
+            ])
             ->withCount([
                 'submissions',
                 'submissions as accepted_submissions_count' => fn ($q) => $q->where('status', Submission::STATUS_ACCEPTED),
@@ -41,24 +58,39 @@ class AdminProblemController extends Controller
             ->orderByDesc('created_at')
             ->paginate(50);
 
-        $problems->getCollection()->transform(fn (Problem $p) => [
-            'id' => $p->id,
-            'slug' => $p->slug,
-            'title' => $p->title,
-            'serial_number' => $p->display_order + 100,
-            'difficulty' => $p->difficulty,
-            'problem_type' => $p->problem_type ?: Problem::TYPE_CODING,
-            'is_public' => (bool) ($p->is_public ?? true),
-            'created_by_college_id' => $p->created_by_college_id,
-            'tags' => $p->tags,
-            'companies' => $p->companies,
-            'created_at' => $p->created_at,
-            'submissions_count' => $p->submissions_count,
-            'accepted_submissions_count' => $p->accepted_submissions_count,
-            'acceptance_rate' => $p->submissions_count > 0
-                ? round(($p->accepted_submissions_count / $p->submissions_count) * 100, 1)
-                : null,
-        ]);
+        $problems->getCollection()->transform(function (Problem $p) {
+            $uploadedBy = null;
+            if ($p->uploadBatch) {
+                $uploadedBy = $p->uploadBatch->attributionTag();
+            } elseif ($p->createdByCollege || ($p->source_origin ?? null) === Problem::SOURCE_TEMPLATE_UPLOAD) {
+                $uploadedBy = \App\Models\QuestionUploadBatch::formatAttribution(
+                    $p->createdByCollege,
+                    $p->createdByUser,
+                    $p->createdByUser?->role,
+                    $p->upload_batch_id
+                );
+            }
+
+            return [
+                'id' => $p->id,
+                'slug' => $p->slug,
+                'title' => $p->title,
+                'serial_number' => $p->display_order + 100,
+                'difficulty' => $p->difficulty,
+                'problem_type' => $p->problem_type ?: Problem::TYPE_CODING,
+                'is_public' => (bool) ($p->is_public ?? true),
+                'created_by_college_id' => $p->created_by_college_id,
+                'uploaded_by' => $uploadedBy,
+                'tags' => $p->tags,
+                'companies' => $p->companies,
+                'created_at' => $p->created_at,
+                'submissions_count' => $p->submissions_count,
+                'accepted_submissions_count' => $p->accepted_submissions_count,
+                'acceptance_rate' => $p->submissions_count > 0
+                    ? round(($p->accepted_submissions_count / $p->submissions_count) * 100, 1)
+                    : null,
+            ];
+        });
 
         return response()->json([
             'problems' => $problems,

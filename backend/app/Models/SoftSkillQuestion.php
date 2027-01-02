@@ -84,6 +84,29 @@ class SoftSkillQuestion extends Model
         return $this->hasMany(SoftSkillAssessmentQuestion::class);
     }
 
+    /** @return array<string, mixed>|null */
+    public function provenanceTag(): ?array
+    {
+        $batch = $this->relationLoaded('uploadBatch') ? $this->uploadBatch : null;
+        if ($batch) {
+            return $batch->attributionTag();
+        }
+
+        $college = $this->relationLoaded('createdByCollege') ? $this->createdByCollege : null;
+        $creator = $this->relationLoaded('createdBy') ? $this->createdBy : null;
+
+        if ($this->source_origin === self::SOURCE_TEMPLATE_UPLOAD || $college !== null) {
+            return QuestionUploadBatch::formatAttribution(
+                $college,
+                $creator,
+                $creator?->role,
+                $this->upload_batch_id
+            );
+        }
+
+        return null;
+    }
+
     /** Never expose correct_index/explanation before the student has answered — see SoftSkillController's answer-stripped payloads. */
     public function toUnansweredPayload(): array
     {

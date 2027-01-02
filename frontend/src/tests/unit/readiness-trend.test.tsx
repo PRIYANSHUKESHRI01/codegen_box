@@ -98,14 +98,14 @@ describe("InactivityNotice", () => {
 
     expect(screen.getByText(/cost you 4 points \(56 earned → 52\)/)).toBeTruthy();
     expect(screen.getByText(/skipped 4 of the last 21 days/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /practise now/i }).getAttribute("href")).toBe("/dashboard/practice");
+    expect(screen.getByRole("link", { name: /practice now/i }).getAttribute("href")).toBe("/dashboard/practice");
   });
 
   it("tells a student who is back today that nothing more is lost", () => {
     render(<InactivityNotice decay={decay({ practised_today: true })} score={52} baseScore={56} />);
 
     expect(screen.getByText(/nothing more is lost today/i)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /practise now/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /practice now/i })).toBeNull();
   });
 
   it("celebrates a clean record and states the price of a missed day", () => {
@@ -143,6 +143,6 @@ describe("ReadinessBreakdown missed-days row", () => {
     render(<ReadinessBreakdown components={comps} nextSteps={[]} decay={decay()} compact />);
 
     expect(screen.getByTestId("decay-row")).toBeTruthy();
-    expect(screen.queryByText(/stops growing the day you practise/)).toBeNull();
+    expect(screen.queryByText(/stops growing the day you practice/)).toBeNull();
   });
 });

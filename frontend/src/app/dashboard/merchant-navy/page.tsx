@@ -41,7 +41,7 @@ function MerchantNavyContent() {
     <DashboardShell
       role="user"
       title="Merchant Navy"
-      subtitle="Practise for your deck officer oral exam. Answer each question aloud, then see the model answer and how much of it you covered. Practise as many sets as you like."
+      subtitle="Practice for your deck officer oral exam. Answer each question aloud, then see the model answer and how much of it you covered. Practice as many sets as you like."
       // The header's arrow steps out of the exam / card that is open instead of leaving the page (it follows the page tree when nothing is open).
       back={focused ? (stack ? { href: `${PATH}?domain=${DOMAIN}`, label: "Exams" } : { href: PATH, label: "Merchant Navy" }) : undefined}
     >

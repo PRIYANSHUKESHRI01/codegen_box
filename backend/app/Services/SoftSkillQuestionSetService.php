@@ -96,7 +96,9 @@ class SoftSkillQuestionSetService
         [$page, $perPage, $showAll] = $this->paging($filters['page'] ?? 1, $filters['per_page'] ?? self::DEFAULT_PER_PAGE);
 
         $meta = $this->meta((clone $query)->count(), $page, $perPage, $showAll);
-        $rows = $query->forPage($meta['page'], $perPage)->get();
+        $rows = $query->with(['uploadBatch.college:id,name,short_code', 'uploadBatch.uploader:id,name,role'])
+            ->forPage($meta['page'], $perPage)
+            ->get();
 
         $composition = $this->compositionFor($rows->pluck('id')->all());
         $usages = $this->usagesFor($rows->pluck('id')->all(), $ownTests);
@@ -189,6 +191,11 @@ class SoftSkillQuestionSetService
             if (preg_match('/^(?:set\s*)?(\d{1,5})$/i', $term, $m) === 1) {
                 $q->orWhere('question_set_number', (int) $m[1]);
             }
+
+            $q->orWhereHas('uploadBatch', function (Builder $bq) use ($like) {
+                $bq->whereHas('college', fn (Builder $cq) => $cq->where('name', 'like', $like)->orWhere('short_code', 'like', $like))
+                    ->orWhereHas('uploader', fn (Builder $uq) => $uq->where('name', 'like', $like));
+            });
         });
     }
 
@@ -303,6 +310,7 @@ class SoftSkillQuestionSetService
             'pass_percentage' => $set->pass_percentage,
             'question_count' => array_sum($composition),
             'category_composition' => $composition === [] ? (object) [] : $composition,
+            'uploaded_by' => $set->provenanceTag(),
             'usage' => [
                 'state' => $state,
                 'count' => $usages->count(),

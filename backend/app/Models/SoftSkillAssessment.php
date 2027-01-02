@@ -67,6 +67,7 @@ class SoftSkillAssessment extends Model
         'is_question_set',
         'question_set_number',
         'set_category',
+        'upload_batch_id',
         'owning_college_id',
         'owning_company_id',
         'placement_drive_id',
@@ -84,6 +85,7 @@ class SoftSkillAssessment extends Model
             'max_attempts' => 'integer',
             'is_question_set' => 'boolean',
             'question_set_number' => 'integer',
+            'upload_batch_id' => 'integer',
         ];
     }
 
@@ -216,6 +218,25 @@ class SoftSkillAssessment extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function uploadBatch(): BelongsTo
+    {
+        return $this->belongsTo(QuestionUploadBatch::class, 'upload_batch_id');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function provenanceTag(): ?array
+    {
+        $batch = $this->relationLoaded('uploadBatch')
+            ? $this->uploadBatch
+            : ($this->upload_batch_id ? $this->uploadBatch()->with(['college:id,name,short_code', 'uploader:id,name,role'])->first() : null);
+
+        if ($batch) {
+            return $batch->attributionTag();
+        }
+
+        return null;
     }
 
     /** "Set 12" for combined numbered library sets; full title for topic-only sets or standalone tests. */

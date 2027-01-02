@@ -162,7 +162,7 @@ describe("<MockInterviewExplorer>", () => {
     fireEvent.click(screen.getByRole("button", { name: /Second Mate \(FG\) Orals/ }));
 
     // Twenty-five sets, not three function rounds: compact cards S1..S25, the one shared description shown once above them.
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Start practice/ })).toHaveLength(25);
     expect(screen.getByRole("article", { name: "Set 1" })).toBeTruthy();
     expect(screen.getByRole("article", { name: "Set 25" })).toBeTruthy();
@@ -195,7 +195,7 @@ describe("<MockInterviewExplorer>", () => {
     fireEvent.click(screen.getByRole("button", { name: /Laravel \(PHP\)/ }));
 
     // Step 3: three rounds, two of them ready
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     const ready = screen.getAllByRole("button", { name: /Start practice/ });
     expect(ready).toHaveLength(2);
     expect(screen.getByText("Questions on the way")).toBeTruthy();
@@ -228,7 +228,7 @@ describe("<MockInterviewExplorer>", () => {
     const first = screen.getByRole("article", { name: /Round 1/ });
     expect(within(first).getByText("74%")).toBeTruthy();
     expect(within(first).getByText("2 sittings")).toBeTruthy();
-    expect(within(first).getByRole("button", { name: /Practise again/ })).toBeTruthy();
+    expect(within(first).getByRole("button", { name: /Practice again/ })).toBeTruthy();
     expect(within(screen.getByRole("article", { name: /Round 2/ })).getByRole("button", { name: /Resume/ })).toBeTruthy();
   });
 
@@ -253,7 +253,7 @@ describe("<MockInterviewExplorer>", () => {
 
     expect(await screen.findByText(/Found/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Laravel \(PHP\)/ }));
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
   });
 
   it("offers the plans page when the limit is the plan's, and lets the student try again", async () => {
@@ -385,7 +385,7 @@ describe("focusing on a domain", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Backend Developer/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Laravel \(PHP\)/ }));
 
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     expect(showsCollegeSections()).toBe(false);
     expect(push).toHaveBeenLastCalledWith("/dashboard/interviews?domain=backend&stack=laravel");
     expect(backOf()).toEqual({ href: "/dashboard/interviews?domain=backend", label: "Tech stacks" });
@@ -402,7 +402,7 @@ describe("focusing on a domain", () => {
     nav.search = "domain=backend&stack=laravel";
     render(<InterviewsListPage />);
 
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     expect(showsCollegeSections()).toBe(false);
 
     // Back in the browser changes the address to the previous one; nothing here has to be told.
@@ -420,7 +420,7 @@ describe("focusing on a domain", () => {
     nav.search = "domain=backend&stack=laravel";
     render(<MockInterviewExplorer />);
 
-    expect(await screen.findByText("Step 3: Practise a mock interview")).toBeTruthy();
+    expect(await screen.findByText("Step 3: Practice a mock interview")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Start practice/ })).toHaveLength(2);
   });
 
@@ -459,7 +459,7 @@ describe("the paused build-your-own studio", () => {
     });
     render(<PracticeStudioPage />);
 
-    expect(await screen.findByText("Practise by domain and tech stack instead")).toBeTruthy();
+    expect(await screen.findByText("Practice by domain and tech stack instead")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Go to Mock AI Interview/ }).getAttribute("href")).toBe("/dashboard/interviews");
     expect(screen.queryByRole("button", { name: /Build my interview/ })).toBeNull();
   });

@@ -154,13 +154,19 @@ class User extends Authenticatable
 
     public const PERM_SA_TPO_ACTIVITY = 'sa_tpo_activity';
 
+    public const PERM_SA_COLLEGE_STUDENTS_ACTIVITY = 'sa_college_students_activity';
+
     public const PERM_SA_USERS_DIR = 'sa_users_directory';
 
     public const PERM_SA_MARKETING_VIEW = 'sa_marketing_view';
 
     public const PERM_SA_ACADEMICS_VIEW = 'sa_academics_view';
 
+    public const PERM_SA_CAMPUS_DRIVES = 'sa_campus_drives';
+
     public const PERM_SA_BILLING_VIEW = 'sa_billing_view';
+
+    public const PERM_SA_SUPPORT_TICKETS = 'sa_support_tickets';
 
     public const PERM_SA_AUDIT_INFRA = 'sa_audit_infra';
 
@@ -169,10 +175,13 @@ class User extends Authenticatable
         self::PERM_SA_ANALYTICS,
         self::PERM_SA_ACTIVITY,
         self::PERM_SA_TPO_ACTIVITY,
+        self::PERM_SA_COLLEGE_STUDENTS_ACTIVITY,
         self::PERM_SA_USERS_DIR,
         self::PERM_SA_MARKETING_VIEW,
         self::PERM_SA_ACADEMICS_VIEW,
+        self::PERM_SA_CAMPUS_DRIVES,
         self::PERM_SA_BILLING_VIEW,
+        self::PERM_SA_SUPPORT_TICKETS,
         self::PERM_SA_AUDIT_INFRA,
     ];
 

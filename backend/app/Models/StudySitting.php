@@ -13,7 +13,9 @@ class StudySitting extends Model
 
     public const KIND_DRILL = 'drill';
 
-    public const KINDS = [self::KIND_CORE_PRACTICE, self::KIND_DRILL];
+    public const KIND_COMPANY_PYQ = 'company_pyq';
+
+    public const KINDS = [self::KIND_CORE_PRACTICE, self::KIND_DRILL, self::KIND_COMPANY_PYQ];
 
     public const STATUS_ACTIVE = 'active';
 

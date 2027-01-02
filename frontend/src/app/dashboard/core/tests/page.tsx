@@ -58,8 +58,8 @@ function TestsBody({ home }: { home: CoreHomeAvailable }) {
         <div className="rounded-panel border border-border-subtle bg-surface px-6 py-14 text-center">
           <FileText className="mx-auto h-7 w-7 text-text-muted" aria-hidden />
           <p className="mt-2 text-sm font-bold text-primary">No tests yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-xs text-text-muted">Tests for {copy.yours} appear here when Mellow or your placement cell publishes them. Keep practising in the meantime.</p>
-          <Link href="/dashboard/core/practice" className="mt-4 inline-block text-2xs font-bold text-accent-primary hover:underline">Practise now</Link>
+          <p className="mx-auto mt-1 max-w-sm text-xs text-text-muted">Tests for {copy.yours} appear here when Mellow or your placement cell publishes them. Keep practicing in the meantime.</p>
+          <Link href="/dashboard/core/practice" className="mt-4 inline-block text-2xs font-bold text-accent-primary hover:underline">Practice now</Link>
         </div>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">

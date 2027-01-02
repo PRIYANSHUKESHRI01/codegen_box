@@ -32,8 +32,8 @@ const POLL_MS = 10_000;
  * The live view: who is on AptRun this minute, how many came today / this week / this month, the day hour by hour and the last month
  * day by day. The numbers refresh every ten seconds while the tab is open (and straight away when you come back to it).
  */
-export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false, collegeScoped = false }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void; tpoOnly?: boolean; collegeScoped?: boolean }) {
-  const [role, setRole] = useState<RoleFilter>(tpoOnly ? "college_staff" : "all");
+export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false, collegeScoped = false, collegeStudentsOnly = false }: { onOpenPerson: (id: number) => void; onOpenCollege: (id: number) => void; tpoOnly?: boolean; collegeScoped?: boolean; collegeStudentsOnly?: boolean }) {
+  const [role, setRole] = useState<RoleFilter>(tpoOnly ? "college_staff" : collegeStudentsOnly ? "user" : "all");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [data, setData] = useState<LiveResponse | null>(null);
@@ -127,9 +127,11 @@ export function LivePanel({ onOpenPerson, onOpenCollege, tpoOnly = false, colleg
 
   const roleOptions = tpoOnly
     ? TPO_ROLE_OPTIONS
-    : collegeScoped
-      ? ROLE_OPTIONS.filter((o) => o.id !== "staff")
-      : ROLE_OPTIONS;
+    : collegeStudentsOnly
+      ? [{ id: "user" as RoleFilter, label: "College Students Only" }]
+      : collegeScoped
+        ? ROLE_OPTIONS.filter((o) => o.id !== "staff")
+        : ROLE_OPTIONS;
 
   return (
     <div className="min-w-0 space-y-5">

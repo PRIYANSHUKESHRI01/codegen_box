@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Activity,
+  Award,
   BarChart3,
   Building2,
   Cpu,
@@ -15,6 +16,7 @@ import {
   FileCode2,
   Gift,
   GraduationCap,
+  Headphones,
   LayoutDashboard,
   Megaphone,
   ShieldCheck,
@@ -41,6 +43,7 @@ const TrafficPulseBar = lazyPanel(() => import("@/components/admin/superadmin/Tr
 const PlatformUsageTimelineGraph = lazyPanel(() => import("@/components/admin/superadmin/PlatformUsageTimelineGraph").then((m) => m.PlatformUsageTimelineGraph));
 const PlatformUsageAnalytics = lazyPanel(() => import("@/components/admin/superadmin/PlatformUsageAnalytics").then((m) => m.PlatformUsageAnalytics));
 const ActivityPanel = lazyPanel(() => import("@/components/admin/superadmin/activity/ActivityPanel").then((m) => m.ActivityPanel));
+const CollegeStudentsActivityPanel = lazyPanel(() => import("@/components/admin/superadmin/activity/CollegeStudentsActivityPanel").then((m) => m.CollegeStudentsActivityPanel));
 const VaultAiResultsList = lazyPanel(() => import("@/components/admin/vault/VaultAiResultsList").then((m) => m.VaultAiResultsList));
 const StudentsPanel = lazyPanel(() => import("@/components/admin/superadmin/StudentsPanel").then((m) => m.StudentsPanel));
 const MarketingPerformancePanel = lazyPanel(() => import("@/components/admin/superadmin/MarketingPerformancePanel").then((m) => m.MarketingPerformancePanel));
@@ -48,6 +51,8 @@ const PaymentsPanel = lazyPanel(() => import("@/components/admin/superadmin/Paym
 const SubscriptionsPanel = lazyPanel(() => import("@/components/admin/superadmin/SubscriptionsPanel").then((m) => m.SubscriptionsPanel));
 const PlansPricingPanel = lazyPanel(() => import("@/components/admin/superadmin/PlansPricingPanel").then((m) => m.PlansPricingPanel));
 const CollegeAssessmentsPanel = lazyPanel(() => import("@/components/admin/superadmin/CollegeAssessmentsPanel").then((m) => m.CollegeAssessmentsPanel));
+const CampusDriveStudioPanel = lazyPanel(() => import("@/components/admin/superadmin/CampusDriveStudioPanel").then((m) => m.CampusDriveStudioPanel));
+const SupportTicketsPanel = lazyPanel(() => import("@/components/admin/superadmin/SupportTicketsPanel").then((m) => m.SupportTicketsPanel));
 const WeeklyRewardsPanel = lazyPanel(() => import("@/components/admin/superadmin/WeeklyRewardsPanel").then((m) => m.WeeklyRewardsPanel));
 const InfrastructurePanel = lazyPanel(() => import("@/components/admin/superadmin/InfrastructurePanel").then((m) => m.InfrastructurePanel));
 const AuditLogPanel = lazyPanel(() => import("@/components/admin/superadmin/AuditLogPanel").then((m) => m.AuditLogPanel));
@@ -60,11 +65,14 @@ export type StaffWorkspaceTab =
   | "platform_usage"
   | "activity"
   | "tpo_activity"
+  | "college_students_activity"
   | "vault_ai"
   | "students_dir"
   | "marketing_view"
   | "billing_view"
   | "academics_view"
+  | "campus_drives"
+  | "support_tickets"
   | "audit_infra";
 
 interface TabDef {
@@ -86,11 +94,14 @@ const ALL_STAFF_TABS: TabDef[] = [
   { id: "platform_usage", label: "Data & Usage Graphs", icon: BarChart3, group: "insights", requiredAny: ["sa_analytics"] },
   { id: "activity", label: "Live Activity", icon: Activity, group: "insights", requiredAny: ["sa_activity"] },
   { id: "tpo_activity", label: "TPO Live Activity", icon: Building2, group: "insights", requiredAny: ["sa_tpo_activity", "colleges"] },
+  { id: "college_students_activity", label: "College Students Live", icon: GraduationCap, group: "insights", requiredAny: ["sa_college_students_activity", "colleges"] },
   { id: "vault_ai", label: "Vault AI Results", icon: ShieldCheck, group: "insights", requiredAny: ["sa_analytics", "sa_users_directory", "platform_users"] },
   { id: "students_dir", label: "Student Readiness Dir", icon: GraduationCap, group: "insights", requiredAny: ["sa_users_directory"] },
   { id: "marketing_view", label: "Marketing Analytics", icon: Megaphone, group: "insights", requiredAny: ["sa_marketing_view"] },
   { id: "billing_view", label: "Billing & Plans", icon: CreditCard, group: "insights", requiredAny: ["sa_billing_view"] },
   { id: "academics_view", label: "Assessments & Rewards", icon: Gift, group: "insights", requiredAny: ["sa_academics_view"] },
+  { id: "campus_drives", label: "Campus Drives", icon: Award, group: "insights", requiredAny: ["sa_campus_drives"] },
+  { id: "support_tickets", label: "Support Queries", icon: Headphones, group: "insights", requiredAny: ["sa_support_tickets"] },
   { id: "audit_infra", label: "Audit & Infra Health", icon: Cpu, group: "insights", requiredAny: ["sa_audit_infra"] },
 ];
 
@@ -98,6 +109,8 @@ const TAB_IDS = new Set<string>(ALL_STAFF_TABS.map((t) => t.id));
 const PRESET_LABEL: Record<string, string> = {
   data_analyst: "Data Visualizer & Analytics",
   tpo_activity_tracker: "College TPO Live Tracker (Read-Only)",
+  college_students_tracker: "College Students Live Tracker (Read-Only)",
+  college_complete_tracker: "College TPO + Students Live Tracker (Read-Only)",
   content_curator: "Content & Curriculum Curator",
   campus_ops: "Campus Operations Manager",
   senior_staff: "Senior Staff (Ops + Superadmin Read-Only)",
@@ -137,8 +150,12 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
   const hasAnyOpsPerm = isSuperadmin || INTERNAL_PERMISSIONS.some((p) => userHasPermission(user, p));
   const defaultTab: StaffWorkspaceTab = isSuperadmin
     ? "problems"
+    : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "college_students_activity") && !allowedTabs.some((t) => t.id === "tpo_activity")
+    ? "college_students_activity"
     : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "tpo_activity")
     ? "tpo_activity"
+    : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "support_tickets")
+    ? "support_tickets"
     : !hasAnyOpsPerm && !hasSaOverview && allowedTabs.some((t) => t.id === "platform_usage")
     ? "platform_usage"
     : "overview";
@@ -365,10 +382,20 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
           key={collegeParam ?? "all"}
           initialCollegeId={collegeParam}
           readOnly
-          tpoOnly={!isSuperadmin && !userHasPermission(user, "sa_activity") && !userHasPermission(user, "colleges") && userHasPermission(user, "sa_tpo_activity")}
-          collegeScoped={!isSuperadmin && !userHasPermission(user, "sa_activity") && userHasPermission(user, "colleges")}
+          tpoOnly={!isSuperadmin && !userHasPermission(user, "sa_activity") && !userHasPermission(user, "colleges") && !userHasPermission(user, "sa_college_students_activity") && userHasPermission(user, "sa_tpo_activity")}
+          collegeScoped={!isSuperadmin && !userHasPermission(user, "sa_activity") && (userHasPermission(user, "colleges") || userHasPermission(user, "sa_college_students_activity"))}
           onCollegeChange={(id) =>
             router.replace(id ? `/admin?view=mellow&tab=tpo_activity&college=${id}` : `/admin?view=mellow&tab=tpo_activity`, { scroll: false })
+          }
+        />
+      )}
+
+      {activeTab === "college_students_activity" && allowedTabs.some((t) => t.id === "college_students_activity") && (
+        <CollegeStudentsActivityPanel
+          key={collegeParam ?? "all"}
+          initialCollegeId={collegeParam}
+          onCollegeChange={(id) =>
+            router.replace(id ? `/admin?view=mellow&tab=college_students_activity&college=${id}` : `/admin?view=mellow&tab=college_students_activity`, { scroll: false })
           }
         />
       )}
@@ -406,6 +433,14 @@ export function AptRunStaffWorkspace({ user, isSuperadmin, triggerToast }: AptRu
           <CollegeAssessmentsPanel triggerToast={triggerToast} />
           <WeeklyRewardsPanel triggerToast={triggerToast} />
         </div>
+      )}
+
+      {activeTab === "campus_drives" && allowedTabs.some((t) => t.id === "campus_drives") && (
+        <CampusDriveStudioPanel triggerToast={triggerToast} />
+      )}
+
+      {activeTab === "support_tickets" && allowedTabs.some((t) => t.id === "support_tickets") && (
+        <SupportTicketsPanel triggerToast={triggerToast} />
       )}
 
       {activeTab === "audit_infra" && allowedTabs.some((t) => t.id === "audit_infra") && (

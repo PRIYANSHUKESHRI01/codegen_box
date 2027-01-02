@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Library, ListChecks, Loader2, Plus, Search, Sparkles, Wand2 } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, Library, ListChecks, Loader2, Plus, Search, Sparkles, Wand2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { QuestionSetPicker } from "@/components/dashboard/softSkills/QuestionSetPicker";
@@ -572,6 +572,15 @@ export function ContestSoftSkillBuilder({
                         {q.category}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-primary">{q.question_text}</span>
+                      {q.uploaded_by && (
+                        <span
+                          title={q.uploaded_by.label}
+                          className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300"
+                        >
+                          <Building2 className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{q.uploaded_by.label}</span>
+                        </span>
+                      )}
                     </button>
                   );
                 })

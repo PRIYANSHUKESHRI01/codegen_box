@@ -655,6 +655,18 @@ function SetCard({ set, index }: { set: SoftSkillAssessmentSummary; index: numbe
 
           <CategoryChips assessment={set} />
 
+          {set.uploaded_by && (
+            <div>
+              <span
+                title={set.uploaded_by.label}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300"
+              >
+                <Building2 className="h-3 w-3 shrink-0" aria-hidden />
+                <span className="truncate">{set.uploaded_by.label}</span>
+              </span>
+            </div>
+          )}
+
           <div className="mt-auto">
             <CardFooter assessment={set} />
           </div>

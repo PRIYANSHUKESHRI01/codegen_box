@@ -36,7 +36,7 @@ export function TodayPanel({ overview }: { overview: VocabularyOverview }) {
     cta = { label: "Continue", href: sessionHref({ kind: resume.kind, attemptId: resume.attempt_id }) };
   } else if (sprint.state === "empty") {
     heading = "The word library is on its way";
-    detail = "There are no words to practise just yet. Check back soon.";
+    detail = "There are no words to practice just yet. Check back soon.";
   } else if (sprint.state === "practice") {
     heading = "You’re all caught up";
     detail = "Nothing is due and there are no new words waiting. Free practice keeps what you know fresh.";

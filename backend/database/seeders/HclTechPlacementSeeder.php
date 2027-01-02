@@ -9,11 +9,13 @@ use App\Models\CompanyRecommendedProblem;
 use App\Models\DriveCollegeMapping;
 use App\Models\PlacementDrive;
 use App\Models\User;
+use Database\Seeders\Concerns\SeedsCompanyPrepQuestions;
 use Illuminate\Database\Seeder;
-use RuntimeException;
 
 class HclTechPlacementSeeder extends Seeder
 {
+    use SeedsCompanyPrepQuestions;
+
     public function run(): void
     {
         $apex = College::where('short_code', 'APEX')->first();
@@ -85,36 +87,14 @@ class HclTechPlacementSeeder extends Seeder
             );
         }
 
+        $this->call(CompanyCodingPyqProblemsSeeder::class);
         $this->seedPrepQuestions($hcl);
         $this->seedRecommendedProblems($hcl);
     }
 
     private function seedPrepQuestions(Company $company): void
     {
-        $path = database_path('data/hcltech_prep_questions.json');
-        if (! file_exists($path)) {
-            $path = __DIR__.'/../data/hcltech_prep_questions.json';
-        }
-
-        if (! file_exists($path)) {
-            throw new RuntimeException("HclTechPlacementSeeder: missing data file at {$path}");
-        }
-
-        $questions = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
-
-        CompanyPrepQuestion::where('company_id', $company->id)->delete();
-
-        foreach ($questions as $q) {
-            CompanyPrepQuestion::create([
-                'company_id' => $company->id,
-                'asked_year' => $q['asked_year'],
-                'question' => $q['question'],
-                'category' => $q['category'],
-                'round_name' => $q['round_name'],
-                'answer_notes' => $q['answer_notes'] ?? null,
-                'display_order' => $q['display_order'] ?? 0,
-            ]);
-        }
+        $this->seedPrepQuestionsFromJson($company, 'hcltech_prep_questions.json');
     }
 
     private function seedRecommendedProblems(Company $company): void

@@ -17,6 +17,7 @@ import {
   Brain,
   CircuitBoard,
   FlaskConical,
+  GraduationCap,
   Rocket,
   Newspaper,
   BookOpen,
@@ -84,6 +85,8 @@ const QUICK_LINKS: QuickLinkDef[] = [
   { label: "My Customers", href: "/admin/customers", icon: UserSearch, anyPerms: ["customers"] },
   { label: "Data & Usage Graphs", href: "/admin?view=mellow&tab=platform_usage", icon: BarChart3, anyPerms: ["sa_analytics"] },
   { label: "College & TPO Live Activity", href: "/admin?view=mellow&tab=tpo_activity", icon: Building2, anyPerms: ["sa_tpo_activity", "colleges"] },
+  { label: "College Students Live Activity", href: "/admin?view=mellow&tab=college_students_activity", icon: GraduationCap, anyPerms: ["sa_college_students_activity", "colleges"] },
+  { label: "Campus Drive Studio", href: "/admin?view=mellow&tab=campus_drives", icon: Award, anyPerms: ["sa_campus_drives"] },
 ];
 
 /**

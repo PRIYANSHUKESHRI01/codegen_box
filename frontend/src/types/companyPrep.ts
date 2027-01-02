@@ -29,6 +29,48 @@ export interface CompanyPrepSummary {
   live_drive_id: number | null;
 }
 
+export interface CompanyPrepQuestionProblemMeta {
+  slug: string;
+  title: string;
+  difficulty: string;
+  available: boolean;
+  solved: boolean;
+  sample_count: number;
+  total_cases: number;
+}
+
+export interface CompanyPrepUserAttempt {
+  mode: "inline" | "proctored";
+  selected_option: string | null;
+  response_text: string | null;
+  is_correct: boolean | null;
+  practiced_at: string | null;
+}
+
+export interface CompanyPrepPracticeSuite {
+  interactive_enabled: boolean;
+  dual_camera_required: boolean;
+  soft_skill_set: {
+    slug: string;
+    title: string;
+    duration_minutes: number;
+    pass_percentage: number;
+    question_count: number;
+    completed_count: number;
+    best_score: number | null;
+    dual_camera_required: boolean;
+  } | null;
+  speaking_prompts: {
+    id: number;
+    title: string;
+    category: string;
+    difficulty: string;
+    word_count: number;
+    best_score: number | null;
+    attempt_count: number;
+  }[];
+}
+
 export interface CompanyPrepDetail {
   company: {
     id: number;
@@ -43,10 +85,15 @@ export interface CompanyPrepDetail {
   prep_questions: {
     id: number;
     asked_year: number;
+    set_number?: number;
+    set_label?: string | null;
     category: string;
     round_name: string | null;
+    problem_slug?: string | null;
     question: string;
     answer_notes: string | null;
+    problem?: CompanyPrepQuestionProblemMeta | null;
+    user_attempt?: CompanyPrepUserAttempt | null;
   }[];
   recommended_problems: {
     problem_slug: string;
@@ -66,4 +113,5 @@ export interface CompanyPrepDetail {
     ctc_range: string | null;
     drive_date: string;
   } | null;
+  practice_suite?: CompanyPrepPracticeSuite;
 }

@@ -120,6 +120,20 @@ trait ManagesContestSoftSkills
             }
             $batchQuestionIds = collect($batch->question_ids ?? [])->map(fn ($id) => (int) $id)->filter()->values()->all();
             $questionIds = array_values(array_unique([...$batchQuestionIds, ...array_map('intval', is_array($questionIds) ? $questionIds : [])]));
+
+            $backingSet = SoftSkillAssessment::where('upload_batch_id', $batch->id)
+                ->where('is_question_set', true)
+                ->first();
+            if ($backingSet !== null && $batchQuestionIds !== []) {
+                SoftSkillAssessmentSet::create([
+                    'soft_skill_assessment_id' => $assessment->id,
+                    'question_set_id' => $backingSet->id,
+                    'set_title' => $backingSet->title,
+                    'set_number' => $backingSet->question_set_number,
+                    'questions_added' => count($batchQuestionIds),
+                    'added_by' => $request->user()?->id,
+                ]);
+            }
         }
 
         if ($setId !== null) {
@@ -342,7 +356,22 @@ trait ManagesContestSoftSkills
         }
 
         $perPage = max(10, min((int) $request->query('per_page', 30), 100));
-        $questions = $filteredQuery->orderByDesc('id')->paginate($perPage);
+        $questions = $filteredQuery
+            ->with([
+                'uploadBatch.college:id,name,short_code',
+                'uploadBatch.uploader:id,name,role',
+                'createdBy:id,name,role',
+                'createdByCollege:id,name,short_code',
+            ])
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
+        $questions->through(function (SoftSkillQuestion $q) {
+            $data = $q->toArray();
+            $data['uploaded_by'] = $q->provenanceTag();
+
+            return $data;
+        });
 
         return response()->json([
             'questions' => $questions,
@@ -412,9 +441,23 @@ trait ManagesContestSoftSkills
 
         return response()->json([
             'questions' => $assessment->assessmentQuestions()
-                ->with('question:id,category,difficulty,question_text,options,correct_index')
+                ->with([
+                    'question:id,category,difficulty,question_text,options,correct_index,source_origin,upload_batch_id,created_by,created_by_college_id',
+                    'question.uploadBatch.college:id,name,short_code',
+                    'question.uploadBatch.uploader:id,name,role',
+                    'question.createdBy:id,name,role',
+                    'question.createdByCollege:id,name,short_code',
+                ])
                 ->orderBy('display_order')
-                ->get(),
+                ->get()
+                ->map(function (SoftSkillAssessmentQuestion $aq) {
+                    $row = $aq->toArray();
+                    if ($aq->question && isset($row['question'])) {
+                        $row['question']['uploaded_by'] = $aq->question->provenanceTag();
+                    }
+
+                    return $row;
+                }),
         ]);
     }
 

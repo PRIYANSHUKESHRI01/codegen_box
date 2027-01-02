@@ -9,9 +9,10 @@ import { ProctoringLockedScreen } from "@/components/proctoring/ProctoringLocked
 import { ProctoringOverlay } from "@/components/proctoring/ProctoringOverlay";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
+import type { ProctoringSessionState } from "@/lib/proctoring/types";
 import { useInterviewProctoring } from "@/lib/proctoring/useInterviewProctoring";
 
-export type StudyKind = "drill" | "core_practice";
+export type StudyKind = "drill" | "core_practice" | "company_pyq";
 
 interface SittingResponse {
   proctored: boolean;
@@ -22,6 +23,8 @@ interface SittingResponse {
 export interface StudySittingContext {
   /** Send this with every answer. Null when study proctoring is switched off (the server then needs none). */
   sittingId: number | null;
+  /** Live proctoring session state (violation_count, max_violations) when active. */
+  session?: ProctoringSessionState | null;
   /** The student is finished: camera off, fullscreen exited, sitting closed. The page stays on screen (e.g. for a results view). */
   end: () => void;
   /** Start a fresh sitting (the consent screen comes back). The page inside is re-created. */
@@ -43,6 +46,7 @@ export function StudyProctorGate({
   subject,
   backHref,
   fullBleed = false,
+  hideOverlayStatusPill = false,
   onActiveChange,
   children,
 }: {
@@ -51,6 +55,8 @@ export function StudyProctorGate({
   backHref: string;
   /** When true, the live overlay fills the entire viewport without outer padding so studio pages can render full-bleed edge-to-edge. */
   fullBleed?: boolean;
+  /** When true, hides the fixed top-right status pill on ProctoringOverlay so the page can render ProctoringStatusPill inline in its own header. */
+  hideOverlayStatusPill?: boolean;
   onActiveChange?: (active: boolean) => void;
   children: (ctx: StudySittingContext) => React.ReactNode;
 }) {
@@ -110,16 +116,17 @@ export function StudyProctorGate({
   }
 
   if (!state.proctored) {
-    return <>{children({ sittingId: null, end: () => undefined, restart: () => void open(), sittingRefused: () => false })}</>;
+    return <>{children({ sittingId: null, session: null, end: () => undefined, restart: () => void open(), sittingRefused: () => false })}</>;
   }
 
-  return <ProctoredSitting key={state.round} sittingId={state.sittingId as number} backHref={backHref} fullBleed={fullBleed} onActiveChange={onActiveChange} restart={() => void open()}>{children}</ProctoredSitting>;
+  return <ProctoredSitting key={state.round} sittingId={state.sittingId as number} backHref={backHref} fullBleed={fullBleed} hideOverlayStatusPill={hideOverlayStatusPill} onActiveChange={onActiveChange} restart={() => void open()}>{children}</ProctoredSitting>;
 }
 
 function ProctoredSitting({
   sittingId,
   backHref,
   fullBleed = false,
+  hideOverlayStatusPill = false,
   onActiveChange,
   restart,
   children,
@@ -127,6 +134,7 @@ function ProctoredSitting({
   sittingId: number;
   backHref: string;
   fullBleed?: boolean;
+  hideOverlayStatusPill?: boolean;
   onActiveChange?: (active: boolean) => void;
   restart: () => void;
   children: (ctx: StudySittingContext) => React.ReactNode;
@@ -211,6 +219,7 @@ function ProctoredSitting({
           studentName={user?.name ?? "Student"}
           rollNumber={user?.roll_number ?? null}
           onResumeFullscreen={proctoring.resumeFullscreen}
+          hideStatusPill={hideOverlayStatusPill}
         />
       )}
       {/* While live the page fills the screen and scrolls on its own: the dashboard shell is locked to the viewport when its chrome is hidden,
@@ -225,7 +234,7 @@ function ProctoredSitting({
             : undefined
         }
       >
-        {children({ sittingId, end, restart, sittingRefused })}
+        {children({ sittingId, session: proctoring.session, end, restart, sittingRefused })}
       </div>
     </>
   );

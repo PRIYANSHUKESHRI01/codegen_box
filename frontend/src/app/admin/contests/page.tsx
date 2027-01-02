@@ -3,6 +3,7 @@ import { SessionLoader } from "@/components/ui/SessionLoader";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Swords, Plus, Trophy, Loader2, Trash2, CheckCircle2, AlertTriangle, ShieldCheck, Search, Database, Building2, Users, Timer, Rocket, Pencil, Copy, Ban, FileSpreadsheet, Brain, Code2, Upload } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { AccessDeniedNotice } from "@/components/admin/AccessDeniedNotice";
@@ -1314,7 +1315,11 @@ function CreateContestModal({
           onChooseSource={handleChooseEntrySource}
         />
       ) : (
-      <form
+      <motion.form
+        key="admin-contest-step-2"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         id="create-contest-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1332,7 +1337,7 @@ function CreateContestModal({
 
         <div>
           <label className="block font-semibold text-text-secondary mb-1">Contest Format *</label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {(
               [
                 { id: "coding", title: "Coding (DSA)", desc: "Algorithms & DSA", icon: Code2 },
@@ -1352,20 +1357,20 @@ function CreateContestModal({
                   title={lockedByUpload ? "Coding (DSA) requires AptRun Question Bank — click Change Source to use AptRun Bank" : undefined}
                   onClick={() => !lockedByUpload && handleFormatChange(opt.id)}
                   className={cn(
-                    "flex items-start gap-2 rounded-control border p-2.5 text-left transition-all",
+                    "group flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all duration-200",
                     lockedByUpload
                       ? "cursor-not-allowed border-border-subtle bg-elevated/30 opacity-50"
                       : active
-                        ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/30"
-                        : "border-border-subtle bg-elevated/40 hover:bg-elevated/70"
+                        ? "border-indigo-500 bg-indigo-500/10 shadow-[0_8px_20px_-10px_rgba(79,70,229,0.4)] ring-1 ring-indigo-500/35 active:scale-[0.97]"
+                        : "border-border-subtle bg-elevated/40 hover:-translate-y-0.5 hover:border-indigo-500/35 hover:bg-surface hover:shadow-subtle active:scale-[0.97]"
                   )}
                 >
                   <span
                     className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-control border",
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all duration-200",
                       active
-                        ? "border-accent-primary bg-accent-primary text-white"
-                        : "border-border-subtle bg-surface text-text-secondary"
+                        ? "border-transparent bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
+                        : "border-border-subtle bg-surface text-text-secondary group-hover:text-indigo-500"
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -1398,10 +1403,10 @@ function CreateContestModal({
                   type="button"
                   onClick={() => handleTrackPreset(preset.id)}
                   className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-colors",
+                    "rounded-full border px-2.5 py-0.5 text-3xs font-bold transition-all duration-200 active:scale-[0.95]",
                     active
-                      ? "border-accent-primary bg-accent-primary text-white"
-                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:text-primary"
+                      ? "border-indigo-500 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm"
+                      : "border-border-subtle bg-elevated/60 text-text-secondary hover:border-indigo-500/35 hover:text-primary"
                   )}
                 >
                   {preset.label}
@@ -1761,7 +1766,7 @@ function CreateContestModal({
         )}
 
         {error && <p className="text-2xs text-status-danger">{error}</p>}
-      </form>
+      </motion.form>
       )}
     </Modal>
   );

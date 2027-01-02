@@ -125,4 +125,73 @@ describe("TpoLaunchpadMonitorPanel (Read-Only TPO Tracker)", () => {
       expect(mockGet).toHaveBeenCalledWith("/tpo/launchpad-programs/lp-2026-tech?status=enrolled");
     });
   });
+
+  it("hides Launchpad section on TPO overview when college has no activated program", async () => {
+    mockGet.mockResolvedValueOnce({ programs: [] });
+    const { container } = render(<TpoLaunchpadMonitorPanel mode="overview" />);
+
+    await waitFor(() => {
+      expect(mockGet).toHaveBeenCalledWith("/tpo/launchpad-programs?active_only=1");
+    });
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("shows active Launchpad section on TPO overview only for activated published open programs", async () => {
+    mockGet.mockResolvedValueOnce({
+      programs: [
+        {
+          id: 5,
+          slug: "lp-2026-tech",
+          title: "Mellow Vault Multi-Disciplinary Internship & Launchpad Program 2026",
+          subtitle: "Tech Track",
+          description: null,
+          track: "tech",
+          status: "published",
+          is_open: true,
+          duration_days: 21,
+          min_readiness_percent: 60,
+          passing_score_percent: 60,
+          starts_at: "2026-12-21T10:00:00Z",
+          ends_at: "2027-01-11T10:00:00Z",
+          published_at: "2026-12-21T10:00:00Z",
+          read_only: true,
+          enrolled_count: 10,
+          attempted_count: 6,
+          not_started_count: 4,
+          in_progress_count: 5,
+          completed_count: 1,
+        },
+        {
+          id: 6,
+          slug: "lp-2026-old-closed",
+          title: "Old Closed Program",
+          subtitle: null,
+          description: null,
+          track: "non_tech",
+          status: "closed",
+          is_open: false,
+          duration_days: 5,
+          min_readiness_percent: 60,
+          passing_score_percent: 60,
+          starts_at: null,
+          ends_at: null,
+          published_at: null,
+          read_only: true,
+          enrolled_count: 5,
+          attempted_count: 0,
+          not_started_count: 5,
+          in_progress_count: 0,
+          completed_count: 0,
+        },
+      ],
+    });
+
+    render(<TpoLaunchpadMonitorPanel mode="overview" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Active Launchpad Programs for Your College \(1\)/i)).toBeTruthy();
+    });
+    expect(screen.getByText(/Mellow Vault Multi-Disciplinary/i)).toBeTruthy();
+    expect(screen.queryByText(/Old Closed Program/i)).toBeNull();
+  });
 });

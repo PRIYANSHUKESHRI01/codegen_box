@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDot, Clock, Library, ListChecks, Search, SearchX, X } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, CircleDot, Clock, Library, ListChecks, Search, SearchX, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DEFAULT_PER_PAGE, describeUsage, shortDate, type PerPage } from "@/lib/softSkillSets";
@@ -316,6 +316,17 @@ function SetRow({
             </span>
           ))}
         </div>
+        {set.uploaded_by && (
+          <div className="mt-1.5">
+            <span
+              title={set.uploaded_by.label}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-3xs font-bold text-teal-700 dark:text-teal-300"
+            >
+              <Building2 className="h-3 w-3 shrink-0" aria-hidden />
+              <span className="truncate">{set.uploaded_by.label}</span>
+            </span>
+          </div>
+        )}
       </div>
       <div className="max-w-[46%] shrink-0 text-right">
         {disabled ? (

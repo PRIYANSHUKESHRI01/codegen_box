@@ -32,6 +32,16 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import type { SupportTicket, SupportTicketCounts } from "@/types/supportTicket";
+import {
+  dispatchSupportTicketsUpdated,
+  formatFullSupportDate,
+  formatRelativeSupportTime,
+  formatSupportCategory,
+  getSupportStatusMeta,
+  SUPPORT_STEPS,
+  SUPPORT_TICKETS_UPDATED_EVENT,
+} from "@/lib/supportTickets";
 
 /**
  * AptBot brand lockup styled identically to the AptRun master logo:
@@ -456,6 +466,21 @@ export function AptBotWidget() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [botView, setBotView] = useState<"ask" | "queries">("ask");
+  const [myTickets, setMyTickets] = useState<SupportTicket[]>([]);
+  const [ticketCounts, setTicketCounts] = useState<SupportTicketCounts>({
+    all: 0,
+    open: 0,
+    in_review: 0,
+    replied: 0,
+    resolved: 0,
+    closed: 0,
+    unread: 0,
+  });
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [selectedQueryId, setSelectedQueryId] = useState<number | null>(null);
+  const [followUpReply, setFollowUpReply] = useState("");
+  const [sendingFollowUp, setSendingFollowUp] = useState(false);
   const [categories, setCategories] = useState<AptBotCategory[]>(DEFAULT_CATEGORIES);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -507,6 +532,84 @@ export function AptBotWidget() {
   }, [isOpen, messages.length, user]);
 
   // Keep all hooks above early returns so hook order never changes across navigation.
+  const fetchMyTickets = React.useCallback(async (silent = true) => {
+    if (!user) return;
+    if (!silent) setLoadingTickets(true);
+    try {
+      const res = await api.get<{ tickets: SupportTicket[]; counts: SupportTicketCounts }>(
+        "/aptbot/my-tickets"
+      );
+      setMyTickets(res.tickets ?? []);
+      if (res.counts) setTicketCounts(res.counts);
+    } catch {
+      // Quietly ignore transient polling failures
+    } finally {
+      if (!silent) setLoadingTickets(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setMyTickets([]);
+      setTicketCounts({ all: 0, open: 0, in_review: 0, replied: 0, resolved: 0, closed: 0, unread: 0 });
+      return;
+    }
+    fetchMyTickets(false);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        fetchMyTickets(true);
+      }
+    }, 12_000);
+    const onRefresh = () => fetchMyTickets(true);
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener(SUPPORT_TICKETS_UPDATED_EVENT, onRefresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener(SUPPORT_TICKETS_UPDATED_EVENT, onRefresh);
+    };
+  }, [user, fetchMyTickets]);
+
+  const selectedQuery = React.useMemo(
+    () => myTickets.find((t) => t.id === selectedQueryId) ?? null,
+    [myTickets, selectedQueryId]
+  );
+
+  useEffect(() => {
+    if (botView !== "queries" || !selectedQuery || !selectedQuery.user_unread) return;
+    api
+      .post<{ ticket: SupportTicket }>(`/aptbot/my-tickets/${selectedQuery.id}/read`, {})
+      .then((res) => {
+        setMyTickets((prev) => prev.map((t) => (t.id === res.ticket.id ? res.ticket : t)));
+        setTicketCounts((prev) => ({
+          ...prev,
+          unread: Math.max(0, (prev.unread ?? 1) - 1),
+        }));
+        dispatchSupportTicketsUpdated();
+      })
+      .catch(() => undefined);
+  }, [botView, selectedQuery]);
+
+  const handleSendFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedQuery || !followUpReply.trim()) return;
+    setSendingFollowUp(true);
+    try {
+      const res = await api.post<{ success: boolean; ticket: SupportTicket }>(
+        `/aptbot/my-tickets/${selectedQuery.id}/reply`,
+        { message: followUpReply.trim() }
+      );
+      setMyTickets((prev) => prev.map((t) => (t.id === res.ticket.id ? res.ticket : t)));
+      setFollowUpReply("");
+      dispatchSupportTicketsUpdated();
+      toast.success("Follow-up sent to AptRun Support.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not send reply.");
+    } finally {
+      setSendingFollowUp(false);
+    }
+  };
+
   const allFaqsMap = React.useMemo(() => {
     const map = new Map<string, AptBotFaqItem>();
     categories.forEach((cat) => {
@@ -705,13 +808,29 @@ export function AptBotWidget() {
         },
       };
 
-      await api.post<{
+      const res = await api.post<{
         success: boolean;
         ticket_number: string;
+        ticket?: SupportTicket;
         message: string;
       }>("/aptbot/support-ticket", payload);
 
-      setMessages((prev) => [...prev, userMsg, confirmationMsg]);
+      const ticketConfirmMsg: ChatMessage = {
+        ...confirmationMsg,
+        text: `✨ **Query #${res.ticket_number} submitted!**\n\nThank you for reaching out. Your query is now logged with **Sent** status and our support team has been notified.\n\nTrack live status updates and official replies from \`support@aptrun.com\` anytime in the **My Queries** tab above or under **Settings → Help & Queries**.`,
+      };
+
+      if (res.ticket) {
+        setMyTickets((prev) => [res.ticket!, ...prev]);
+        setTicketCounts((prev) => ({
+          ...prev,
+          all: prev.all + 1,
+          open: prev.open + 1,
+        }));
+      }
+      dispatchSupportTicketsUpdated();
+
+      setMessages((prev) => [...prev, userMsg, ticketConfirmMsg]);
       setFormMessage("");
       setIsEscalating(false);
 
@@ -807,10 +926,13 @@ export function AptBotWidget() {
                 animated
                 className="relative z-10 h-7 w-7 drop-shadow-[0_2px_6px_rgba(15,23,42,0.35)] transition-transform duration-200 group-hover:scale-105"
               />
-              {/* Refined bottom-right online beacon */}
+              {/* Refined bottom-right online beacon / unread reply alert */}
               <span
                 aria-hidden="true"
-                className="absolute bottom-0.5 right-0.5 z-20 flex h-3 w-3 items-center justify-center rounded-full border-2 border-[#1E3A8A] bg-emerald-400 shadow-xs"
+                className={cn(
+                  "absolute bottom-0.5 right-0.5 z-20 flex h-3 w-3 items-center justify-center rounded-full border-2 border-[#1E3A8A] shadow-xs",
+                  (ticketCounts.unread ?? 0) > 0 ? "bg-amber-400" : "bg-emerald-400"
+                )}
               >
                 <span className="h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50 motion-reduce:hidden" />
               </span>
@@ -853,14 +975,64 @@ export function AptBotWidget() {
               </div>
 
               <div className="flex items-center gap-1">
-                <button
-                  onClick={handleResetChat}
-                  title="Reset Conversation"
-                  aria-label="Reset Conversation"
-                  className="p-1.5 rounded-lg text-indigo-100 hover:text-white hover:bg-white/15 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
+                {user && (
+                  <div className="flex items-center bg-white/10 rounded-lg p-0.5 mr-1 border border-white/15">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBotView("ask");
+                        setSelectedQueryId(null);
+                      }}
+                      className={cn(
+                        "px-2 py-1 rounded-md text-[10px] font-bold transition-all",
+                        botView === "ask"
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-indigo-100 hover:text-white"
+                      )}
+                    >
+                      Ask
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBotView("queries");
+                        fetchMyTickets(false);
+                      }}
+                      className={cn(
+                        "px-2 py-1 rounded-md text-[10px] font-bold transition-all flex items-center gap-1",
+                        botView === "queries"
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-indigo-100 hover:text-white"
+                      )}
+                    >
+                      <span>My Queries</span>
+                      {ticketCounts.all > 0 && (
+                        <span
+                          className={cn(
+                            "px-1 rounded-full text-[9px] tabular-nums",
+                            (ticketCounts.unread ?? 0) > 0
+                              ? "bg-amber-400 text-slate-950 font-extrabold"
+                              : botView === "queries"
+                                ? "bg-indigo-100 text-indigo-700"
+                                : "bg-white/20 text-white"
+                          )}
+                        >
+                          {ticketCounts.all}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                )}
+                {botView === "ask" && (
+                  <button
+                    onClick={handleResetChat}
+                    title="Reset Conversation"
+                    aria-label="Reset Conversation"
+                    className="p-1.5 rounded-lg text-indigo-100 hover:text-white hover:bg-white/15 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   onClick={() => setIsOpen(false)}
                   title="Close AptBot"
@@ -873,10 +1045,216 @@ export function AptBotWidget() {
             </div>
 
             {/* ── Messages & Interactive Body ── */}
-            <div
-              ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 scroll-smooth bg-[#F8FAFC] dark:bg-[#0B0E14]"
-            >
+            {botView === "queries" && user ? (
+              <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3 bg-[#F8FAFC] dark:bg-[#0B0E14]">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      {selectedQuery ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedQueryId(null)}
+                          className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline"
+                        >
+                          ← Back to My Queries ({myTickets.length})
+                        </button>
+                      ) : (
+                        `My Support Queries (${myTickets.length})`
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Live synced with support@aptrun.com
+                    </p>
+                  </div>
+                  <Link
+                    href={
+                      selectedQuery
+                        ? `/settings?tab=support&ticket=${selectedQuery.id}`
+                        : "/settings?tab=support"
+                    }
+                    onClick={() => setTimeout(() => setIsOpen(false), 40)}
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:border-indigo-400 flex items-center gap-1"
+                  >
+                    <span>Full View</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </Link>
+                </div>
+
+                {loadingTickets ? (
+                  <div className="py-10 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                    Loading your queries...
+                  </div>
+                ) : selectedQuery ? (
+                  <div className="space-y-2.5">
+                    {/* Ticket Header & Stepper */}
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                          #{selectedQuery.ticket_number}
+                        </span>
+                        <span
+                          className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                            getSupportStatusMeta(selectedQuery.status).badgeClass
+                          )}
+                        >
+                          {getSupportStatusMeta(selectedQuery.status).label}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {selectedQuery.subject}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1 pt-0.5">
+                        {SUPPORT_STEPS.map((step, idx) => {
+                          const reached =
+                            getSupportStatusMeta(selectedQuery.status).stepIndex >= idx;
+                          return (
+                            <div key={step.key} className="space-y-0.5">
+                              <div
+                                className={cn(
+                                  "h-1 rounded-full",
+                                  reached
+                                    ? "bg-indigo-600"
+                                    : "bg-slate-200 dark:bg-slate-700"
+                                )}
+                              />
+                              <div className="text-[9px] text-center font-semibold text-slate-500 dark:text-slate-400">
+                                {step.label}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Initial Message */}
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-slate-500">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">
+                          You
+                        </span>
+                        <span>{formatFullSupportDate(selectedQuery.created_at)}</span>
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                        {selectedQuery.message}
+                      </p>
+                    </div>
+
+                    {/* Replies */}
+                    {selectedQuery.replies?.map((reply) => {
+                      const isStaff = reply.sender_type === "staff";
+                      return (
+                        <div
+                          key={reply.id}
+                          className={cn(
+                            "p-3 rounded-xl border space-y-1",
+                            isStaff
+                              ? "bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/60"
+                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px]">
+                            <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
+                              {isStaff && <Mail className="w-3 h-3 text-indigo-600" />}
+                              {isStaff ? `${reply.sender_name} (support@aptrun.com)` : "You"}
+                            </span>
+                            <span className="text-slate-500">
+                              {formatRelativeSupportTime(reply.created_at)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+                            {reply.message}
+                          </p>
+                        </div>
+                      );
+                    })}
+
+                    {/* Quick Follow-Up Form */}
+                    {selectedQuery.status !== "closed" && (
+                      <form onSubmit={handleSendFollowUp} className="flex gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={followUpReply}
+                          onChange={(e) => setFollowUpReply(e.target.value)}
+                          placeholder="Reply to support..."
+                          className="flex-1 h-8 px-2.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={sendingFollowUp || !followUpReply.trim()}
+                          className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+                        >
+                          {sendingFollowUp ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Send className="w-3 h-3" />
+                          )}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                ) : myTickets.length === 0 ? (
+                  <div className="py-8 px-4 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                    <Headphones className="w-7 h-7 text-indigo-500 mx-auto opacity-75" />
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      No queries raised yet
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Need help? Tap &ldquo;Write your query&rdquo; below and track our team&apos;s reply here in real time.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {myTickets.map((ticket) => {
+                      const meta = getSupportStatusMeta(ticket.status);
+                      return (
+                        <button
+                          key={ticket.id}
+                          type="button"
+                          onClick={() => setSelectedQueryId(ticket.id)}
+                          className="w-full text-left p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 transition-all space-y-1 shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {ticket.user_unread && (
+                                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                              )}
+                              <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 truncate">
+                                #{ticket.ticket_number}
+                              </span>
+                            </div>
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0",
+                                meta.badgeClass
+                              )}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
+                            {ticket.subject}
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-slate-500">
+                            <span>{formatSupportCategory(ticket.category)}</span>
+                            <span>
+                              {formatRelativeSupportTime(
+                                ticket.last_activity_at || ticket.created_at
+                              )}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                ref={scrollContainerRef}
+                className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 scroll-smooth bg-[#F8FAFC] dark:bg-[#0B0E14]"
+              >
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -1213,6 +1591,7 @@ export function AptBotWidget() {
                 </motion.div>
               )}
             </div>
+            )}
 
             {/* ── Modern Bottom Bar / Support Action ── */}
             <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 shrink-0">
@@ -1224,7 +1603,9 @@ export function AptBotWidget() {
                     router.push("/login?redirect=" + encodeURIComponent(pathname || "/dashboard"));
                     return;
                   }
-                  const nextState = !isEscalating;
+                  const nextState = botView === "queries" ? true : !isEscalating;
+                  setBotView("ask");
+                  setSelectedQueryId(null);
                   setIsEscalating(nextState);
                   setSelectedCategoryKey(null);
                   if (nextState) {
@@ -1237,7 +1618,7 @@ export function AptBotWidget() {
               >
                 <MessageSquare className="w-3.5 h-3.5 text-indigo-600 group-hover:scale-110 transition-transform" />
                 <span>
-                  {isEscalating ? "Close query box" : (
+                  {botView === "ask" && isEscalating ? "Close query box" : (
                     <>Didn't find your answer? <strong className="font-semibold underline decoration-indigo-300">Write your query</strong></>
                   )}
                 </span>

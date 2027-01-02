@@ -46,6 +46,17 @@ export const ASSESSMENT_TYPE_LABELS: Record<SoftSkillAssessmentType, string> = {
   company: "Hiring Partner",
 };
 
+export interface QuestionProvenanceTag {
+  batch_id?: number | null;
+  batch_title?: string | null;
+  user_name: string;
+  uploader_role?: string | null;
+  college_id?: number | null;
+  college_name?: string | null;
+  college_short_code?: string | null;
+  label: string;
+}
+
 export interface SoftSkillAssessmentSummary {
   id: number;
   slug: string;
@@ -62,6 +73,7 @@ export interface SoftSkillAssessmentSummary {
   question_count: number;
   category_composition: Partial<Record<SoftSkillCategory, number>>;
   company: { id: number; name: string; logo: string | null } | null;
+  uploaded_by?: QuestionProvenanceTag | null;
   attempts_taken: number;
   best_score_percent: number | null;
   /** The student has an unfinished attempt they can resume. */
@@ -174,6 +186,7 @@ export interface AdminSoftSkillAssessment {
   is_question_set?: boolean;
   question_set_number?: number | null;
   set_category?: QuestionSetCategory;
+  uploaded_by?: QuestionProvenanceTag | null;
   /** Only on library sets: how many tests have been built from it. */
   usages_count?: number;
 }
@@ -211,6 +224,7 @@ export interface QuestionSetItem {
   pass_percentage: number;
   question_count: number;
   category_composition: Partial<Record<SoftSkillCategory, number>>;
+  uploaded_by?: QuestionProvenanceTag | null;
   usage: QuestionSetUsage;
 }
 
@@ -230,6 +244,7 @@ export interface AdminSoftSkillQuestion {
   question_text: string;
   options: string[];
   correct_index: number;
+  uploaded_by?: QuestionProvenanceTag | null;
 }
 
 export interface AttachedAssessmentQuestion {

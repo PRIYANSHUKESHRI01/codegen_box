@@ -41,7 +41,7 @@ function StepNav({
           {
             n: 4 as const,
             label: `Series ${activeSet.set_number}: ${activeSet.level}`,
-            sub: "Practise interview rounds",
+            sub: "Practice interview rounds",
             go: undefined,
           },
         ]
@@ -102,7 +102,7 @@ function RoundCard({ round, unit, compact, starting, disabled, onStart }: { roun
   const isInProgress = my.open_status === "in_progress";
   const passed = isCompleted && (my.best_score ?? 0) >= 60;
   const tone = isCompleted ? (passed ? "emerald" : "amber") : isInProgress ? "amber" : round.ready ? "indigo" : "slate";
-  const action = isInProgress ? "Resume" : my.open_status === "ready" ? "Start" : my.attempts > 0 ? "Practise again" : "Start practice";
+  const action = isInProgress ? "Resume" : my.open_status === "ready" ? "Start" : my.attempts > 0 ? "Practice again" : "Start practice";
   const ActionIcon = isInProgress ? PlayCircle : my.attempts > 0 && !my.open_status ? RotateCcw : Mic;
   const unitCode = `${unit.charAt(0).toUpperCase()}${round.round_number}`;
   const unitLabel = `${unit.charAt(0).toUpperCase()}${unit.slice(1)} ${round.round_number}`;
@@ -240,7 +240,7 @@ function RoundCard({ round, unit, compact, starting, disabled, onStart }: { roun
           ) : (
             <span className="inline-flex items-center gap-1.5 text-3xs font-semibold text-text-muted">
               <span className={cn("h-1.5 w-1.5 rounded-full", isInProgress ? "bg-amber-500 animate-pulse" : round.ready ? "bg-emerald-500" : "bg-slate-400")} aria-hidden />
-              {isInProgress ? "In progress" : round.ready ? "Ready to practise" : "In preparation"}
+              {isInProgress ? "In progress" : round.ready ? "Ready to practice" : "In preparation"}
             </span>
           )}
         </div>
@@ -510,7 +510,7 @@ function SeriesCard({
   const isCompleted = set.status === "completed";
   const isInProgress = set.status === "in_progress";
   const passed = isCompleted && set.best_score !== null && set.best_score >= 60;
-  const action = isInProgress ? "Resume series" : isCompleted ? "Practise again" : "Start series";
+  const action = isInProgress ? "Resume series" : isCompleted ? "Practice again" : "Start series";
   const ActionIcon = isInProgress ? PlayCircle : isCompleted ? RotateCcw : ArrowRight;
   const rounds = set.rounds ?? [];
 
@@ -847,7 +847,7 @@ export function MockInterviewExplorer({
   const theme = themeOf(role?.color);
 
   return (
-    <section ref={sectionRef} className={cn("space-y-5 scroll-mt-20", className)} aria-label="Practise a mock interview by domain">
+    <section ref={sectionRef} className={cn("space-y-5 scroll-mt-20", className)} aria-label="Practice a mock interview by domain">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <StepNav
           step={step}
@@ -952,9 +952,9 @@ export function MockInterviewExplorer({
         <div className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-primary">{onlyDomain ? "Practise for your oral exam" : "Step 1: Choose your domain"}</h3>
+              <h3 className="text-sm font-bold text-primary">{onlyDomain ? "Practice for your oral exam" : "Step 1: Choose your domain"}</h3>
               <p className="text-xs text-text-secondary">
-                {onlyDomain ? "Open the card to choose your exam, then work through a set of questions." : "Pick the field you are preparing for to see what you can practise."}
+                {onlyDomain ? "Open the card to choose your exam, then work through a set of questions." : "Pick the field you are preparing for to see what you can practice."}
               </p>
             </div>
             {!onlyDomain && (
@@ -1180,7 +1180,7 @@ export function MockInterviewExplorer({
 
                 <div>
                   <h3 className="text-sm font-bold text-primary">Practice Rounds in Series {activeParentSet.set_number} ({activeParentSet.rounds.length} rounds)</h3>
-                  <p className="text-xs text-text-secondary">Complete the 3 rounds in sequence or practise any round directly. Voice interview powered by AI.</p>
+                  <p className="text-xs text-text-secondary">Complete the 3 rounds in sequence or practice any round directly. Voice interview powered by AI.</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -1214,7 +1214,7 @@ export function MockInterviewExplorer({
                         <div>
                           <h3 className="text-sm font-bold text-primary">All {sets.length} Interview Series</h3>
                           <p className="text-xs text-text-secondary">
-                            Select a series to practise. Each series features 3 specialized rounds with voice AI evaluation.
+                            Select a series to practice. Each series features 3 specialized rounds with voice AI evaluation.
                           </p>
                         </div>
 
@@ -1268,7 +1268,7 @@ export function MockInterviewExplorer({
           ) : (
             /* Fallback for stacks without parent sets */
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-primary">Step 3: Practise a mock interview</h3>
+              <h3 className="text-sm font-bold text-primary">Step 3: Practice a mock interview</h3>
               {setsLayout && <p className="max-w-3xl text-xs leading-relaxed text-text-secondary">{stack.rounds[0]?.description}</p>}
               <div className={cn("grid gap-4", setsLayout ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid-cols-1 md:grid-cols-3")}>
                 {stack.rounds.map((round, i) => (
